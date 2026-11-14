@@ -12,6 +12,7 @@
     "url": "https://github.com/gadhyare/kreftjs/issues"
   },
   "main": "kreftjs.js",
+  "module": "kreftjs.mjs",
   "browser": "kreftjs.js",
   "bin": {
     "kreftjs": "bin/kreftjs.js",
@@ -22,18 +23,19 @@
     "start": "node bin/kreftjs.js dev --api demo/db.json --db sqlite:demo/database/demo.db --migrations demo/database/migrations --server demo/server --backend demo --seed",
     "build": "node bin/kreftjs.js build demo --out dist/kreftjs-com --base / --include docs",
     "preview": "node bin/kreftjs.js dev dist --api demo/db.json --db sqlite:demo/database/demo.db --migrations demo/database/migrations --server demo/server --backend demo --seed",
-    "test": "node --test test/package-gatekeeper.test.js test/package-trust.test.js test/security.test.js test/prerender.test.js test/seo.test.js test/rebrand.test.js test/noauth.test.js test/winspawn.test.js test/htaccess.test.js test/cookie-secure.test.js test/password-rule.test.js test/headline.test.js test/menu.test.js test/electron-all.test.js test/build-minify.test.js test/build-secrets.test.js test/stream.test.js test/syntax.test.js test/memory.test.js test/shield.test.js test/mcp-client.test.js test/dbapi-secrets.test.js test/auth-csrf.test.js test/not-a-project.test.js test/mobile.test.js test/gestures.test.js test/home-variants.test.js test/mobile-ui.test.js test/mobile-docs.test.js test/old-phones.test.js test/tauri.test.js test/harmony.test.js test/electron.test.js test/desktop-config.test.js test/platforms.test.js test/release.test.js test/package-rules.test.js test/install-output.test.js test/package-scope.test.js test/package-interrupt.test.js test/review-fixes.test.js test/editors.test.js test/backend.test.js test/audit-fixes.test.js",
+    "test": "node --test test/package-gatekeeper.test.js test/package-trust.test.js test/security.test.js test/prerender.test.js test/seo.test.js test/rebrand.test.js test/noauth.test.js test/winspawn.test.js test/htaccess.test.js test/cookie-secure.test.js test/password-rule.test.js test/headline.test.js test/menu.test.js test/electron-all.test.js test/build-minify.test.js test/build-secrets.test.js test/stream.test.js test/syntax.test.js test/memory.test.js test/shield.test.js test/mcp-client.test.js test/dbapi-secrets.test.js test/auth-csrf.test.js test/not-a-project.test.js test/mobile.test.js test/gestures.test.js test/home-variants.test.js test/mobile-ui.test.js test/mobile-docs.test.js test/old-phones.test.js test/tauri.test.js test/harmony.test.js test/electron.test.js test/desktop-config.test.js test/platforms.test.js test/release.test.js test/package-rules.test.js test/install-output.test.js test/package-scope.test.js test/package-interrupt.test.js test/review-fixes.test.js test/editors.test.js test/backend.test.js test/audit-fixes.test.js test/esm.test.js",
     "electron": "kreftjs electron",
     "electron:dev": "kreftjs electron:dev",
     "electron:build": "kreftjs electron:build",
     "desktop:types": "node bin/desktop/dts.js --write",
     "test:desktop": "KREFT_TEST_DESKTOP=1 node --test --test-concurrency=1 test/desktop-runtime.test.js",
-    "prepublishOnly": "npm test",
+    "prepublishOnly": "node bin/esm.js --check && npm test",
     "publish:beta": "npm publish --tag beta --access public",
     "publish:check": "npm publish --dry-run --tag beta --access public"
   },
   "files": [
     "kreftjs.js",
+    "kreftjs.mjs",
     "kreftjs.d.ts",
     "bin/",
     "server.js",
@@ -60,9 +62,17 @@
     "kreftjs"
   ],
   "types": "kreftjs.d.ts",
+  "sideEffects": [
+    "./kreftjs.js",
+    "./kreftjs.mjs",
+    "./server.js",
+    "./bin/**"
+  ],
   "exports": {
     ".": {
       "types": "./kreftjs.d.ts",
+      "import": "./kreftjs.mjs",
+      "require": "./kreftjs.js",
       "default": "./kreftjs.js"
     },
     "./server": {

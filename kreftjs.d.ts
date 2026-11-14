@@ -632,6 +632,88 @@ export interface EdgeIcons { paths: Record<string, string>; add(name: string, pa
 declare const Kreftjs: KreftStatic
 export default Kreftjs
 
+// ---- named exports (written by bin/esm.js) ----
+// import { state, app } from 'kreftjs' (each one is the same as Kreftjs.<name>)
+type KreftExport<N extends string> = N extends keyof KreftStatic ? KreftStatic[N] : unknown
+export declare const ApiError: KreftExport<'ApiError'>
+export declare const abort: KreftExport<'abort'>
+export declare const api: KreftExport<'api'>
+export declare const app: KreftExport<'app'>
+export declare const bus: KreftExport<'bus'>
+export declare const choice: KreftExport<'choice'>
+export declare const cleanHtml: KreftExport<'cleanHtml'>
+export declare const compile: KreftExport<'compile'>
+export declare const createBus: KreftExport<'createBus'>
+export declare const currentRoute: KreftExport<'currentRoute'>
+export declare const currentRouter: KreftExport<'currentRouter'>
+export declare const derived: KreftExport<'derived'>
+export declare const dir: KreftExport<'dir'>
+export declare const e: KreftExport<'e'>
+export declare const effect: KreftExport<'effect'>
+export declare const escapeHtml: KreftExport<'escapeHtml'>
+export declare const fallbackLocale: KreftExport<'fallbackLocale'>
+export declare const form: KreftExport<'form'>
+export declare const formatCurrency: KreftExport<'formatCurrency'>
+export declare const formatDate: KreftExport<'formatDate'>
+export declare const formatNumber: KreftExport<'formatNumber'>
+export declare const hasTranslation: KreftExport<'hasTranslation'>
+export declare const isRtl: KreftExport<'isRtl'>
+export declare const isSignal: KreftExport<'isSignal'>
+export declare const isState: KreftExport<'isState'>
+export declare const lazy: KreftExport<'lazy'>
+export declare const load: KreftExport<'load'>
+export declare const locale: KreftExport<'locale'>
+export declare const locales: KreftExport<'locales'>
+export declare const onBeforeUnmount: KreftExport<'onBeforeUnmount'>
+export declare const onCleanup: KreftExport<'onCleanup'>
+export declare const onDestroy: KreftExport<'onDestroy'>
+export declare const onDestroyed: KreftExport<'onDestroyed'>
+export declare const onHide: KreftExport<'onHide'>
+export declare const onMounted: KreftExport<'onMounted'>
+export declare const onReady: KreftExport<'onReady'>
+export declare const onShow: KreftExport<'onShow'>
+export declare const onUnmounted: KreftExport<'onUnmounted'>
+export declare const onUpdate: KreftExport<'onUpdate'>
+export declare const onUpdated: KreftExport<'onUpdated'>
+export declare const pipe: KreftExport<'pipe'>
+export declare const pipes: KreftExport<'pipes'>
+export declare const raw: KreftExport<'raw'>
+export declare const read: KreftExport<'read'>
+export declare const readonly: KreftExport<'readonly'>
+export declare const receive: KreftExport<'receive'>
+export declare const render: KreftExport<'render'>
+export declare const resource: KreftExport<'resource'>
+export declare const router: KreftExport<'router'>
+export declare const sanitizeHtml: KreftExport<'sanitizeHtml'>
+export declare const saved: KreftExport<'saved'>
+export declare const selection: KreftExport<'selection'>
+export declare const seo: KreftExport<'seo'>
+export declare const share: KreftExport<'share'>
+export declare const signal: KreftExport<'signal'>
+export declare const slug: KreftExport<'slug'>
+export declare const state: KreftExport<'state'>
+export declare const storage: KreftExport<'storage'>
+export declare const store: KreftExport<'store'>
+export declare const stripTags: KreftExport<'stripTags'>
+export declare const stripTypeScript: KreftExport<'stripTypeScript'>
+export declare const t: KreftExport<'t'>
+export declare const table: KreftExport<'table'>
+export declare const theme: KreftExport<'theme'>
+export declare const tick: KreftExport<'tick'>
+export declare const trans: KreftExport<'trans'>
+export declare const transChoice: KreftExport<'transChoice'>
+export declare const trans_choice: KreftExport<'trans_choice'>
+export declare const translations: KreftExport<'translations'>
+export declare const unwrap: KreftExport<'unwrap'>
+export declare const useInactivityTimer: KreftExport<'useInactivityTimer'>
+export declare const useInterval: KreftExport<'useInterval'>
+export declare const useSeo: KreftExport<'useSeo'>
+export declare const useTimeout: KreftExport<'useTimeout'>
+export declare const validate: KreftExport<'validate'>
+export declare const version: KreftExport<'version'>
+export declare const watch: KreftExport<'watch'>
+// ---- end of named exports ----
+
 declare global {
   // the <script src="kreftjs.js"> global
   var Kreftjs: KreftStatic

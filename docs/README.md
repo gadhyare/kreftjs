@@ -136,6 +136,16 @@ kreft update --core        # refresh this app's kreftjs.js and type files (a bac
 
 Every app has its own copy of the browser runtime, `frontend/kreftjs.js`. Updating the command does not touch it, so an existing app keeps its old version until you run `kreft update --core` inside it.
 
+### With a bundler (ES module)
+
+The package also ships the runtime as an ES module, `kreftjs.mjs`. Bundlers (Vite, esbuild, Rollup, webpack) and `import` in Node pick it by themselves; `require('kreftjs')` and `<script src="kreftjs.js">` keep the classic file:
+
+```js
+import Kreftjs, { state, app, router } from 'kreftjs'   // named exports are the same as Kreftjs.state, Kreftjs.app…
+```
+
+It is the same runtime: it still sets `window.Kreftjs`, and when `kreftjs.js` was already loaded with a `<script>` tag it reuses that copy, so state is never split between two copies. The runtime is one file, so a bundler keeps all of it (about 47 kB gzipped); `package.json` marks it as having side effects (`sideEffects`) because it sets `window.Kreftjs` when it loads.
+
 ### Uninstall
 
 ```bash

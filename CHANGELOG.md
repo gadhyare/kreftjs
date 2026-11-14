@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.43-beta (not released yet)
+
+- The runtime is also an ES module, `kreftjs.mjs`: `import Kreftjs, { state, app, router } from 'kreftjs'` in bundlers and Node. `require` and `<script src="kreftjs.js">` keep the classic file. The module still sets `window.Kreftjs` and reuses a copy already loaded by a `<script>` tag. It is generated from `kreftjs.js` (`node bin/esm.js`), the named exports are typed in `kreftjs.d.ts`, and `package.json` gains `module`, an `import` condition and an exact `sideEffects` list.
+
 ## 0.0.42-beta
 
 - Package security: `kreft add` / `kreft install` check more than any other installer, before anything is installed. New packages are refused when the npm registry signature does not match (ECDSA, checked on every install), when earlier versions were built by CI with provenance and the new one was not (a stolen token), when they are younger than `security.minimumReleaseAgeHours` (72 hours by default, an older version is suggested), when the name is a look-alike of a popular package (`expres`, `lodahs`, `@type/node`), or when a scan of their code finds what malware does (install scripts that fetch code, exfiltration addresses, credential files read and sent, decoded `eval`). See docs/package-security.md.
