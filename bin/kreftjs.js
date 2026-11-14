@@ -347,6 +347,7 @@ async function createProject(args) {
     envContent = envContent
       .replace(/^QUEUE_CONNECTION=database/m, 'QUEUE_CONNECTION=redis')
       .replace(/^CACHE_STORE=database/m, 'CACHE_STORE=redis')
+      .replace(/^BROADCAST_CONNECTION=memory/m, 'BROADCAST_CONNECTION=redis')
       .replace(/^# REDIS_URL=redis:\/\/127.0.0.1:6379\/0/m, 'REDIS_URL=redis://127.0.0.1:6379/0');
   }
   fs.writeFileSync(path.join(target, '.env'), envContent);
@@ -807,7 +808,7 @@ async function devServer(args, { production = false } = {}) {
     backendRoutesCount = n;
     // queued jobs, mails and notifications run in the background here, and routes/console.js runs on schedule
     // (QUEUE_WORKER=off or SCHEDULER=off in .env when a separate `kreft queue:work` / cron does it)
-    if (db) {
+    if (db || ['redis', 'memory'].includes(String(process.env.QUEUE_CONNECTION || '').toLowerCase())) {
       const queue = require('./backend/queue.js');
       const queues = String(process.env.QUEUE_NAMES || 'high,default,low').split(',').map((x) => x.trim());
       if (process.env.QUEUE_WORKER !== 'off' && process.env.QUEUE_CONNECTION !== 'sync') {
@@ -820,7 +821,7 @@ async function devServer(args, { production = false } = {}) {
           busy = false;
         }, 1000).unref();
       }
-      if (process.env.SCHEDULER !== 'off') require('./backend/schedule.js').startScheduler(backendDir);
+      if (process.env.SCHEDULER !== 'off' && db) require('./backend/schedule.js').startScheduler(backendDir);
     }
     backendNote = `\n  Routes:  ${path.relative(process.cwd(), apiRoutesFile) || 'routes/api.js'} → ${n} route${n === 1 ? '' : 's'} at /api  (kreft route:list)`;
   }
@@ -1184,6 +1185,13 @@ async function devServer(args, { production = false } = {}) {
     return true;
   };
 
+  // broadcasting: WebSocket upgrades at <BROADCAST_PATH>/ws (bin/backend/websocket.js) with the same Origin rules as forms
+  const realtime = require('./backend/websocket.js').Realtime;
+  const realtimeOrigin = (req, o) => {
+    const port = (h) => (String(h).match(/:(\d+)$/) || [])[1] || '';
+    const mine = String(req.headers.host || '').toLowerCase();
+    return loopbackBind && isLocalName(hostOnly(o.host)) && isLocalName(hostOnly(mine)) && port(o.host) === port(mine);
+  };
   const server = http.createServer(async (req, res) => {
     try {
       // SHIELD=true in .env: rate limits, bans and load shedding per visitor address (see backend/shield.js)
@@ -1232,6 +1240,8 @@ async function devServer(args, { production = false } = {}) {
         return getMcpServer({ baseDir: backendDir || root }).handleHttpRequest(req, res);
       }
 
+      // real-time: Server-Sent Events for browsers that can't use the WebSocket (BROADCAST_PATH, default /broadcasting)
+      if (backend && urlPath.startsWith(realtime.basePath() + '/') && realtime.handleHttp(req, res, urlPath, { allowOrigin: realtimeOrigin })) return;
       if ((backend || serverRoutes) && (urlPath === '/api' || urlPath.startsWith('/api/')) && crossSiteForm(req)) {
         res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         return res.end(JSON.stringify({ message: 'Blocked: another web site may not submit a form here.' }));
@@ -1312,6 +1322,8 @@ async function devServer(args, { production = false } = {}) {
   // if the port is taken (another server is still running), try the next one
   let tries = 0;
   require('./backend/shield.js').Shield.watch(server); // SHIELD=true: caps open connections per address
+  // WebSocket upgrades skip the request handler above, so they get the same DNS-rebinding host check here
+  if (backend) realtime.attach(server, { allowOrigin: realtimeOrigin, allowHost: (req) => !(loopbackBind && !isLocalName(hostOnly(req.headers.host)) && !allowedHosts.has(hostOnly(req.headers.host))) });
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE' && tries < 20) {
       console.log(`  Port ${port + tries} is already in use by another program, trying ${port + tries + 1}…`);

@@ -1640,24 +1640,116 @@ Each tool has its own folder in `backend/app/` and a `kreftjs make:` command:
 await dispatch(new SendWelcome(user))                   // app/Jobs: runs in the background (tries, backoff, failed())
 await event(new OrderShipped(order))                    // app/Listeners
 await Mail.to(user).send(new WelcomeMail(user))         // app/Mail: subject, text, html or markdown({ … })
-await user.notify(new InvoicePaid(invoice))             // app/Notifications: 'mail' and 'database' channels
+await user.notify(new InvoicePaid(invoice))             // app/Notifications: 'mail', 'database' and 'broadcast' channels
 await Cache.remember('stats', 600, () => loadStats())   // database, file, memory or redis (CACHE_STORE)
 const path = await req.file('avatar').store('avatars')  // uploads; Storage.url(path) is /storage/avatars/…
 ```
 
 ### Jobs
 
-`Job.dispatch(...)` returns an object you can chain (`delay(seconds)`, `onQueue(name)`) and then `await`:
+`Job.dispatch(...)` returns an object you can chain (`delay(seconds)`, `onQueue(name)`, `chain([...])`) and then `await`:
 
 ```js
 await SendWelcome.dispatch(user)
 await SendWelcome.dispatch(user).delay(60).onQueue('mail')
+await SendWelcome.dispatchIf(user.wantsMail, user)
 ```
 
 > [!WARNING]
 > `dispatch` sends the job when you `await` it (or call `.then`). Calling it and forgetting the `await` sends nothing.
 
-Queued jobs, listeners, mail and notifications run in the background. `kreft dev` and `kreft serve` work through the `jobs` table every second. Control workers with `kreft queue:work`, `queue:failed`, `queue:retry all`, `queue:flush`. Choose the driver with `QUEUE_CONNECTION` (`database`, `redis`, `sync`).
+A job class says how it should be run. Everything is optional:
+
+```js
+// backend/app/Jobs/ImportCsv.js   (kreft make:job ImportCsv)
+const { Job, RateLimited, WithoutOverlapping } = require('kreftjs/server')
+
+class ImportCsv extends Job {
+  static tries = 5                 // tries in all (0 = no limit; then give retryUntil())
+  static backoff = 'exponential'   // or 10, or [10, 60, 300]: seconds before the next try
+  static timeout = 120             // seconds one try may take
+  static maxExceptions = 3         // errors allowed (a release() is not an error)
+  static queue = 'imports'         // a named queue
+  static unique = true             // not queued again while one with the same uniqueId() waits
+
+  constructor(file) { super(); this.file = file }
+  uniqueId() { return this.file.id }
+  retryUntil() { return new Date(Date.now() + 3600_000) }
+  middleware() {
+    return [new RateLimited('imports', { max: 30, per: 60 }), new WithoutOverlapping(`file:${this.file.id}`)]
+  }
+
+  async handle() {
+    if (this.attempts() > 1) Log.info('trying again')
+    if (await busy()) return this.release(30)    // back on the queue in 30 seconds
+    if (broken(this.file)) return this.fail('The file is not a CSV.')   // no more tries
+  }
+  failed(error) { /* after the last try */ }
+}
+```
+
+Job middleware: `RateLimited(key, { max, per })` lets at most `max` jobs with that key run every `per` seconds (the others wait for the next window); `WithoutOverlapping(key)` never runs two with the same key at once; `ThrottlesExceptions(10, 600)` makes a job wait 10 minutes after 10 errors in a row; `Skip.when(fn)` removes it without running. A plain function `(job, next) => …` is middleware too.
+
+#### Chains and batches
+
+```js
+const { Bus } = require('kreftjs/server')
+
+// one after the other; when one fails, the rest is dropped and the catch job runs (with this.chainError)
+await Bus.chain([new FetchFeed(url), new ParseFeed(url), new NotifyFollowers(url)]).catch(new FeedBroke(url)).dispatch()
+
+// in parallel, with progress and callbacks
+const batch = await Bus.batch(rows.map((r) => new ImportRow(r)))
+  .name('import users')
+  .then(new ImportDone(admin))       // every job succeeded
+  .catch(new ImportFailed(admin))    // the first failure (this.failedJobId)
+  .finally(new CleanUp())            // all done, either way
+  .allowFailures()                   // keep going after a failure (otherwise the batch is cancelled)
+  .dispatch()
+
+const b = await Bus.findBatch(batch.id)
+b.progress()   // 0–100      b.processedJobs()   b.failedJobs   b.finished()   await b.cancel()   await b.add([more])
+```
+
+Inside a batched job, `await this.batch()` is its batch. Callbacks are jobs, never functions: a function cannot be stored and run by another process. Batches are kept in the `job_batches` table (new apps have it; older ones: `kreft queue:batches-table`, then `kreft migrate`).
+
+#### Workers
+
+Queued jobs, listeners, mail, notifications and broadcasts run in the background. `kreft dev` and `kreft serve` work through the `high`, `default` and `low` queues every second (`QUEUE_NAMES`, or `QUEUE_WORKER=off` when a separate worker does it). Choose the driver with `QUEUE_CONNECTION`: `database` (the `jobs` table), `redis`, `memory` (this process only, for tests) or `sync` (at once).
+
+```bash
+kreft queue:work --queue=high,default      # takes queues in this order; Ctrl+C or SIGTERM finishes the current job first
+kreft queue:work --max-jobs=500 --max-time=3600 --memory=256 --sleep=3   # stop after a while (a process manager starts it again)
+kreft queue:restart                        # every worker stops after its current job (after a deploy)
+kreft queue:failed                         # kreft queue:retry <id|all>, queue:forget <id>, queue:flush, queue:prune-failed --hours=48
+kreft queue:monitor high,default --max=100 # how many wait; exit code 1 above --max (for an alert)
+kreft queue:batches                        # kreft queue:retry-batch <id>, queue:prune-batches --hours=24
+```
+
+A job whose worker died while it ran is taken again after `QUEUE_RETRY_AFTER` seconds (90 by default; keep it above your longest `timeout`). With Redis, waiting, delayed and reserved jobs are kept apart, so a crash never loses one.
+
+Hooks for logs and metrics: `Queue.before(fn)`, `Queue.after(fn)`, `Queue.failing(fn)`, or `Queue.on('retrying' | 'released' | 'queued', fn)`.
+
+#### Testing jobs and events
+
+```js
+Queue.fake()
+await placeOrder()
+Queue.assertPushed(SendInvoice, (job) => job.order.id === 1)
+Queue.assertPushedOn('high', ChargeCard)
+Bus.assertChained([FetchFeed, ParseFeed])
+Bus.assertBatched((b) => b.jobs.length === 3)
+Queue.restore()
+
+Event.fake()                          // or Event.fake([OrderShipped]): only those
+await shipOrder()
+Event.assertDispatched(OrderShipped, (e) => e.order.id === 1)
+Event.restore()
+```
+
+#### Events and listeners
+
+Listeners in `app/Listeners` find their event themselves (`static event = 'OrderShipped'`). A listener with `static queue = true` (or a queue name) runs on the queue, retries like a job (`tries`, `backoff`, `timeout`), can say `shouldQueue(event)` and gets `failed(event, error)`. A class with `subscribe(events)` in `app/Listeners` is a subscriber. `Event.listen('user.*', fn)` listens to every event whose name starts with `user.`; `Event.once`, `Event.until` (the first answer) and `Event.off` are there too.
 
 ### Uploads
 
@@ -1692,6 +1784,107 @@ kreftjs redis:ping        # PONG (1ms) — 127.0.0.1:6379/0
 ```
 
 Redis also gives you atomic locks (`Cache.lock('report', 30)`) and publish/subscribe.
+
+## Real-time: broadcasting and channels
+
+Send events from the server to the browsers that are open, as they happen. Kreft has its own WebSocket server (no package to install) with Server-Sent Events as fallback, private and presence channels, whispers, and a client in the runtime that reconnects by itself.
+
+```js
+// backend/app/Events/OrderShipped.js   (kreft make:event OrderShipped --broadcast)
+const { PrivateChannel } = require('kreftjs/server')
+class OrderShipped {
+  constructor(order) { this.order = order }
+  broadcastOn() { return [new PrivateChannel(`orders.${this.order.id}`)] }
+  broadcastAs() { return 'order.shipped' }               // optional: the name in the browser (default: the class name)
+  broadcastWith() { return { id: this.order.id, at: this.order.shipped_at } }   // optional (default: its public fields)
+}
+
+await event(new OrderShipped(order))                     // listeners run, and the browsers on the channel get it
+await broadcast(new OrderShipped(order)).toOthers(req)   // everyone except the browser that sent this request
+await Broadcast.to('news').emit('headline', { title })   // without an event class
+```
+
+```js
+// in the browser (any component or page)
+Kreftjs.private(`orders.${id}`).listen('order.shipped', (e) => { order.status = 'shipped' })
+Kreftjs.channel('news').listen('headline', (e) => headlines.unshift(e))
+```
+
+### Who may listen: routes/channels.js
+
+Public channels are open to anyone. A channel whose name starts with `private-` or `presence-` needs permission, decided in `backend/routes/channels.js`:
+
+```js
+const { Broadcast } = require('kreftjs/server')
+
+Broadcast.channel('orders.{id}', async (user, id) => (await Order.find(id))?.user_id === user.id)
+Broadcast.channel('App.Models.User.{id}', (user, id) => String(user.id) === id)
+Broadcast.channel('chat.{room}', (user, room) => ({ id: user.id, name: user.name }))   // presence: what the others see
+Broadcast.channel('projects.{id}', require('../app/Broadcasting/ProjectChannel'))       // a class with join(user, id)
+```
+
+Before joining, the browser asks `POST /api/broadcasting/auth`. That route goes through your `auth` middleware (the session cookie with its XSRF header, or an API token) and then the callback. The answer is a token made with `APP_KEY` for that one socket and that one channel, so it can't be reused on another connection or for another channel, and member data can't be changed after it was signed. Change the middleware in `app/Http/Kernel.js` (`broadcasting: { middleware: ['auth'] }`). `kreft channel:list` lists the channels; `kreft make:channel Project` makes a channel class.
+
+### Presence channels and whispers
+
+```js
+const room = Kreftjs.presence('chat.lobby')
+  .here((members) => { online = members })          // everyone here when you join
+  .joining((member) => online.push(member))
+  .leaving((member) => online = online.filter((m) => m.id !== member.id))
+room.members.value                                  // reactive list of who is here
+
+room.whisper('typing', { name: me.name })           // to the others, without going through your code
+room.listenForWhisper('typing', (e) => typing = e.name)
+Kreftjs.leaveChannel('chat.lobby')
+```
+
+A user with several tabs counts once. On the server, `await Broadcast.members('presence-chat.lobby')` lists who is there.
+
+### Notifications in the browser
+
+Add `'broadcast'` to `via()`; the browser gets `toBroadcast(user)` (or `toArray`) on the user's private channel:
+
+```js
+class InvoicePaid extends Notification {
+  via() { return ['database', 'broadcast'] }
+  toBroadcast(user) { return { amount: this.invoice.amount } }
+}
+Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => toast(n.type + ': ' + n.amount))
+```
+
+### The client
+
+The connection opens on the first channel. It reconnects by itself (backoff with jitter, and as soon as the network is back), joins every channel again with fresh tokens, checks with a ping that the connection is alive, and falls back to Server-Sent Events when a WebSocket can't get through. `Kreftjs.api` sends `X-Socket-ID`, so `toOthers(req)` works with no extra code. Inside a component, `listen()` stops when the component goes away.
+
+```js
+Kreftjs.echo.state.value                       // 'connecting' | 'connected' | 'reconnecting' | 'offline'
+Kreftjs.echo.setup({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', transports: ['websocket', 'sse'] })
+const other = Kreftjs.realtime({ host: 'realtime.example.com' })   // a second connection with its own settings
+```
+
+### Several processes or servers
+
+`BROADCAST_CONNECTION=memory` (the default) is right for one server process. With several processes (a queue worker, a cluster, several servers behind a load balancer), set `BROADCAST_CONNECTION=redis`: every process sends and receives through Redis pub/sub, and presence members are kept in Redis, so a broadcast from `kreft queue:work` reaches browsers connected to the web server. A process that stops is dropped from the member lists within 30 seconds. `log` writes broadcasts to the log, and `null` drops them.
+
+### Limits and security
+
+| Setting (.env) | Default | What |
+| --- | --- | --- |
+| `BROADCAST_PATH` | `/broadcasting` | `<path>/ws` (WebSocket), `<path>/sse` (fallback) |
+| `BROADCAST_MAX_MESSAGE_KB` | 16 | one message from a browser |
+| `BROADCAST_MAX_PAYLOAD_KB` | 256 | one event from the server |
+| `BROADCAST_MAX_CONNECTIONS` | 10000 | open sockets in one process |
+| `BROADCAST_MAX_CONNECTIONS_PER_IP` | 100 | open sockets from one address |
+| `BROADCAST_MAX_CHANNELS` | 100 | channels one socket may join |
+| `BROADCAST_MAX_MESSAGES` / `BROADCAST_RATE_WINDOW_SEC` | 100 / 10 | messages a socket may send in that window (then it is closed) |
+| `BROADCAST_ALLOWED_ORIGINS` | | other sites allowed to connect (`https://app.example.com`) |
+
+Every private and presence subscription is checked on the server. A browser from another site can't connect (its `Origin` must be this site, `APP_URL`, `KREFT_ALLOWED_ORIGINS` or `BROADCAST_ALLOWED_ORIGINS`), and `kreft dev` refuses other host names (DNS rebinding). Frames must be masked and text must be UTF-8. Compression is not offered (no compression bombs), and a socket that reads too slowly is dropped instead of filling memory. Banned addresses (`SHIELD=true`) can't open one. The SSE fallback only accepts `application/json` messages to a secret socket id, so a form on another site can't send one.
+
+Tests: `Broadcast.fake()`, then `Broadcast.assertBroadcast(OrderShipped)`, `Broadcast.assertBroadcastOn('private-orders.1')`, `Broadcast.assertNothingBroadcast()`.
+
+On your own Node server: `require('kreftjs/server').Realtime.attach(httpServer)`, and send `Realtime.handleHttp(req, res, path)` the requests of the SSE fallback.
 
 ## Configuration
 
@@ -4147,18 +4340,31 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 
 Kreft is one framework for the browser and the server. The others below each cover part of that, so the honest comparison is "what do you put next to them". This is a map to help you choose, not a ranking: all of them are good, and most are older, bigger and better known than Kreft.
 
-| | **Kreft** | **Next.js** | **Nuxt** | **Astro** | **AdonisJS** | **NestJS** |
-|---|---|---|---|---|---|---|
-| **What it is** | Frontend and backend in one | React framework | Vue framework | Content sites with islands of interactivity | Backend (MVC) | Backend (modules, dependency injection) |
-| **Components** | `.kreft` files, no Virtual DOM | React | Vue | Astro files; React, Vue, Svelte … inside | none (Edge templates, or Inertia) | none |
-| **Pages drawn on the server** | At build time (`--prerender`), and for crawlers and link previews on request | Yes, for every visitor | Yes, for every visitor | Yes, mostly at build time | Only with Inertia | no |
-| **Database layer** | Active Record `Model`, migrations, seeders, factories | none (use Prisma, Drizzle …) | none | none | Lucid (Active Record) | none (TypeORM, Prisma, MikroORM …) |
-| **Sign-in, 2FA, API tokens** | Built in, in every new project | none (Auth.js …) | none (a module) | none | Built in | none (Passport, your own) |
-| **Queues, mail, scheduler, cache** | Built in | none | none | none | Built in | Modules |
-| **AI agent access (MCP)** | Built in | none | none | none | none | none |
-| **Runtime dependencies** | None | Many | Many | Many | Some | Some |
-| **Language** | JavaScript or TypeScript | TypeScript first | TypeScript first | TypeScript first | TypeScript first | TypeScript first |
-| **Ecosystem and hiring** | Small, new | Very large | Large | Large | Medium | Large |
+| | **Kreft** | **Next.js** | **Nuxt** | **SvelteKit** | **Astro** | **AdonisJS** | **NestJS** |
+|---|---|---|---|---|---|---|---|
+| **What it is** | Frontend and backend in one | React framework | Vue framework | Svelte framework | Content sites with islands of interactivity | Backend (MVC, Laravel style) | Backend (modules, dependency injection) |
+| **Components** | `.kreft` files, no Virtual DOM | React | Vue | Svelte (compiled) | Astro files; React, Vue, Svelte … inside | none (Edge templates, or React/Vue/Svelte through Inertia) | none |
+| **Pages drawn on the server** | At build time (`--prerender`), and for crawlers and link previews on request | Yes, for every visitor | Yes, for every visitor | Yes, for every visitor, or prerendered | Yes, mostly at build time | Edge templates, or SSR with Inertia | no |
+| **Database layer** | Active Record `Model`, migrations, seeders, factories | none (use Prisma, Drizzle …) | none | none | none | Lucid (Active Record) | none (TypeORM, Prisma, MikroORM …) |
+| **Sign-in, 2FA, API tokens** | All three built in, in every new project | none (Auth.js …) | none (a module) | none (Better Auth …) | none | Sign-in and API tokens official; 2FA through packages | none (Passport, your own) |
+| **Queues, mail, scheduler, cache** | Built in | none | none | none | none | Mail and cache official; queues and scheduler through packages | Modules |
+| **Phone and desktop apps** | Ready commands: Capacitor, Electron, Tauri, HarmonyOS | none | none | none (wire Capacitor or Tauri yourself) | none | none | none |
+| **AI agent access (MCP)** | Built in | none | none | none | none | none | none |
+| **Installing npm packages** | `kreft add` checks signature, provenance, release age, look-alike names and the code before anything is installed | npm/pnpm as they are | npm/pnpm as they are | npm/pnpm as they are | npm/pnpm as they are | npm/pnpm as they are | npm/pnpm as they are |
+| **Runtime dependencies** | None | Many | Many | Few | Many | Some | Some |
+| **Language** | JavaScript or TypeScript | TypeScript first | TypeScript first | JavaScript or TypeScript | TypeScript first | TypeScript first | TypeScript first |
+| **Ecosystem and hiring** | Small, new | Very large | Large | Medium, growing | Large | Medium | Large |
+
+On its own, in the browser, Kreft sits next to the UI libraries:
+
+| | **Kreft** | **React** | **Vue** | **Svelte** | **Angular** |
+|---|---|---|---|---|---|
+| **Component** | `.kreft` file | function returning JSX | `.vue` file | `.svelte` file | TypeScript class + template |
+| **Reactivity** | `state`, `derive`, `action` | `useState`, the function runs again | `ref`, `reactive` | runes: `$state`, `$derived` | signals (and RxJS) |
+| **Virtual DOM** | no | yes | yes | no | no |
+| **Router, stores, forms and validation, i18n with RTL** | all built in | separate libraries | official router and Pinia; forms and i18n separate | with SvelteKit; forms and i18n separate | router, forms and i18n built in |
+| **Build step** | none needed (`kreft build` optional) | needed (JSX) | optional | needed (compiler) | needed |
+| **Ecosystem and hiring** | small, new | the largest | large | medium | very large, mostly companies |
 
 **Choose Kreft when** you want a whole application (screens, database, sign-in, jobs, mail) from one tool with almost no dependencies, in the Laravel style, and your team is small enough to learn one framework.
 
@@ -4166,8 +4372,10 @@ Kreft is one framework for the browser and the server. The others below each cov
 
 - **Next.js or Nuxt:** your team already knows React or Vue, you need the libraries of that ecosystem, or every visitor must get server-drawn HTML with streaming and incremental updates. Kreft draws whole pages on the server only for crawlers and link previews (see "Whole pages for crawlers").
 - **Astro:** the site is mostly content (blog, documentation, marketing) and ships almost no JavaScript. Kreft apps always ship the framework.
+- **SvelteKit:** you want server-drawn pages for every visitor with very little JavaScript in the browser, and you like Svelte.
 - **AdonisJS:** you want the same Laravel-like backend with a larger community and years of production use, and you will bring your own frontend.
 - **NestJS:** you build a large API or microservices with many teams, and you want strict structure and dependency injection.
+- **React, Vue, Svelte or Angular on their own:** you only need the browser part, already have a backend, or want the largest library and hiring market (React, Angular).
 
 **Things to weigh before choosing Kreft:** it is young and has one small community, few third-party packages are made for `.kreft` files, and nobody has run it at large scale yet. See [Known limits](#known-limits).
 

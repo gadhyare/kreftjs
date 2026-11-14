@@ -100,6 +100,24 @@ test('prerender: every page keeps its own description, canonical, Open Graph and
   }
 });
 
+test('prerender: a page whose .kreft file imports a .js module (and that module another one) is drawn', { skip: !jsdomModules && 'jsdom is not installed' }, () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-prerender-'));
+  try {
+    const site = writeSite(tmp);
+    const index = path.join(site, 'index.html');
+    fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace("{ path: '/plain',", "{ path: '/mod', component: 'pages/Mod.kreft', meta: { title: 'Mod' } },\n        { path: '/plain',"));
+    fs.writeFileSync(path.join(site, 'deep.js'), 'export const word = "imported"\n');
+    fs.writeFileSync(path.join(site, 'helper.js'), 'import { word } from "./deep.js"\nexport function shout(s) { return (s + " " + word).toUpperCase() }\n');
+    fs.writeFileSync(path.join(site, 'pages', 'Mod.kreft'), "import { shout } from '../helper.js'\n\n<view><h1>{shout('page')}</h1></view>\n");
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), 'build', site, '--out', path.join(tmp, 'dist'), '--prerender'], { cwd: tmp, encoding: 'utf8' });
+    assert.strictEqual(run.status, 0, run.stdout + run.stderr);
+    assert.doesNotMatch(run.stdout, /dynamic import|skipped \/mod/, run.stdout);
+    assert.match(fs.readFileSync(path.join(tmp, 'dist', 'mod', 'index.html'), 'utf8'), /<h1>PAGE IMPORTED<\/h1>/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('router: a page without SEO of its own does not keep the last page\'s tags; error pages are noindex', { skip: !jsdomModules && 'jsdom is not installed' }, async () => {
   const { JSDOM, VirtualConsole } = require(require.resolve('jsdom', { paths: [jsdomModules] }));
   const { tmp, dist } = buildSite();

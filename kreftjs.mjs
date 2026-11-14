@@ -3584,6 +3584,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         const xsrf = (document.cookie || '').match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
         if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf[1]);
       }
+      if (sameOrigin && currentSocketId) headers['X-Socket-ID'] = currentSocketId; // broadcast(…).toOthers(req) skips this browser
       const token = isFunction(o.token) ? o.token() : o.token;
       if (token && trusted) headers.Authorization = 'Bearer ' + token;
       let payload = body;
@@ -3661,6 +3662,228 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     return api;
   }
   const api = createApi();
+
+  /* ================================================================
+   * Real-time — events from the server as they happen (WebSocket, with Server-Sent Events as fallback)
+   *   Kreftjs.channel('news').listen('headline', (e) => …)                     public channel
+   *   Kreftjs.private(`orders.${id}`).listen('order.shipped', (e) => …)        authorized in routes/channels.js
+   *   Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => …)       via() → ['broadcast']
+   *   Kreftjs.presence('chat.lobby').here((all) => …).joining((m) => …).leaving((m) => …)   who is here
+   *       .whisper('typing', { name })   .listenForWhisper('typing', (e) => …)
+   *   Kreftjs.leaveChannel('chat.lobby')   Kreftjs.echo.state.value  ('connecting' | 'connected' | 'reconnecting' | 'offline')
+   *   Kreftjs.echo.setup({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', api: myApi })
+   * It connects on the first channel, reconnects by itself (backoff + jitter, and when the network comes back),
+   * joins every channel again after a reconnect, and sends X-Socket-ID with Kreftjs.api so toOthers() works.
+   * Inside a component, listen() stops listening when the component goes away.
+   * ================================================================ */
+  let currentSocketId = null;
+  function createEcho(options) {
+    let cfg = Object.assign({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', transports: ['websocket', 'sse'], host: null, api: null, reconnect: true, maxDelay: 30000 }, options || {});
+    const state = ref('idle');
+    const channels = new Map();
+    const outbox = [];
+    let conn = null, socketId = null, attempt = 0, wsFailures = 0, stopped = false, retryTimer = null, pingTimer = null, pongTimer = null, activity = 25;
+    const hasWindow = typeof window !== 'undefined';
+    const origin = () => cfg.host || (hasWindow && location.host) || 'localhost';
+    const secure = () => (hasWindow && location.protocol === 'https:');
+    const base = () => String(cfg.path || '/broadcasting').replace(/\/+$/, '');
+
+    function setState(s) { if (state.value !== s) state.value = s; }
+    function rawSend(msg) {
+      if (!conn || !socketId) { outbox.push(msg); return; }
+      conn.send(JSON.stringify(msg));
+    }
+    function schedule() {
+      if (stopped || !cfg.reconnect || retryTimer) return;
+      const wait = Math.min(cfg.maxDelay, 500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 1000);
+      attempt++;
+      setState('reconnecting');
+      retryTimer = setTimeout(function () { retryTimer = null; open(); }, wait);
+    }
+    function dropped() {
+      clearInterval(pingTimer); clearTimeout(pongTimer);
+      const was = conn; conn = null; socketId = null; currentSocketId = null;
+      channels.forEach(function (ch) { ch._subscribed = false; });
+      if (was) { try { was.close(); } catch (_) { /* already closed */ } }
+      if (!stopped) schedule(); else setState('offline');
+    }
+    function onMessage(text) {
+      let m;
+      try { m = JSON.parse(text); } catch (_) { return; }
+      if (!m || typeof m.event !== 'string') return;
+      if (m.event === 'kreft:connected') {
+        socketId = m.data && m.data.socket_id; currentSocketId = socketId;
+        activity = (m.data && m.data.activity_timeout) || 25;
+        attempt = 0; setState('connected');
+        if (conn && conn.kind === 'websocket') wsFailures = 0;
+        clearInterval(pingTimer);
+        pingTimer = setInterval(function () {
+          rawSend({ event: 'kreft:ping', data: {} });
+          clearTimeout(pongTimer);
+          pongTimer = setTimeout(function () { dropped(); }, 10000); // no answer: the connection is dead
+        }, activity * 1000);
+        channels.forEach(function (ch) { ch._subscribe(); });
+        while (outbox.length) rawSend(outbox.shift());
+        return;
+      }
+      if (m.event === 'kreft:pong') { clearTimeout(pongTimer); return; }
+      const ch = m.channel && channels.get(m.channel);
+      if (m.event === 'kreft:error') { if (ch) ch._fire('kreft:error', m.data); else if (typeof console !== 'undefined') console.warn('[Kreftjs.echo] ' + (m.data && m.data.message)); return; }
+      if (ch) ch._receive(m);
+    }
+    function open() {
+      if (stopped || conn) return;
+      setState(attempt ? 'reconnecting' : 'connecting');
+      const useWs = cfg.transports.indexOf('websocket') !== -1 && typeof WebSocket !== 'undefined' && (wsFailures < 2 || cfg.transports.indexOf('sse') === -1);
+      if (useWs) {
+        let ws;
+        try { ws = new WebSocket((secure() ? 'wss://' : 'ws://') + origin() + base() + '/ws'); } catch (_) { wsFailures++; return schedule(); }
+        const c = { kind: 'websocket', send: function (t) { if (ws.readyState === 1) ws.send(t); }, close: function () { ws.onclose = null; try { ws.close(); } catch (_) { /* ignore */ } } };
+        conn = c;
+        let ok = false;
+        ws.onmessage = function (e) { if (typeof e.data === 'string') { if (e.data.indexOf('kreft:connected') !== -1) ok = true; onMessage(e.data); } };
+        ws.onclose = function () { if (!ok) wsFailures++; if (conn === c) dropped(); };
+        ws.onerror = function () { /* onclose follows */ };
+        return;
+      }
+      if (cfg.transports.indexOf('sse') !== -1 && typeof EventSource !== 'undefined') {
+        const es = new EventSource(base() + '/sse');
+        const c = {
+          kind: 'sse',
+          send: function (t) {
+            if (!socketId) return;
+            fetch(base() + '/sse/' + socketId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: t, credentials: 'same-origin' }).catch(function () { /* the stream notices */ });
+          },
+          close: function () { es.onerror = null; es.close(); },
+        };
+        conn = c;
+        es.onmessage = function (e) { onMessage(e.data); };
+        es.onerror = function () { if (conn === c) dropped(); }; // the stream closed: a new one gets a new socket id
+        return;
+      }
+      setState('offline');
+    }
+    function ensure() { stopped = false; if (!conn && !retryTimer) open(); }
+
+    async function authorize(name) {
+      const client = cfg.api || api;
+      return client.post(cfg.authEndpoint, { socket_id: socketId, channel_name: name });
+    }
+
+    function makeChannel(name) {
+      const kind = name.indexOf('presence-') === 0 ? 'presence' : name.indexOf('private-') === 0 ? 'private' : 'public';
+      const handlers = new Map();
+      const add = function (event, fn) { if (!handlers.has(event)) handlers.set(event, new Set()); handlers.get(event).add(fn); };
+      const ch = {
+        name: name,
+        kind: kind,
+        members: ref([]),
+        _subscribed: false,
+        get subscribed() { return ch._subscribed; },
+        get me() { return ch._me || null; },
+        _fire: function (event, data, extra) {
+          const set = handlers.get(event);
+          if (set) set.forEach(function (fn) { try { fn(data, extra); } catch (e) { if (typeof console !== 'undefined') console.error(e); } });
+        },
+        _subscribe: async function () {
+          if (!socketId) return;
+          const id = socketId;
+          const msg = { event: 'kreft:subscribe', data: { channel: name } };
+          if (kind !== 'public') {
+            try {
+              const r = await authorize(name);
+              if (id !== socketId) return; // reconnected meanwhile: it is done again
+              msg.data.auth = r && r.auth;
+              if (r && r.channel_data) msg.data.channel_data = r.channel_data;
+            } catch (e) { ch._fire('kreft:error', { message: (e && e.message) || 'Not allowed on this channel.', status: e && e.status }); return; }
+          }
+          rawSend(msg);
+        },
+        _receive: function (m) {
+          if (m.event === 'kreft:subscription_succeeded') {
+            ch._subscribed = true;
+            if (kind === 'presence' && m.data) { ch._me = m.data.me; ch.members.value = (m.data.members || []).map(function (x) { return x.user_info || { id: x.user_id }; }); ch._fire('kreft:here', ch.members.value); }
+            ch._fire('kreft:subscribed', m.data);
+            return;
+          }
+          if (m.event === 'kreft:member_added') {
+            const info = m.data && (m.data.user_info || { id: m.data.user_id });
+            ch.members.value = ch.members.value.filter(function (x) { return String(x && x.id) !== String(m.data.user_id); }).concat([info]);
+            ch._fire('kreft:joining', info);
+            return;
+          }
+          if (m.event === 'kreft:member_removed') {
+            const info = m.data && (m.data.user_info || { id: m.data.user_id });
+            ch.members.value = ch.members.value.filter(function (x) { return String(x && x.id) !== String(m.data.user_id); });
+            ch._fire('kreft:leaving', info);
+            return;
+          }
+          ch._fire(m.event, m.data, m);
+          ch._fire('*', m.data, m);
+        },
+        // listen('OrderShipped', fn) or listen(['a', 'b'], fn); inside a component it stops with the component
+        listen: function (event, fn) {
+          [].concat(event).forEach(function (ev) { add(ev, fn); });
+          if (activeScope) activeScope.cleanups.push(function () { ch.stopListening(event, fn); });
+          return ch;
+        },
+        listenToAll: function (fn) { return ch.listen('*', function (data, m) { fn(m.event, data); }); },
+        stopListening: function (event, fn) {
+          [].concat(event).forEach(function (ev) { if (!fn) handlers.delete(ev); else if (handlers.has(ev)) handlers.get(ev).delete(fn); });
+          return ch;
+        },
+        notification: function (fn) { return ch.listen('kreft:notification', fn); },
+        subscribedTo: function (fn) { return ch.listen('kreft:subscribed', fn); },
+        error: function (fn) { return ch.listen('kreft:error', fn); },
+        // whispers: client events to the others on a private or presence channel (never through your server code)
+        whisper: function (event, data) { rawSend({ event: 'client-' + event, channel: name, data: data }); return ch; },
+        listenForWhisper: function (event, fn) { return ch.listen('client-' + event, fn); },
+        here: function (fn) { if (ch._subscribed) fn(ch.members.value); return ch.listen('kreft:here', fn); },
+        joining: function (fn) { return ch.listen('kreft:joining', fn); },
+        leaving: function (fn) { return ch.listen('kreft:leaving', fn); },
+        leave: function () { echo.leave(name); },
+      };
+      return ch;
+    }
+    function channelFor(name) {
+      if (!channels.has(name)) {
+        const ch = makeChannel(name);
+        channels.set(name, ch);
+        ensure();
+        if (socketId) ch._subscribe();
+      }
+      return channels.get(name);
+    }
+    const strip = function (n) { return String(n).replace(/^(private-|presence-)/, ''); };
+    const echo = {
+      state: state,
+      setup: function (o) { cfg = Object.assign({}, cfg, o || {}); return echo; },
+      connect: function () { ensure(); return echo; },
+      disconnect: function () { stopped = true; clearTimeout(retryTimer); retryTimer = null; dropped(); setState('offline'); return echo; },
+      socketId: function () { return socketId; },
+      channel: function (n) { return channelFor(String(n)); },
+      private: function (n) { return channelFor('private-' + strip(n)); },
+      join: function (n) { return channelFor('presence-' + strip(n)); },
+      leave: function (n) {
+        [String(n), 'private-' + strip(n), 'presence-' + strip(n)].forEach(function (full) {
+          if (!channels.has(full)) return;
+          channels.delete(full);
+          if (socketId) rawSend({ event: 'kreft:unsubscribe', data: { channel: full } });
+        });
+        return echo;
+      },
+      leaveAll: function () { Array.from(channels.keys()).forEach(echo.leave); return echo; },
+      channels: function () { return Array.from(channels.keys()); },
+      onState: function (fn) { return watch(function () { return state.value; }, fn); },
+    };
+    if (hasWindow && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', function () { if (!conn && channels.size && !stopped) { clearTimeout(retryTimer); retryTimer = null; attempt = 0; open(); } });
+      window.addEventListener('offline', function () { if (conn) dropped(); });
+    }
+    return echo;
+  }
+  let defaultEcho = null;
+  const echoInstance = function () { return defaultEcho || (defaultEcho = createEcho()); };
 
   /* ================================================================
    * load — data from an async function, with loading and error built in
@@ -5733,7 +5956,15 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     signal: ref, state, derived: computed, readonly, isSignal: isRef, isState: isReactive,
     read: unref, unwrap: toRaw, raw: markRaw,
     // saving data, talking to servers
-    saved, storage, api, ApiError, resource, table, validate, form, selection, theme, slug, seo: (s) => applySEO(s, false), useSeo: (s) => applySEO(s, false),
+    saved, storage, api, ApiError, resource,
+    // real-time: Kreftjs.channel('news').listen('headline', fn), Kreftjs.private('orders.1'), Kreftjs.presence('chat.lobby')
+    // (presence, not join: { list | join } is a pipe, and templates see these names)
+    get echo() { return echoInstance(); },
+    realtime: createEcho,
+    channel: (name) => echoInstance().channel(name),
+    private: (name) => echoInstance().private(name),
+    presence: (name) => echoInstance().join(name),
+    leaveChannel: (name) => echoInstance().leave(name), table, validate, form, selection, theme, slug, seo: (s) => applySEO(s, false), useSeo: (s) => applySEO(s, false),
     cleanHtml, sanitizeHtml: cleanHtml, escapeHtml, e: escapeHtml, stripTags,
     stripTypeScript,
     // localization & i18n
@@ -5776,6 +6007,7 @@ export const {
   api,
   app,
   bus,
+  channel,
   choice,
   cleanHtml,
   compile,
@@ -5797,6 +6029,7 @@ export const {
   isSignal,
   isState,
   lazy,
+  leaveChannel,
   load,
   locale,
   locales,
@@ -5813,9 +6046,11 @@ export const {
   onUpdated,
   pipe,
   pipes,
+  presence,
   raw,
   read,
   readonly,
+  realtime,
   receive,
   render,
   resource,

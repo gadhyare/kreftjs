@@ -58,6 +58,7 @@ const KINDS = {
   'Console/Commands': 'command',
   'Http/Controllers': 'http_controller',
   'Http/Middleware': 'http_middleware',
+  Broadcasting: 'channel',
 };
 
 // boot(baseDir): index the classes, register listeners, observers and policies (again after a change)
@@ -94,6 +95,7 @@ function boot(baseDir) {
     let L;
     try { L = unwrap(require(file)); } catch (e) { console.error(`  Error in ${path.relative(process.cwd(), file)}: ${e.message}`); continue; }
     if (L && L.event) for (const ev of [].concat(L.event)) Event.listen(ev, L);
+    else if (L && L.prototype && typeof L.prototype.subscribe === 'function') { try { Event.subscribe(L); } catch (e) { console.error(`  Error in ${path.relative(process.cwd(), file)}: ${e.message}`); } }
   }
   // app/Policies/PostPolicy.js guards the Post model (Gate.authorize('update', post))
   const gate = require('./gate.js');

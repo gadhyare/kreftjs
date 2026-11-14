@@ -215,6 +215,14 @@ function guard(req, res) {
 
 const Shield = {
   guard,
+  /** Is the address of this request banned now? (WebSocket upgrades have no response to answer through guard()) */
+  isBanned(req) {
+    if (!config().enabled) return false;
+    let ip;
+    try { ip = normalize(require('./http.js').Request.prototype.ip.call({ raw: req })); } catch (_) { ip = normalize(req.socket && req.socket.remoteAddress); }
+    const e = ip && ips.get(keyOf(ip));
+    return Boolean(e && e.bannedUntil > Date.now());
+  },
   enabled: () => config().enabled,
   on: (event, fn) => { events.on(event, fn); return Shield; },
   off: (event, fn) => { events.off(event, fn); return Shield; },

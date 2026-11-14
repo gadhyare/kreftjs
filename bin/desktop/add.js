@@ -60,6 +60,8 @@ function checkTree(root, runtimes) {
     for (const f of ['package-lock.json', '.npmrc']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
     const r = runSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--fund=false', '--audit=false'], { cwd: tmp, encoding: 'utf8', timeout: 180000 });
     if (r.error || r.status) return { problems: [`could not check the packages (npm said: ${String(r.stderr || r.error && r.error.message || 'failed').split('\n').find((l) => /ERR|error/i.test(l)) || 'failed'}). Check your internet connection and try again.`] };
+    // npm can finish with status 0 and still write no lockfile (an old or misconfigured npm): say so instead of crashing
+    if (!fs.existsSync(path.join(tmp, 'package-lock.json'))) return { problems: ['could not check the packages (npm finished without writing a lockfile). Check your npm version and internet connection, then try again.'] };
     const lockText = fs.readFileSync(path.join(tmp, 'package-lock.json'), 'utf8');
     return { problems: judgeLock(JSON.parse(lockText), denied, registries), lock: lockText, manifest: manifestFor(own, runtimes) };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }

@@ -1,4 +1,4 @@
-// The queue's tables: jobs waiting (kreft queue:work, or kreft dev, runs them) and jobs that failed
+// The queue's tables: jobs waiting (kreft queue:work, or kreft dev, runs them), jobs that failed, and batches of jobs
 module.exports = {
   up(schema) {
     schema.create('jobs', (table) => {
@@ -18,8 +18,21 @@ module.exports = {
       table.longText('exception')
       table.timestamp('failed_at').useCurrent()
     })
+    schema.create('job_batches', (table) => {
+      table.string('id').primary()
+      table.string('name')
+      table.integer('total_jobs')
+      table.integer('pending_jobs')
+      table.integer('failed_jobs')
+      table.longText('failed_job_ids')
+      table.longText('options').nullable()
+      table.integer('cancelled_at').nullable()
+      table.integer('created_at')
+      table.integer('finished_at').nullable()
+    })
   },
   down(schema) {
+    schema.dropIfExists('job_batches')
     schema.dropIfExists('failed_jobs')
     schema.dropIfExists('jobs')
   },

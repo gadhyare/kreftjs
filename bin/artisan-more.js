@@ -9,13 +9,16 @@
  *   kreft db:wipe                      drop every table
  *   kreft migrate:refresh [--seed]     undo every migration, then run them again
  *   kreft migrate:reset                undo every migration
- *   kreft queue:work [--queue=a,b] [--once] [--stop-when-empty]
- *   kreft queue:failed / queue:retry <id|all> / queue:flush / queue:table
+ *   kreft queue:work [--queue=a,b] [--once] [--stop-when-empty] [--max-jobs=N] [--max-time=S] [--sleep=S] [--memory=MB]
+ *   kreft queue:failed / queue:retry <id|all> / queue:forget <id> / queue:flush / queue:prune-failed --hours=24 / queue:table
+ *   kreft queue:monitor default,high --max=100 / queue:clear [queue]
+ *   kreft queue:batches / queue:retry-batch <id> / queue:prune-batches --hours=24 / queue:batches-table
+ *   kreft channel:list
  *   kreft schedule:work / schedule:run / schedule:list
  *   kreft cache:clear / cache:table
  *   kreft notifications:table
  *   kreft event:list
- *   kreft make:job, make:event, make:listener, make:mail, make:notification, make:policy, make:request,
+ *   kreft make:job, make:event [--broadcast], make:listener, make:channel, make:mail, make:notification, make:policy, make:request,
  *       make:resource, make:factory, make:rule, make:command, make:observer
  *   Your own commands: app/Console/Commands/*.js (kreft make:command SendReport)
  */
@@ -69,6 +72,27 @@ module.exports = {
   },
 }
 `,
+  batches: `// Job batches: Bus.batch([...]).then(…).catch(…).finally(…).dispatch() (kreft queue:batches)
+module.exports = {
+  up(schema) {
+    schema.create('job_batches', (table) => {
+      table.string('id').primary()
+      table.string('name')
+      table.integer('total_jobs')
+      table.integer('pending_jobs')
+      table.integer('failed_jobs')
+      table.longText('failed_job_ids')
+      table.longText('options').nullable()
+      table.integer('cancelled_at').nullable()
+      table.integer('created_at')
+      table.integer('finished_at').nullable()
+    })
+  },
+  down(schema) {
+    schema.dropIfExists('job_batches')
+  },
+}
+`,
   cache: `// The cache table (CACHE_STORE=database): Cache.put(), Cache.remember(), Cache.lock()
 module.exports = {
   up(schema) {
@@ -114,53 +138,142 @@ function tableCommand(kind, fileName) {
   };
 }
 commands['queue:table'] = tableCommand('jobs', 'create_jobs_table');
+commands['queue:batches-table'] = tableCommand('batches', 'create_job_batches_table');
 commands['cache:table'] = tableCommand('cache', 'create_cache_table');
 commands['notifications:table'] = tableCommand('notifications', 'create_notifications_table');
 
 /* ------------------------------------------------------------------ queue */
+// kreft queue:work [--queue=high,default] [--once] [--stop-when-empty] [--max-jobs=N] [--max-time=S] [--sleep=S] [--memory=MB] [--rest=MS]
 commands['queue:work'] = async function (args) {
   const o = options(args), ctx = context(o);
-  const raw = args.find((a) => a.startsWith('--queue=')) || '';
-  const queues = (raw.split('=')[1] || 'default').split(',');
-  await withApp(o, ctx, async () => {
+  const queues = String(o.queue || 'default').split(',').map((x) => x.trim()).filter(Boolean);
+  const n = (k, d) => (o[k] !== undefined && Number.isFinite(Number(o[k])) ? Number(o[k]) : d);
+  if (o.connection) process.env.QUEUE_CONNECTION = o.connection;
+  const run = async () => {
     const q = require('./backend/queue.js');
-    if (!(await q.tablesReady())) return console.error('  No jobs table. Make it with:  kreft queue:table, then kreft migrate');
-    console.log(`  Working on the ${queues.join(', ')} queue${queues.length > 1 ? 's' : ''}. Stop with Ctrl+C.\n`);
-    await q.work({ queues, once: o.flags.has('once'), stopWhenEmpty: o.flags.has('stop-when-empty'), log: console.log });
-  });
+    const conn = await q.connection();
+    if (conn === 'sync') return console.error('  No jobs table (and QUEUE_CONNECTION is not redis). Make it with:  kreft queue:table, then kreft migrate');
+    console.log(`  Working on the ${queues.join(', ')} queue${queues.length > 1 ? 's' : ''} (${conn}). Stop with Ctrl+C: the current job finishes first.\n`);
+    await q.work({ queues, once: o.flags.has('once'), stopWhenEmpty: o.flags.has('stop-when-empty'), maxJobs: n('max-jobs', Infinity), maxTime: n('max-time', Infinity), sleep: n('sleep', 1), memory: n('memory', Infinity), rest: n('rest', 0), handleSignals: true, log: console.log });
+  };
+  if ((o.connection || process.env.QUEUE_CONNECTION || '').toLowerCase() === 'redis' && !o.db && !process.env.DATABASE_URL && !require('./kreftjs-config.js').readConfig(ctx.base).db) {
+    require('./backend/index.js').installAlias();
+    require('./backend/app.js').boot(ctx.base);
+    return run();
+  }
+  await withApp(o, ctx, run);
 };
+commands['queue:listen'] = commands['queue:work'];
+const failedRows = async () => require('./backend/queue.js').failed();
 commands['queue:failed'] = async function (args) {
   const o = options(args), ctx = context(o);
-  await withDb(o, ctx, async (db) => {
-    const rows = await db.query('SELECT id, queue, payload, exception, failed_at FROM failed_jobs ORDER BY id DESC LIMIT 50');
+  await withApp(o, ctx, async () => {
+    const rows = (await failedRows()).slice(0, Number(o.limit) || 50);
+    if (o.flags.has('json')) return console.log(JSON.stringify(rows.map((r) => ({ id: r.id, uuid: r.uuid, queue: r.queue, class: (() => { try { return JSON.parse(r.payload).class; } catch (_) { return null; } })(), exception: String(r.exception).split('\n')[0], failed_at: r.failed_at })), null, 2));
     if (!rows.length) return console.log('  No failed jobs.');
-    for (const r of rows) console.log(`  ${String(r.id).padEnd(5)} ${String(r.failed_at).slice(0, 19)}  ${JSON.parse(r.payload).class}  ${dim(String(r.exception).split('\n')[0].slice(0, 90))}`);
-    console.log(dim('\n  Try one again: kreft queue:retry <id>  (or all)'));
+    for (const r of rows) {
+      let cls = '?'; try { cls = JSON.parse(r.payload).class; } catch (_) {}
+      console.log(`  ${String(r.id).padEnd(5)} ${String(r.failed_at).slice(0, 19)}  ${r.queue.padEnd(8)} ${cls}  ${dim(String(r.exception).split('\n')[0].slice(0, 90))}`);
+    }
+    console.log(dim('\n  Try one again: kreft queue:retry <id>  (or all)   Delete one: kreft queue:forget <id>'));
   });
 };
 commands['queue:retry'] = async function (args) {
   const o = options(args), ctx = context(o);
   const which = o._[0];
   if (!which) return console.error('  kreft queue:retry <id>   or   kreft queue:retry all');
-  await withDb(o, ctx, async (db) => {
-    const { Builder } = require('./backend/query.js');
-    const rows = which === 'all' ? await new Builder('failed_jobs').get() : await new Builder('failed_jobs').where('id', which).get();
-    const t = Math.floor(Date.now() / 1000);
-    for (const r of rows) {
-      await new Builder('jobs').insert({ queue: r.queue, payload: r.payload, attempts: 0, reserved_at: null, available_at: t, created_at: t });
-      await new Builder('failed_jobs').where('id', r.id).delete();
-      console.log(`  ${green('QUEUED')}  ${JSON.parse(r.payload).class} (failed job ${r.id})`);
-    }
-    if (!rows.length) console.log('  No such failed job.');
+  await withApp(o, ctx, async () => {
+    const q = require('./backend/queue.js');
+    const done = [];
+    for (const id of which === 'all' ? ['all'] : o._) done.push(...(await q.retry(id)));
+    for (const r of done) console.log(`  ${green('QUEUED')}  ${r.class} (failed job ${r.id})`);
+    if (!done.length) console.log('  No such failed job.');
   });
+};
+commands['queue:forget'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  if (!o._[0]) return console.error('  kreft queue:forget <id>');
+  await withApp(o, ctx, async () => console.log((await require('./backend/queue.js').forgetFailed(o._[0])) ? `  Deleted failed job ${o._[0]}.` : '  No such failed job.'));
 };
 commands['queue:flush'] = async function (args) {
   const o = options(args), ctx = context(o);
-  await withDb(o, ctx, async (db) => { const n = (await db.run('DELETE FROM failed_jobs')).changes; console.log(`  Deleted ${n} failed job${n === 1 ? '' : 's'}.`); });
+  await withApp(o, ctx, async () => {
+    const q = require('./backend/queue.js');
+    const n = o.hours ? await q.pruneFailed(Number(o.hours)) : await q.flushFailed();
+    console.log(`  Deleted ${n} failed job${n === 1 ? '' : 's'}.`);
+  });
+};
+commands['queue:prune-failed'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  await withApp(o, ctx, async () => { const n = await require('./backend/queue.js').pruneFailed(Number(o.hours) || 24); console.log(`  Deleted ${n} failed job${n === 1 ? '' : 's'} older than ${Number(o.hours) || 24} hours.`); });
 };
 commands['queue:clear'] = async function (args) {
   const o = options(args), ctx = context(o);
-  await withDb(o, ctx, async (db) => { const n = (await db.run('DELETE FROM jobs')).changes; console.log(`  Deleted ${n} waiting job${n === 1 ? '' : 's'}.`); });
+  await withApp(o, ctx, async () => {
+    const q = require('./backend/queue.js');
+    const which = o.queue || o._[0] || null;
+    await q.clear(which);
+    console.log(`  Cleared ${which ? `the "${which}" queue` : 'every queue'}.`);
+  });
+};
+// kreft queue:monitor default,high --max=100: how many jobs wait, and a warning (exit code 1) above --max
+commands['queue:monitor'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  const queues = String(o._[0] || o.queue || 'default').split(',').map((x) => x.trim()).filter(Boolean);
+  const max = Number(o.max) || 1000;
+  await withApp(o, ctx, async () => {
+    const q = require('./backend/queue.js');
+    let over = false;
+    for (const name of queues) {
+      const n = await q.size(name);
+      if (n > max) over = true;
+      console.log(`  ${name.padEnd(12)} ${String(n).padStart(6)} waiting  ${n > max ? red('ALERT (more than ' + max + ')') : green('OK')}`);
+    }
+    if (over) process.exitCode = 1;
+  });
+};
+commands['queue:batches'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  await withApp(o, ctx, async () => {
+    const list = await require('./backend/queue.js').Bus.batches(Number(o.limit) || 20);
+    if (o.flags.has('json')) return console.log(JSON.stringify(list, null, 2));
+    if (!list.length) return console.log('  No batches.');
+    for (const b of list) {
+      const state = b.cancelled() ? red('cancelled') : b.finished() ? green('finished') : yellow('running');
+      console.log(`  ${b.id}  ${(b.name || '-').padEnd(16)} ${String(b.progress()).padStart(3)}%  ${b.processedJobs()}/${b.totalJobs}  failed ${b.failedJobs}  ${state}`);
+    }
+  });
+};
+commands['queue:retry-batch'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  if (!o._[0]) return console.error('  kreft queue:retry-batch <batch id>');
+  await withApp(o, ctx, async () => {
+    const q = require('./backend/queue.js');
+    const b = await q.Bus.findBatch(o._[0]);
+    if (!b) return console.log('  No such batch.');
+    let n = 0;
+    for (const uuid of b.failedJobIds) n += (await q.retry(uuid)).length;
+    console.log(`  Queued ${n} failed job${n === 1 ? '' : 's'} of batch ${b.id} again.`);
+  });
+};
+commands['queue:prune-batches'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  await withApp(o, ctx, async () => { const n = await require('./backend/queue.js').Bus.pruneBatches(Number(o.hours) || 24); console.log(`  Deleted ${Number(n) || 0} finished batch${n === 1 ? '' : 'es'}.`); });
+};
+// kreft channel:list: the channels of routes/channels.js
+commands['channel:list'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  require('./backend/index.js').installAlias();
+  require('./backend/app.js').boot(ctx.base);
+  const { Broadcast } = require('./backend/broadcast.js');
+  Broadcast.resetChannels();
+  const file = require('./backend/typescript.js').findFile(path.join(ctx.base, 'routes', 'channels'));
+  if (!file) return console.log('  No routes/channels.js.');
+  const fn = require('./backend/app.js').unwrap(require(file));
+  if (typeof fn === 'function') fn(Broadcast);
+  const list = Broadcast.channels();
+  if (!list.length) return console.log('  No channels in routes/channels.js.');
+  for (const c of list) console.log(`  ${c.pattern.padEnd(36)} ${dim(c.handler)}`);
 };
 commands['queue:stop'] = async function (args) {
   const o = options(args);
@@ -654,19 +767,25 @@ commands.tinker = async function (args) {
 /* ------------------------------------------------------------------ make:… */
 const stub = {
   job: (n) => `const { Job } = require('kreftjs/server')
+// const { RateLimited, WithoutOverlapping } = require('kreftjs/server')
 
-// dispatch(new ${n}(…)) puts it on the queue; kreft queue:work (or kreft dev) runs handle()
+// ${n}.dispatch(…) puts it on the queue; kreft queue:work (or kreft dev) runs handle()
 class ${n} extends Job {
-  static tries = 3        // try again after an error, up to 3 times
-  static backoff = 10     // seconds between tries
+  static tries = 3          // try again after an error, up to 3 times
+  static backoff = [10, 60] // seconds before the 2nd and 3rd try ('exponential' doubles each time)
+  static timeout = 60       // seconds one try may take
+  // static queue = 'default'
+  // static unique = true   // not queued twice while one waits (uniqueId() { return this.data.id })
 
   constructor(data) {
     super()
-    this.data = data      // models are stored as their id and read again when the job runs
+    this.data = data        // models are stored as their id and read again when the job runs
   }
 
+  // middleware() { return [new RateLimited('${n}', { max: 60, per: 60 })] }
+
   async handle() {
-    // the work
+    // the work. this.attempts(), this.release(30), this.fail(error), await this.batch()
   }
 
   failed(error) {
@@ -676,7 +795,25 @@ class ${n} extends Job {
 
 module.exports = ${n}
 `,
-  event: (n) => `// await event(new ${n}(…)): every listener with static event = '${n}' runs
+  event: (n, broadcast) => broadcast ? `const { PrivateChannel } = require('kreftjs/server')
+
+// await event(new ${n}(…)): listeners with static event = '${n}' run, and browsers on its channels get it:
+//   Kreftjs.private('${n.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}.' + id).listen('${n}', (e) => …)
+class ${n} {
+  constructor(data) {
+    this.data = data
+  }
+
+  broadcastOn() {
+    return [new PrivateChannel(\`${n.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}.\${this.data.id}\`)]   // authorize it in routes/channels.js
+  }
+
+  // broadcastAs() { return '${n}' }          // the event name in the browser
+  // broadcastWith() { return { id: this.data.id } }   // what the browser gets (default: the public fields)
+}
+
+module.exports = ${n}
+` : `// await event(new ${n}(…)): every listener with static event = '${n}' runs
 class ${n} {
   constructor(data) {
     this.data = data
@@ -685,14 +822,27 @@ class ${n} {
 
 module.exports = ${n}
 `,
+  channel: (n) => `// Who may join a private or presence channel. In routes/channels.js:
+//   Broadcast.channel('${n.replace(/Channel$/, '').toLowerCase()}.{id}', require('../app/Broadcasting/${n}'))
+class ${n} {
+  // true = may listen (private channel); an object = may join, and this is what the others see (presence channel)
+  async join(user, id) {
+    return Boolean(user)
+  }
+}
+
+module.exports = ${n}
+`,
   listener: (n, ev) => `// Runs when the ${ev || 'SomethingHappened'} event is sent: await event(new ${ev || 'SomethingHappened'}(…))
 class ${n} {
   static event = '${ev || 'SomethingHappened'}'
-  // static queue = true   // run it later, on the queue
+  // static queue = true   // run it later, on the queue (static tries = 3 and static backoff work like a job's)
 
   async handle(event) {
     // event.data …
   }
+
+  // failed(event, error) { }   // a queued listener's last try failed
 }
 
 module.exports = ${n}
@@ -897,7 +1047,11 @@ function makeIn(folder, suffix, build, usage) {
   };
 }
 make.job = makeIn('app/Jobs', '', (o, c, d, n, f) => write(f, stub.job(n)), 'kreft make:job SendWelcomeEmail');
-make.event = makeIn('app/Events', '', (o, c, d, n, f) => write(f, stub.event(n)), 'kreft make:event OrderShipped');
+make.event = makeIn('app/Events', '', (o, c, d, n, f) => write(f, stub.event(n, o.flags.has('broadcast'))), 'kreft make:event OrderShipped [--broadcast]');
+make.channel = makeIn('app/Broadcasting', 'Channel', (o, c, d, n, f) => {
+  write(f, stub.channel(n));
+  console.log(dim(`  Use it in routes/channels.js:  Broadcast.channel('${n.replace(/Channel$/, '').toLowerCase()}.{id}', require('../app/Broadcasting/${[...d, n].join('/')}'))`));
+}, 'kreft make:channel OrderChannel');
 make.listener = makeIn('app/Listeners', '', (o, c, d, n, f) => write(f, stub.listener(n, o.event)), 'kreft make:listener SendShipmentNotice --event OrderShipped');
 make.mail = makeIn('app/Mail', 'Mail', (o, c, d, n, f) => write(f, stub.mail(n)), 'kreft make:mail WelcomeMail');
 make.notification = makeIn('app/Notifications', '', (o, c, d, n, f) => write(f, stub.notification(n)), 'kreft make:notification InvoicePaid');
@@ -915,7 +1069,7 @@ make.factory = function (args) {
   const model = o.model ? nested(o.model) : { dirs: [], name: name.replace(/Factory$/, '') };
   write(path.join(ctx.base, 'database', 'factories', name + '.js'), stub.factory(name, model.name, '../../app/Models/' + [...model.dirs, model.name].join('/')));
 };
-for (const k of ['job', 'event', 'listener', 'mail', 'notification', 'policy', 'request', 'resource', 'rule', 'observer', 'command', 'factory']) commands['make:' + k] = make[k];
+for (const k of ['job', 'event', 'listener', 'channel', 'mail', 'notification', 'policy', 'request', 'resource', 'rule', 'observer', 'command', 'factory']) commands['make:' + k] = make[k];
 
 /* ------------------------------------------------------------------ your own commands */
 // 'report:send {user} {name?} {--force} {--days=7}' → { name: 'report:send', args: [...], opts: [...] }

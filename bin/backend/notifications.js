@@ -1,12 +1,12 @@
 /*
- * Notifications: delivery across multiple channels (mail, database).
+ * Notifications: delivery across multiple channels (mail, database, broadcast).
  *
  *   // app/Notifications/InvoicePaid.js
  *   const { Notification } = require('kreftjs/server')
  *   class InvoicePaid extends Notification {
  *     static queue = true                                   // optional: send it later, on the queue
  *     constructor(invoice) { super(); this.invoice = invoice }
- *     via(user) { return ['mail', 'database'] }
+ *     via(user) { return ['mail', 'database', 'broadcast'] }   // broadcast: toBroadcast(user), live in the browser
  *     toMail(user) {
  *       return { subject: 'Invoice paid', greeting: `Hello ${user.name}`, lines: ['We received your payment.'],
  *                action: { text: 'View invoice', url: Url.to('/invoices/' + this.invoice.id) } }
@@ -46,6 +46,14 @@ async function sendNow(notifiables, notification, channels) {
         const data = typeof notification.toDatabase === 'function' ? await notification.toDatabase(n) : typeof notification.toArray === 'function' ? await notification.toArray(n) : {};
         const ts = new Date().toISOString().slice(0, 19).replace('T', ' ');
         await new Builder('notifications').insert({ id: crypto.randomUUID(), type: notification.constructor.name, notifiable_type: n.constructor.name, notifiable_id: n[n.constructor.primaryKey], data: JSON.stringify(data), read_at: null, created_at: ts, updated_at: ts });
+      } else if (channel === 'broadcast') {
+        // the browser: Kreftjs.private(`App.Models.User.${id}`).notification((n) => …)
+        const data = typeof notification.toBroadcast === 'function' ? await notification.toBroadcast(n) : typeof notification.toArray === 'function' ? await notification.toArray(n) : {};
+        const C = n.constructor;
+        const on = typeof n.receivesBroadcastNotificationsOn === 'function' ? await n.receivesBroadcastNotificationsOn(notification) : `App.Models.${C.name}.${n[C.primaryKey || 'id']}`;
+        const { Broadcast, PrivateChannel } = require('./broadcast.js');
+        const list = [].concat(on).map((c) => (typeof c === 'string' ? new PrivateChannel(c) : c));
+        await Broadcast.deliver(list, 'kreft:notification', { id: crypto.randomUUID(), type: notification.constructor.name, ...(data || {}) });
       } else if (typeof channel === 'function' || (channel && typeof channel.send === 'function')) {
         await (typeof channel === 'function' ? new channel() : channel).send(n, notification); // your own channel: { send(notifiable, notification) }
       } else throw new Error(`Unknown notification channel "${channel}".`);

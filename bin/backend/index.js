@@ -142,6 +142,19 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
       kernel = kfile ? { middleware: [], aliases: {}, ...(await loadModuleAsync(kfile)) } : { middleware: [], aliases: {} };
       const fn = await loadModuleAsync(routesFile);
       if (typeof fn === 'function') fn(Route); // module.exports = (Route) => { … } works too
+      // routes/channels.js: who may listen to private and presence channels (see broadcast.js)
+      const { Broadcast } = require('./broadcast.js');
+      Broadcast.resetChannels();
+      const channelsFile = findFile(path.join(baseDir, 'routes', 'channels'));
+      if (channelsFile) {
+        const cfn = await loadModuleAsync(channelsFile);
+        if (typeof cfn === 'function') cfn(Broadcast);
+      }
+      // POST /api/broadcasting/auth: the browser asks for a channel token; your 'auth' middleware decides who is signed in
+      if ((channelsFile || Broadcast.channels().length) && !Route.list().some((r) => r.uri.replace(/^\/+/, '') === 'broadcasting/auth' && r.methods.includes('POST'))) {
+        const mw = (kernel.broadcasting && kernel.broadcasting.middleware) || ['auth'];
+        Route.post('/broadcasting/auth', (req) => Broadcast.authRequest(req)).middleware(mw).name('broadcasting.auth');
+      }
       for (const r of Route.list()) if (Array.isArray(r.action) && r.action[0] == null) log.warn(`  Warning: ${[].concat(r.methods).join('|')} ${r.uri} has an undefined controller (a require() or import returned nothing). That route answers with an error.`);
     } catch (e) {
       loadError = e;
@@ -151,7 +164,7 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
   let loadingPromise = null;
   async function fresh() {
     if (production && signature) return;
-    if (Date.now() - checkedAt < 300 && signature) return;
+    if (Date.now() - checkedAt < 300 && signature) { if (loadingPromise) await loadingPromise; return; } // a load that is still running finishes first
     checkedAt = Date.now();
     const sig = watchDirs.map((d) => filesIn(d).join('|')).join('#');
     if (sig !== signature) {
@@ -463,6 +476,11 @@ module.exports = {
   ...require('./mail.js'),    // Mail (Mail.to(…).send(new WelcomeMail(user))), Mailable
   ...require('./events.js'),  // Event, event
   Job: require('./queue.js').Job, Queue: require('./queue.js'), dispatch: require('./queue.js').dispatch, dispatchSync: require('./queue.js').dispatchSync,
+  Bus: require('./queue.js').Bus, Batch: require('./queue.js').Batch,
+  RateLimited: require('./queue.js').RateLimited, WithoutOverlapping: require('./queue.js').WithoutOverlapping,
+  ThrottlesExceptions: require('./queue.js').ThrottlesExceptions, Skip: require('./queue.js').Skip,
+  ...require('./broadcast.js'), // Broadcast, broadcast, Channel, PrivateChannel, PresenceChannel
+  Realtime: require('./websocket.js').Realtime, // Realtime.attach(server) for your own Node server
   ...require('./notifications.js'), // Notification
   ...require('./cache.js'),   // Cache
   ...require('./redis.js'),   // Redis

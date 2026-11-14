@@ -89,11 +89,40 @@ function jsdomResources(jsdom, { origin, userAgent, external }) {
   return { resources: 'usable', ...(userAgent ? { userAgent } : {}) };
 }
 
+// jsdom has no import(), so a page whose .kreft file imports a .js module (the docs page imports markdown.js) could not
+// be drawn. This loader stands in for Kreftjs.__import inside the simulated browser: esbuild turns each module into
+// CommonJS, the modules it imports are loaded first, and the code runs in the page's own window.
+// Relative and absolute addresses only; a module that cannot be loaded fails the page as import() would.
+function moduleLoader(w, esbuild) {
+  const cache = new Map();
+  function load(url) {
+    if (cache.has(url)) return cache.get(url);
+    const loading = (async () => {
+      const res = await w.fetch(url);
+      if (!res.ok) throw new Error(`could not load the module ${url} (${res.status})`);
+      const code = esbuild.transformSync(await res.text(), { format: 'cjs', loader: 'js', target: 'es2020', logLevel: 'silent' }).code;
+      const deps = {};
+      for (const m of code.matchAll(/\brequire\((["'])([^"']+)\1\)/g)) deps[m[2]] = await load(new URL(m[2], url).href);
+      const module = { exports: {} };
+      const require = (spec) => {
+        if (spec in deps) return deps[spec];
+        throw new Error(`${url} imports "${spec}", which could not be loaded while prerendering`);
+      };
+      new w.Function('module', 'exports', 'require', code)(module, module.exports, require);
+      return module.exports;
+    })();
+    cache.set(url, loading);
+    return loading;
+  }
+  return load;
+}
+
 // opens a page of a running app in a simulated browser and returns what it drew:
 // { html, id, title, tags, htmlAttrs, path, routes, errorStatus, problems }
-function createRenderer({ jsdom, origin, basePath, maxWait = 10000, userAgent, external = true }) {
+function createRenderer({ jsdom, origin, basePath, maxWait = 10000, userAgent, external = true, root = process.cwd() }) {
   const { JSDOM, VirtualConsole } = jsdom;
   const loading = jsdomResources(jsdom, { origin, userAgent, external });
+  const esbuild = require('./deps.js').loadEsbuild(root);
   return async function render(route) {
     const problems = [];
     const vc = new VirtualConsole();
@@ -112,6 +141,16 @@ function createRenderer({ jsdom, origin, basePath, maxWait = 10000, userAgent, e
           if (userAgent) headers.set('User-Agent', userAgent); // the app's own API calls are this server's too
           return fetch(new URL(String(u), w.location.href).href, { ...o, headers }).finally(() => { pending--; last = Date.now(); });
         };
+        // kreftjs.js sets window.Kreftjs before app.js runs: swap its import() for the loader above at that moment
+        if (esbuild) {
+          let K;
+          const load = moduleLoader(w, esbuild);
+          Object.defineProperty(w, 'Kreftjs', {
+            configurable: true, enumerable: true,
+            get: () => K,
+            set: (v) => { K = v; if (v && typeof v === 'object') v.__import = load; },
+          });
+        }
       },
     });
     const w = dom.window;
@@ -225,7 +264,7 @@ module.exports = async function prerender(dist, root, extra) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
 
-  const render = createRenderer({ jsdom, origin, basePath });
+  const render = createRenderer({ jsdom, origin, basePath, root });
 
   const written = [];
   try {

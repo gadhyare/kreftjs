@@ -51,7 +51,7 @@
 
 ### المقارنة والاختيار
 
-26. [مقارنة مع Angular وVue وReact وSvelte وNext وNuxt وAstro وNest](26-comparison.md): ما نوع كل أداة، وجداول الواجهة والتطبيق الكامل، وأرقام الأداء، ومتى تختار كل واحدة.
+26. [مقارنة مع Angular وVue وReact وSvelte وNext وNuxt وSvelteKit وAstro وNest وAdonisJS](26-comparison.md): ما نوع كل أداة، وجداول الواجهة والتطبيق الكامل، وأرقام الأداء، ومتى تختار كل واحدة.
 
 ### الملحق
 

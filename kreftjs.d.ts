@@ -341,6 +341,60 @@ export interface RouterOptions {
 }
 
 /* ---------------- Kreft ---------------- */
+/** a real-time channel: Kreftjs.channel('news'), Kreftjs.private('orders.1'), Kreftjs.presence('chat.lobby') */
+export interface EchoChannel<Member = any> {
+  readonly name: string
+  readonly kind: 'public' | 'private' | 'presence'
+  readonly subscribed: boolean
+  /** presence channels: who is here now (reactive) */
+  readonly members: Signal<Member[]>
+  /** presence channels: this browser's member data */
+  readonly me: { user_id: string; user_info: Member } | null
+  listen<T = any>(event: string | string[], callback: (data: T, message: { event: string; channel: string; data: T; user_id?: string }) => void): this
+  listenToAll(callback: (event: string, data: any) => void): this
+  stopListening(event: string | string[], callback?: (...args: any[]) => void): this
+  /** notifications sent with via() → ['broadcast'] */
+  notification<T = any>(callback: (notification: T & { id: string; type: string }) => void): this
+  subscribedTo(callback: (data: any) => void): this
+  error(callback: (error: { message: string; code?: number; status?: number }) => void): this
+  /** a client event to the others on this private or presence channel */
+  whisper(event: string, data?: any): this
+  listenForWhisper<T = any>(event: string, callback: (data: T, message: { user_id?: string }) => void): this
+  here(callback: (members: Member[]) => void): this
+  joining(callback: (member: Member) => void): this
+  leaving(callback: (member: Member) => void): this
+  leave(): void
+}
+export interface EchoOptions {
+  /** BROADCAST_PATH of the server (default /broadcasting) */
+  path?: string
+  /** default /api/broadcasting/auth */
+  authEndpoint?: string
+  /** default ['websocket', 'sse'] */
+  transports?: Array<'websocket' | 'sse'>
+  /** another host:port for the WebSocket (default: this page's) */
+  host?: string
+  /** the API client that asks for channel tokens (default Kreftjs.api) */
+  api?: Api
+  reconnect?: boolean
+  /** longest wait between reconnects in ms (default 30000) */
+  maxDelay?: number
+}
+export interface Echo {
+  readonly state: Signal<'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline'>
+  setup(options: EchoOptions): Echo
+  connect(): Echo
+  disconnect(): Echo
+  socketId(): string | null
+  channel<M = any>(name: string): EchoChannel<M>
+  private<M = any>(name: string): EchoChannel<M>
+  join<M = any>(name: string): EchoChannel<M>
+  leave(name: string): Echo
+  leaveAll(): Echo
+  channels(): string[]
+  onState(callback: (state: string, previous: string) => void): () => void
+}
+
 export interface KreftStatic {
   /** the phone UI kit's native API (needs kreftjs-native.js) */
   native: Native
@@ -388,6 +442,17 @@ export interface KreftStatic {
   api: Api
   ApiError: typeof ApiError
   resource<T>(load: () => Promise<T>, options?: { initial?: T }): Resource<T>
+  /** the real-time connection (made on the first channel) */
+  readonly echo: Echo
+  /** a second real-time connection with its own settings */
+  realtime(options?: EchoOptions): Echo
+  /** a public channel */
+  channel<M = any>(name: string): EchoChannel<M>
+  /** a private channel (routes/channels.js decides who may listen) */
+  private<M = any>(name: string): EchoChannel<M>
+  /** a presence channel: .here(), .joining(), .leaving(), .members (Kreftjs.echo.join does the same) */
+  presence<M = any>(name: string): EchoChannel<M>
+  leaveChannel(name: string): Echo
   table<T = any>(name: string, options?: { api?: Api; base?: string }): Table<T>
   /** {} when everything is fine, otherwise { field: ['message', …] } — standard 422 errors shape */
   validate: ((data: Record<string, any>, rules: Rules, options?: ValidateOptions) => Errors) & { messages: Record<string, any> }
@@ -640,6 +705,7 @@ export declare const abort: KreftExport<'abort'>
 export declare const api: KreftExport<'api'>
 export declare const app: KreftExport<'app'>
 export declare const bus: KreftExport<'bus'>
+export declare const channel: KreftExport<'channel'>
 export declare const choice: KreftExport<'choice'>
 export declare const cleanHtml: KreftExport<'cleanHtml'>
 export declare const compile: KreftExport<'compile'>
@@ -661,6 +727,7 @@ export declare const isRtl: KreftExport<'isRtl'>
 export declare const isSignal: KreftExport<'isSignal'>
 export declare const isState: KreftExport<'isState'>
 export declare const lazy: KreftExport<'lazy'>
+export declare const leaveChannel: KreftExport<'leaveChannel'>
 export declare const load: KreftExport<'load'>
 export declare const locale: KreftExport<'locale'>
 export declare const locales: KreftExport<'locales'>
@@ -677,9 +744,11 @@ export declare const onUpdate: KreftExport<'onUpdate'>
 export declare const onUpdated: KreftExport<'onUpdated'>
 export declare const pipe: KreftExport<'pipe'>
 export declare const pipes: KreftExport<'pipes'>
+export declare const presence: KreftExport<'presence'>
 export declare const raw: KreftExport<'raw'>
 export declare const read: KreftExport<'read'>
 export declare const readonly: KreftExport<'readonly'>
+export declare const realtime: KreftExport<'realtime'>
 export declare const receive: KreftExport<'receive'>
 export declare const render: KreftExport<'render'>
 export declare const resource: KreftExport<'resource'>

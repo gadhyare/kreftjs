@@ -1,4 +1,4 @@
-# الفصل الثامن: العمل في الخلفية: الطوابير والبريد والذاكرة المؤقتة والجدولة
+# الفصل الثامن: العمل في الخلفية: الطوابير والبريد والذاكرة المؤقتة والجدولة والبث الفوري
 
 لكل أداة مجلدها في `backend/app/` وأمر `kreft make:` يولّد ملفها:
 
@@ -6,7 +6,7 @@
 await dispatch(new SendWelcome(user))                   // app/Jobs: يعمل في الخلفية (محاولات، وانتظار، وfailed())
 await event(new OrderShipped(order))                    // app/Listeners
 await Mail.to(user).send(new WelcomeMail(user))         // app/Mail: موضوع، نص، html أو markdown({ … })
-await user.notify(new InvoicePaid(invoice))             // app/Notifications: قنوات 'mail' و 'database'
+await user.notify(new InvoicePaid(invoice))             // app/Notifications: قنوات 'mail' و 'database' و 'broadcast'
 await Cache.remember('stats', 600, () => loadStats())   // قاعدة بيانات أو ملف أو ذاكرة أو redis (CACHE_STORE)
 const path = await req.file('avatar').store('avatars')  // الرفع؛ Storage.url(path) هو /storage/avatars/…
 ```
@@ -243,8 +243,180 @@ TRUSTED_PROXY_HOPS=1              # مع *: كم وسيطًا أمامك
 
 `X-Forwarded-For` يُقرأ من اليمين، فلا يستطيع الزائر اختيار عنوانه بنفسه.
 
+## المهام المتقدمة
+
+كل خيار اختياري، ويُكتب في صنف المهمة نفسه:
+
+```js
+const { Job, RateLimited, WithoutOverlapping } = require('kreftjs/server')
+
+class ImportCsv extends Job {
+  static tries = 5                 // عدد المحاولات كلها (0 = بلا حد؛ وعندها أعطِ retryUntil())
+  static backoff = 'exponential'   // أو 10، أو [10, 60, 300]: ثوانٍ قبل المحاولة التالية
+  static timeout = 120             // أقصى ثوانٍ لمحاولة واحدة
+  static maxExceptions = 3         // الأخطاء المسموح بها (release() ليس خطأ)
+  static queue = 'imports'         // طابور باسمه
+  static unique = true             // لا تُضاف مرتين ما دامت واحدة بنفس uniqueId() تنتظر
+
+  constructor(file) { super(); this.file = file }
+  uniqueId() { return this.file.id }
+  middleware() {
+    return [new RateLimited('imports', { max: 30, per: 60 }), new WithoutOverlapping(`file:${this.file.id}`)]
+  }
+
+  async handle() {
+    if (await busy()) return this.release(30)   // أعدها إلى الطابور بعد 30 ثانية
+    if (broken(this.file)) return this.fail('الملف ليس CSV.')   // بلا محاولات أخرى
+  }
+}
+```
+
+- **`RateLimited(key, { max, per })`**: على الأكثر `max` مهمة بهذا المفتاح كل `per` ثانية، والباقي ينتظر النافذة التالية.
+- **`WithoutOverlapping(key)`**: لا تعمل مهمتان بالمفتاح نفسه في الوقت نفسه.
+- **`ThrottlesExceptions(10, 600)`**: بعد 10 أخطاء متتالية تنتظر المهمة 10 دقائق.
+- **`Skip.when(fn)`**: تُحذف المهمة دون تشغيل.
+
+## السلاسل والدفعات
+
+```js
+const { Bus } = require('kreftjs/server')
+
+// واحدة بعد الأخرى؛ إن فشلت واحدة تُلغى البقية وتعمل مهمة catch (ومعها this.chainError)
+await Bus.chain([new FetchFeed(url), new ParseFeed(url)]).catch(new FeedBroke(url)).dispatch()
+
+// معًا، مع نسبة التقدم
+const batch = await Bus.batch(rows.map((r) => new ImportRow(r)))
+  .name('استيراد المستخدمين')
+  .then(new ImportDone(admin))       // نجحت كلها
+  .catch(new ImportFailed(admin))    // أول فشل
+  .finally(new CleanUp())            // انتهت كلها، بنجاح أو بغيره
+  .allowFailures()                   // استمر بعد الفشل (وإلا أُلغيت الدفعة)
+  .dispatch()
+
+const b = await Bus.findBatch(batch.id)
+b.progress()   // من 0 إلى 100    b.failedJobs    b.finished()    await b.cancel()
+```
+
+داخل مهمة من دفعة: `await this.batch()`. الردود (then و catch و finally) مهام وليست دوالًّا، لأن الدالة لا يمكن تخزينها وتشغيلها في عملية أخرى. تُحفظ الدفعات في جدول `job_batches` (التطبيقات القديمة: `kreft queue:batches-table` ثم `kreft migrate`).
+
+## العمّال
+
+```bash
+kreft queue:work --queue=high,default      # الطوابير بهذا الترتيب؛ Ctrl+C أو SIGTERM ينهي المهمة الحالية أولًا
+kreft queue:work --max-jobs=500 --max-time=3600 --memory=256
+kreft queue:failed                         # ثم queue:retry <id|all> أو queue:forget <id> أو queue:prune-failed --hours=48
+kreft queue:monitor high,default --max=100 # كم مهمة تنتظر؛ رمز خروج 1 فوق الحد (للتنبيه)
+kreft queue:batches                        # ثم queue:retry-batch <id> و queue:prune-batches
+```
+
+المهمة التي مات عاملها أثناء تشغيلها تُؤخذ من جديد بعد `QUEUE_RETRY_AFTER` ثانية (90 افتراضيًا؛ اجعلها أكبر من أطول `timeout`). ومع Redis تُحفظ المهام المحجوزة وحدها، فلا يضيع شيء إذا توقف العامل فجأة. وللاختبارات: `QUEUE_CONNECTION=memory`.
+
+## اختبار المهام والأحداث
+
+```js
+Queue.fake()
+await placeOrder()
+Queue.assertPushed(SendInvoice, (job) => job.order.id === 1)
+Bus.assertChained([FetchFeed, ParseFeed])
+Queue.restore()
+
+Event.fake()
+await shipOrder()
+Event.assertDispatched(OrderShipped)
+Event.restore()
+```
+
+وفي الأحداث أيضًا: `Event.listen('user.*', fn)` لكل حدث يبدأ اسمه بـ `user.`، ومشتركون (صنف فيه `subscribe(events)` في `app/Listeners`)، و`Event.once` و`Event.until`. المستمع الذي على الطابور يعيد المحاولة مثل المهمة، ويستقبل `failed(event, error)`.
+
+## البث الفوري (Real-time)
+
+أرسل الأحداث من الخادم إلى المتصفحات المفتوحة لحظة وقوعها. في Kreft خادم WebSocket خاص به بلا أي حزمة إضافية، ومعه Server-Sent Events بديلًا، وقنوات خاصة وقنوات حضور، وعميل في المتصفح يعيد الاتصال وحده.
+
+```bash
+kreft make:event OrderShipped --broadcast
+```
+
+```js
+// app/Events/OrderShipped.js
+const { PrivateChannel } = require('kreftjs/server')
+class OrderShipped {
+  constructor(order) { this.order = order }
+  broadcastOn() { return [new PrivateChannel(`orders.${this.order.id}`)] }
+  broadcastAs() { return 'order.shipped' }              // اختياري: اسمه في المتصفح
+  broadcastWith() { return { id: this.order.id } }      // اختياري: ما يصل إلى المتصفح
+}
+
+await event(new OrderShipped(order))                    // المستمعون يعملون، والمتصفحات تستلمه
+await broadcast(new OrderShipped(order)).toOthers(req)  // للجميع إلا المتصفح الذي أرسل هذا الطلب
+await Broadcast.to('news').emit('headline', { title })  // بلا صنف حدث
+```
+
+```js
+// في المتصفح
+Kreftjs.private(`orders.${id}`).listen('order.shipped', (e) => { order.status = 'shipped' })
+Kreftjs.channel('news').listen('headline', (e) => headlines.unshift(e))
+```
+
+## من يستمع: routes/channels.js
+
+القناة العامة مفتوحة للجميع. أما القناة التي يبدأ اسمها بـ `private-` أو `presence-` فتحتاج إذنًا يُقرَّر في `backend/routes/channels.js`:
+
+```js
+const { Broadcast } = require('kreftjs/server')
+
+Broadcast.channel('orders.{id}', async (user, id) => (await Order.find(id))?.user_id === user.id)
+Broadcast.channel('App.Models.User.{id}', (user, id) => String(user.id) === id)
+Broadcast.channel('chat.{room}', (user) => ({ id: user.id, name: user.name }))   // حضور: ما يراه الآخرون
+```
+
+قبل الانضمام يطلب المتصفح `POST /api/broadcasting/auth`. يمر هذا الطلب بالـ middleware `auth` (كوكي الجلسة مع ترويسة XSRF، أو رمز API) ثم بالدالة. والجواب رمز موقّع بـ `APP_KEY` لهذا الاتصال وهذه القناة وحدهما، فلا يصلح لاتصال آخر ولا لقناة أخرى. `kreft channel:list` يعرض القنوات، و`kreft make:channel Project` يولّد صنف قناة.
+
+## قنوات الحضور والهمس
+
+```js
+const room = Kreftjs.presence('chat.lobby')
+  .here((members) => { online = members })        // من هنا عند دخولك
+  .joining((member) => online.push(member))
+  .leaving((member) => online = online.filter((m) => m.id !== member.id))
+room.members.value                                // قائمة تفاعلية بالحاضرين
+
+room.whisper('typing', { name: me.name })         // إلى الآخرين مباشرة
+room.listenForWhisper('typing', (e) => typing = e.name)
+Kreftjs.leaveChannel('chat.lobby')
+```
+
+المستخدم الذي فتح عدة نوافذ يُحسب مرة واحدة.
+
+## الإشعارات في المتصفح
+
+أضف `'broadcast'` إلى `via()`:
+
+```js
+class InvoicePaid extends Notification {
+  via() { return ['database', 'broadcast'] }
+  toBroadcast(user) { return { amount: this.invoice.amount } }
+}
+Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => toast(n.amount))
+```
+
+## عدة عمليات أو خوادم
+
+`BROADCAST_CONNECTION=memory` (الافتراضي) يناسب عملية خادم واحدة. ومع عدة عمليات (عامل طوابير، أو عدة خوادم خلف موازن أحمال) اجعله `redis`: تمر الأحداث عبر Redis pub/sub، ويُحفظ الحاضرون في Redis، فيصل البث من `kreft queue:work` إلى المتصفحات المتصلة بخادم الويب.
+
+## الحدود والأمان
+
+- كل اشتراك في قناة خاصة أو قناة حضور يُفحص على الخادم.
+- لا يتصل متصفح من موقع آخر: يجب أن يكون `Origin` هذا الموقع أو `APP_URL` أو `BROADCAST_ALLOWED_ORIGINS`.
+- الإطارات مقنّعة والنص UTF-8 فقط، ولا ضغط (فلا قنابل ضغط).
+- حدود قابلة للضبط في `.env`: حجم الرسالة (`BROADCAST_MAX_MESSAGE_KB`، 16)، والاتصالات لكل عنوان (`BROADCAST_MAX_CONNECTIONS_PER_IP`، 100) وكلها (`BROADCAST_MAX_CONNECTIONS`، 10000)، والقنوات لكل اتصال (`BROADCAST_MAX_CHANNELS`، 100)، والرسائل في كل نافذة (`BROADCAST_MAX_MESSAGES`، 100 كل 10 ثوانٍ).
+- الاتصال البطيء جدًا في القراءة يُقطع بدل أن يملأ الذاكرة، والعناوين المحظورة (`SHIELD=true`) لا تتصل.
+
+للاختبار: `Broadcast.fake()` ثم `Broadcast.assertBroadcast(OrderShipped)` و`Broadcast.assertBroadcastOn('private-orders.1')`.
+
 ## تمارين
 
 1. اجعل تسجيل مستخدم جديد يطلق حدثًا `UserRegistered` له مستمعان: واحد يرسل بريد ترحيب على الطابور، وآخر يزيد عدّادًا في الذاكرة المؤقتة.
 2. اكتب مهمة تحذف الملفات المؤقتة وجدولها كل ليلة الساعة 03:00.
 3. استعمل `Cache.lock` لمنع تشغيل تقرير ثقيل مرتين في آن واحد.
+4. اجعل صفحة الطلب تتحدث وحدها عند شحنه: حدث `OrderShipped` على قناة خاصة `orders.{id}`، وصلاحيتها في `routes/channels.js`.
+5. اصنع غرفة دردشة بقناة حضور تعرض من هنا الآن، و"يكتب الآن…" بالهمس.

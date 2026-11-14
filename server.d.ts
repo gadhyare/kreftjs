@@ -725,51 +725,258 @@ export declare const Mail: {
 }
 
 /** Events: await event(new OrderShipped(order)); listeners in app/Listeners (static event = 'OrderShipped') */
-export declare const Event: {
-  listen(event: string | Function | (string | Function)[], listener: Function | object): void
+export interface EventDispatcher {
+  /** 'user.*' listens to every event whose name starts with user. Returns a function that stops listening. */
+  listen(event: string | Function | (string | Function)[], listener: Function | object): () => void
+  off(event: string | Function | (string | Function)[], listener: Function | object): void
+  once(event: string | Function, listener: Function): () => void
+  /** a subscriber: subscribe(events) { events.listen(…) } (or return { event: 'method' }) */
+  subscribe(subscriber: Function | { subscribe(events: any): any }): void
   dispatch(event: string | object, ...payload: any[]): Promise<any[]>
+  /** the first listener answer that is not null */
+  until(event: string | object, ...payload: any[]): Promise<any>
   hasListeners(event: string | Function): boolean
   forget(event: string | Function): void
-  listeners(event: string | Function): any[]
+  listeners(): { event: string; listeners: string[] }[]
   reset(): void
+  /** tests: record events instead of running listeners (only these, when given) */
+  fake(only?: string | Function | (string | Function)[]): EventDispatcher
+  restore(): EventDispatcher
+  dispatched<E = any>(event: string | (new (...a: any[]) => E), filter?: (event: E, ...payload: any[]) => boolean): E[]
+  assertDispatched<E = any>(event: string | (new (...a: any[]) => E), filterOrCount?: number | ((event: E, ...payload: any[]) => boolean)): void
+  assertNotDispatched(event: string | Function, filter?: (event: any) => boolean): void
+  assertNothingDispatched(): void
+  assertListening(event: string | Function, listener: string | Function): void
 }
+export declare const Event: EventDispatcher
 export declare function event(event: object | string, ...payload: any[]): Promise<any[]>
 
-/** Queued jobs: await dispatch(new SendWelcome(user)); kreftjs dev or kreftjs queue:work runs them */
+type PendingDispatch = Promise<any> & {
+  delay(seconds: number | Date): PendingDispatch
+  onQueue(name: string): PendingDispatch
+  chain(jobs: Job[]): PendingDispatch
+}
+/** Queued jobs: await SendWelcome.dispatch(user); kreftjs dev or kreftjs queue:work runs them */
 export declare class Job {
+  /** tries in all (0 = no limit; then use retryUntil) */
   static tries: number
-  static backoff: number | number[]
+  /** seconds before the next try: one number, one per try, or 'exponential' */
+  static backoff: number | number[] | 'exponential'
   static queue: string
-  static dispatch(...args: any[]): Promise<any> & {
-    delay(seconds: number): Promise<any> & { onQueue(name: string): Promise<any> }
-    onQueue(name: string): Promise<any> & { delay(seconds: number): Promise<any> }
-  }
+  /** seconds one try may take */
+  static timeout?: number
+  /** a timeout fails the job at once instead of trying again */
+  static failOnTimeout?: boolean
+  /** errors allowed before it fails (releases do not count) */
+  static maxExceptions?: number
+  /** not queued again while one with the same uniqueId() waits */
+  static unique?: boolean
+  /** seconds the unique lock lasts at most (default 3600) */
+  static uniqueFor?: number
+  /** the unique lock goes when the job starts, not when it ends */
+  static uniqueUntilProcessing?: boolean
+  static dispatch(...args: any[]): PendingDispatch
+  static dispatchIf(condition: any, ...args: any[]): Promise<any>
+  static dispatchUnless(condition: any, ...args: any[]): Promise<any>
   static dispatchSync(...args: any[]): Promise<any>
+  /** runs it right after the response is sent */
+  static dispatchAfterResponse(...args: any[]): Promise<boolean>
+  static withChain(jobs: Job[]): { dispatch(...args: any[]): Promise<any> }
+  /** which try this is (1, 2, …) */
+  attempts(): number
+  /** back on the queue in this many seconds (counts as a try) */
+  release(delaySeconds?: number): void
+  /** fail now, without more tries */
+  fail(error?: Error | string): void
+  /** remove it from the queue without failing */
+  delete(): void
+  readonly jobId: string | null
+  readonly batchId: string | null
+  batch(): Promise<Batch | null>
+  middleware?(): Array<JobMiddleware | ((job: Job, next: () => Promise<any>) => any)>
+  retryUntil?(): Date | number
+  uniqueId?(): string | number
+  backoff?(): number | number[]
   handle(): any
   failed?(error: Error): any
+  /** set on a chain's catch job */
+  chainError?: { job: string; message: string }
+  /** set on a batch's catch job */
+  failedJobId?: string
 }
+export interface JobMiddleware { handle(job: Job, next: () => Promise<any>): any }
+/** at most `max` jobs with this key every `per` seconds; the others wait for the next window */
+export declare class RateLimited implements JobMiddleware {
+  constructor(key: string, options?: { max?: number; per?: number; release?: boolean })
+  dontRelease(): this
+  handle(job: Job, next: () => Promise<any>): any
+}
+/** two jobs with the same key never run at the same time */
+export declare class WithoutOverlapping implements JobMiddleware {
+  constructor(key?: string, options?: { releaseAfter?: number; expireAfter?: number; release?: boolean })
+  dontRelease(): this
+  handle(job: Job, next: () => Promise<any>): any
+}
+/** after `maxAttempts` errors in a row, the job waits `decaySeconds` */
+export declare class ThrottlesExceptions implements JobMiddleware {
+  constructor(maxAttempts?: number, decaySeconds?: number, options?: { key?: string })
+  handle(job: Job, next: () => Promise<any>): any
+}
+export declare const Skip: { when(condition: any): JobMiddleware; unless(condition: any): JobMiddleware }
 export declare function dispatch(job: Job, options?: { delay?: number; queue?: string }): Promise<any>
 export declare function dispatchSync(job: Job): Promise<any>
 
-/** Queue manager: pause, stop, resume, and restart queue workers */
-export declare const Queue: {
-  stop(queueName?: string): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  stopAll(): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  pause(queueName?: string): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  resume(queueName?: string): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  resumeAll(): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  restart(): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  status(): { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
-  isStopped(queueName?: string): boolean
-  getStoppedQueues(): string[]
+/** A group of jobs that run in parallel: then / catch / finally jobs when they are done */
+export declare class Batch {
+  readonly id: string
+  readonly name: string
+  readonly totalJobs: number
+  readonly pendingJobs: number
+  readonly failedJobs: number
+  readonly failedJobIds: string[]
+  readonly options: Record<string, any>
+  readonly createdAt: Date | null
+  readonly cancelledAt: Date | null
+  readonly finishedAt: Date | null
+  processedJobs(): number
+  /** 0–100 */
+  progress(): number
+  finished(): boolean
+  cancelled(): boolean
+  hasFailures(): boolean
+  cancel(): Promise<this>
+  fresh(): Promise<Batch | null>
+  add(jobs: Job | Job[]): Promise<Batch | null>
+  toJSON(): Record<string, any>
+}
+export interface PendingBatch {
+  name(name: string): PendingBatch
+  /** callbacks are jobs (they are stored on the queue), not functions */
+  then(job: Job): PendingBatch
+  catch(job: Job): PendingBatch
+  finally(job: Job): PendingBatch
+  allowFailures(allow?: boolean): PendingBatch
+  onQueue(queue: string): PendingBatch
+  dispatch(): Promise<Batch>
+}
+export interface PendingChain {
+  onQueue(queue: string): PendingChain
+  delay(seconds: number): PendingChain
+  catch(job: Job): PendingChain
+  dispatch(): Promise<any>
+}
+export declare const Bus: {
+  dispatch(job: Job, options?: { delay?: number; queue?: string }): Promise<any>
+  dispatchSync(job: Job): Promise<any>
+  /** one after the other; an error stops the rest and queues the catch job */
+  chain(jobs: Job[]): PendingChain
+  /** in parallel, with progress */
+  batch(jobs: Job[]): PendingBatch
+  findBatch(id: string): Promise<Batch | null>
+  batches(limit?: number): Promise<Batch[]>
+  pruneBatches(hours?: number): Promise<number>
+  assertBatched(filter?: (batch: { id: string; name: string; jobs: Job[] }) => boolean): void
+  assertChained(jobs: Array<string | Function | Job>): void
 }
 
-/** Notifications: await user.notify(new InvoicePaid(invoice)) — channels 'mail' and 'database' */
+type QueueControl = { stoppedAll: boolean; stoppedQueues: string[]; restartAt: number }
+type QueueHook = 'queued' | 'processing' | 'processed' | 'failed' | 'retrying' | 'released' | 'looping'
+/** Queue manager: workers, failed jobs, pause / resume / restart, hooks and fakes for tests */
+export interface QueueManager {
+  Job: typeof Job
+  Bus: typeof Bus
+  /** classes outside app/Jobs that may be run from the queue */
+  register(...classes: Function[]): QueueManager
+  /** 'database' | 'redis' | 'memory' | 'sync' */
+  connection(): Promise<string>
+  useConnection(name: string | null): QueueManager
+  size(queue?: string): Promise<number>
+  clear(queue?: string): Promise<any>
+  work(options?: { queues?: string[]; once?: boolean; sleep?: number; maxJobs?: number; maxTime?: number; memory?: number; rest?: number; stopWhenEmpty?: boolean; handleSignals?: boolean; log?: (line: string) => void }): Promise<number>
+  workOne(options?: { queues?: string[]; log?: (line: string) => void }): Promise<'done' | 'failed' | 'released' | 'skipped' | null>
+  failed(): Promise<{ id: number | string; uuid: string; queue: string; payload: string; exception: string; failed_at: string }[]>
+  retry(idOrAll: string | number): Promise<{ id: number | string; class: string }[]>
+  forgetFailed(id: string | number): Promise<boolean>
+  flushFailed(): Promise<number>
+  pruneFailed(hours?: number): Promise<number>
+  on(hook: QueueHook, fn: (info: { job: string; queue: string; uuid: string; [k: string]: any }) => any): () => void
+  before(fn: (info: any) => any): () => void
+  after(fn: (info: any) => any): () => void
+  failing(fn: (info: any) => any): () => void
+  looping(fn: (info: any) => any): () => void
+  stop(queueName?: string): QueueControl
+  stopAll(): QueueControl
+  pause(queueName?: string): QueueControl
+  resume(queueName?: string): QueueControl
+  resumeAll(): QueueControl
+  restart(): QueueControl
+  status(): QueueControl
+  isStopped(queueName?: string): boolean
+  getStoppedQueues(): string[]
+  /** tests: record pushed jobs instead of running them */
+  fake(): QueueManager
+  restore(): QueueManager
+  readonly isFake: boolean
+  pushed<J = Job>(job: string | (new (...a: any[]) => J), filter?: (job: J) => boolean): J[]
+  assertPushed<J = Job>(job: string | (new (...a: any[]) => J), filterOrCount?: number | ((job: J) => boolean)): void
+  assertPushedOn<J = Job>(queue: string, job: string | (new (...a: any[]) => J), filter?: (job: J) => boolean): void
+  assertNotPushed<J = Job>(job: string | (new (...a: any[]) => J), filter?: (job: J) => boolean): void
+  assertNothingPushed(): void
+  assertCount(n: number): void
+}
+
+export declare const Queue: QueueManager
+
+/** Broadcasting channels: new PrivateChannel('orders.1') is 'private-orders.1' */
+export declare class Channel { constructor(name: string); readonly name: string; toString(): string }
+export declare class PrivateChannel extends Channel {}
+export declare class PresenceChannel extends Channel {}
+type ChannelLike = string | Channel
+/** Real-time events to browsers (WebSocket / SSE). Who may join: routes/channels.js */
+export interface BroadcastManager {
+  Channel: typeof Channel
+  PrivateChannel: typeof PrivateChannel
+  PresenceChannel: typeof PresenceChannel
+  /** routes/channels.js: true = may listen (private), an object = may join and this is what others see (presence) */
+  channel(pattern: string, authorize: ((user: any, ...params: string[]) => any) | (new () => { join(user: any, ...params: string[]): any }) | string, options?: { guests?: boolean }): BroadcastManager
+  channels(): { pattern: string; handler: string }[]
+  authorize(user: any, socketId: string, channelName: string): Promise<{ auth: string; channel_data?: string }>
+  to(...channels: (ChannelLike | ChannelLike[])[]): { toOthers(req: any): any; except(socketId: string): any; emit(event: string, data?: any): Promise<number> }
+  deliver(channels: ChannelLike | ChannelLike[], event: string, data?: any, options?: { except?: any }): Promise<number>
+  /** an event object with broadcastOn() (Event.dispatch does it by itself) */
+  event(event: object, payload?: any[], options?: { except?: any }): Promise<any>
+  /** who is on a presence channel now */
+  members(channel: ChannelLike): Promise<{ user_id: string; user_info: any }[]>
+  /** 'memory' | 'redis' | 'log' | 'null' */
+  connection(): string
+  stats(): { connections: number; channels: number; server: string; driver: string; attached: boolean }
+  /** tests */
+  fake(): BroadcastManager
+  restore(): BroadcastManager
+  sent(event: string | Function, filter?: (data: any) => boolean): { channels: string[]; event: string; data: any; except: string | null }[]
+  assertBroadcast(event: string | Function, filterOrCount?: number | ((data: any) => boolean)): void
+  assertBroadcastOn(channel: ChannelLike, event?: string | Function): void
+  assertNotBroadcast(event: string | Function): void
+  assertNothingBroadcast(): void
+}
+export declare const Broadcast: BroadcastManager
+/** await broadcast(new OrderShipped(order)).toOthers(req) */
+export declare function broadcast(event: object): Promise<any> & { toOthers(req: any): Promise<any> }
+/** the WebSocket / SSE server; kreft dev and kreft serve attach it by themselves */
+export declare const Realtime: {
+  attach(server: import('http').Server, options?: { allowOrigin?: (req: any, origin: URL) => boolean; allowHost?: (req: any) => boolean }): import('http').Server
+  handleHttp(req: any, res: any, urlPath: string, options?: { allowOrigin?: (req: any, origin: URL) => boolean }): boolean
+  basePath(): string
+}
+
+/** Notifications: await user.notify(new InvoicePaid(invoice)) — channels 'mail', 'database' and 'broadcast' */
 export declare class Notification {
   static queue: boolean
   via(notifiable: any): string[]
   toMail?(notifiable: any): any
   toDatabase?(notifiable: any): Record<string, any>
+  /** the 'broadcast' channel: what the browser gets (Kreftjs.private(`App.Models.User.${id}`).notification(fn)) */
+  toBroadcast?(notifiable: any): Record<string, any>
   static send(notifiables: any, notification: Notification): Promise<void>
 }
 
