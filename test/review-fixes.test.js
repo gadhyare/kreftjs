@@ -269,7 +269,7 @@ test('install: the reports folder cannot lead outside through a link, and a cut-
 test('the website build skips Kreft\'s own hidden folders, and the install report names skipped scripts', t => {
   const { renderStatus } = require('../bin/security/install.js');
   const text = renderStatus({ status: 'installed', skippedScripts: ['electron@34.5.8', 'sharp@0.33.0'], requested: [], packages: [] });
-  assert.match(text, /Install scripts were not run \(by design\) for: electron@34\.5\.8, sharp@0\.33\.0.*npm rebuild <name>/);
+  assert.match(text, /Install scripts were not run \(by design\) for: electron@34\.5\.8, sharp@0\.33\.0.*kreft install --allow-script <name@version>/);
   const dir = tmp(t);
   write(dir, 'index.html', '<!doctype html><title>x</title><div id="app"></div><script src="kreftjs.js"></script>');
   fs.copyFileSync(path.join(root, 'kreftjs.js'), path.join(dir, 'kreftjs.js'));

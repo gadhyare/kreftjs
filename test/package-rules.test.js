@@ -112,7 +112,7 @@ test('editing never writes a file the installer would refuse, and a broken file 
   fs.writeFileSync(path.join(empty, 'package.json'), '{"name":"x"}');
   const made = rules.editRules(empty, { deny: ['left-pad'] });
   assert.deepEqual(JSON.parse(fs.readFileSync(made.file, 'utf8')), { security: { deniedPackages: ['left-pad'] } }, 'with no settings file one is made');
-  assert.deepEqual(rules.listRules(empty), { file: made.file, allowed: [], denied: ['left-pad'] });
+  assert.deepEqual(rules.listRules(empty), { file: made.file, allowed: [], denied: ['left-pad'], scripts: [] });
   fs.writeFileSync(path.join(empty, 'kreftjs.config.json'), '{"security": []}');
   assert.throws(() => rules.editRules(empty, { allow: ['a'] }), /must be an object/);
 });

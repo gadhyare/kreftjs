@@ -69,6 +69,6 @@ function judgedLocations(lock, { requested, manifest = {}, previousLock = null }
 }
 
 // findings that protect the installation itself keep blocking everywhere; the rest do not block for packages that were already there
-const ALWAYS_BLOCKING = new Set(['source', 'integrity', 'metadata-mismatch', 'denied-package', 'malicious-advisory']);
+const ALWAYS_BLOCKING = new Set(['source', 'integrity', 'metadata-mismatch', 'denied-package', 'malicious-advisory', 'signature']);
 
 module.exports = { judgedLocations, reach, resolveLocation, ALWAYS_BLOCKING };

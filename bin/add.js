@@ -13,6 +13,7 @@ module.exports = async function add(args = []) {
     let targetDir = '.', force = false, install = true;
     const ops = { allow: [], deny: [], forget: [] };
     let listRules = false;
+    const scriptOps = { allow: [], forget: [] };
     for (let i = 0; i < args.length; i++) {
       const a = args[i];
       if (['--help', '-h'].includes(a)) {
@@ -29,11 +30,15 @@ Package rules (remembered decisions; these edit kreftjs.config.json and install 
   --allow-package <p>   Allow a package for good: no Allow / Disallow question next time (lodash or lodash@4.17.21)
   --deny-package <p>    Disallow a package for good: it is blocked
   --forget-package <p>  Remove the rule for a package
-  --packages            List the allowed and denied packages
+  --packages            List the allowed and denied packages, and the allowed install scripts
+  --allow-script <p@v>  Let one exact installed version run its install script (bound to its integrity, scanned first)
+  --forget-script <p>   Remove an install-script permission
   At the question you can also answer [r] Always allow or [n] Never allow to save the rule.
   A rule never overrides a security finding: a package that fails the review stays blocked.
   kreft add electron tauri  Set up desktop runtimes
-Security policy: security in kreftjs.config.json. Scripts stay disabled.
+Every new package is checked for: registry identity and integrity, the npm registry signature, provenance
+downgrades, release age (72 hours by default), typosquatted names, advisories, licenses, and a scan of its code.
+Security policy: security in kreftjs.config.json. Install scripts stay disabled unless allowed per exact version.
 Aliases, URLs, workspaces and non-npm lockfiles fail explicitly.
 Reports: .kreft/security/latest.json and latest.txt`);
         return;
@@ -52,10 +57,31 @@ Reports: .kreft/security/latest.json and latest.txt`);
         if (!value || value.startsWith('-')) throw Error(`${flag} needs a package, like lodash or lodash@4.17.21`);
         ops[{ '--allow-package': 'allow', '--deny-package': 'deny', '--forget-package': 'forget' }[flag]].push(value);
       }
+      else if (['--allow-script', '--forget-script'].some(f => a === f || a.startsWith(f + '='))) {
+        const flag = a.split('=')[0];
+        const value = a.includes('=') ? a.slice(flag.length + 1) : args[++i];
+        if (!value || value.startsWith('-')) throw Error(`${flag} needs a package, like esbuild@0.21.5`);
+        scriptOps[flag === '--allow-script' ? 'allow' : 'forget'].push(value);
+      }
       else if (a.startsWith('--dir=')) targetDir = a.slice(6);
       else if (a === '--dir') { targetDir = args[++i]; if (!targetDir || targetDir.startsWith('-')) throw Error('--dir requires a directory'); }
       else if (a.startsWith('-')) throw Error(`Unsupported option ${a}; mandatory policy cannot be bypassed. See kreft install --help`);
       else targets.push(a);
+    }
+    if (scriptOps.allow.length || scriptOps.forget.length) {
+      if (targets.length || listRules || ops.allow.length || ops.deny.length || ops.forget.length) throw Error('Edit install-script permissions as a separate command');
+      const project = layout(targetDir).project;
+      const out = { allowed: [], ran: [], forgotten: [], notes: [] };
+      if (scriptOps.forget.length) { const r = require('./security/rules.js').editScripts(project, { forget: scriptOps.forget }); out.forgotten = scriptOps.forget; out.notes = r.notes; out.file = r.file; }
+      if (scriptOps.allow.length) Object.assign(out, await require('./security/install.js').allowScripts(scriptOps.allow, { project }));
+      if (options.json) { console.log(JSON.stringify(out)); return; }
+      const rel = out.file ? require('path').relative(process.cwd(), out.file) || out.file : 'kreftjs.config.json';
+      if (out.allowed.length) console.log(`Install script allowed for ${out.allowed.join(', ')} (bound to its integrity) in ${rel}.`);
+      for (const f of (out.findings || []).filter(x => x.level === 'warn')) console.log(`  scan note (${f.package}): ${f.rule}${f.file ? ` in ${f.file}` : ''}: ${f.detail}`);
+      if (out.ran.length) console.log(`Ran the install script of ${out.ran.join(', ')}.`);
+      if (out.forgotten.length) console.log(`Install-script permission removed: ${out.forgotten.join(', ')}.`);
+      for (const n of out.notes) console.log(`  note: ${n}`);
+      return;
     }
     if (listRules || ops.allow.length || ops.deny.length || ops.forget.length) {
       if (targets.length) throw Error('Edit package rules and install packages as separate commands');
@@ -69,6 +95,7 @@ Reports: .kreft/security/latest.json and latest.txt`);
       else console.log(rel ? `Package rules in ${rel}:` : 'No package rules yet (no kreftjs.config.json).');
       console.log(`  allowed: ${now.allowed.length ? now.allowed.join(', ') : '(none)'}`);
       console.log(`  denied:  ${now.denied.length ? now.denied.join(', ') : '(none)'}`);
+      if (!edited) console.log(`  scripts: ${now.scripts && now.scripts.length ? now.scripts.join(', ') : '(none)'}`);
       for (const n of (edited ? edited.notes : [])) console.log(`  note: ${n}`);
       if (edited) console.log('A rule never overrides a security finding: an allowed package that fails the review is still blocked.');
       return;

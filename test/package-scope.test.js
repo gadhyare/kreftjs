@@ -93,7 +93,7 @@ test('a problem in a NEW package still blocks, whether it is the requested one o
 });
 
 test('what protects the installation itself blocks even for packages the project already had', () => {
-  assert.deepEqual([...ALWAYS_BLOCKING].sort(), ['denied-package', 'integrity', 'malicious-advisory', 'metadata-mismatch', 'source']);
+  assert.deepEqual([...ALWAYS_BLOCKING].sort(), ['denied-package', 'integrity', 'malicious-advisory', 'metadata-mismatch', 'signature', 'source']);
   const judged = judgedLocations(graph(), { requested: ['example'], manifest });
   // the registry data comes from the untouched graph; only the lockfile is changed
   const run = (mutate, a = audit(), p = policy()) => { const l = graph(); mutate(l); return evaluate(l, metaFor(graph()), a, p, judged); };

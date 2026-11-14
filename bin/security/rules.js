@@ -129,11 +129,37 @@ function remember(project, report, kind) {
   return { kind, entries, file: r.file };
 }
 
+// security.allowScripts: { "name@1.2.3": "sha512-…" }. ops: { allow: { "name@1.2.3": integrity }, forget: [rule…] }
+function editScripts(project, ops = {}) {
+  const { policy } = require('./policy.js');
+  const file = configPath(project);
+  const { raw } = readRaw(file);
+  const sec = raw.security === undefined ? {} : raw.security;
+  if (!isObj(sec)) throw Error('security in kreftjs.config.json must be an object');
+  const scripts = { ...(isObj(sec.allowScripts) ? sec.allowScripts : {}) };
+  const notes = [];
+  for (const r of (ops.forget || []).map(parseRule)) {
+    const gone = Object.keys(scripts).filter((k) => { const x = parseRule(k); return r.version ? x.text === r.text : x.name === r.name; });
+    if (!gone.length) notes.push(`${r.text} had no script rule`);
+    for (const k of gone) delete scripts[k];
+  }
+  Object.assign(scripts, ops.allow || {});
+  const next = { ...sec, allowScripts: scripts };
+  policy(next);
+  raw.security = next;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const mode = fs.existsSync(file) ? fs.statSync(file).mode & 0o777 : 0o644;
+  fs.writeFileSync(tmp, JSON.stringify(raw, null, 2) + '\n', { mode });
+  fs.renameSync(tmp, file);
+  return { file, scripts, notes };
+}
+
 function listRules(project) {
   const file = configPath(project);
   const { raw, existed } = readRaw(file);
   const sec = isObj(raw.security) ? raw.security : {};
-  return { file: existed ? file : null, allowed: [...(sec.allowedPackages || [])], denied: [...(sec.deniedPackages || [])] };
+  return { file: existed ? file : null, allowed: [...(sec.allowedPackages || [])], denied: [...(sec.deniedPackages || [])], scripts: Object.keys(isObj(sec.allowScripts) ? sec.allowScripts : {}) };
 }
 
-module.exports = { parseRule, covers, listCovers, conflict, preapproved, requestedNodes, editRules, remember, listRules, configPath };
+module.exports = { parseRule, covers, listCovers, conflict, preapproved, requestedNodes, editRules, editScripts, remember, listRules, configPath };

@@ -20,7 +20,8 @@ function nodes(lock) {
   return Object.entries(lock.packages).filter(([k]) => k).map(([location, p]) => ({ ...p, location, name: p.name || location.split('node_modules/').pop() }));
 }
 // `judged` (a Set of locations) limits what can block: findings in other packages are kept as warnings. See scope.js. Without it every package is judged.
-function evaluate(lock, metadata, audit, p, judged = null) {
+// `checks` (optional) carries what needs the registry or the package files: { trust: Map from trust.review, typos: Map name -> popular name }
+function evaluate(lock, metadata, audit, p, judged = null, checks = null) {
   const packages = nodes(lock).map(n => {
     const evidence = [], warnings = [], violations = [];
     const m = metadata.get(`${n.name}@${n.version}`);
@@ -37,8 +38,25 @@ function evaluate(lock, metadata, audit, p, judged = null) {
       if (p.checkLicenses && p.deniedLicenses.some(x => (license || '').split(/[^A-Za-z0-9.+-]+/).includes(x))) finding('license', `Prohibited license: ${license}`);
       if (m.deprecated) warnings.push(`Deprecated: ${m.deprecated}`);
       if (['preinstall', 'install', 'postinstall', 'prepare'].some(k => m.scripts?.[k]) || n.hasInstallScript) warnings.push('Lifecycle scripts are suppressed');
-      if (m.dist?.attestations) warnings.push('Provenance advertised but not cryptographically verified');
+      if (m.dist?.attestations) evidence.push('Provenance attestation published (its Sigstore signature is not verified here)');
       if (p.checkMaintenance && !(m.maintainers?.length && m.repository)) warnings.push('Maintenance identity or repository evidence missing');
+    }
+    const t = checks?.trust?.get(`${n.name}@${n.version}`);
+    if (t) {
+      if (t.signature === 'valid') evidence.push(`npm registry signature verified (${t.keyid})`);
+      else if (t.signature === 'invalid') finding('signature', 'The npm registry signature does not match this name, version and integrity: the package or its metadata was changed');
+      else if (t.signature === 'unknown-key' || t.signature === 'expired-key') finding('signature', `Signed with a key the npm registry does not list as valid for this version (${t.signature})`);
+      else if (t.signature === 'missing') finding('signature-missing', 'The npm registry has no signature for this version');
+      else if (t.signature === 'keys-unavailable') { warnings.push(`Registry signing keys unavailable: ${t.keysError || 'no answer'}`); if (p.failOnUnknownSecurityStatus) finding('unknown-security-status', 'Registry signature could not be verified (signing keys unavailable)'); }
+      if (t.unverifiable && p.verifySignatures) warnings.push('Registry signature and provenance not checked: not the public npm registry');
+      if (t.downgrade) finding('provenance-downgrade', `${n.name}@${t.downgrade} was published with provenance (built by CI from its source); this version has none. A hand-published version after CI releases is how stolen tokens are used.`);
+      if (t.young) finding('release-age', `Published ${t.ageHours} hour${t.ageHours === 1 ? '' : 's'} ago; your policy waits ${p.minimumReleaseAgeHours} hours (security.minimumReleaseAgeHours)${t.suggest ? `. Older version: kreft add ${n.name}@${t.suggest}` : ''}`);
+      if (t.ageUnknown) warnings.push('Publish date unknown: release age not checked');
+    }
+    const typo = checks?.typos?.get(n.location);
+    if (typo) {
+      if (rules.listCovers(p.allowedPackages, n.name, n.version)) warnings.push(`Name looks like ${typo}; allowed by security.allowedPackages`);
+      else finding('typosquat', `"${n.name}" looks like the popular package "${typo}". Did you mean kreft add ${typo}? If ${n.name} is really what you want: kreft add --allow-package ${n.name}`);
     }
     const advisory = audit?.vulnerabilities?.[n.name];
     if (advisory && (!Array.isArray(advisory.nodes) || advisory.nodes.includes(n.location))) {
@@ -60,7 +78,24 @@ function evaluate(lock, metadata, audit, p, judged = null) {
     }
     return { ...n, tier: violations.length ? 'blocked' : tier, classification: violations.length ? 'Blocked' : tier === 2 ? 'Established' : 'Unverified', metadata: m || null, evidence, warnings, violations, ...(judged && !judged.has(n.location) ? { existing: true, existingFindings: existingFindings.map(v => v.code) } : {}) };
   });
-  return { schemaVersion: 1, createdAt: new Date().toISOString(), policy: p, packages, allowed: packages.every(n => !n.violations.length), limitations: ['No complete malware detection or source-code review', 'Provenance is unverified; Trusted is never assigned', 'Suspicious dependency changes require comparison and manual review', 'Optional packages not installed on this platform remain in the reviewed lock graph'] };
+  return { schemaVersion: 1, createdAt: new Date().toISOString(), policy: p, packages, allowed: packages.every(n => !n.violations.length), limitations: ['The code scan is a heuristic: it finds known malicious behavior, not every possible one', 'Provenance attestations are checked for presence and history, not their Sigstore certificates; Trusted is never assigned', 'Optional packages not installed on this platform remain in the reviewed lock graph'] };
+}
+// the code scan's findings for the new packages: a "block" finding blocks, unless the exact version is in trustedCodeFindings
+function applyScan(report, results, p) {
+  for (const n of report.packages) {
+    const found = results.get(n.location);
+    if (!found) continue;
+    n.scan = found;
+    const trusted = rules.listCovers(p.trustedCodeFindings, n.name, n.version);
+    for (const f of found) {
+      const text = `${f.rule}${f.file ? ` in ${f.file}` : ''}: ${f.detail}`;
+      if (f.level === 'block' && !trusted) n.violations.push({ code: 'suspicious-code', detail: text });
+      else n.warnings.push(`Code scan${f.level === 'block' ? ' (accepted by security.trustedCodeFindings)' : ''}: ${text}`);
+    }
+    if (n.violations.length) { n.tier = 'blocked'; n.classification = 'Blocked'; }
+  }
+  report.allowed = report.packages.every(n => !n.violations.length);
+  return report;
 }
 function render(report) {
   return `${report.status === 'cancelled' ? 'DISALLOWED' : report.allowed ? 'APPROVED' : 'BLOCKED'} — Kreft package security\n` + report.packages.map(n => `${n.name}@${n.version} [${n.location}] ${n.classification}\n` + n.violations.map(v => `  BLOCK ${v.code}: ${typeof v.detail === 'string' ? v.detail : JSON.stringify(v.detail)}`).join('\n') + '\n' + n.warnings.map(w => `  WARNING ${w}`).join('\n')).join('\n') + '\n' + report.limitations.join('\n') + '\n';
@@ -116,12 +151,12 @@ function renderStatus(report) {
     const why = report.packages.filter(n => n.violations.length);
     for (const n of why.slice(0, 5)) for (const v of n.violations.slice(0, 1)) {
       const detail = typeof v.detail === 'string' ? v.detail : (v.detail && v.detail.severity ? `${v.detail.severity} advisory` : JSON.stringify(v.detail));
-      lines.push(`  ✖ ${n.name}@${n.version}  ${v.code}: ${detail.length > 110 ? detail.slice(0, 109) + '…' : detail}`);
+      lines.push(`  ✖ ${n.name}@${n.version}  ${v.code}: ${detail.length > 240 ? detail.slice(0, 239) + '…' : detail}`);
     }
     if (why.length > 5) lines.push(`  …and ${why.length - 5} more blocked (run again with --verbose)`);
   }
   if (report.existingWithFindings) lines.push(`Note: ${report.existingWithFindings} package${report.existingWithFindings === 1 ? '' : 's'} already in your project ${report.existingWithFindings === 1 ? 'has' : 'have'} security findings. ${report.existingWithFindings === 1 ? 'It does' : 'They do'} not block this install. Run with --verbose to see ${report.existingWithFindings === 1 ? 'it' : 'them'}.`);
-  if (report.status === 'installed' && report.skippedScripts && report.skippedScripts.length) lines.push(`Install scripts were not run (by design) for: ${report.skippedScripts.slice(0, 6).join(', ')}${report.skippedScripts.length > 6 ? ', …' : ''}. If one of them does not work, review it and run:  npm rebuild <name>`);
+  if (report.status === 'installed' && report.skippedScripts && report.skippedScripts.length) lines.push(`Install scripts were not run (by design) for: ${report.skippedScripts.slice(0, 6).join(', ')}${report.skippedScripts.length > 6 ? ', …' : ''}. If one of them needs its script, allow it for this exact version:  kreft install --allow-script <name@version>`);
   if (report.status === 'installed') lines.push('Installed successfully.');
   if (report.status === 'cancelled') lines.push('Installation cancelled.');
   if (report.error) lines.push(`Installation failed: ${report.error}`);
@@ -133,6 +168,12 @@ function insideProject(project, target) {
   const base = real(project);
   const t = real(target);
   return t.startsWith(base + path.sep);
+}
+// npm rebuild runs the lifecycle scripts of one package (scripts on, only for it)
+function runScripts(project, n, injected = {}) {
+  const env = { ...process.env };
+  delete env.npm_config_ignore_scripts;
+  return (injected.run || runSync)('npm', ['rebuild', '--foreground-scripts', n.name], { cwd: project, encoding: 'utf8', timeout: 600000, env });
 }
 async function install(targets, options = {}, injected = {}) {
   const progress = message => { if (options.progress) options.progress(message); };
@@ -214,7 +255,16 @@ async function install(targets, options = {}, injected = {}) {
     }
     // Judge what is being installed: the requested packages and the new packages they bring. What the project already had is only reported.
     const judged = scope.judgedLocations(lock, { requested: requested.map(r => r.name), manifest, previousLock: previousLock ? JSON.parse(previousLock) : null });
-    report = evaluate(lock, metadata, audit, p, judged);
+    // registry signatures, provenance history and release age (tests without a registry skip them)
+    const registry = injected.registry || (injected.run ? null : require('./trust.js').npmRegistry());
+    let trust = null;
+    if (registry && (p.verifySignatures || p.blockProvenanceDowngrade || p.minimumReleaseAgeHours > 0)) {
+      progress('Verifying registry signatures, provenance history and release age...');
+      trust = await require('./trust.js').review({ graph, metadata, judged, p, registry, now: injected.now || Date.now(), progress });
+    }
+    const typos = new Map();
+    if (p.checkTyposquats) for (const r of requested) { const like = require('./typosquat.js').similar(r.name); if (like) typos.set(`node_modules/${r.name}`, like); }
+    report = evaluate(lock, metadata, audit, p, judged, { trust, typos });
     report.judgedCount = judged.size;
     const existingWithFindings = report.packages.filter(n => n.existing && n.existingFindings && n.existingFindings.length).length;
     report.existingWithFindings = existingWithFindings;
@@ -278,6 +328,18 @@ async function install(targets, options = {}, injected = {}) {
       const section = options.dev ? 'devDependencies' : 'dependencies';
       if (stagedManifest[section]?.[r.name] !== n.version) throw Error(`Requested dependency is not pinned exactly: ${r.name}`);
     }
+    // read the files of the new packages in the staging folder, before they reach the project
+    if (p.codeScan) {
+      progress('Scanning the code of the new packages...');
+      const results = new Map();
+      for (const n of graph) if (judged.has(n.location) && hidden.packages?.[n.location]) results.set(n.location, require('./scan.js').scanPackage(path.join(stage, n.location)));
+      applyScan(report, results, p);
+      if (!report.allowed) {
+        report.status = 'blocked';
+        progress('Code scan: installation blocked.');
+        return report;
+      }
+    }
     if (!fs.readFileSync(manifestPath).equals(original) || (previousLock ? !fs.existsSync(lockPath) || !fs.readFileSync(lockPath).equals(previousLock) : fs.existsSync(lockPath))) throw Error('Project manifest or lockfile changed during security review; retry');
     const modules = path.join(project, 'node_modules');
     const backup = path.join(project, `.kreft-node-modules-${process.pid}-${Date.now()}`);
@@ -297,6 +359,19 @@ async function install(targets, options = {}, injected = {}) {
     }
     if (moved) fs.rmSync(backup, { recursive: true, force: true });
     report.status = 'installed';
+    // install scripts you allowed, for these exact bytes (security.allowScripts): run now, one package at a time
+    report.ranScripts = [];
+    for (const n of graph) {
+      if (!n.hasInstallScript || !judged.has(n.location) || !hidden.packages?.[n.location]) continue;
+      const allowed = p.allowScripts[`${n.name}@${n.version}`];
+      if (!allowed) continue;
+      if (allowed !== n.integrity) { progress(`Not running the install script of ${n.name}@${n.version}: its integrity differs from the one in security.allowScripts.`); continue; }
+      progress(`Running the allowed install script of ${n.name}@${n.version}...`);
+      const r = runScripts(project, n, injected);
+      if (r.status === 0) report.ranScripts.push(`${n.name}@${n.version}`);
+      else progress(`The install script of ${n.name}@${n.version} failed: ${(r.stderr || r.error?.message || '').toString().slice(0, 300)}`);
+    }
+    report.skippedScripts = report.skippedScripts.filter((x) => !report.ranScripts.includes(x));
     progress(`Installed successfully: ${requested.map(r => r.name).join(', ')}`);
     return report;
   } catch (e) {
@@ -322,4 +397,49 @@ async function install(targets, options = {}, injected = {}) {
     }
   }
 }
-module.exports = { install, evaluate, spec, nodes, render, renderCompact, renderStatus };
+/*
+ * kreft install --allow-script name@1.2.3: allow the install script of one exact, installed version. The integrity recorded
+ * is the one in package-lock.json, so the permission is for those bytes only. The package's files are scanned first, and a
+ * blocking finding refuses the permission. Then the script runs once (npm rebuild), and again on later installs of it.
+ */
+async function allowScripts(entries, options = {}, injected = {}) {
+  const project = path.resolve(options.project || '.');
+  const p = policy(require('../kreftjs-config.js').readConfig(project).security);
+  const lockPath = path.join(project, 'package-lock.json');
+  if (!fs.existsSync(lockPath)) throw Error('package-lock.json not found: install the package first (kreft add <name>)');
+  const graph = nodes(read(lockPath));
+  const allow = {}, toRun = [], findings = [];
+  for (const raw of entries) {
+    const r = rules.parseRule(raw);
+    if (!r.version) throw Error(`--allow-script needs an exact version, like ${r.name}@1.2.3: a script is allowed for the bytes you reviewed`);
+    const found = graph.filter((n) => n.name === r.name && n.version === r.version);
+    if (!found.length) throw Error(`${r.text} is not in package-lock.json: install it first (kreft add ${r.text})`);
+    const integrity = found[0].integrity;
+    if (found.some((n) => n.integrity !== integrity)) throw Error(`${r.text} appears with different integrity values in package-lock.json`);
+    for (const n of found) {
+      const dir = path.join(project, n.location);
+      if (!fs.existsSync(path.join(dir, 'package.json'))) continue;
+      const installed = read(path.join(dir, 'package.json'));
+      if (installed.name !== n.name || installed.version !== n.version) throw Error(`${n.location} does not hold ${r.text}: run kreft install again`);
+      const scan = require('./scan.js').scanPackage(dir);
+      findings.push(...scan.map((f) => ({ ...f, package: r.text })));
+      if (scan.some((f) => f.level === 'block') && !rules.listCovers(p.trustedCodeFindings, n.name, n.version)) {
+        throw Error(`the code scan blocks ${r.text}: ${scan.filter((f) => f.level === 'block').map((f) => `${f.rule}${f.file ? ` in ${f.file}` : ''}`).join(', ')}. Its script is not allowed.`);
+      }
+      if (n.hasInstallScript) toRun.push(n);
+    }
+    allow[r.text] = integrity;
+  }
+  const saved = rules.editScripts(project, { allow });
+  const ran = [];
+  if (options.run !== false) {
+    for (const n of toRun) {
+      if (ran.includes(`${n.name}@${n.version}`)) continue;
+      const res = runScripts(project, n, injected);
+      if (res.status !== 0) throw Error(`the install script of ${n.name}@${n.version} failed: ${(res.stderr || res.error?.message || '').toString().slice(0, 300)}`);
+      ran.push(`${n.name}@${n.version}`);
+    }
+  }
+  return { file: saved.file, allowed: Object.keys(allow), ran, findings };
+}
+module.exports = { install, evaluate, allowScripts, applyScan, runScripts, spec, nodes, render, renderCompact, renderStatus };
