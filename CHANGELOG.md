@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.43-beta (not released yet)
+## 0.0.43-beta
 
 - The runtime is also an ES module, `kreftjs.mjs`: `import Kreftjs, { state, app, router } from 'kreftjs'` in bundlers and Node. `require` and `<script src="kreftjs.js">` keep the classic file. The module still sets `window.Kreftjs` and reuses a copy already loaded by a `<script>` tag. It is generated from `kreftjs.js` (`node bin/esm.js`), the named exports are typed in `kreftjs.d.ts`, and `package.json` gains `module`, an `import` condition and an exact `sideEffects` list.
 
