@@ -24,6 +24,8 @@ module.exports = async function add(args = []) {
   --verbose             Show every package as it is checked (default: one line that updates, and a summary)
   --dir <directory>     Project directory
   --yes, -y             Allow installation after checks (required in CI)
+  --allow-new <p@v>     Let one exact version younger than the release-age wait through, this time only
+                        (a young version that fixes a known advisory is let through without it)
   --force, -f           Desktop configuration replacement only
   --no-install          Desktop scaffolding only
 Package rules (remembered decisions; these edit kreftjs.config.json and install nothing):
@@ -62,6 +64,11 @@ Reports: .kreft/security/latest.json and latest.txt`);
         const value = a.includes('=') ? a.slice(flag.length + 1) : args[++i];
         if (!value || value.startsWith('-')) throw Error(`${flag} needs a package, like esbuild@0.21.5`);
         scriptOps[flag === '--allow-script' ? 'allow' : 'forget'].push(value);
+      }
+      else if (a === '--allow-new' || a.startsWith('--allow-new=')) {
+        const value = a.includes('=') ? a.slice('--allow-new='.length) : args[++i];
+        if (!value || value.startsWith('-')) throw Error('--allow-new needs an exact version, like luxon@3.5.1');
+        (options.allowNew = options.allowNew || []).push(value);
       }
       else if (a.startsWith('--dir=')) targetDir = a.slice(6);
       else if (a === '--dir') { targetDir = args[++i]; if (!targetDir || targetDir.startsWith('-')) throw Error('--dir requires a directory'); }

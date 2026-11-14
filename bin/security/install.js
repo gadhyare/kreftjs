@@ -50,7 +50,12 @@ function evaluate(lock, metadata, audit, p, judged = null, checks = null) {
       else if (t.signature === 'keys-unavailable') { warnings.push(`Registry signing keys unavailable: ${t.keysError || 'no answer'}`); if (p.failOnUnknownSecurityStatus) finding('unknown-security-status', 'Registry signature could not be verified (signing keys unavailable)'); }
       if (t.unverifiable && p.verifySignatures) warnings.push('Registry signature and provenance not checked: not the public npm registry');
       if (t.downgrade) finding('provenance-downgrade', `${n.name}@${t.downgrade} was published with provenance (built by CI from its source); this version has none. A hand-published version after CI releases is how stolen tokens are used.`);
-      if (t.young) finding('release-age', `Published ${t.ageHours} hour${t.ageHours === 1 ? '' : 's'} ago; your policy waits ${p.minimumReleaseAgeHours} hours (security.minimumReleaseAgeHours)${t.suggest ? `. Older version: kreft add ${n.name}@${t.suggest}` : ''}`);
+      if (t.young) {
+        const age = `Published ${t.ageHours} hour${t.ageHours === 1 ? '' : 's'} ago, younger than your ${p.minimumReleaseAgeHours}-hour wait`;
+        if (t.securityFix) warnings.push(`${age}, but allowed: it fixes ${t.securityFix.map((a) => `${a.severity} advisory "${a.title}"`).join(', ')} affecting ${t.fixesFrom.join(', ')}. Every other check passed.`);
+        else if (t.allowedNew) warnings.push(`${age}, allowed once with --allow-new. Every other check still applies.`);
+        else finding('release-age', `${age} (security.minimumReleaseAgeHours)${t.suggest ? `. Older version: kreft add ${n.name}@${t.suggest}` : ''}. If you need this version now (an urgent fix): kreft add ${n.name}@${n.version} --allow-new ${n.name}@${n.version}${t.fixCheck ? ` (${t.fixCheck})` : ''}`);
+      }
       if (t.ageUnknown) warnings.push('Publish date unknown: release age not checked');
     }
     const typo = checks?.typos?.get(n.location);
@@ -260,7 +265,11 @@ async function install(targets, options = {}, injected = {}) {
     let trust = null;
     if (registry && (p.verifySignatures || p.blockProvenanceDowngrade || p.minimumReleaseAgeHours > 0)) {
       progress('Verifying registry signatures, provenance history and release age...');
-      trust = await require('./trust.js').review({ graph, metadata, judged, p, registry, now: injected.now || Date.now(), progress });
+      // the versions the project had, to recognise a young version that fixes an advisory of the one you are leaving
+      const previous = new Map();
+      if (previousLock) for (const n of nodes(JSON.parse(previousLock))) previous.set(n.name, [...(previous.get(n.name) || []), n.version]);
+      const allowNew = (options.allowNew || []).map((x) => { const r = rules.parseRule(x); if (!r.version) throw Error(`--allow-new needs an exact version, like ${r.name}@1.2.3`); return r.text; });
+      trust = await require('./trust.js').review({ graph, metadata, judged, p, registry, now: injected.now || Date.now(), progress, previous, allowNew });
     }
     const typos = new Map();
     if (p.checkTyposquats) for (const r of requested) { const like = require('./typosquat.js').similar(r.name); if (like) typos.set(`node_modules/${r.name}`, like); }

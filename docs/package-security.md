@@ -18,7 +18,7 @@ kreft install luxon --check --json
 | Install scripts never run, unless allowed for one exact version **and its bytes** | postinstall malware (Shai-Hulud, the 2025 worm) | opt-in flag | allowlist by name | opt-in flag | allowlist by name | ✔ name + version + integrity |
 | npm registry signature verified (ECDSA, registry keys) | changed tarballs or metadata from a mirror, proxy or attacker | `npm audit signatures`, separate command | — | — | — | ✔ on every install |
 | Provenance downgrade (earlier versions built by CI, this one by hand) | releases made with a stolen token | — | `trustPolicy` | — | — | ✔ |
-| Release age (default: 72 hours) | freshly hijacked versions, usually removed within hours | `--before <date>` by hand | `minimumReleaseAge` (off by default) | `npmMinimalAgeGate` | `minimumReleaseAge` | ✔ on by default, with an older version suggested |
+| Release age (default: 72 hours) | freshly hijacked versions, usually removed within hours | `--before <date>` by hand | `minimumReleaseAge` (off by default) | `npmMinimalAgeGate` | `minimumReleaseAge` | ✔ on by default; a young version that fixes a known advisory goes through, `--allow-new` for one exact version |
 | Typosquatted names (`expres`, `lodahs`, `@type/node`) | look-alike malware | — | — | — | — | ✔ |
 | Code scan of the new packages before they reach `node_modules` | credential stealers, exfiltration, remote-code install scripts, hidden payloads | — | — | — | — | ✔ |
 | Advisories, malware advisories, licenses, tier | known-bad versions | `npm audit` after the fact | `pnpm audit` after the fact | `yarn npm audit` after the fact | `bun audit` after the fact | ✔ before installing |
@@ -125,7 +125,14 @@ The deny and allow lists are empty by default; the entries above illustrate orga
 
 **Provenance downgrade** (`blockProvenanceDowngrade`). When earlier versions of a package were published with a provenance attestation (built and published by CI from its source repository) and the new version has none, it was most likely published by hand, which is how stolen npm tokens are used. Kreft blocks it and names the last version that had provenance. A package that never had provenance is not affected. Kreft checks the attestation's presence and history; it does not verify the Sigstore certificate chain, so Trusted (Tier 1) is still never issued.
 
-**Release age** (`minimumReleaseAgeHours`, default 72; `0` turns it off). A version younger than this is blocked, and the report suggests the newest older version (`kreft add luxon@3.5.0`). Most hijacked versions are found and removed from the registry within hours, so waiting is a strong and simple defence. An urgent fix can be let through by name or exact version in `minimumReleaseAgeExclude`. It applies to the new packages only; what your project already had is not re-judged.
+**Release age** (`minimumReleaseAgeHours`, default 72; `0` turns it off). A version younger than this is blocked, and the report suggests the newest older version (`kreft add luxon@3.5.0`). Most hijacked versions are found and removed from the registry within hours, so waiting is a strong and simple defence.
+
+The wait never keeps you on a vulnerable version:
+
+- **A security fix goes through.** When the young version fixes a known advisory of the version your project has, or of the older version you would get instead, it is allowed, with a warning that names the advisories. Kreft asks the npm advisory database about both versions; if it cannot answer, the wait stays (fail closed).
+- **An urgent fix you know about goes through once:** `kreft add luxon@3.5.1 --allow-new luxon@3.5.1`. Only that exact version, only this time. To keep letting a package through, put its name or exact version in `minimumReleaseAgeExclude`.
+
+Either way the young version still goes through every other check: the registry signature, the provenance history, advisories, the name and the code scan. It applies to the new packages only; what your project already had is not re-judged.
 
 **Typosquats** (`checkTyposquats`). A name you type that is one slip away from a popular package (`expres`, `lodahs`, `crossenv`, `@type/node`, `rnongoose`) is blocked with a "did you mean" hint. If it really is the package you want, `kreft add --allow-package <name>` says so, and the warning stays in the report.
 

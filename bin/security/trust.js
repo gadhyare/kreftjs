@@ -10,6 +10,10 @@
  *                         by hand with a stolen token: the pattern of the 2025 npm worm and account takeovers.
  *   release age           a version younger than security.minimumReleaseAgeHours is refused: most hijacked versions are
  *                         found and removed from the registry within hours, so waiting is a strong, simple defence.
+ *                         Two exceptions, and every other check still applies to them: a young version that FIXES a known
+ *                         advisory of the version you have (or of the older version you would get instead) is allowed, so
+ *                         the wait never keeps you on a vulnerable version; and `--allow-new name@1.2.3` lets one exact
+ *                         version through once, for an urgent fix the advisory database does not know about yet.
  *
  * Only packages from https://registry.npmjs.org are checked against its keys; other registries are reported as
  * not verifiable (warning). The fetch functions are replaceable for tests (injected.registry).
@@ -19,8 +23,9 @@ const rules = require('./rules.js');
 
 const NPM = 'https://registry.npmjs.org';
 
-async function getJson(url, { accept = 'application/json', maxBytes = 32 * 1024 * 1024, timeout = 20000 } = {}) {
-  const res = await fetch(url, { headers: { Accept: accept }, redirect: 'error', signal: AbortSignal.timeout(timeout) });
+async function getJson(url, { accept = 'application/json', maxBytes = 32 * 1024 * 1024, timeout = 20000, body = null } = {}) {
+  const res = await fetch(url, body ? { method: 'POST', headers: { Accept: accept, 'Content-Type': 'application/json' }, body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeout) }
+    : { headers: { Accept: accept }, redirect: 'error', signal: AbortSignal.timeout(timeout) });
   if (!res.ok) throw Error(`${url}: HTTP ${res.status}`);
   const reader = res.body.getReader();
   const chunks = []; let size = 0;
@@ -40,6 +45,8 @@ function npmRegistry() {
   return {
     keys: () => (keys = keys || getJson(`${NPM}/-/npm/v1/keys`).then((r) => r.keys || [])),
     packument: (name) => getJson(`${NPM}/${name.replace('/', '%2f')}`, { accept: 'application/vnd.npm.install-v1+json' }),
+    // { name: [versions] } -> { name: [advisories that affect any of those versions] }
+    advisories: (versions) => getJson(`${NPM}/-/npm/v1/security/advisories/bulk`, { body: versions }),
   };
 }
 
@@ -103,7 +110,7 @@ function olderSuggestion(m, cutoff) {
  * Returns Map("name@version" -> { signature, keyid, provenance, downgrade, ageHours, young, suggest, unverifiable }).
  * Signatures are checked for every package; provenance and release age for the packages this installation judges.
  */
-async function review({ graph, metadata, judged, p, registry, now = Date.now(), progress = () => {} }) {
+async function review({ graph, metadata, judged, p, registry, now = Date.now(), progress = () => {}, previous = new Map(), allowNew = [] }) {
   const out = new Map();
   let keys = null, keysError = null;
   if (p.verifySignatures && graph.some((n) => fromNpm(n.resolved))) {
@@ -137,13 +144,46 @@ async function review({ graph, metadata, judged, p, registry, now = Date.now(), 
         if (Number.isNaN(published)) t.ageUnknown = true;
         else {
           t.ageHours = Math.max(0, Math.floor((now - published) / 3600000));
-          if (published > cutoff) { t.young = true; t.suggest = olderSuggestion(m, cutoff); }
+          if (published > cutoff) {
+            t.young = true; t.suggest = olderSuggestion(m, cutoff);
+            if (rules.listCovers(allowNew, n.name, n.version)) t.allowedNew = true;
+          }
         }
       }
     }
     out.set(key, t);
   }
+  await securityFixes(graph, out, previous, registry, progress);
   return out;
+}
+
+// A young version that fixes an advisory of the version you have, or of the older version you would get instead, is let
+// through: the wait must never keep you on a vulnerable version. If the advisory service cannot answer, the wait stays.
+async function securityFixes(graph, out, previous, registry, progress) {
+  const young = [];
+  for (const n of graph) {
+    const t = out.get(`${n.name}@${n.version}`);
+    if (!t || !t.young || t.allowedNew || young.some((y) => y.t === t)) continue;
+    const olds = [...new Set([...(previous.get(n.name) || []), t.suggest].filter((v) => v && v !== n.version))];
+    if (olds.length) young.push({ n, t, olds });
+  }
+  if (!young.length || !registry.advisories) return;
+  progress('Checking whether the new versions fix known advisories...');
+  const before = {}, after = {};
+  for (const { n, olds } of young) { before[n.name] = [...new Set([...(before[n.name] || []), ...olds])]; after[n.name] = [...new Set([...(after[n.name] || []), n.version])]; }
+  let oldAdv, newAdv;
+  try { [oldAdv, newAdv] = await Promise.all([registry.advisories(before), registry.advisories(after)]); } catch (e) {
+    for (const { t } of young) t.fixCheck = `advisory service unavailable (${e.message})`;
+    return;
+  }
+  for (const { n, t, olds } of young) {
+    const still = new Set(((newAdv && newAdv[n.name]) || []).map((a) => a.id));
+    const fixed = ((oldAdv && oldAdv[n.name]) || []).filter((a) => a && !still.has(a.id));
+    if (fixed.length) {
+      t.securityFix = fixed.slice(0, 5).map((a) => ({ id: a.id, title: a.title, severity: a.severity, url: a.url, vulnerable: a.vulnerable_versions }));
+      t.fixesFrom = olds;
+    }
+  }
 }
 
 module.exports = { review, verifySignature, provenanceDowngrade, olderSuggestion, npmRegistry, fromNpm, NPM };
