@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.44-beta (unreleased)
+## 0.0.44-beta
 
 - Real-time broadcasting, built in with no dependency: a WebSocket server (RFC 6455) on the same port as your app, with Server-Sent Events as fallback. Events with `broadcastOn()` reach the browsers on their channels when you `await event(...)`; `broadcast(e).toOthers(req)` skips the sender; `Broadcast.to('news').emit(...)` needs no class. Private and presence channels are authorized in `routes/channels.js` through `POST /api/broadcasting/auth`, which runs your `auth` middleware (session cookie + XSRF, or an API token) and answers with an HMAC token bound to one socket and one channel. Presence channels list who is here (`here`, `joining`, `leaving`), clients can whisper, and notifications have a `broadcast` channel. `BROADCAST_CONNECTION=redis` shares events and presence across processes and servers through Redis pub/sub.
 - In the browser: `Kreftjs.channel(name)`, `Kreftjs.private(name)`, `Kreftjs.presence(name)` with `.listen()`, `.notification()`, `.whisper()`, `.here()`, `.members`; `Kreftjs.echo.state` says whether it is connected. It reconnects by itself (backoff with jitter, and when the network comes back), joins its channels again, falls back to SSE, and `Kreftjs.api` sends `X-Socket-ID`. Typed in `kreftjs.d.ts`; `kreftjs.mjs` exports them.
