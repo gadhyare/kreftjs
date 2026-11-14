@@ -2,45 +2,135 @@
  * edge.css: the look of the edge components (top bar, bottom bar, sheets, dialogs …).
  * Change the colours here, or per bar from code:  edge.setTop({ bg: '#111', color: '#fff' })  /  <edge-top-bar bg="#111">
  * Every value falls back to your ui.css colours, so dark mode follows by itself.
+ *
+ * The tokens, in order: colour, type, radius, spacing, shadow, motion, the bars, the splash.
+ * Every component reads them, so one change here changes the whole app.
  */
 :root {
-  --edge-bg: var(--background, #ffffff);
-  --edge-fg: var(--foreground, #09090b);
-  --edge-muted: var(--muted, #71717a);
-  --edge-surface: var(--accent, #f4f4f5);
-  --edge-card: var(--card, #ffffff);
+  /* ---- colour ---- */
+  --edge-bg: var(--background, #ffffff);            /* the page */
+  --edge-fg: var(--foreground, #09090b);            /* text */
+  --edge-muted: var(--muted, #71717a);              /* quieter text */
+  --edge-surface: var(--accent, #f4f4f5);           /* a soft fill: chips, tonal buttons, tracks */
+  --edge-surface-strong: var(--accent-strong, #e4e4e7);
+  --edge-card: var(--card, #ffffff);                /* cards and fields */
+  --edge-raised: var(--card, #ffffff);              /* what floats over the page: sheets, dialogs, menus, the drawer */
   --edge-border: var(--border, #e4e4e7);
   --edge-accent: #2563eb;
   --edge-on-accent: #ffffff;
   --edge-danger: #dc2626;
   --edge-success: #16a34a;
   --edge-warning: #d97706;
+  --edge-accent-soft: rgba(37, 99, 235, .12);       /* the tints behind accent, danger, success and warning text */
+  --edge-danger-soft: rgba(220, 38, 38, .12);
+  --edge-success-soft: rgba(22, 163, 74, .14);
+  --edge-warning-soft: rgba(217, 119, 6, .14);
+  --edge-press: rgba(120, 120, 128, .16);           /* laid over anything while a finger is on it */
+  --edge-scrim: rgba(0, 0, 0, .45);                 /* the dark layer behind sheets and dialogs */
+  --edge-ring: var(--edge-accent);                  /* the keyboard focus ring */
+
+  /* ---- type ---- */
+  --edge-font: inherit;
+  --edge-text-xs: 12px;
+  --edge-text-sm: 14px;
+  --edge-text-md: 16px;
+  --edge-text-lg: 20px;
+  --edge-text-xl: 26px;
+  --edge-text-2xl: 34px;
+
+  /* ---- radius ---- */
+  --edge-radius-sm: 10px;
   --edge-radius: 14px;
+  --edge-radius-lg: 20px;
+  --edge-radius-xl: 28px;
+  --edge-radius-full: 999px;
+
+  /* ---- spacing ---- */
+  --edge-space-1: 4px;
+  --edge-space-2: 8px;
+  --edge-space-3: 12px;
+  --edge-space-4: 16px;
+  --edge-space-5: 24px;
+  --edge-space-6: 32px;
   --edge-tap: 44px;               /* the smallest thing a finger should have to hit */
 
-  /* top bar */
+  /* ---- shadow: 1 a card, 2 a floating button or bar, 3 a sheet, dialog or menu ---- */
+  --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .08);
+  --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
+  --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .08);
+
+  /* ---- motion ---- */
+  --edge-fast: .12s;              /* a press, a colour change */
+  --edge-normal: .22s;            /* things that slide or grow */
+  --edge-slow: .36s;              /* sheets, the drawer, pages */
+  --edge-ease: cubic-bezier(.2, .8, .2, 1);
+  --edge-spring: cubic-bezier(.3, 1.4, .6, 1);
+
+  /* ---- top bar ---- */
   --edge-top-bg: var(--edge-bg);
   --edge-top-fg: var(--edge-fg);
   --edge-top-border: var(--edge-border);
   --edge-top-height: 56px;
-  /* bottom bar */
+  --edge-top-large: 52px;         /* the room the large title takes under the bar */
+  /* ---- bottom bar ---- */
   --edge-bottom-bg: var(--edge-bg);
   --edge-bottom-fg: var(--edge-muted);
-  --edge-bottom-active: var(--edge-fg);
-  --edge-bottom-indicator: rgba(127, 127, 127, 0.22);   /* a see-through grey: the icon stays readable on a light or a dark bar */
+  --edge-bottom-active: var(--edge-accent);
+  --edge-bottom-indicator: var(--edge-accent-soft);   /* the pill behind the active icon */
   --edge-bottom-border: var(--edge-border);
   --edge-bottom-height: 64px;
-  /* animated splash */
+  /* ---- animated splash ---- */
   --edge-splash-bg: var(--edge-bg);
   --edge-splash-fg: var(--edge-fg);
   --edge-splash-logo: 96px;
 }
 
+/* dark: the colours ui.css does not have */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --edge-raised: var(--accent, #18181b);
+    --edge-accent: #3b82f6;
+    --edge-danger: #ef4444;
+    --edge-success: #22c55e;
+    --edge-warning: #f59e0b;
+    --edge-accent-soft: rgba(59, 130, 246, .2);
+    --edge-danger-soft: rgba(239, 68, 68, .2);
+    --edge-success-soft: rgba(34, 197, 94, .2);
+    --edge-warning-soft: rgba(245, 158, 11, .2);
+    --edge-press: rgba(160, 160, 170, .2);
+    --edge-scrim: rgba(0, 0, 0, .62);
+    --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+    --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .5);
+    --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .6);
+  }
+}
+:root[data-theme="dark"], [data-theme="dark"], html.dark, .dark {
+  --edge-raised: var(--accent, #18181b);
+  --edge-accent: #3b82f6;
+  --edge-danger: #ef4444;
+  --edge-success: #22c55e;
+  --edge-warning: #f59e0b;
+  --edge-accent-soft: rgba(59, 130, 246, .2);
+  --edge-danger-soft: rgba(239, 68, 68, .2);
+  --edge-success-soft: rgba(34, 197, 94, .2);
+  --edge-warning-soft: rgba(245, 158, 11, .2);
+  --edge-press: rgba(160, 160, 170, .2);
+  --edge-scrim: rgba(0, 0, 0, .62);
+  --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
+  --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .5);
+  --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .6);
+}
+
+/* people who asked for less motion: nothing slides, things just appear */
+@media (prefers-reduced-motion: reduce) {
+  :root { --edge-fast: 0s; --edge-normal: 0s; --edge-slow: 0s; }
+}
+
 /* ---- an app screen: the bars stay where they are, only the middle scrolls ---- */
 html.edge-app, body.edge-app { height: 100%; overflow: hidden; overscroll-behavior: none; margin: 0; padding: 0; }
-body.edge-app { position: fixed; inset: 0; width: 100%; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation; }
-body.edge-app :where(input, textarea, [contenteditable], .edge-selectable) { -webkit-user-select: text; user-select: text; }
-body.edge-app :where(button, a, [role="button"], .edge-pressable) { -webkit-user-select: none; user-select: none; }
+body.edge-app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation; -webkit-font-smoothing: antialiased; }
+body.edge-app input, body.edge-app textarea, body.edge-app [contenteditable], body.edge-app .edge-selectable { -webkit-user-select: text; user-select: text; }
+body.edge-app button, body.edge-app a, body.edge-app [role="button"], body.edge-app .edge-pressable { -webkit-user-select: none; user-select: none; }
 
 .edge-safe-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -56,9 +146,16 @@ body.edge-app :where(button, a, [role="button"], .edge-pressable) { -webkit-user
 .edge-fill { width: 100%; height: 100%; }
 .edge-pad { padding: 16px; } .edge-pad-sm { padding: 8px; } .edge-pad-lg { padding: 24px; }
 .edge-gap-sm { gap: 4px; } .edge-gap-lg { gap: 16px; }
+.edge-page { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 24px; }                 /* a page: padding, and room between its parts */
 .edge-card { background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius); padding: 16px; }
+.edge-card-raised { border-color: transparent; box-shadow: var(--edge-shadow-2); }                        /* with edge-card: a shadow instead of a line */
+.edge-section-title { margin: 8px 4px 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--edge-muted); }
+.edge-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--edge-accent-soft); color: var(--edge-accent); font-weight: 700; object-fit: cover; }
+.edge-skeleton { border-radius: 8px; color: transparent; background: var(--edge-surface) linear-gradient(90deg, transparent, var(--edge-press), transparent) no-repeat; background-size: 200% 100%; animation: edge-shimmer 1.4s linear infinite; }   /* a grey box that shimmers while the real thing loads */
+@keyframes edge-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 .edge-round { border-radius: 999px; }
 .edge-muted { color: var(--edge-muted); }
+.edge-accent { color: var(--edge-accent); }
 .edge-bold { font-weight: 700; }
 .edge-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edge-hide { display: none !important; }
@@ -69,48 +166,60 @@ body.edge-app :where(button, a, [role="button"], .edge-pressable) { -webkit-user
 .edge-top { top: 0; } .edge-bottom { bottom: 0; } .edge-left { left: 0; } .edge-right { right: 0; }
 .edge-top-right { top: 0; right: 0; } .edge-top-left { top: 0; left: 0; }
 .edge-bottom-right { bottom: 0; right: 0; } .edge-bottom-left { bottom: 0; left: 0; }
-.edge-cover { inset: 0; }
+/* the same corners by reading direction: start is the left in English and the right in Arabic */
+.edge-start, .edge-top-start, .edge-bottom-start { left: 0; } .edge-end, .edge-top-end, .edge-bottom-end { right: 0; }
+.edge-top-start, .edge-top-end { top: 0; } .edge-bottom-start, .edge-bottom-end { bottom: 0; }
+[dir="rtl"] .edge-start, [dir="rtl"] .edge-top-start, [dir="rtl"] .edge-bottom-start { left: auto; right: 0; }
+[dir="rtl"] .edge-end, [dir="rtl"] .edge-top-end, [dir="rtl"] .edge-bottom-end { right: auto; left: 0; }
+.edge-cover { top: 0; right: 0; bottom: 0; left: 0; }
 .edge-z1 { z-index: 10; } .edge-z2 { z-index: 20; } .edge-z3 { z-index: 30; }
 .edge-safe-top { padding-top: var(--edge-safe-top, 0px); } .edge-safe-bottom { padding-bottom: var(--edge-safe-bottom, 0px); }
+@media (prefers-reduced-motion: reduce) { .edge-skeleton { animation: none; } }
 
 /* ---- layers: dialogs, action sheets, toasts (made by Kreftjs.native.dialog) ---- */
-.edge-layer { position: fixed; inset: 0; z-index: 1000; display: flex; background: rgba(0, 0, 0, 0); transition: background .18s ease; }
-.edge-layer.on { background: rgba(0, 0, 0, .45); }
+.edge-layer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; display: flex; background: rgba(0, 0, 0, 0); transition: background var(--edge-normal) ease; }
+.edge-layer.on { background: var(--edge-scrim); }
 .edge-dialog-layer { align-items: center; justify-content: center; padding: 24px; }
-.edge-dialog { width: 100%; max-width: 340px; background: var(--edge-card); color: var(--edge-fg); border-radius: 18px; padding: 20px; transform: scale(.94); opacity: 0; transition: transform .18s ease, opacity .18s ease; }
+.edge-dialog { width: 100%; max-width: 340px; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border-radius: var(--edge-radius-xl); padding: 24px 20px 16px; box-shadow: var(--edge-shadow-3); transform: scale(.92); opacity: 0; transition: transform var(--edge-normal) var(--edge-spring), opacity var(--edge-normal) ease; }
 .edge-layer.on .edge-dialog { transform: none; opacity: 1; }
-.edge-dialog-title { margin: 0 0 6px; font-size: 18px; }
-.edge-dialog-text { margin: 0 0 16px; color: var(--edge-muted); line-height: 1.45; white-space: pre-wrap; }
-input.edge-dialog-input { width: 100%; box-sizing: border-box; margin: 0 0 16px; padding: 10px 12px; min-height: var(--edge-tap); font-size: 16px; border: 1px solid var(--edge-border); border-radius: 10px; background: var(--edge-bg); color: var(--edge-fg); }
-.edge-dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
-button.edge-dialog-btn { min-height: var(--edge-tap); padding: 0 18px; font-size: 15px; font-weight: 600; border: 1px solid var(--edge-border); border-radius: 12px; background: var(--edge-surface); color: var(--edge-fg); }
-button.edge-dialog-btn.primary { background: var(--edge-accent); border-color: var(--edge-accent); color: var(--edge-on-accent); }
-button.edge-dialog-btn.primary.danger { background: var(--edge-danger); border-color: var(--edge-danger); }
+.edge-dialog-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.edge-dialog-text { margin: 0 0 20px; color: var(--edge-muted); font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+input.edge-dialog-input { width: 100%; box-sizing: border-box; margin: 0 0 20px; padding: 10px 14px; min-height: 48px; font-size: 16px; border: 1.5px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-bg); color: var(--edge-fg); outline: 0; }
+input.edge-dialog-input:focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
+.edge-dialog-actions { display: flex; gap: 8px; }
+button.edge-dialog-btn { flex: 1 1 0; min-height: 46px; padding: 0 16px; font-size: 16px; font-weight: 600; border: 0; border-radius: var(--edge-radius); background: var(--edge-surface); color: var(--edge-fg); transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease; }
+button.edge-dialog-btn:active { transform: scale(.97); opacity: .85; }
+button.edge-dialog-btn.primary { background: var(--edge-accent); color: var(--edge-on-accent); }
+button.edge-dialog-btn.primary.danger { background: var(--edge-danger); color: #fff; }
 .edge-sheet-layer { align-items: flex-end; justify-content: center; }
-.edge-action-sheet { width: 100%; max-width: 520px; box-sizing: border-box; padding: 8px 8px calc(8px + var(--edge-safe-bottom, 0px)); background: var(--edge-card); border-radius: 18px 18px 0 0; transform: translateY(100%); transition: transform .22s ease; }
+.edge-action-sheet { width: 100%; max-width: 520px; box-sizing: border-box; padding: 8px 12px calc(12px + var(--edge-safe-bottom, 0px)); background: var(--edge-raised); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); transform: translateY(100%); transition: transform var(--edge-slow) var(--edge-ease); }
+.edge-action-sheet::before { content: ''; display: block; width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: var(--edge-surface-strong); }
 .edge-layer.on .edge-action-sheet { transform: none; }
-.edge-sheet-title { margin: 8px 12px; text-align: center; font-size: 13px; color: var(--edge-muted); }
-button.edge-sheet-btn { display: block; width: 100%; min-height: 52px; font-size: 17px; border: 0; border-top: 1px solid var(--edge-border); background: transparent; color: var(--edge-fg); }
+.edge-sheet-title { margin: 6px 12px 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--edge-muted); }
+button.edge-sheet-btn { display: block; width: 100%; min-height: 54px; padding: 0 16px; font-size: 17px; font-weight: 500; text-align: center; border: 0; border-radius: var(--edge-radius); background: transparent; color: var(--edge-fg); }
+button.edge-sheet-btn:active { background: var(--edge-press); }
 button.edge-sheet-btn.danger { color: var(--edge-danger); }
-button.edge-sheet-btn.cancel { margin-top: 8px; border: 0; border-radius: 12px; background: var(--edge-surface); font-weight: 700; }
-.edge-toasts { position: fixed; left: 0; right: 0; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 12px); z-index: 1100; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+button.edge-sheet-btn.cancel { margin-top: 8px; background: var(--edge-surface); font-weight: 700; }
+.edge-toasts { position: fixed; left: 0; right: 0; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 16px); z-index: 1100; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .edge-toasts.top { bottom: auto; top: calc(var(--edge-top-height) + var(--edge-safe-top, 0px) + 12px); }
-.edge-toast { max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px; background: var(--edge-fg); color: var(--edge-bg); font-size: 14px; opacity: 0; transform: translateY(8px); transition: opacity .2s ease, transform .2s ease; }
-.edge-toast.on { opacity: 1; transform: none; }
+.edge-toast { max-width: calc(100% - 32px); box-sizing: border-box; padding: 12px 18px; border-radius: var(--edge-radius-full); background: var(--edge-fg); color: var(--edge-bg); font-size: 14px; font-weight: 600; box-shadow: var(--edge-shadow-2); opacity: 0; transform: translateY(12px) scale(.96); transition: opacity var(--edge-normal) ease, transform var(--edge-normal) var(--edge-spring); }
+.edge-toasts.top .edge-toast { transform: translateY(-12px) scale(.96); }
+.edge-toast.on, .edge-toasts.top .edge-toast.on { opacity: 1; transform: none; }
 .edge-toast.success { background: var(--edge-success); color: #fff; } .edge-toast.error { background: var(--edge-danger); color: #fff; }
-@media (prefers-reduced-motion: reduce) { .edge-layer, .edge-dialog, .edge-action-sheet, .edge-toast { transition: none; } }
 
-/* ---- keep the starter ui.css (which styles every button, input and select) from leaking into the components ---- */
-button[data-edge] { display: inline-block; height: auto; min-height: 0; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; white-space: normal; box-shadow: none; transition: none; justify-content: normal; align-items: normal; user-select: none; -webkit-user-select: none; }
-button[data-edge]:hover { background: transparent; color: inherit; }
-button[data-edge]:active { transform: none; }
+/* ---- keep the starter ui.css (which styles every button, input and select) from leaking into the components ----
+   "html button[data-edge]" is a little stronger than ui.css's "button:hover", and a little weaker than a component's own class,
+   so a component's colours hold while a finger or a mouse is on it. */
+html button[data-edge] { display: inline-block; height: auto; min-height: 0; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; white-space: normal; box-shadow: none; transform: none; transition: none; justify-content: normal; align-items: normal; user-select: none; -webkit-user-select: none; cursor: pointer; }
+html button[data-edge]:disabled { cursor: default; }
 input[data-edge], select[data-edge], textarea[data-edge] { height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; box-shadow: none; transition: none; }
 input[data-edge]:focus-visible, select[data-edge]:focus-visible, textarea[data-edge]:focus-visible { border: 0; box-shadow: none; background: transparent; outline: none; }
-button[data-edge]:focus-visible { outline: 2px solid var(--edge-accent); outline-offset: 2px; }
+button[data-edge]:focus { outline: 0; }
+button[data-edge]:focus-visible { outline: 2px solid var(--edge-ring); outline-offset: 2px; }
 
 /* ---- the animated splash screen: covers the app while it starts, then fades away (phone and desktop app; the browser skips it) ----
    Choose the animation with data-anim on #edge-splash in index.html: pulse (default), zoom, rise or none. Colours: --edge-splash-bg / --edge-splash-fg. */
-.edge-splash { display: none; position: fixed; inset: 0; z-index: 2000; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--edge-splash-bg); color: var(--edge-splash-fg); opacity: 1; transition: opacity .35s ease, transform .35s ease; }
+.edge-splash { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2000; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--edge-splash-bg); color: var(--edge-splash-fg); opacity: 1; transition: opacity .35s ease, transform .35s ease; }
 html.platform-android .edge-splash, html.platform-ios .edge-splash, html.platform-electron .edge-splash, .edge-splash[data-web="true"] { display: flex; }
 .edge-splash.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
 .edge-splash-logo { width: var(--edge-splash-logo); height: var(--edge-splash-logo); object-fit: contain; }

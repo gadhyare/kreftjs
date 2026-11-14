@@ -64,3 +64,18 @@ test('build: scripts and style sheets get a hash in their address, so a host cac
     assert.notStrictEqual(hashes2['app.js'], hashes['app.js'], 'a changed page gets a new app.js address');
   } finally { fs.rmSync(a.dir, { recursive: true, force: true }); }
 });
+
+test('build: .htaccess keeps hashed files for a year, never index.html, and asks for https next time', () => {
+  const { dir, out } = site();
+  try {
+    const rules = fs.readFileSync(path.join(out, '.htaccess'), 'utf8');
+    assert.match(rules, /RewriteCond %\{QUERY_STRING\} \(\^\|&\)v=\[0-9a-f\]\{6,\}\n  RewriteRule \.\* - \[E=KREFT_HASHED:1\]/);
+    assert.match(rules, /Header set Cache-Control "public, max-age=31536000, immutable" env=KREFT_HASHED/);
+    assert.match(rules, /Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS/);
+    assert.match(rules, /<FilesMatch "\^index\\\.html\$">\n    Header set Cache-Control "no-cache"/, 'index.html still always revalidates');
+    assert.doesNotMatch(rules, /<If /, '<If> would be an error on Apache 2.2');
+    assert.doesNotMatch(rules, /includeSubDomains|preload/, 'HSTS is for this host only');
+    // the marker rule comes before the rule that stops on index.html, so every file is marked
+    assert.ok(rules.indexOf('KREFT_HASHED:1') < rules.indexOf('RewriteRule ^index'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -1,16 +1,23 @@
 <!-- A dropdown that opens the phone's own picker. <edge-select k-model="country" label="Country" options={['Somalia', 'Kenya']} placeholder="Choose…"></edge-select>
-     options: [{ label, value }] or plain strings      label   placeholder   hint   error   disabled -->
+     options: [{ label, value, disabled }] or plain strings      label   placeholder   hint   error   disabled   required
+     icon (at the start)      variant: outline | filled -->
 prop modelValue = ''
 prop options = []
 prop label = ''
 prop placeholder = ''
 prop hint = ''
 prop error = ''
+prop icon = ''
+prop variant = 'outline'
 prop disabled = false
+prop required = false
 event update:modelValue
 
+state focused = false
+
 derive list = options.map((o) => (typeof o === 'object' ? o : { label: String(o), value: o }))
-derive cls = 'sel' + (error ? ' bad' : '') + (disabled ? ' off' : '')
+derive blank = modelValue === '' || modelValue === null || modelValue === undefined
+derive cls = 'sel k-' + variant + (error ? ' bad' : '') + (disabled ? ' off' : '') + (focused ? ' focus' : '') + (blank ? ' none' : '')
 
 action change(e) {
   const o = list[e.target.selectedIndex - (placeholder ? 1 : 0)]
@@ -19,10 +26,11 @@ action change(e) {
 
 <view>
   <label class="wrap">
-    <span k-if="label" class="slabel">{label}</span>
+    <span k-if="label" class="slabel">{label}<i k-if="required" class="req" aria-hidden="true"> *</i></span>
     <span class={cls}>
-      <select data-edge disabled={disabled} @change="change($event)">
-        <option k-if="placeholder" value="" disabled selected={modelValue === '' || modelValue === null}>{placeholder}</option>
+      <edge-icon k-if="icon" class="ldi" name={icon} size={20}></edge-icon>
+      <select data-edge disabled={disabled} required={required} aria-invalid={error ? 'true' : null} @change="change($event)" @focus="focused = true" @blur="focused = false">
+        <option k-if="placeholder" value="" disabled selected={blank}>{placeholder}</option>
         <option k-each="o in list" k-key="o.value" selected={o.value === modelValue} disabled={o.disabled}>{o.label}</option>
       </select>
       <edge-icon class="arrow" name="chevron-down" size={20}></edge-icon>
@@ -33,11 +41,19 @@ action change(e) {
 </view>
 
 <style scoped>
-.wrap { display: flex; flex-direction: column; gap: 6px; }
+.wrap { display: flex; flex-direction: column; gap: 6px; font-family: var(--edge-font); }
 .slabel { font-size: 13px; font-weight: 600; color: var(--edge-muted); }
-.sel { position: relative; display: flex; align-items: center; min-height: 48px; border: 1px solid var(--edge-border); border-radius: 12px; background: var(--edge-card); }
-.sel.bad { border-color: var(--edge-danger); } .sel.off { opacity: .55; }
-select { appearance: none; -webkit-appearance: none; width: 100%; min-height: 46px; padding: 0 40px 0 12px; border: 0; outline: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; }
-.arrow { position: absolute; right: 10px; pointer-events: none; color: var(--edge-muted); }
+.req { color: var(--edge-danger); font-style: normal; }
+.sel { position: relative; display: flex; align-items: center; min-height: 50px; box-sizing: border-box; border: 1.5px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-card); transition: border-color var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
+.sel.k-filled { border-color: transparent; background: var(--edge-surface); }
+.sel.focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
+.sel.bad { border-color: var(--edge-danger); } .sel.off { opacity: .5; }
+select { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; width: 100%; min-height: 47px; padding: 0 44px 0 14px; border: 0; outline: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; }
+[dir="rtl"] select { padding: 0 14px 0 44px; }
+.sel.none select { color: var(--edge-muted); }
+.ldi { flex: none; margin-left: 14px; margin-right: -4px; color: var(--edge-muted); }
+[dir="rtl"] .ldi { margin-left: -4px; margin-right: 14px; }
+.arrow { position: absolute; right: 12px; pointer-events: none; color: var(--edge-muted); }
+[dir="rtl"] .arrow { right: auto; left: 12px; }
 .msg { font-size: 13px; color: var(--edge-muted); } .msg.err { color: var(--edge-danger); }
 </style>

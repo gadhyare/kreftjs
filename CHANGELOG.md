@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.0.42-beta
+
+- Package security: `kreft add` / `kreft install` check more than any other installer, before anything is installed. New packages are refused when the npm registry signature does not match (ECDSA, checked on every install), when earlier versions were built by CI with provenance and the new one was not (a stolen token), when they are younger than `security.minimumReleaseAgeHours` (72 hours by default, an older version is suggested), when the name is a look-alike of a popular package (`expres`, `lodahs`, `@type/node`), or when a scan of their code finds what malware does (install scripts that fetch code, exfiltration addresses, credential files read and sent, decoded `eval`). See docs/package-security.md.
+- The wait never keeps you on a vulnerable version: a young version that fixes a known advisory of the one you have goes through, and `--allow-new name@version` lets one exact version through once. Every other check still applies.
+- Install scripts can be allowed for one exact version and its bytes: `kreft install --allow-script esbuild@0.24.2` scans it, records its integrity and runs it; `--forget-script` removes it.
+- Security fixes (from an audit): `<kreft-component :is>` only loads `.kreft` files from your own site (never `data:` or another origin); `cleanHtml` decodes `&#X…;` entities and drops `noembed`, `xmp`, `noframes` and `plaintext`; `kreft build` no longer copies hidden files, keys, certificates, dumps, Docker files or a flat `config/` into `dist`, and its `.htaccess` refuses them; `kreft dev` / `kreft serve` keep `server/` and `config/` private whatever the letter case (macOS, Windows).
+
+## 0.0.41-beta
+
+- Phone UI kit, a new look for all of it: one set of colours, sizes, shadows and motion at the top of `edge.css` (light and dark), and every component reads it. Right-to-left languages mirror by themselves, people who asked for less motion get none, and there is a visible keyboard focus.
+- Top bar: a `large` title that folds into the bar as the page scrolls, a `loading` line, dot badges, a `below` slot. Bottom bar: the indicator slides to the active button, dot badges, a `primary` raised round button. Side menu: a backdrop, drag to close, Esc, sections, dividers, a header with a name and a picture.
+- Components do more: button (`soft`, `success`, `iconEnd`, `square`, `badge`), floating button (`actions`, a speed dial), text input (`prefix`, `suffix`, `counter`, `variant`), list (`header`, `footer`, coloured icon tiles), progress bar (`circle`), radio group (`cards`), tab row (`pills`), modal (`icon`, `tone`, `position`), menu (sections, ticks, opens upward when there is no room), 11 new icons.
+- Fixed: a filled button no longer turns see-through while a mouse is on it, or after a tap on a phone.
+- The `/edge` page shows all of it, with a new "Bars" tab; the phone home page has coloured shortcut tiles.
+
 ## 0.0.40-beta
 
 - Editors: Emmet in `.kreft` files (`ul>li*3` in `<view>`, `m10` in `<style>`) in VS Code, Antigravity, Cursor, Sublime Text and Zed, and two new plugins, for JetBrains IDEs (WebStorm, PhpStorm, IDEA...) and for Vim / Neovim. `kreft editor <name>` installs one: `vscode`, `sublime`, `zed`, `jetbrains`, `vim`. `kreft editor <name> --download` writes it as one file instead (`.vsix`, `.sublime-package`, `.jar`, `.zip`). The manual has a part for each editor: Editor plugins.

@@ -99,7 +99,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.40-beta
+kreft --version     # for example 0.0.42-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2056,7 +2056,7 @@ Then upload what is *inside* `dist/kreftjs-com` (not the folder itself, and incl
 
 ```bash
 npm test                       # the regression tests must pass
-npm version 0.0.40-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
+npm version 0.0.42-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
 npm pack --dry-run             # review the package contents
 npm publish --tag beta --access public  # runs tests first; needs npm authentication
 npm run build                  # then upload dist/kreftjs-com as above
@@ -2070,7 +2070,7 @@ Check that people get it with `npm view kreftjs version` and a fresh `npm instal
 npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
 npm install -g kreftjs@mobile-test                  # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.0.40-beta beta           # when it is good: the tag everyone uses moves
+npm dist-tag add kreftjs@0.0.42-beta beta           # when it is good: the tag everyone uses moves
 ```
 
 `package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
@@ -3151,7 +3151,7 @@ Use API tokens for sign-in in the app, not cookie sessions.
 
 ### Run it on an emulator, a simulator or a phone
 
-**Side menu.** `<edge-side-nav>` takes the same colour props as the bars (`bg`, `color`, `activeColor`, `indicatorColor`, `borderColor`) and highlights the item for the page you are on. The bottom bar's active pill is a see-through grey by default, so its icon stays readable on a light or a dark bar.
+**Side menu.** `<edge-side-nav>` takes the same colour props as the bars (`bg`, `color`, `activeColor`, `indicatorColor`, `borderColor`) and highlights the item for the page you are on. Without colours of its own, the bottom bar shows the active button in the accent colour with a soft tint behind its icon; the layout's dark bars use white on a see-through white pill.
 
 **Dark bars.** The phone kit starts with a dark top bar and bottom bar (`#111827`). The strips behind the clock and the gesture bar follow them: `backgroundColor` in `capacitor.config.json`, an Android window background that `mobile:build` and `mobile:dev` add to `styles.xml` once, and `Kreftjs.native.system.statusBar({ color, style: 'auto' })`, which picks light icons on a dark colour. For a light look set `bg`, `color`, `activeColor`, `indicatorColor` and `borderColor` in the layout's *Appearance* block. **With a USB cable**, `mobile:dev` reopens the cable tunnel by itself if Android's tooling drops it while installing.
 
@@ -3249,7 +3249,7 @@ The files are copied into your project (`components/edge/`, `kreftjs-native.js`,
 
 `layouts/mobile.kreft` puts the page between a top bar and a bottom bar. Only the page scrolls: the bars stay exactly where they are, the document itself does not scroll and does not bounce. They keep clear of the notch and the home bar by themselves.
 
-The starting look is the `base` block at the top of that file. Any page can change it, and it goes back to the base on the next page:
+The starting look is the `base` block at the top of that file: dark bars and a dark side menu. Take the colours out of that block and the bars follow `edge.css` (light in light mode, dark in dark mode). Any page can change the look, and it goes back to the base on the next page:
 
 ```html
 use edge
@@ -3267,18 +3267,22 @@ on ready {
 | `back` | `'auto'` (default: an arrow on pages that are not a bottom button), `true` or `false`. |
 | `bg`, `color`, `height` | Colours and the height in px (the notch area is added). |
 | `center`, `border`, `elevated`, `blur` | Centre the title, the line under the bar, a shadow, frosted glass. |
-| `left`, `right` | Buttons: `[{ icon \| text \| src, label, id, badge, onTap }]`. |
+| `large` | A big title under the bar. It folds into the bar when the page scrolls, and opens again at the top. |
+| `loading` | A thin moving line under the bar while you work. |
+| `left`, `right` | Buttons: `[{ icon \| text \| src, label, id, badge, disabled, onTap }]`. `badge: true` is a dot. |
 | `show` | `false` hides the bar. `edge.hideBars()` and `edge.showBars()` do both bars. |
 
 | `edge.setBottom({ … })` | |
 |---|---|
-| `items` | The buttons: `[{ label, icon \| text \| src, to, badge, disabled, onTap }]`. An item with `to` opens that page and is active on it. |
+| `items` | The buttons: `[{ label, icon \| text \| src, activeIcon, to, badge, disabled, primary, onTap }]`. An item with `to` opens that page and is active on it. `badge: true` is a dot. `primary: true` is a raised round button (the "+" in the middle). |
 | `labels` | `'always'`, `'active'` or `'never'`. |
-| `indicator` | `'pill'`, `'line'` or `'none'`: what shows the active button. |
+| `indicator` | `'pill'`, `'line'` or `'none'`: what shows the active button. It slides from one button to the next. |
 | `bg`, `color`, `activeColor`, `height` | Colours and height. |
 | `border`, `floating`, `blur`, `haptics` | The line above, a rounded floating bar, frosted glass, a small buzz on tap. |
 
-`edge.reset()` goes back to the defaults. The two bars are also ordinary components you can use anywhere: `<edge-top-bar title="Cart" back bg="#111" color="#fff">` and `<edge-bottom-nav items={tabs} labels="active">`, with the same names as props. Colours for the whole app are the variables at the top of `edge.css` (`--edge-top-bg`, `--edge-bottom-active`, `--edge-accent`, `--edge-radius` …); they follow your `ui.css` colours, so dark mode works by itself.
+`edge.reset()` goes back to the defaults. The two bars are also ordinary components you can use anywhere: `<edge-top-bar title="Cart" back bg="#111" color="#fff">` and `<edge-bottom-nav items={tabs} labels="active">`, with the same names as props. The top bar also has a `below` slot for a row under it (a search field, tabs). Colours for the whole app are the variables at the top of `edge.css` (`--edge-top-bg`, `--edge-bottom-active`, `--edge-accent`, `--edge-radius` …); they follow your `ui.css` colours, so dark mode works by itself. See [One look for the whole kit](#one-look-for-the-whole-kit).
+
+The side menu is `<edge-side-nav k-model="menuOpen">` at the end of the layout. It lists the pages of the bottom bar; give it your own `items` to change that.
 
 Putting the bars in your own layout:
 
@@ -3296,46 +3300,66 @@ Every component has a comment at the top of its file listing its props. Values t
 
 | Component | What it is |
 |---|---|
-| `edge-shell` | The frame: top slot, page that scrolls, bottom slot. |
-| `edge-top-bar` | The bar at the top: title, back arrow, buttons, colours. |
-| `edge-bottom-nav` | The row of buttons at the bottom: icons, labels, badges, indicator. |
-| `edge-side-nav` | A drawer from the side (`k-model`, `side`, `items`). |
-| `edge-tab-row` | Tabs in a row that scrolls sideways, with badges. |
+| `edge-shell` | The frame: top slot, page that scrolls, bottom slot, and an `overlay` slot. |
+| `edge-top-bar` | The bar at the top: title, back arrow, buttons with badges, colours, a `large` title that folds away, a `loading` line. |
+| `edge-bottom-nav` | The row of buttons at the bottom: icons, labels, badges, a sliding indicator, a `primary` round button. |
+| `edge-side-nav` | A drawer from the side with a backdrop (`k-model`, `side`, `items` with sections and dividers, `title`, `subtitle`, `avatar`). Drag it back, tap outside or press Esc to close. |
+| `edge-tab-row` | Tabs in a row that scrolls sideways, with badges and a line that slides (`variant`: line or pills). |
 | `edge-row`, `edge-column` | Children side by side or one under another (`gap`, `align`, `justify`, `wrap`, `pad`). |
 | `edge-stack` | Children on top of each other (`align`). |
-| `edge-spacer`, `edge-divider` | Space (flexible or `size`), a line (`label`, `vertical`, `inset`). |
+| `edge-spacer`, `edge-divider` | Space (flexible or `size`), a line (`label`, `vertical`, `inset`, `space`). |
 | `edge-scroll-view` | A box that scrolls on its own (`horizontal`, `snap`, `hideBar`). |
-| `edge-list` | Rows like a settings screen (`items`, `inset`, or the `item` slot). |
+| `edge-list` | Rows like a settings screen (`items`, `inset`, `header`, `footer`, `dense`, or the `item` slot). A row can have a coloured icon tile (`color`), a tick (`checked`) and a `danger` look. |
 | `edge-lazy-grid` | A grid that draws more items as you scroll (`columns` or `min`, `step`). |
 | `edge-virtual-list` | Thousands of equal rows, only the visible ones exist (`itemHeight`). |
 | `edge-carousel` | Cards you swipe sideways with the next one peeking (`peek`, `autoplay`). |
 | `edge-pager` | Full pages you swipe between, with dots (`k-model` is the page). |
-| `edge-text` | Text: `size`, `weight`, `color`, `muted`, `lines` (cut with …), `mono`. |
-| `edge-icon` | 55 built-in icons (`name`), your own picture (`src`) or a glyph (`text`). |
-| `edge-image` | Loads near the screen, keeps its shape (`ratio`, `radius`, `fit`, `placeholder`). |
-| `edge-badge` | A small number or a dot (`value`, `dot`, `max`, `tone`). |
-| `edge-chip` | A pill: a filter or tag (`selected`, `closable`, `tone`). |
+| `edge-text` | Text: `size`, `weight`, `color`, `muted`, `tone`, `lines` (cut with …), `mono`, `upper`. |
+| `edge-icon` | 66 built-in icons (`name`), your own picture (`src`) or a glyph (`text`); `filled`; arrows turn around in right-to-left languages. |
+| `edge-image` | Loads near the screen, keeps its shape, shimmers while it loads (`ratio`, `radius`, `fit`, `placeholder`). |
+| `edge-badge` | A small number or a dot (`value`, `dot`, `max`, `tone`, `soft`, `ring`, `pulse`). |
+| `edge-chip` | A pill: a filter or tag (`selected`, `check`, `closable`, `tone`, `size`, `disabled`). |
 | `edge-shape` | A coloured shape: circle, rect, rounded, pill, triangle, diamond, hexagon, star. |
 | `edge-canvas` | A drawing surface with a sharp 2D context (`@draw`, `@pointer`). |
-| `edge-progress-bar` | A progress bar, or a moving one when the amount is unknown (`indeterminate`). |
-| `edge-activity-indicator` | A spinner (`size`, `color`). |
-| `edge-accordion` | Sections that open and close (`items`, `single`). |
-| `edge-button` | A button made for thumbs: `variant`, `size`, `icon`, `full`, `loading`. |
-| `edge-button-group` | A segmented control: one choice out of a few (`options`, `k-model`). |
-| `edge-text-input` | A field with label, icon, hint, error, clear button; no zoom on iPhone. |
-| `edge-checkbox`, `edge-toggle` | A checkbox and a switch (`k-model`, `label`). |
-| `edge-radio-group`, `edge-select` | One choice out of a few; a dropdown that opens the phone's own picker. |
-| `edge-slider` | A range slider (`min`, `max`, `step`, `showValue`). |
-| `edge-modal` | A dialog over the page (`k-model`, `title`, `fullscreen`, footer slot). |
-| `edge-bottom-sheet` | A panel from the bottom you drag down to close (`size`: auto, half, full). |
-| `edge-menu` | A small menu from a button; `sheet` opens it as an action sheet. |
-| `edge-fab` | The round floating button, `extended` with a label. |
+| `edge-progress-bar` | A progress bar, or a moving one when the amount is unknown (`indeterminate`); `circle` makes it a ring; `tone`. |
+| `edge-activity-indicator` | A spinner (`size`, `color`, `thickness`). |
+| `edge-accordion` | Sections that open and close with a slide (`items`, `single`, `inset`, `icon`). |
+| `edge-button` | A button made for thumbs: `variant` (filled, tonal, soft, outline, text, danger, success), `size`, `icon`, `iconEnd`, `square`, `badge`, `full`, `loading`. |
+| `edge-button-group` | A segmented control: one choice out of a few (`options`, `k-model`, `size`). The picked mark slides. |
+| `edge-text-input` | A field with label, icon, hint, error, clear button; no zoom on iPhone. Also `variant` (outline, filled), `prefix`, `suffix`, `counter`, `required`, `loading`. |
+| `edge-checkbox`, `edge-toggle` | A checkbox and a switch (`k-model`, `label`, `subtitle`). |
+| `edge-radio-group`, `edge-select` | One choice out of a few (`cards` draws each as a box); a dropdown that opens the phone's own picker. |
+| `edge-slider` | A range slider (`min`, `max`, `step`, `showValue`, `unit`, `iconStart`, `iconEnd`). |
+| `edge-modal` | A dialog over the page (`k-model`, `title`, `icon` and `tone`, `position`, `fullscreen`, footer slot). |
+| `edge-bottom-sheet` | A panel from the bottom you drag down to close (`size`: auto, half, full; `subtitle`, `closeButton`, footer slot). |
+| `edge-menu` | A small menu from a button (sections, ticks, a second line); it opens upward when there is no room below; `sheet` opens it as an action sheet. |
+| `edge-fab` | The round floating button, `extended` with a label; `actions` fan out small buttons above it (a speed dial). |
 | `edge-pressable` | Anything pressable with the feeling you choose: `@press`, `@longpress`. |
 | `edge-gesture-area` | `@tap`, `@doubletap`, `@longpress`, `@swipe`, `@swipeleft` … on an area. |
 | `edge-refreshable` | Pull down to refresh (`refreshing`, `@refresh`). |
 | `edge-web-view` | A web page inside the app (http(s) only, sandboxed). |
 
-Layout helpers: classes in `edge.css` such as `edge-row`, `edge-col`, `edge-center`, `edge-between`, `edge-grow`, `edge-pad`, `edge-card`, `edge-round`, `edge-muted`, `edge-ellipsis`. Positioning: `edge-rel` on the parent, then `edge-abs` or `edge-fixed` with `edge-top`, `edge-bottom-right`, `edge-cover` and `edge-z1` … `edge-z3`; `edge-safe-top` and `edge-safe-bottom` pad for the notch and the home bar. Add your own icon with `Kreftjs.edgeIcons.add('logo', 'M2 2h20v20H2z')` (a 24x24 path).
+Layout helpers: classes in `edge.css` such as `edge-row`, `edge-col`, `edge-center`, `edge-between`, `edge-grow`, `edge-pad`, `edge-page`, `edge-card` (with `edge-card-raised` for a shadow), `edge-section-title`, `edge-avatar`, `edge-skeleton` (a grey box that shimmers while the real thing loads), `edge-round`, `edge-muted`, `edge-ellipsis`. Positioning: `edge-rel` on the parent, then `edge-abs` or `edge-fixed` with `edge-top`, `edge-bottom-right`, `edge-cover` and `edge-z1` … `edge-z3`; `edge-top-start`, `edge-bottom-end` and friends follow the reading direction; `edge-safe-top` and `edge-safe-bottom` pad for the notch and the home bar. Add your own icon with `Kreftjs.edgeIcons.add('logo', 'M2 2h20v20H2z')` (a 24x24 path).
+
+#### One look for the whole kit
+
+Every component reads the same variables at the top of `edge.css`. Change one there and the whole app follows.
+
+| Variables | What they set |
+|---|---|
+| `--edge-bg`, `--edge-fg`, `--edge-muted`, `--edge-surface`, `--edge-card`, `--edge-raised`, `--edge-border` | The page, text, quiet text, soft fills, cards, what floats over the page (sheets, dialogs, menus, the drawer), lines. They follow `ui.css`. |
+| `--edge-accent`, `--edge-danger`, `--edge-success`, `--edge-warning` and the same with `-soft` | The four colours with a meaning, and the tint behind each. |
+| `--edge-text-xs` … `--edge-text-2xl` | The type scale (12 to 34px). |
+| `--edge-radius-sm`, `--edge-radius`, `--edge-radius-lg`, `--edge-radius-xl` | Corners (10, 14, 20 and 28px). |
+| `--edge-space-1` … `--edge-space-6`, `--edge-tap` | Spacing (4 to 32px), and 44px: the smallest thing a finger should have to hit. |
+| `--edge-shadow-1`, `--edge-shadow-2`, `--edge-shadow-3` | Shadows: a card, a floating button or bar, a sheet or dialog. |
+| `--edge-fast`, `--edge-normal`, `--edge-slow`, `--edge-ease`, `--edge-spring` | How long things move, and how. |
+
+- **Dark mode**: the colours follow `ui.css` (the system setting, or `data-theme="dark"` on `<html>`). `edge.css` adds the dark values `ui.css` does not have.
+- **Right to left**: with `<html dir="rtl">` the kit mirrors itself. The drawer opens from the right, the back arrow turns around, badges, switches and sliders change side. `side="start"` and `position="end"` follow the reading direction; `left` and `right` stay where they are.
+- **Less motion**: for people who asked their phone for less motion, nothing slides; things just appear.
+- **Keyboard and screen readers**: a visible focus ring, Esc closes the drawer, sheets, dialogs and menus, the focus moves into them and goes back when they close, and the arrow keys move through tabs, the bottom bar and menus.
+- **Touch**: there is at least 44px to hit (a small button or a chip gets an unseen margin around it), and everything shows that it is pressed.
 
 #### Native features: `Kreftjs.native`
 

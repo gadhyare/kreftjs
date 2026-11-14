@@ -29,7 +29,7 @@ function mobileSource(f, { standalone = false } = {}) {
     f.docs && { icon: 'book', label: 'Docs', to: '/docs' },
     { icon: 'warning', label: 'Errors', to: '/error-monitor' },
     { icon: 'code', label: 'Components', to: '/edge' },
-  ].filter(Boolean);
+  ].filter(Boolean).map((t, i) => ({ ...t, color: ['#2563eb', '#7c3aed', '#059669', '#ea580c', '#dc2626', '#0891b2'][i % 6] }));
   const tabs = [{ icon: 'home', label: 'Home', to: '/' }, ...tiles.filter((t) => !['/error-monitor', '/edge'].includes(t.to)).slice(0, 3)];
   const bars = standalone ? {
     top: '\n    <template k-slot:top><edge-top-bar title={app} center></edge-top-bar></template>',
@@ -63,7 +63,7 @@ action boost() { taps = taps * 2; note = 'Doubled by long press' }
 
       <div class="grid">
         <edge-pressable k-each="(t, i) in tiles" k-key="t.to" feedback="scale" haptics @press="$router.go(t.to)">
-          <div class="tile" :style="{ animationDelay: (i * 60) + 'ms' }"><edge-icon name={t.icon} size={28}></edge-icon><edge-text weight={600}>{t.label}</edge-text></div>
+          <div class="tile" :style="{ animationDelay: (i * 60) + 'ms' }"><span class="tico" :style="{ background: t.color }"><edge-icon name={t.icon} size={22} stroke={2.2}></edge-icon></span><edge-text weight={600}>{t.label}</edge-text></div>
         </edge-pressable>
       </div>
 
@@ -85,18 +85,19 @@ action boost() { taps = taps * 2; note = 'Doubled by long press' }
 
 <style scoped>
 .page { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 24px; }
-.hero { position: relative; overflow: hidden; padding: 22px 20px; border-radius: 22px; color: #fff; background: linear-gradient(135deg, var(--edge-accent), color-mix(in srgb, var(--edge-accent) 45%, #7c3aed)); }
+.hero { position: relative; overflow: hidden; padding: 24px 20px; border-radius: var(--edge-radius-xl, 28px); color: #fff; background: linear-gradient(135deg, var(--edge-accent, #2563eb), #7c3aed); box-shadow: var(--edge-shadow-2, none); }
 .hero::before, .hero::after { content: ''; position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .13); }
 .hero::before { width: 150px; height: 150px; right: -40px; top: -50px; }
 .hero::after { width: 90px; height: 90px; right: 50px; bottom: -45px; }
 .hero > * { position: relative; }
 .hi { margin: 0 0 4px; font-size: 14px; color: rgba(255, 255, 255, .85); }
-.hero h2 { margin: 0 0 14px; color: #fff; font-size: 26px; line-height: 1.2; letter-spacing: -0.03em; }
-.chip { display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 12px; font-weight: 500; }
+.hero h2 { margin: 0 0 16px; color: #fff; font-size: 26px; line-height: 1.15; letter-spacing: -0.03em; }
+.chip { display: inline-block; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 12px; font-weight: 500; }
 .chip b { font-weight: 700; text-transform: capitalize; }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-.tile { animation: tile-in .45s ease both; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; min-height: 104px; padding: 16px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius); }
-.card { display: flex; flex-direction: column; gap: 4px; padding: 18px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius); }
+.tile { animation: tile-in .45s ease both; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; min-height: 108px; padding: 16px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); }
+.tico { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 13px; color: #fff; }
+.card { display: flex; flex-direction: column; gap: 4px; padding: 18px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); }
 .try { align-items: center; text-align: center; user-select: none; -webkit-user-select: none; }
 @keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tile { animation: none; } }

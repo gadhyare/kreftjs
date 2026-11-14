@@ -1,33 +1,47 @@
 <!-- A row of choices where one is picked (a segmented control). <edge-button-group k-model="view" options={[{ label: 'Day', value: 'day' }, { label: 'Week', value: 'week' }]}></edge-button-group>
-     options: [{ label, value, icon }] or plain strings      modelValue: the picked value      full (stretch)      bg / activeColor -->
+     options: [{ label, value, icon, disabled }] or plain strings      modelValue: the picked value      full (stretch: the picked mark then slides)
+     size: sm | md      bg / activeColor      disabled -->
 prop modelValue = ''
 prop options = []
 prop full = true
+prop size = 'md'
+prop disabled = false
 prop bg = ''
 prop activeColor = ''
 event update:modelValue
 
 derive list = options.map((o) => (typeof o === 'object' ? o : { label: String(o), value: o }))
-derive st = ({ '--g-bg': bg || null, '--g-active': activeColor || null })
+derive at = list.findIndex((o) => o.value === modelValue)
+derive st = ({ '--g-bg': bg || null, '--g-active': activeColor || null, '--n': list.length || 1, '--i': at < 0 ? 0 : at })
+derive cls = 'group z-' + size + (full ? ' full' : '') + (disabled ? ' off' : '')
 
 action pick(o) {
-  if (o.disabled || o.value === modelValue) return
+  if (disabled || o.disabled || o.value === modelValue) return
   if (Kreftjs.native) Kreftjs.native.haptics.selection()
   send('update:modelValue', o.value)
 }
 
 <view>
-  <div class="group {full ? 'full' : ''}" :style="st" role="radiogroup">
-    <button data-edge k-each="o in list" k-key="o.value" type="button" class="seg" :class="{ on: o.value === modelValue }" role="radio" aria-checked={o.value === modelValue ? 'true' : 'false'} disabled={o.disabled} @click="pick(o)">
-      <edge-icon k-if="o.icon" name={o.icon} size={18}></edge-icon>{o.label}
+  <div class={cls} :style="st" role="radiogroup">
+    <span k-if="full && at >= 0" class="thumb" aria-hidden="true"></span>
+    <button data-edge k-each="o in list" k-key="o.value" type="button" class="seg" :class="{ on: o.value === modelValue }" role="radio" aria-checked={o.value === modelValue ? 'true' : 'false'} disabled={disabled || o.disabled} @click="pick(o)">
+      <edge-icon k-if="o.icon" name={o.icon} size={18}></edge-icon><span k-if="o.label" class="sl">{o.label}</span>
     </button>
   </div>
 </view>
 
 <style scoped>
-.group { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--g-bg, var(--edge-surface)); }
+.group { position: relative; display: inline-flex; padding: 3px; border-radius: var(--edge-radius); background: var(--g-bg, var(--edge-surface)); font-family: var(--edge-font); }
 .group.full { display: flex; }
-.seg { flex: 1 1 0; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: var(--edge-muted); font: inherit; font-size: 14px; font-weight: 600; }
-.seg.on { background: var(--g-active, var(--edge-card)); color: var(--edge-fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .15); }
+.group.off { opacity: .5; }
+.seg { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; min-height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border: 0; border-radius: 11px; background: transparent; color: var(--edge-muted); font: inherit; font-size: 14px; font-weight: 600; transition: color var(--edge-normal) ease; }
+.seg::before { content: ''; position: absolute; top: -4px; bottom: -4px; left: 0; right: 0; }   /* 44px to hit */
+.z-sm .seg { min-height: 30px; font-size: 13px; } .z-sm .seg::before { top: -7px; bottom: -7px; }
+.sl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seg.on { color: var(--edge-fg); }
+.group:not(.full) .seg.on { background: var(--g-active, var(--edge-card)); box-shadow: var(--edge-shadow-1); }
 .seg:disabled { opacity: .4; }
+/* the picked mark: one box for the whole group, which slides to the picked choice (the choices share the width) */
+.thumb { position: absolute; top: 3px; bottom: 3px; left: calc(3px + (100% - 6px) / var(--n) * var(--i)); width: calc((100% - 6px) / var(--n)); border-radius: 11px; background: var(--g-active, var(--edge-card)); box-shadow: var(--edge-shadow-1); transition: left var(--edge-normal) var(--edge-ease), right var(--edge-normal) var(--edge-ease); }
+[dir="rtl"] .thumb { left: auto; right: calc(3px + (100% - 6px) / var(--n) * var(--i)); }
 </style>

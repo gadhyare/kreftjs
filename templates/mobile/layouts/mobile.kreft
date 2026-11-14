@@ -10,7 +10,8 @@ state menuOpen = false
 const base = {
   top: {
     bg: '#111827', color: '#ffffff', borderColor: '#1f2937',   // dark bar. Light instead: bg: '#ffffff', color: '#111827', borderColor: '#e4e4e7'
-    // height: 56, center: true, elevated: false, blur: false, border: true,
+    // Remove the colours (here, in `bottom` and in `menu`) and the bars follow edge.css: light in light mode, dark in dark mode.
+    // height: 56, center: true, elevated: false, blur: false, border: true, large: true (a big title that folds away as the page scrolls),
     left: [{ icon: 'menu', id: 'menu', label: 'Menu', onTap: () => { menuOpen = true } }],   // the ☰ button that opens the side menu (remove this line to have no menu)
     right: [],                               // buttons on the right: [{ icon: 'search', id: 'search', onTap: () => {} }]
   },
@@ -25,7 +26,11 @@ const base = {
     indicator: 'pill',                       // 'pill' | 'line' | 'none'
     floating: false, blur: false, border: true,
   },
+  menu: { bg: '#111827', color: '#9ca3af', activeColor: '#ffffff', indicatorColor: 'rgba(255, 255, 255, 0.14)', borderColor: '#1f2937' },   // the side menu, dark like the bars
 }
+// the side menu: the same pages as the bottom bar. Add your own rows after them: { section: 'More' }, { label, icon, to }, { divider: true }
+derive menuItems = edge.bottom.items.filter((i) => !i.primary)
+derive menuLook = base.menu
 
 action applyBase() {
   edge.reset()
@@ -36,9 +41,16 @@ applyBase()
 
 // the phone's status bar (the clock and battery) takes the colour of the top bar, with light icons on a dark bar
 action syncStatusBar() {
-  if (Kreftjs.native) Kreftjs.native.system.statusBar({ color: edge.top.bg || '#ffffff', style: 'auto' })
+  if (!Kreftjs.native) return
+  const fromCss = getComputedStyle(document.documentElement).getPropertyValue('--edge-top-bg').trim()
+  Kreftjs.native.system.statusBar({ color: edge.top.bg || (fromCss.charAt(0) === '#' ? fromCss : '#ffffff'), style: 'auto' })
 }
-on ready { syncStatusBar() }
+const scheme = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+on ready {
+  syncStatusBar()
+  if (scheme && scheme.addEventListener) scheme.addEventListener('change', syncStatusBar)
+}
+on destroy { if (scheme && scheme.removeEventListener) scheme.removeEventListener('change', syncStatusBar) }
 watch edge.top.bg { syncStatusBar() }
 
 // the back arrow shows on pages that are not one of the bottom buttons
@@ -54,7 +66,7 @@ watch $route.path { applyBase() }
     <template k-slot:top>
       <edge-top-bar k-if="edge.top.show" title={title} subtitle={edge.top.subtitle} back={showBack} bg={edge.top.bg} color={edge.top.color}
                     border={edge.top.border} borderColor={edge.top.borderColor} height={edge.top.height} center={edge.top.center} elevated={edge.top.elevated} blur={edge.top.blur}
-                    left={edge.top.left} right={edge.top.right}></edge-top-bar>
+                    large={edge.top.large} loading={edge.top.loading} left={edge.top.left} right={edge.top.right}></edge-top-bar>
     </template>
     <slot></slot>
     <template k-slot:bottom>
@@ -63,5 +75,5 @@ watch $route.path { applyBase() }
                        border={edge.bottom.border} borderColor={edge.bottom.borderColor} floating={edge.bottom.floating} blur={edge.bottom.blur} haptics={edge.bottom.haptics}></edge-bottom-nav>
     </template>
   </edge-shell>
-  <edge-side-nav k-model="menuOpen" title={menuTitle} items={edge.bottom.items} bg="#111827" color="#9ca3af" activeColor="#ffffff" indicatorColor="rgba(255,255,255,.14)" borderColor="#1f2937"></edge-side-nav>
+  <edge-side-nav k-model="menuOpen" title={menuTitle} items={menuItems} bg={menuLook.bg} color={menuLook.color} activeColor={menuLook.activeColor} indicatorColor={menuLook.indicatorColor} borderColor={menuLook.borderColor}></edge-side-nav>
 </view>

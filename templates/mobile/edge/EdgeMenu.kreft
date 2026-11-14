@@ -1,31 +1,53 @@
 <!-- A small menu that opens from a button. Put the button inside; items go in `items`.
      <edge-menu items={[{ label: 'Edit', icon: 'edit', value: 'edit' }, { divider: true }, { label: 'Delete', icon: 'trash', value: 'delete', danger: true }]} @select={onPick}><edge-button label="More" variant="tonal"></edge-button></edge-menu>
-     items: [{ label, icon, value, danger, disabled }] and { divider: true }      align: start | end (which edge lines up)      sheet: open as a bottom action sheet instead (nicer with thumbs) -->
+     items: [{ label, subtitle, icon, value, right (a text at the end), checked (a tick), danger, disabled }], { section: 'Title' } and { divider: true }
+     align: start | end (which edge lines up)      sheet: open as a bottom action sheet instead (nicer with thumbs)
+     It opens upward by itself when there is no room below. Esc closes it; the arrow keys move through the items. -->
 prop items = []
 prop align = 'end'
 prop sheet = false
 event select
+event open
+event close
 
 state open = false
+state up = false
 state wrap = null
 
+action show() {
+  if (wrap) { const r = wrap.getBoundingClientRect(); const below = window.innerHeight - r.bottom; up = below < 280 && r.top > below }
+  open = true
+  send('open')
+}
+action hide() { if (open) { open = false; send('close') } }
 action toggle() {
   if (sheet && Kreftjs.native) {
-    Kreftjs.native.dialog.actionSheet({ options: items.filter((i) => !i.divider).map((i) => ({ label: i.label, value: i.value !== undefined ? i.value : i.label, danger: i.danger })) }).then((v) => {
+    Kreftjs.native.dialog.actionSheet({ options: items.filter((i) => !i.divider && !i.section).map((i) => ({ label: i.label, value: i.value !== undefined ? i.value : i.label, danger: i.danger })) }).then((v) => {
       if (v !== null) send('select', items.find((i) => (i.value !== undefined ? i.value : i.label) === v))
     })
     return
   }
-  open = !open
+  if (open) hide(); else show()
 }
 action pick(it) {
   if (it.disabled) return
-  open = false
+  hide()
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
   if (it.onTap) it.onTap(it)
   send('select', it)
 }
-action away(e) { if (open && wrap && !wrap.contains(e.target)) open = false }
-action key(e) { if (e.key === 'Escape') open = false }
+action away(e) { if (open && wrap && !wrap.contains(e.target)) hide() }
+action key(e) {
+  if (!open) return
+  if (e.key === 'Escape') { hide(); return }
+  const step = e.key === 'ArrowDown' ? 1 : (e.key === 'ArrowUp' ? -1 : 0)
+  if (!step || !wrap) return
+  const all = Array.from(wrap.querySelectorAll('[role="menuitem"]:not([disabled])'))
+  if (!all.length) return
+  const i = all.indexOf(document.activeElement)
+  all[(i + step + all.length) % all.length].focus()
+  e.preventDefault()
+}
 
 on ready { document.addEventListener('pointerdown', away) }
 on destroy { document.removeEventListener('pointerdown', away) }
@@ -33,11 +55,15 @@ on destroy { document.removeEventListener('pointerdown', away) }
 <view>
   <span k-ref="wrap" class="menu" @keydown="key($event)">
     <span class="trigger" aria-haspopup="menu" aria-expanded={open ? 'true' : 'false'} @click="toggle()"><slot></slot></span>
-    <ul k-if="open" class="pop {align}" role="menu" k-animate="fade">
-      <li k-each="it in items" class="li" role="none">
+    <ul k-if="open" class="pop {align} {up ? 'up' : 'down'}" role="menu" k-animate="fade">
+      <li k-each="(it, i) in items" k-key="it.value !== undefined ? it.value : (it.label || it.section || i)" class="li" role="none">
         <hr k-if="it.divider">
+        <div k-elif="it.section" class="sect">{it.section}</div>
         <button data-edge k-else type="button" class="mi {it.danger ? 'dng' : ''}" role="menuitem" disabled={it.disabled} @click="pick(it)">
-          <edge-icon k-if="it.icon" name={it.icon} size={20}></edge-icon><span>{it.label}</span>
+          <edge-icon k-if="it.icon" name={it.icon} size={20}></edge-icon>
+          <span class="mt"><span>{it.label}</span><span k-if="it.subtitle" class="ms">{it.subtitle}</span></span>
+          <span k-if="it.right" class="mr">{it.right}</span>
+          <edge-icon k-if="it.checked" class="tick" name="check" size={18} stroke={2.6}></edge-icon>
         </button>
       </li>
     </ul>
@@ -45,11 +71,19 @@ on destroy { document.removeEventListener('pointerdown', away) }
 </view>
 
 <style scoped>
-.menu { position: relative; display: inline-block; }
-.pop { position: absolute; top: calc(100% + 6px); z-index: 800; min-width: 190px; margin: 0; padding: 6px; list-style: none; background: var(--edge-card); color: var(--edge-fg); border: 1px solid var(--edge-border); border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .22); }
-.pop.end { right: 0; } .pop.start { left: 0; }
-.mi { width: 100%; display: flex; align-items: center; gap: 10px; min-height: var(--edge-tap); padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 15px; text-align: left; }
-.mi:active, .mi:hover { background: var(--edge-surface); } .mi:disabled { opacity: .4; } .mi.dng { color: var(--edge-danger); }
-hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--edge-border); }
-.fade-in, .fade-out { transition: opacity .12s ease; } .fade-in-from, .fade-out-to { opacity: 0; }
+.menu { position: relative; display: inline-block; font-family: var(--edge-font); }
+.pop { position: absolute; z-index: 800; min-width: 210px; max-width: 80vw; margin: 0; padding: 6px; list-style: none; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); box-shadow: var(--edge-shadow-3); transform-origin: top right; }
+.pop.down { top: calc(100% + 6px); } .pop.up { bottom: calc(100% + 6px); }
+.pop.end { right: 0; } .pop.start { left: 0; transform-origin: top left; }
+.pop.up.end { transform-origin: bottom right; } .pop.up.start { transform-origin: bottom left; }
+[dir="rtl"] .pop.end { right: auto; left: 0; transform-origin: top left; } [dir="rtl"] .pop.start { left: auto; right: 0; transform-origin: top right; }
+[dir="rtl"] .pop.up.end { transform-origin: bottom left; } [dir="rtl"] .pop.up.start { transform-origin: bottom right; }
+.mi { width: 100%; display: flex; align-items: center; gap: 12px; min-height: var(--edge-tap); padding: 6px 12px; box-sizing: border-box; border: 0; border-radius: var(--edge-radius-sm); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-align: start; }
+.mi:active, .mi:hover, .mi:focus-visible { background: var(--edge-press); outline: 0; } .mi:disabled { opacity: .4; background: transparent; } .mi.dng { color: var(--edge-danger); }
+.mt { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ms { font-size: 12px; font-weight: 400; color: var(--edge-muted); }
+.mr { font-size: 13px; color: var(--edge-muted); } .tick { color: var(--edge-accent); }
+.sect { padding: 8px 12px 4px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--edge-muted); }
+hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--edge-border); }
+.fade-in, .fade-out { transition: opacity var(--edge-fast) ease, transform var(--edge-normal) var(--edge-spring); } .fade-out { transition-duration: var(--edge-fast); }
+.fade-in-from, .fade-out-to { opacity: 0; transform: scale(.9); }
 </style>

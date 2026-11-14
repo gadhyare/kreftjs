@@ -1,36 +1,92 @@
 <!-- The round button that floats over the page. <edge-fab icon="plus" @click={add}></edge-fab>   <edge-fab icon="edit" label="Compose" extended></edge-fab>
-     icon   label (shown when extended)   extended (a pill with text)   position: right | left | center      bg / color      size: md | lg      hidden (slides away; use it while scrolling down)
+     icon   label (shown when extended)   extended (a pill with text)   position: end | start | center | right | left (end is the right in English and the left in Arabic)
+     bg / color      size: sm | md | lg      variant: filled | tonal | surface      hidden (slides away; use it while scrolling down)      loading      disabled
+     actions: [{ icon, label, id, onTap }]   small buttons that fan out above it when it is pressed (a "speed dial"); @action sends the one that was tapped
      It sits above the bottom bar by itself. -->
 prop icon = 'plus'
 prop label = ''
 prop extended = false
-prop position = 'right'
+prop position = 'end'
 prop bg = ''
 prop color = ''
 prop size = 'md'
+prop variant = 'filled'
 prop hidden = false
+prop loading = false
+prop disabled = false
+prop actions = []
 event click
+event action
+
+state open = false
 
 derive st = ({ '--f-bg': bg || null, '--f-fg': color || null })
-derive cls = 'fab p-' + position + ' s-' + size + (extended ? ' ext' : '') + (hidden ? ' away' : '')
+derive dock = 'dock p-' + position + (hidden ? ' away' : '') + (open ? ' open' : '')
+derive cls = 'fab s-' + size + ' v-' + variant + (extended ? ' ext' : '')
 
 action press(e) {
+  if (disabled || loading) return
   if (Kreftjs.native) Kreftjs.native.haptics.impact('medium')
+  if (actions.length) open = !open
   send('click', e)
 }
+action run(a) {
+  open = false
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  if (a.onTap) a.onTap(a)
+  send('action', a)
+}
+action key(e) { if (e.key === 'Escape') open = false }
+watch hidden { if (hidden) open = false }
 
 <view>
-  <button data-edge type="button" class={cls} :style="st" aria-label={label || icon} tabindex={hidden ? -1 : 0} @click="press($event)">
-    <edge-icon name={icon} size={size === 'lg' ? 30 : 24}></edge-icon><span k-if="extended && label" class="l">{label}</span>
-  </button>
+  <div class={dock} :style="st" @keydown="key($event)">
+    <div k-if="open" class="veil" k-animate="fade" @click="open = false"></div>
+    <div k-if="open" class="acts" role="menu">
+      <button data-edge k-each="(a, i) in actions" k-key="a.id || a.label || a.icon" type="button" class="mini" :style="{ animationDelay: ((actions.length - 1 - i) * 30) + 'ms' }" role="menuitem" aria-label={a.label || a.id} @click="run(a)">
+        <span k-if="a.label" class="tip">{a.label}</span>
+        <span class="mb"><edge-icon name={a.icon} size={22}></edge-icon></span>
+      </button>
+    </div>
+    <button data-edge type="button" class={cls} aria-label={label || icon} aria-expanded={actions.length ? (open ? 'true' : 'false') : null} aria-busy={loading ? 'true' : null} disabled={disabled} tabindex={hidden ? -1 : 0} @click="press($event)">
+      <edge-activity-indicator k-if="loading" size={22} color="currentColor"></edge-activity-indicator>
+      <edge-icon k-else class="fi" name={icon} size={size === 'lg' ? 30 : (size === 'sm' ? 20 : 24)}></edge-icon>
+      <span k-if="extended && label" class="l">{label}</span>
+    </button>
+  </div>
 </view>
 
 <style scoped>
-.fab { position: fixed; z-index: 700; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 16px); display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 56px; height: 56px; padding: 0 16px; border: 0; border-radius: 18px; background: var(--f-bg, var(--edge-accent)); color: var(--f-fg, var(--edge-on-accent)); font: inherit; font-size: 16px; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, .3); transition: transform .2s ease, opacity .2s ease; }
-.fab:active { transform: scale(.94); }
-.p-right { right: calc(16px + var(--edge-safe-right, 0px)); } .p-left { left: calc(16px + var(--edge-safe-left, 0px)); } .p-center { left: 50%; margin-left: -28px; }
+.dock { position: fixed; z-index: 700; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 16px); display: flex; flex-direction: column; align-items: flex-end; gap: 14px; font-family: var(--edge-font); transition: transform var(--edge-normal) var(--edge-ease), opacity var(--edge-normal) ease; pointer-events: none; }
+.dock > * { pointer-events: auto; }
+.p-right, .p-end { right: calc(16px + var(--edge-safe-right, 0px)); }
+.p-left, .p-start { left: calc(16px + var(--edge-safe-left, 0px)); align-items: flex-start; }
+[dir="rtl"] .p-end { right: auto; left: calc(16px + var(--edge-safe-left, 0px)); align-items: flex-start; }
+[dir="rtl"] .p-start { left: auto; right: calc(16px + var(--edge-safe-right, 0px)); align-items: flex-end; }
+.p-center { left: 0; right: 0; align-items: center; }
+.away { transform: translateY(160%); opacity: 0; }
+.away > * { pointer-events: none; }
+.fab { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 56px; height: 56px; padding: 0 16px; box-sizing: border-box; border: 0; border-radius: 18px; background: var(--f-bg, var(--edge-accent)); color: var(--f-fg, var(--edge-on-accent)); font: inherit; font-size: 16px; font-weight: 600; box-shadow: var(--edge-shadow-3); transition: transform var(--edge-normal) var(--edge-spring), box-shadow var(--edge-fast) ease; }
+.fab:active { transform: scale(.92); box-shadow: var(--edge-shadow-2); }
+.fab:disabled { opacity: .5; transform: none; }
+.v-tonal { background: var(--f-bg, var(--edge-accent-soft)); color: var(--f-fg, var(--edge-accent)); box-shadow: var(--edge-shadow-2); }
+.v-surface { background: var(--f-bg, var(--edge-raised)); color: var(--f-fg, var(--edge-accent)); }
+.s-sm { min-width: 44px; height: 44px; padding: 0 10px; border-radius: 14px; }
 .s-lg { min-width: 72px; height: 72px; border-radius: 24px; }
-.ext { padding: 0 20px; border-radius: 28px; } .ext.p-center { margin-left: 0; transform: translateX(-50%); }
-.away { transform: translateY(140%); opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .fab { transition: none; } }
+.ext { padding: 0 22px 0 18px; border-radius: 999px; }
+[dir="rtl"] .ext { padding: 0 18px 0 22px; }
+.fi { transition: transform var(--edge-normal) var(--edge-spring); }
+.open .fi { transform: rotate(135deg); }
+
+/* the speed dial: small buttons that rise one after another, over a veil that closes it */
+.veil { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; background: var(--edge-scrim); }
+.acts { display: flex; flex-direction: column; align-items: inherit; gap: 12px; padding: 0 4px; }
+.mini { display: flex; align-items: center; gap: 12px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; animation: edge-fab-rise var(--edge-normal) var(--edge-spring) both; }
+.p-left .mini, .p-start .mini { flex-direction: row-reverse; }
+[dir="rtl"] .p-end .mini { flex-direction: row-reverse; } [dir="rtl"] .p-start .mini { flex-direction: row; }
+.mb { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 16px; background: var(--edge-raised); color: var(--edge-accent); box-shadow: var(--edge-shadow-2); transition: transform var(--edge-fast) ease; }
+.mini:active .mb { transform: scale(.92); }
+.tip { padding: 6px 12px; border-radius: 999px; background: var(--edge-raised); color: var(--edge-fg); font-size: 14px; font-weight: 600; box-shadow: var(--edge-shadow-2); white-space: nowrap; }
+@keyframes edge-fab-rise { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }
+.fade-in, .fade-out { transition: opacity var(--edge-normal) ease; } .fade-in-from, .fade-out-to { opacity: 0; }
 </style>

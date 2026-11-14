@@ -353,13 +353,17 @@
     logout: 'M10 4H4v16h6M15 8l4 4-4 4M19 12H9', navigation: 'M3 11l18-8-8 18-2-8z', copy: 'M8 8h12v12H8zM4 16V4h12', link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
     play: 'M7 4l13 8-13 8z', pause: 'M7 4h4v16H7zM13 4h4v16h-4z', cart: 'M3 4h3l3 12h10l2-8H7M10 20h0M18 20h0', chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3', book: 'M5 4h10a4 4 0 014 4v12H9a4 4 0 01-4-4zM9 8h6',
     phone: 'M7 3h10v18H7zM11 18h2', code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+    'eye-off': 'M3 3l18 18M10.6 5.2A9.8 9.8 0 0112 5c6 0 10 7 10 7a17 17 0 01-3 3.7M6.5 6.6C3.8 8.4 2 12 2 12s4 7 10 7a9.6 9.6 0 004.3-1M9.9 9.9a3 3 0 004.2 4.2', filter: 'M3 5h18l-7 8v6l-4 2v-8z', send: 'M21 3L3 10.5l7 3 3 7zM10 13.5L21 3',
+    message: 'M4 5h16v11H9l-5 4z', globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+    zap: 'M13 2L4 14h7l-1 8 9-12h-7z', tag: 'M3 12V4h8l10 10-8 8zM7.5 8.5h0', help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9.5a2.5 2.5 0 114 2c-.9.6-1.5 1.2-1.5 2.5M12 17h0',
+    card: 'M3 6h18v12H3zM3 10h18M7 15h3', 'check-circle': 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 12l3 3 5-6',
   };
   K.edgeIcons = { paths, add(name, d) { paths[name] = d; }, has: (n) => Object.prototype.hasOwnProperty.call(paths, n) };
 
   /* ------------------------------------------------------------ the edge store: the top bar and the bottom bar */
   // Change it anywhere: edge.setTop({ title: 'Cart', bg: '#111', color: '#fff' })   edge.setBottom({ labels: 'never' })   edge.reset()
   const defaults = () => ({
-    top: { show: true, title: '', subtitle: '', back: 'auto', bg: '', color: '', border: true, borderColor: '', height: 0, center: false, elevated: false, left: [], right: [], blur: false },
+    top: { show: true, title: '', subtitle: '', back: 'auto', bg: '', color: '', border: true, borderColor: '', height: 0, center: false, elevated: false, left: [], right: [], blur: false, large: false, loading: false },
     bottom: { show: true, items: [], bg: '', color: '', active: '', activeColor: '', indicatorColor: '', borderColor: '', indicator: 'pill', labels: 'always', border: true, height: 0, floating: false, blur: false, haptics: true },
   });
   const edge = K.store('edge', {

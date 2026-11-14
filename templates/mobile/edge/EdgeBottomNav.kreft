@@ -1,12 +1,13 @@
 <!-- The row of buttons at the bottom of the screen. Everything about it can be changed.
      <edge-bottom-nav items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Chat', icon: 'mail', to: '/chat', badge: 3 }]}></edge-bottom-nav>
-     items      [{ label, icon | text | src, to, id, badge, disabled, onTap }]   (an item with `to` opens that page and is active on it)
+     items      [{ label, icon | text | src, activeIcon, to, id, badge, disabled, primary, onTap }]   (an item with `to` opens that page and is active on it)
+                badge: a number, a short text, or true for a dot      primary: a raised round button (the "+" in the middle)
      active     the id of the active item, for items without `to`
-     labels     'always' | 'active' | 'never'          indicator  'pill' | 'line' | 'none'
+     labels     'always' | 'active' | 'never'          indicator  'pill' | 'line' | 'none'   (it slides from one button to the next)
      bg / color / activeColor / height   colours and height in px      border  the line above (borderColor: its colour)      floating  a rounded bar with a gap
      indicatorColor   the colour behind the active icon (indicator 'pill') or the line above it (indicator 'line')
      blur       frosted glass      haptics  a small buzz on tap (phone)
-     @select    sends the tapped item -->
+     @select    sends the tapped item.   The arrow keys move between the buttons. -->
 prop items = []
 prop active = ''
 prop labels = 'always'
@@ -24,7 +25,8 @@ prop haptics = true
 event select
 
 derive navClass = 'nav ind-' + indicator + ' lab-' + labels + (border ? ' border' : '') + (floating ? ' floating' : '') + (blur ? ' blur' : '')
-derive vars = ({ '--edge-bottom-bg': bg || null, '--edge-bottom-fg': color || null, '--edge-bottom-active': activeColor || null, '--edge-bottom-indicator': indicatorColor || null, '--edge-bottom-border': borderColor || null, '--edge-bottom-height': height ? height + 'px' : null })
+derive at = items.findIndex((it) => isOn(it))
+derive vars = ({ '--edge-bottom-bg': bg || null, '--edge-bottom-fg': color || null, '--edge-bottom-active': activeColor || null, '--edge-bottom-indicator': indicatorColor || null, '--edge-bottom-border': borderColor || null, '--edge-bottom-height': height ? height + 'px' : null, '--n': items.length || 1, '--i': at < 0 ? 0 : at })
 
 action isOn(it) {
   if (it.to) {
@@ -33,7 +35,7 @@ action isOn(it) {
   }
   return active !== '' && active === (it.id || it.label)
 }
-action showLabel(it) { return labels === 'always' || (labels === 'active' && isOn(it)) }
+action showLabel(it) { return !it.primary && (labels === 'always' || (labels === 'active' && isOn(it))) }
 action pick(it) {
   if (it.disabled) return
   if (haptics && Kreftjs.native) Kreftjs.native.haptics.selection()
@@ -41,17 +43,31 @@ action pick(it) {
   if (it.to && $route.path !== it.to) $router.go(it.to)
   send('select', it)
 }
+// the arrow keys walk through the buttons, as they do in a row of tabs
+action key(e) {
+  const step = e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowLeft' ? -1 : 0)
+  if (!step) return
+  const all = Array.from(e.currentTarget.querySelectorAll('button:not([disabled])'))
+  const i = all.indexOf(document.activeElement)
+  if (i < 0) return
+  const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+  const next = all[(i + (rtl ? -step : step) + all.length) % all.length]
+  if (next) { next.focus(); e.preventDefault() }
+}
 
 <view>
-  <nav class={navClass} :style="vars" role="tablist" aria-label="Main">
-    <button data-edge k-each="it in items" k-key="it.id || it.to || it.label" class="item" :class="{ on: isOn(it) }" type="button" role="tab"
-            aria-selected={isOn(it) ? 'true' : 'false'} disabled={it.disabled} @click="pick(it)">
-      <span class="ico">
-        <edge-icon name={it.icon} text={it.text} src={it.src} size={24}></edge-icon>
-        <edge-badge k-if="it.badge" class="pin" value={it.badge}></edge-badge>
-      </span>
-      <span k-if="showLabel(it)" class="lbl">{it.label}</span>
-    </button>
+  <nav class={navClass} :style="vars" role="tablist" aria-label="Main" @keydown="key($event)">
+    <div class="track">
+      <span k-if="at >= 0 && indicator !== 'none' && !items[at].primary" class="glide" aria-hidden="true"><i></i></span>
+      <button data-edge k-each="it in items" k-key="it.id || it.to || it.label" class="item" :class="{ on: isOn(it), main: it.primary }" type="button" role="tab"
+              aria-selected={isOn(it) ? 'true' : 'false'} aria-label={it.label || it.id} disabled={it.disabled} @click="pick(it)">
+        <span class="ico">
+          <edge-icon name={isOn(it) && it.activeIcon ? it.activeIcon : it.icon} text={it.text} src={it.src} size={it.primary ? 26 : 24} stroke={isOn(it) ? 2.4 : 2}></edge-icon>
+          <edge-badge k-if="it.badge" class="pin" value={it.badge === true ? '' : it.badge} dot={it.badge === true}></edge-badge>
+        </span>
+        <span k-if="showLabel(it)" class="lbl">{it.label}</span>
+      </button>
+    </div>
   </nav>
 </view>
 
@@ -59,20 +75,36 @@ action pick(it) {
 .nav { position: relative; z-index: 20; flex: none; display: flex; box-sizing: border-box;
   min-height: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px));
   padding: 6px calc(6px + var(--edge-safe-right, 0px)) calc(6px + var(--edge-safe-bottom, 0px)) calc(6px + var(--edge-safe-left, 0px));
-  background: var(--edge-bottom-bg); color: var(--edge-bottom-fg); }
+  background: var(--edge-bottom-bg); color: var(--edge-bottom-fg); font-family: var(--edge-font); }
 .nav.border { border-top: 1px solid var(--edge-bottom-border); }
-.nav.blur { background: color-mix(in srgb, var(--edge-bottom-bg) 78%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.nav.floating { margin: 0 12px calc(10px + var(--edge-safe-bottom, 0px)); padding-bottom: 6px; min-height: var(--edge-bottom-height); border: 0; border-radius: 26px; box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
-.item { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 48px; padding: 4px 2px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; border-radius: 14px; position: relative; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .nav.blur { background: color-mix(in srgb, var(--edge-bottom-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
+}
+.nav.floating { margin: 0 14px calc(10px + var(--edge-safe-bottom, 0px)); padding: 6px; min-height: var(--edge-bottom-height); border: 1px solid var(--edge-bottom-border); border-radius: var(--edge-radius-xl); box-shadow: var(--edge-shadow-3); }
+.track { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
+.item { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 500; border-radius: var(--edge-radius); transition: color var(--edge-normal) ease; }
 .item:disabled { opacity: .4; }
 .item.on { color: var(--edge-bottom-active); font-weight: 700; }
-.item.on .ico { animation: edge-nav-pop .3s ease; }
-@keyframes edge-nav-pop { 0% { transform: scale(.82); } 60% { transform: scale(1.14); } 100% { transform: scale(1); } }
-.ico { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 30px; border-radius: 999px; transition: background .15s ease; }
-.pin { position: absolute; top: -2px; right: 6px; }
+.item:active .ico { transform: scale(.9); }
+.item.on .ico { animation: edge-nav-pop var(--edge-slow) var(--edge-spring); }
+@keyframes edge-nav-pop { 0% { transform: scale(.8); } 100% { transform: scale(1); } }
+.ico { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 56px; height: 30px; border-radius: 999px; transition: transform var(--edge-fast) ease; }
+.pin { position: absolute; top: -3px; right: 8px; }
+[dir="rtl"] .pin { right: auto; left: 8px; }
 .lab-never .ico { height: 36px; }
-.ind-pill .item.on .ico { background: var(--edge-bottom-indicator); }
-.ind-line .item.on::before { content: ''; position: absolute; top: -6px; left: 22%; right: 22%; height: 3px; border-radius: 0 0 3px 3px; background: var(--edge-bottom-active); }
-.lbl { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .ico { transition: none; } .item.on .ico { animation: none; } }
+.lbl { max-width: 100%; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* the indicator: one mark for the whole bar, which slides to the active button */
+.glide { position: absolute; top: 0; bottom: 0; left: calc(100% / var(--n) * var(--i)); width: calc(100% / var(--n)); display: flex; justify-content: center; pointer-events: none; transition: left var(--edge-slow) var(--edge-ease), right var(--edge-slow) var(--edge-ease); }
+[dir="rtl"] .glide { left: auto; right: calc(100% / var(--n) * var(--i)); }
+.glide i { display: block; }
+.ind-pill .glide i { width: 56px; height: 30px; border-radius: 999px; background: var(--edge-bottom-indicator); align-self: center; transform: translateY(-9px); }   /* -9px: the icon sits above the label, so its middle is 9px above the middle of the bar */
+.ind-pill.lab-never .glide i { height: 36px; transform: none; }
+.ind-line .glide i { width: 28px; height: 3px; margin-top: -6px; border-radius: 0 0 3px 3px; background: var(--edge-bottom-active); }
+.floating.ind-line .glide i { margin-top: 0; margin-bottom: -4px; align-self: flex-end; border-radius: 3px 3px 0 0; }
+
+/* a primary item: the raised round button */
+.item.main .ico { width: 46px; min-width: 46px; height: 46px; border-radius: 16px; background: var(--edge-accent); color: var(--edge-on-accent); box-shadow: var(--edge-shadow-2); }
+.item.main, .item.main.on { color: var(--edge-on-accent); }
+@media (prefers-reduced-motion: reduce) { .item.on .ico { animation: none; } }
 </style>

@@ -94,7 +94,7 @@ Kreftjs.api.setup({ base: Kreftjs.env.PUBLIC_API_URL, token: () => Kreftjs.stora
 
 ## شريطان علوي وسفلي لا يتحرّكان
 
-في `layouts/mobile.kreft` تقع الصفحة بين شريط علوي وشريط سفلي. **الصفحة وحدها تتمرّر**، أما الشريطان فلا يتحرّكان، ولا ترتدّ الصفحة، وهما يبتعدان عن الحافة المقطوعة والشريط السفلي للنظام بنفسيهما. البداية في كتلة `base` أعلى ذلك الملف، وأي صفحة تغيّرها بسطر واحد (وتعود للأصل عند الانتقال لصفحة أخرى):
+في `layouts/mobile.kreft` تقع الصفحة بين شريط علوي وشريط سفلي. **الصفحة وحدها تتمرّر**، أما الشريطان فلا يتحرّكان، ولا ترتدّ الصفحة، وهما يبتعدان عن الحافة المقطوعة والشريط السفلي للنظام بنفسيهما. البداية في كتلة `base` أعلى ذلك الملف: شريطان داكنان وقائمة جانبية داكنة. احذف الألوان من تلك الكتلة فيتبع الشريطان ألوان `edge.css` (فاتحان في الوضع الفاتح وداكنان في الوضع الداكن). وأي صفحة تغيّر المظهر بسطر واحد (ويعود للأصل عند الانتقال لصفحة أخرى):
 
 ```html
 use edge
@@ -108,13 +108,15 @@ on ready {
 
 | `edge.setTop` | `edge.setBottom` |
 |---|---|
-| `title` و`subtitle` و`back` | `items`: `[{ label, icon, to, badge }]` |
+| `title` و`subtitle` و`back` | `items`: `[{ label, icon, to, badge, primary }]` |
 | `bg` و`color` و`height` | `bg` و`color` و`activeColor` و`height` |
 | `center` و`border` و`elevated` و`blur` | `labels`: `always` أو `active` أو `never` |
 | `left` و`right`: أزرار `{ icon, id, badge, onTap }` | `indicator`: `pill` أو `line` أو `none` |
+| `large`: عنوان كبير ينطوي عند التمرير | `badge: true` نقطة، و`primary: true` زر دائري بارز |
+| `loading`: خط متحرك تحت الشريط | المؤشّر ينزلق من زر إلى آخر |
 | `show: false` يخفي الشريط | `floating` و`blur` و`border` و`haptics` |
 
-و`edge.reset()` يعيد الأصل، و`edge.hideBars()` يخفي الشريطين. وهما مكوّنان عاديان أيضًا: `<edge-top-bar>` و`<edge-bottom-nav>`. ألوان التطبيق كلها متغيّرات في أعلى `edge.css` (`--edge-top-bg` و`--edge-accent` …) وتتبع ألوان `ui.css` فيعمل الوضع الداكن وحده.
+و`edge.reset()` يعيد الأصل، و`edge.hideBars()` يخفي الشريطين. وهما مكوّنان عاديان أيضًا: `<edge-top-bar>` و`<edge-bottom-nav>`. والقائمة الجانبية `<edge-side-nav k-model="menuOpen">` في آخر التخطيط: درج له خلفية معتمة، يُغلق بالسحب أو باللمس خارجه أو بمفتاح Esc، وفيه أقسام وفواصل وصورة واسم. ألوان التطبيق كلها متغيّرات في أعلى `edge.css` (`--edge-top-bg` و`--edge-accent` …) وتتبع ألوان `ui.css` فيعمل الوضع الداكن وحده.
 
 ## المكوّنات (42 مكوّنًا)
 
@@ -127,10 +129,22 @@ on ready {
 | `edge-list` و`edge-lazy-grid` و`edge-virtual-list` و`edge-carousel` و`edge-pager` | القوائم والشبكات والتمرير |
 | `edge-button` و`edge-text-input` و`edge-select` و`edge-checkbox` و`edge-toggle` و`edge-slider` | الإدخال |
 | `edge-modal` و`edge-bottom-sheet` و`edge-menu` و`edge-fab` | النوافذ والقوائم والزر العائم |
-| `edge-text` و`edge-icon` (55 أيقونة) و`edge-image` و`edge-badge` و`edge-chip` | العرض |
+| `edge-text` و`edge-icon` (66 أيقونة) و`edge-image` و`edge-badge` و`edge-chip` | العرض |
 | `edge-pressable` و`edge-gesture-area` و`edge-refreshable` | اللمس والسحب للتحديث |
 
 القيم المتغيّرة تعود بـ `k-model` كما في الفصل الثالث، مثل `<edge-toggle k-model="notify" label="الإشعارات">`.
+
+ومن الجديد في المكوّنات: للزر أشكال `soft` و`success` وأيقونة في آخره (`iconEnd`) وشارة (`badge`)، وللزر العائم أزرار صغيرة تنبثق فوقه (`actions`)، ولشريط التقدّم شكل حلقة (`circle`)، ولحقل النص `prefix` و`suffix` و`counter`، وللقائمة `header` و`footer` وأيقونة ملوّنة لكل صف (`color`).
+
+### مظهر واحد للمكوّنات كلها
+
+كل المكوّنات تقرأ المتغيّرات نفسها من أعلى `edge.css`، فتغيير واحد هناك يغيّر التطبيق كله: الألوان (`--edge-accent` و`--edge-danger` و`--edge-success` و`--edge-warning`)، وأحجام الخط (`--edge-text-xs` إلى `--edge-text-2xl`)، واستدارة الزوايا (`--edge-radius`)، والمسافات (`--edge-space-1` إلى `--edge-space-6`)، والظلال (`--edge-shadow-1` إلى `--edge-shadow-3`)، وسرعة الحركة (`--edge-fast` و`--edge-normal` و`--edge-slow`).
+
+- **من اليمين إلى اليسار**: مع `<html dir="rtl">` تنعكس المكوّنات وحدها. الدرج يفتح من اليمين، وسهم الرجوع يستدير، والشارات والمفاتيح والمنزلقات تبدّل جهتها. القيمتان `start` و`end` تتبعان اتجاه القراءة، أما `left` و`right` فتبقيان في مكانهما.
+- **الوضع الداكن**: الألوان تتبع `ui.css`، ويضيف `edge.css` ما ينقصه.
+- **حركة أقل**: من طلب من هاتفه تقليل الحركة لا ينزلق عنده شيء، بل يظهر مباشرة.
+- **لوحة المفاتيح**: حلقة تركيز ظاهرة، و Esc يغلق الدرج والنوافذ والقوائم، والتركيز يدخل إليها ويعود عند إغلاقها.
+- **اللمس**: مساحة اللمس 44 بكسل على الأقل، وكل شيء يُظهر أنه مضغوط.
 
 ## أحداث اللمس
 

@@ -26,9 +26,9 @@
   --radius-lg: 18px;
   --destructive: #dc2626;
   --destructive-bg: #fef2f2;
-  --success: #0b9a6b;
+  --success: #087a56;      /* 4.9:1 on --success-bg (WCAG AA needs 4.5) */
   --success-bg: #e8f8f1;
-  --warm: #e8590c;
+  --warm: #b84508;         /* 4.9:1 on --warm-bg */
   --warm-bg: #fff1e8;
   --terminal-bg: #0a1020;
   --terminal-fg: #e7eefc;
@@ -144,9 +144,9 @@
   --radius-lg: 18px;
   --destructive: #dc2626;
   --destructive-bg: #fef2f2;
-  --success: #0b9a6b;
+  --success: #087a56;
   --success-bg: #e8f8f1;
-  --warm: #e8590c;
+  --warm: #b84508;
   --warm-bg: #fff1e8;
   --terminal-bg: #0a1020;
   --terminal-fg: #e7eefc;

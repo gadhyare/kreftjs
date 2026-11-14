@@ -1,19 +1,25 @@
 <!-- An icon: a built-in name (home, search, user …), your own image (src), or a glyph / emoji (text).
-     <edge-icon name="home" size={24} color="#2563eb"></edge-icon>   Add your own: Kreftjs.edgeIcons.add('logo', 'M2 2h20v20H2z') -->
+     <edge-icon name="home" size={24} color="#2563eb"></edge-icon>   Add your own: Kreftjs.edgeIcons.add('logo', 'M2 2h20v20H2z')
+     size (px)   color   stroke (line width)   filled (fills the shape with the colour)
+     mirror: 'auto' turns the arrows that point somewhere (back, chevron-left, chevron-right, logout, send) around in Arabic and other right-to-left languages; true always, false never -->
 prop name = ''
 prop size = 24
 prop color = ''
 prop src = ''
 prop text = ''
 prop stroke = 2
+prop filled = false
+prop mirror = 'auto'
 
+const POINTING = { back: 1, 'chevron-left': 1, 'chevron-right': 1, logout: 1, send: 1 }
 derive d = (Kreftjs.edgeIcons && Kreftjs.edgeIcons.paths[name]) || ''
 derive box = ({ width: size + 'px', height: size + 'px', fontSize: Math.round(size * 0.85) + 'px', color: color || null })
+derive cls = 'ico' + (mirror === true || (mirror === 'auto' && POINTING[name]) ? ' mir' : '')
 
 <view>
-  <span class="ico" :style="box" aria-hidden="true">
+  <span class={cls} :style="box" aria-hidden="true">
     <img k-if="src" src={src} alt="">
-    <svg k-elif="d" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round"><path d={d}></path></svg>
+    <svg k-elif="d" viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round"><path d={d}></path></svg>
     <b k-elif="text">{text}</b>
   </span>
 </view>
@@ -22,4 +28,5 @@ derive box = ({ width: size + 'px', height: size + 'px', fontSize: Math.round(si
 .ico { display: inline-flex; align-items: center; justify-content: center; flex: none; line-height: 1; }
 .ico svg, .ico img { width: 100%; height: 100%; display: block; object-fit: contain; }
 .ico b { font-weight: 600; }
+[dir="rtl"] .mir { transform: scaleX(-1); }
 </style>

@@ -1,11 +1,12 @@
 <!-- A thin line. <edge-divider></edge-divider>   <edge-divider label="or"></edge-divider>   <edge-divider vertical></edge-divider>
-     inset (px) leaves space at the start; color changes it. -->
+     inset (px) leaves space at the start; color changes it; space (px) is the room above and below. -->
 prop vertical = false
 prop inset = 0
 prop color = ''
 prop label = ''
+prop space = 0
 
-derive st = ({ '--edge-line': color || null, marginLeft: !vertical && inset ? inset + 'px' : null })
+derive st = ({ '--edge-line': color || null, '--inset': !vertical && inset ? inset + 'px' : null, marginTop: space ? space + 'px' : null, marginBottom: space ? space + 'px' : null })
 
 <view>
   <div k-if="label" class="div labeled" :style="st" role="separator"><span>{label}</span></div>
@@ -13,8 +14,9 @@ derive st = ({ '--edge-line': color || null, marginLeft: !vertical && inset ? in
 </view>
 
 <style scoped>
-.horiz { height: 1px; width: 100%; background: var(--edge-line, var(--edge-border)); flex: none; }
+.horiz { height: 1px; width: auto; align-self: stretch; margin-left: var(--inset, 0px); background: var(--edge-line, var(--edge-border)); flex: none; }
+[dir="rtl"] .horiz { margin-left: 0; margin-right: var(--inset, 0px); }
 .vert { width: 1px; align-self: stretch; background: var(--edge-line, var(--edge-border)); flex: none; }
-.labeled { display: flex; align-items: center; gap: 12px; color: var(--edge-muted); font-size: 13px; }
+.labeled { display: flex; align-items: center; gap: 12px; color: var(--edge-muted); font-size: 13px; font-weight: 500; }
 .labeled::before, .labeled::after { content: ''; flex: 1; height: 1px; background: var(--edge-line, var(--edge-border)); }
 </style>

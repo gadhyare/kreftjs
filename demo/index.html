@@ -6,10 +6,13 @@
   <!-- the folder this app lives in: the router and the .kreft paths start from here -->
   <base href="/demo/">
   <title>Kreft Demo</title>
+  <meta name="description" content="KreftJS: build reactive web, desktop and mobile apps in one small language. Optional backend, no build step to start, Arabic right-to-left built in.">
   <link rel="icon" type="image/svg+xml" href="logo-mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Geist:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&display=swap">
+  <!-- only the two families the design uses (Geist and Geist Mono), loaded without blocking the first paint -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap"></noscript>
   <!-- the look: "Horizon" (see ui.css): cool canvas, cobalt and cyan, soft shadows, dark mode -->
   <link rel="stylesheet" href="ui.css">
   <style>

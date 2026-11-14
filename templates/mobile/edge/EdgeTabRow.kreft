@@ -1,33 +1,76 @@
 <!-- Tabs in a row (they scroll sideways when there are many). <edge-tab-row k-model="tab" tabs={[{ label: 'All', value: 'all' }, { label: 'Unread', value: 'unread', badge: 3 }]}></edge-tab-row>
-     tabs: [{ label, value, icon, badge, disabled }] or plain strings      modelValue      fill (tabs share the width)      color (the line and the active text) -->
+     tabs: [{ label, value, icon, badge, disabled }] or plain strings      modelValue      fill (tabs share the width)      color (the line and the active text)
+     variant: line (a line that slides under the active tab) | pills (rounded buttons)      border (the line under the row, default yes)
+     The active tab scrolls into view. The arrow keys move between tabs. -->
 prop modelValue = ''
 prop tabs = []
 prop fill = false
 prop color = ''
+prop variant = 'line'
+prop border = true
 event update:modelValue
+
+state row = null
+state mark = ({ left: 0, width: 0 })
 
 derive list = tabs.map((t) => (typeof t === 'object' ? t : { label: String(t), value: t }))
 derive st = ({ '--tab-color': color || null })
+derive markSt = ({ width: mark.width + 'px', transform: 'translateX(' + mark.left + 'px)', opacity: mark.width ? 1 : 0 })
+derive cls = 'tabs v-' + variant + (fill ? ' fill' : '') + (border ? ' border' : '')
 
 action pick(t) {
   if (t.disabled || t.value === modelValue) return
   if (Kreftjs.native) Kreftjs.native.haptics.selection()
   send('update:modelValue', t.value)
 }
+// put the line under the active tab, and bring that tab into view
+action place() {
+  if (!row) return
+  const el = row.querySelector('.on')
+  if (!el) { mark = { left: 0, width: 0 }; return }
+  mark = { left: el.offsetLeft, width: el.offsetWidth }
+  const over = el.offsetLeft + el.offsetWidth - (row.scrollLeft + row.clientWidth)
+  const under = row.scrollLeft - el.offsetLeft
+  if (row.scrollTo && (over > 0 || under > 0)) row.scrollTo({ left: el.offsetLeft - (row.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' })
+}
+action later() { setTimeout(place, 0) }
+action key(e) {
+  const step = e.key === 'ArrowRight' ? 1 : (e.key === 'ArrowLeft' ? -1 : 0)
+  if (!step || !row) return
+  const all = Array.from(row.querySelectorAll('button:not([disabled])'))
+  const i = all.indexOf(document.activeElement)
+  if (i < 0) return
+  const rtl = getComputedStyle(row).direction === 'rtl'
+  const next = all[(i + (rtl ? -step : step) + all.length) % all.length]
+  if (next) { next.focus(); e.preventDefault() }
+}
+
+on ready { later(); window.addEventListener('resize', place) }
+on destroy { window.removeEventListener('resize', place) }
+watch modelValue { later() }
+watch tabs { later() }
 
 <view>
-  <div class="tabs {fill ? 'fill' : ''}" :style="st" role="tablist">
+  <div k-ref="row" class={cls} :style="st" role="tablist" @keydown="key($event)">
     <button data-edge k-each="t in list" k-key="t.value" type="button" class="tab" :class="{ on: t.value === modelValue }" role="tab" aria-selected={t.value === modelValue ? 'true' : 'false'} disabled={t.disabled} @click="pick(t)">
-      <edge-icon k-if="t.icon" name={t.icon} size={18}></edge-icon><span>{t.label}</span><edge-badge k-if="t.badge" value={t.badge}></edge-badge>
+      <edge-icon k-if="t.icon" name={t.icon} size={18}></edge-icon><span>{t.label}</span><edge-badge k-if="t.badge" value={t.badge === true ? '' : t.badge} dot={t.badge === true}></edge-badge>
     </button>
+    <span k-if="variant === 'line'" class="mark" :style="markSt" aria-hidden="true"></span>
   </div>
 </view>
 
 <style scoped>
-.tabs { display: flex; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--edge-border); }
+.tabs { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; font-family: var(--edge-font); -webkit-overflow-scrolling: touch; }
+.tabs.v-line.border { box-shadow: inset 0 -1px 0 var(--edge-border); }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 16px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--edge-muted); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; }
-.tabs.fill .tab { flex: 1 1 0; }
-.tab.on { color: var(--tab-color, var(--edge-accent)); border-bottom-color: var(--tab-color, var(--edge-accent)); }
+.tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 16px; border: 0; background: transparent; color: var(--edge-muted); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; transition: color var(--edge-normal) ease, background var(--edge-fast) ease; }
+.tabs.fill .tab { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+.tab:active { background: var(--edge-press); }
+.tab.on { color: var(--tab-color, var(--edge-accent)); }
 .tab:disabled { opacity: .4; }
+.mark { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--tab-color, var(--edge-accent)); transition: transform var(--edge-normal) var(--edge-ease), width var(--edge-normal) var(--edge-ease); pointer-events: none; }
+/* pills: rounded buttons with room between them */
+.v-pills { gap: 8px; padding: 4px 0; }
+.v-pills .tab { min-height: 38px; padding: 0 16px; border-radius: 999px; background: var(--edge-surface); color: var(--edge-fg); font-size: 14px; }
+.v-pills .tab.on { background: var(--tab-color, var(--edge-accent)); color: var(--edge-on-accent); }
 </style>

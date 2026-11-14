@@ -1,9 +1,15 @@
 <!-- A list of rows, like a settings screen. Give it items, or fill the `item` slot to draw each row yourself.
      <edge-list items={[{ title: 'Profile', subtitle: 'Name, photo', icon: 'user', to: '/profile', badge: 2 }, { title: 'Version', right: '1.0' }]} @select="open"></edge-list>
-     item: { title, subtitle, icon | text | src, right (text), to, id, badge, disabled }     inset: a rounded card     divider: lines between rows -->
+     item: { title, subtitle, icon | text | src, color (a coloured tile behind the icon), right (text), to, id, badge, chevron, checked (a tick), danger, disabled, onTap }
+     inset: a rounded card (margin: the px of room around it, default 12)     divider: lines between rows
+     header / footer: a small title above and a note below     dense: lower rows -->
 prop items = []
 prop inset = false
+prop margin = 12
 prop divider = true
+prop dense = false
+prop header = ''
+prop footer = ''
 event select
 
 action pick(it) {
@@ -12,35 +18,49 @@ action pick(it) {
   if (it.to) $router.go(it.to)
   send('select', it)
 }
-derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '')
+derive wrapSt = ({ margin: inset ? margin + 'px' : null })
+derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '') + (dense ? ' dense' : '')
 
 <view>
-  <ul class={cls} role="list">
-    <li k-each="it in items" k-key="it.id || it.to || it.title" role="listitem">
-      <slot name="item" item={it}>
-        <button data-edge type="button" class="row" disabled={it.disabled} @click="pick(it)">
-          <edge-icon k-if="it.icon || it.text || it.src" class="ldi" name={it.icon} text={it.text} src={it.src} size={24}></edge-icon>
-          <span class="body"><span class="t">{it.title}</span><span k-if="it.subtitle" class="s">{it.subtitle}</span></span>
-          <edge-badge k-if="it.badge" value={it.badge}></edge-badge>
-          <span k-if="it.right" class="right">{it.right}</span>
-          <edge-icon k-if="it.to" class="chev" name="chevron-right" size={18}></edge-icon>
-        </button>
-      </slot>
-    </li>
-  </ul>
+  <div class="lw" :style="wrapSt">
+    <div k-if="header" class="lh">{header}</div>
+    <ul class={cls} role="list">
+      <li k-each="it in items" k-key="it.id || it.to || it.title" role="listitem">
+        <slot name="item" item={it}>
+          <button data-edge type="button" class="row {it.danger ? 'dng' : ''}" disabled={it.disabled} @click="pick(it)">
+            <span k-if="(it.icon || it.text || it.src) && it.color" class="tile" :style="{ background: it.color }"><edge-icon name={it.icon} text={it.text} src={it.src} size={18} stroke={2.2}></edge-icon></span>
+            <edge-icon k-elif="it.icon || it.text || it.src" class="ldi" name={it.icon} text={it.text} src={it.src} size={24}></edge-icon>
+            <span class="body"><span class="t">{it.title}</span><span k-if="it.subtitle" class="s">{it.subtitle}</span></span>
+            <edge-badge k-if="it.badge" value={it.badge === true ? '' : it.badge} dot={it.badge === true}></edge-badge>
+            <span k-if="it.right" class="right">{it.right}</span>
+            <edge-icon k-if="it.checked" class="tick" name="check" size={20} stroke={2.6}></edge-icon>
+            <edge-icon k-if="it.to || it.chevron" class="chev" name="chevron-right" size={18}></edge-icon>
+          </button>
+        </slot>
+      </li>
+    </ul>
+    <div k-if="footer" class="lf">{footer}</div>
+  </div>
 </view>
 
 <style scoped>
-.list { list-style: none; margin: 0; padding: 0; background: var(--edge-bg); }
-.list.inset { margin: 12px; border: 1px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-card); overflow: hidden; }
-.list.divided li + li { border-top: 1px solid var(--edge-border); }
-.row { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 16px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; text-align: left; }
-.row:active { background: var(--edge-surface); }
-.row:disabled { opacity: .45; }
+.lw { font-family: var(--edge-font); }
+.lh { padding: 8px 16px 8px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--edge-muted); }
+.lf { padding: 8px 16px 0; font-size: 13px; line-height: 1.4; color: var(--edge-muted); }
+.list { list-style: none; margin: 0; padding: 0; background: transparent; }   /* it takes the colour of what it sits on: the page, a sheet, a card */
+.list.inset { border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); overflow: hidden; }
+.list.divided li + li::before { content: ''; display: block; height: 1px; margin: 0 16px; background: var(--edge-border); }
+.row { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 16px; box-sizing: border-box; border: 0; background: transparent; color: var(--edge-fg); font: inherit; text-align: left; text-align: start; transition: background var(--edge-fast) ease; }
+.dense .row { min-height: 46px; padding: 4px 16px; }
+.row:active { background: var(--edge-press); }
+.row:disabled { opacity: .45; background: transparent; }
+.row.dng { color: var(--edge-danger); } .row.dng .ldi { color: inherit; }
 .ldi { color: var(--edge-muted); }
-.body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.t { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; color: #fff; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.t { font-size: 16px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s { font-size: 13px; color: var(--edge-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.right { color: var(--edge-muted); font-size: 14px; }
-.chev { color: var(--edge-muted); }
+.right { color: var(--edge-muted); font-size: 15px; }
+.tick { color: var(--edge-accent); }
+.chev { color: var(--edge-muted); opacity: .7; }
 </style>

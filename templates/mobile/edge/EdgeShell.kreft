@@ -4,8 +4,14 @@
          <template k-slot:top><edge-top-bar title="Home"></edge-top-bar></template>
          ...the page...
          <template k-slot:bottom><edge-bottom-nav items={tabs}></edge-bottom-nav></template>
-       </edge-shell> -->
+       </edge-shell>
+     scroll (default yes; no: the page handles its own scrolling)      bg (the colour behind the page)
+     slots: top, default, bottom, overlay (over everything: a fab, a banner)
+     The middle box has the attribute data-edge-scroll; a top bar with a large title watches it. -->
 prop scroll = true
+prop bg = ''
+
+derive st = ({ '--edge-bg': bg || null })
 
 on ready {
   document.documentElement.classList.add('edge-app')
@@ -17,16 +23,16 @@ on destroy {
 }
 
 <view>
-  <div class="shell">
+  <div class="shell" :style="st" data-edge-shell>
     <slot name="top"></slot>
-    <main class="content" :class="{ still: !scroll }"><slot></slot></main>
+    <main class="content" :class="{ still: !scroll }" data-edge-scroll><slot></slot></main>
     <slot name="bottom"></slot>
     <slot name="overlay"></slot>
   </div>
 </view>
 
 <style scoped>
-.shell { position: fixed; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--edge-bg); color: var(--edge-fg); }
-.content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-left: var(--edge-safe-left, 0px); padding-right: var(--edge-safe-right, 0px); }
+.shell { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--edge-bg); color: var(--edge-fg); font-family: var(--edge-font); }
+.content { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-left: var(--edge-safe-left, 0px); padding-right: var(--edge-safe-right, 0px); }
 .content.still { overflow: hidden; }
 </style>

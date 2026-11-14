@@ -1,13 +1,22 @@
-<!-- A drawer that slides in from the side (the "hamburger" menu). Swipe it back to close.
-     <edge-side-nav k-model="menu" title="My app" items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Settings', icon: 'settings', to: '/settings' }]}></edge-side-nav>
-     modelValue (open)   side: left | right   width (px)   title   items: [{ label, icon, to, badge, id, onTap }]   slots: header, default (replaces items), footer
+<!-- A drawer that slides in from the side (the "hamburger" menu). Drag it back, tap outside or press Esc to close.
+     <edge-side-nav k-model="menu" title="My app" subtitle="you@example.com" avatar="M" items={[{ label: 'Home', icon: 'home', to: '/' }, { section: 'More' }, { label: 'Settings', icon: 'settings', to: '/settings' }]}></edge-side-nav>
+     modelValue (open)   side: start | end | left | right (start is the left in English and the right in Arabic)   width (px)
+     title  subtitle  avatar (a picture address, or one or two letters)      the header
+     items: [{ label, subtitle, icon | text | src, to, badge, id, disabled, danger, onTap }], { section: 'Title' } and { divider: true }
+     active (the id of the active item, for items without `to`)      swipe (drag to close, default yes)      dismissible (default yes)
+     slots: header, default (replaces items), footer
      bg  color  activeColor  indicatorColor  borderColor   colours, like the bars (a dark drawer: bg="#111827" color="#9ca3af" activeColor="#ffffff")
-     The item for the page you are on is highlighted. -->
+     The item for the page you are on is highlighted. The keyboard focus moves into the drawer and goes back when it closes. -->
 prop modelValue = false
-prop side = 'left'
-prop width = 280
+prop side = 'start'
+prop width = 300
 prop title = ''
+prop subtitle = ''
+prop avatar = ''
 prop items = []
+prop active = ''
+prop swipe = true
+prop dismissible = true
 prop bg = ''
 prop color = ''
 prop activeColor = ''
@@ -15,37 +24,100 @@ prop indicatorColor = ''
 prop borderColor = ''
 event update:modelValue
 event select
+event close
 
+state panel = null
+state rtl = false
+state drag = 0          // px the finger has pulled the drawer back; -1 means "let go: slide all the way out"
+let start = null
 let offBack = null
+let before = null
 
-derive st = ({ width: width + 'px', '--sn-bg': bg || null, '--sn-fg': color || null, '--sn-active': activeColor || null, '--sn-indicator': indicatorColor || null, '--sn-border': borderColor || null })
+derive phys = side === 'left' || side === 'right' ? side : ((side === 'end') !== rtl ? 'right' : 'left')
 derive here = $route.path
-derive cls = 'drawer ' + side
+derive cls = 'drawer ' + phys + (drag > 0 ? ' dragging' : '')
+derive st = ({ width: width + 'px', transform: drag === -1 ? 'translateX(' + (phys === 'left' ? '-105%' : '105%') + ')' : (drag > 0 ? 'translateX(' + (phys === 'left' ? -drag : drag) + 'px)' : null),
+  '--sn-bg': bg || null, '--sn-fg': color || null, '--sn-active': activeColor || null, '--sn-indicator': indicatorColor || null, '--sn-border': borderColor || null })
+derive shade = ({ opacity: drag > 0 ? Math.max(0.2, 1 - drag / width) : null })
+derive isPicture = /[\/.]/.test(avatar)
 
-action close() { send('update:modelValue', false) }
+action isOn(it) { return it.to ? it.to === here : (active !== '' && active === (it.id || it.label)) }
+action close() { send('update:modelValue', false); send('close') }
+action outside() { if (dismissible) close() }
 action pick(it) {
+  if (it.disabled) return
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
   if (it.onTap) it.onTap(it)
   send('select', it)
   if (it.to) $router.go(it.to)
   close()
 }
-action swiped() { close() }
+
+// dragging: the drawer follows the finger toward its own edge, and closes when it is pulled a third of the way or flicked
+action down(e) { if (swipe && dismissible) start = { x: e.clientX, y: e.clientY, t: Date.now(), on: false } }
+action move(e) {
+  if (!start) return
+  const dx = (e.clientX - start.x) * (phys === 'left' ? -1 : 1)
+  if (!start.on) {
+    if (Math.abs(e.clientY - start.y) > 12 && dx < 12) { start = null; return }   // the finger is scrolling the list
+    if (dx < 12) return
+    start.on = true
+  }
+  drag = Math.max(0.01, dx - 12)
+}
+action up() {
+  if (!start) return
+  const fast = drag > 24 && Date.now() - start.t < 260
+  const far = drag > width / 3
+  const was = start.on
+  start = null
+  if (was && (far || fast)) { drag = -1; close() } else drag = 0
+}
+
+// the keyboard: Esc closes, and Tab stays inside the drawer
+action key(e) {
+  if (e.key === 'Escape' && dismissible) { close(); return }
+  if (e.key !== 'Tab' || !panel) return
+  const all = Array.from(panel.querySelectorAll('button:not([disabled]), a[href], input, select, textarea, [tabindex="0"]'))
+  if (!all.length) { e.preventDefault(); return }
+  const first = all[0], last = all[all.length - 1]
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { last.focus(); e.preventDefault() }
+  else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault() }
+}
 
 watch modelValue {
   if (offBack) { offBack(); offBack = null }
-  if (modelValue && Kreftjs.native) offBack = Kreftjs.native.pushBack(() => { close(); return true })
+  if (modelValue) {
+    drag = 0
+    rtl = getComputedStyle(document.body).direction === 'rtl'
+    before = document.activeElement
+    if (Kreftjs.native && dismissible) offBack = Kreftjs.native.pushBack(() => { close(); return true })
+    setTimeout(() => { if (panel) panel.focus() }, 40)
+  } else if (before && before.focus) { before.focus(); before = null }
 }
 on destroy { if (offBack) offBack() }
 
 <view>
   <kreft-portal to="body">
-    <div k-if="modelValue" class="scrim" k-animate="fade" @click.self="close()">
-      <aside class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title || 'Menu'} @swipeleft={side === 'left' ? swiped : null} @swiperight={side === 'right' ? swiped : null}>
-        <header class="head"><slot name="header"><b class="t">{title}</b></slot></header>
+    <div k-if="modelValue" class="scrim" k-animate="fade">
+      <div class="shade" :style="shade" @click="outside()"></div>
+      <aside k-ref="panel" class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title || 'Menu'} tabindex="-1" @keydown="key($event)"
+             @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up()" @pointercancel="up()">
+        <header class="head"><slot name="header">
+          <img k-if="avatar && isPicture" class="face" src={avatar} alt="">
+          <span k-elif="avatar" class="face">{avatar}</span>
+          <span class="who"><b class="t">{title}</b><span k-if="subtitle" class="st">{subtitle}</span></span>
+        </slot></header>
         <nav class="list"><slot>
-          <button data-edge k-each="it in items" k-key="it.id || it.to || it.label" type="button" class="item" :class="{ on: it.to && it.to === here }" @click="pick(it)">
-            <edge-icon k-if="it.icon || it.text" name={it.icon} text={it.text} size={22}></edge-icon><span class="l">{it.label}</span><edge-badge k-if="it.badge" value={it.badge}></edge-badge>
-          </button>
+          <div k-each="(it, i) in items" k-key="it.id || it.to || it.label || it.section || i" class="cell">
+            <div k-if="it.section" class="sect">{it.section}</div>
+            <hr k-elif="it.divider" class="rule">
+            <button data-edge k-else type="button" class="item" :class="{ on: isOn(it), dng: it.danger }" aria-current={isOn(it) ? 'page' : null} disabled={it.disabled} @click="pick(it)">
+              <edge-icon k-if="it.icon || it.text || it.src" name={it.icon} text={it.text} src={it.src} size={22} stroke={isOn(it) ? 2.4 : 2}></edge-icon>
+              <span class="l"><span class="lt">{it.label}</span><span k-if="it.subtitle" class="ls">{it.subtitle}</span></span>
+              <edge-badge k-if="it.badge" value={it.badge === true ? '' : it.badge} dot={it.badge === true}></edge-badge>
+            </button>
+          </div>
         </slot></nav>
         <footer class="foot"><slot name="footer"></slot></footer>
       </aside>
@@ -54,18 +126,37 @@ on destroy { if (offBack) offBack() }
 </view>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; z-index: 900; background: rgba(0, 0, 0, .45); }
-.drawer { position: absolute; top: 0; bottom: 0; max-width: 88%; display: flex; flex-direction: column; background: var(--sn-bg, var(--edge-card)); color: var(--sn-fg, var(--edge-fg)); border-right: 1px solid var(--sn-border, transparent); padding: var(--edge-safe-top, 0px) 0 var(--edge-safe-bottom, 0px); box-sizing: border-box; }
-.drawer.left { left: 0; animation: edge-in-left .22s ease; border-radius: 0 20px 20px 0; }
-.drawer.right { right: 0; animation: edge-in-right .22s ease; border-radius: 20px 0 0 20px; }
-.head { padding: 20px 20px 12px; font-size: 20px; }
-.list { flex: 1; overflow-y: auto; padding: 4px 8px; }
-.item { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 12px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 16px; text-align: left; }
-.item:active { background: var(--sn-indicator, rgba(127, 127, 127, .22)); }
-.item.on { background: var(--sn-indicator, rgba(127, 127, 127, .22)); color: var(--sn-active, var(--edge-fg)); font-weight: 600; } .l { flex: 1; }
-.foot { padding: 12px 20px; } .foot:empty { display: none; }
-.fade-in, .fade-out { transition: opacity .18s ease; } .fade-in-from, .fade-out-to { opacity: 0; }
-@keyframes edge-in-left { from { transform: translateX(-100%); } to { transform: none; } }
-@keyframes edge-in-right { from { transform: translateX(100%); } to { transform: none; } }
-@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
+.scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; }
+.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); transition: opacity var(--edge-normal) ease; }
+.drawer { position: absolute; top: 0; bottom: 0; max-width: 86%; display: flex; flex-direction: column; box-sizing: border-box; outline: 0; touch-action: pan-y;
+  background: var(--sn-bg, var(--edge-raised)); color: var(--sn-fg, var(--edge-fg)); font-family: var(--edge-font); box-shadow: var(--edge-shadow-3);
+  padding: var(--edge-safe-top, 0px) 0 var(--edge-safe-bottom, 0px); transition: transform var(--edge-slow) var(--edge-ease); }
+.drawer.dragging { transition: none; }
+.drawer.left { left: 0; border-right: 1px solid var(--sn-border, transparent); border-radius: 0 var(--edge-radius-xl) var(--edge-radius-xl) 0; padding-left: var(--edge-safe-left, 0px); }
+.drawer.right { right: 0; border-left: 1px solid var(--sn-border, transparent); border-radius: var(--edge-radius-xl) 0 0 var(--edge-radius-xl); padding-right: var(--edge-safe-right, 0px); }
+.head { display: flex; align-items: center; gap: 12px; padding: 24px 20px 16px; }
+.head:empty { display: none; }
+.face { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--edge-accent); color: var(--edge-on-accent); font-size: 17px; font-weight: 700; }
+.who { min-width: 0; display: flex; flex-direction: column; }
+.t { color: var(--sn-active, inherit); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st { font-size: 13px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 12px; }
+.sect { padding: 16px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
+.rule { margin: 8px 12px; border: 0; border-top: 1px solid var(--sn-border, var(--edge-border)); }
+.item { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 50px; margin: 2px 0; padding: 6px 14px; box-sizing: border-box; border: 0; border-radius: var(--edge-radius-full); background: transparent; color: inherit; font: inherit; font-size: 16px; font-weight: 500; text-align: left; text-align: start; transition: background var(--edge-fast) ease; }
+.item:active { background: var(--edge-press); }
+.item:disabled { opacity: .4; }
+.item.on { background: var(--sn-indicator, var(--edge-accent-soft)); color: var(--sn-active, var(--edge-accent)); font-weight: 700; }
+.item.dng { color: var(--edge-danger); }
+.l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls { font-size: 13px; font-weight: 400; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { padding: 12px 20px 16px; border-top: 1px solid var(--sn-border, var(--edge-border)); } .foot:empty { display: none; }
+
+/* coming and going: the shade fades while the drawer slides (the times match, so both finish together) */
+.fade-in, .fade-out { transition: opacity var(--edge-slow) linear; }
+.fade-in-from, .fade-out-to { opacity: 1; }
+.fade-in-from .shade, .fade-out-to .shade { opacity: 0; }
+.fade-in-from .drawer.left, .fade-out-to .drawer.left { transform: translateX(-105%); }
+.fade-in-from .drawer.right, .fade-out-to .drawer.right { transform: translateX(105%); }
 </style>

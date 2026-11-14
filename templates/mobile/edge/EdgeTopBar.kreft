@@ -2,9 +2,12 @@
      <edge-top-bar title="Cart" back bg="#111" color="#fff" right={[{ icon: 'search', id: 'search' }]} @action="onAction"></edge-top-bar>
      title / subtitle       the text            center     centre the title      border    the line under the bar (borderColor: its colour)
      bg / color / height    colours, and the height in px (the notch area is added)  elevated  a shadow     blur  frosted glass
-     left / right           buttons: [{ icon, text, src, label, id, badge, onTap }]
+     large                  a big title under the bar; it folds into the bar when the page scrolls (collapse={false} keeps it open)
+     loading                a thin moving line under the bar while you work
+     left / right           buttons: [{ icon, text, src, label, id, badge, disabled, onTap }]   (showLabel: true puts the label beside the icon)
      back                   shows the back arrow (it goes back in history, or send @back yourself with autoBack={false})
-     slots                  left, title, right replace those parts -->
+     scrollTarget           a CSS selector for the box that scrolls (default: the middle of the edge-shell the bar is in)
+     slots                  left, title, right replace those parts; below adds a row under the bar (a search field, tabs) -->
 prop title = ''
 prop subtitle = ''
 prop back = false
@@ -17,66 +20,124 @@ prop height = 0
 prop center = false
 prop elevated = false
 prop blur = false
+prop large = false
+prop collapse = true
+prop loading = false
+prop scrollTarget = ''
 prop left = []
 prop right = []
 event back
 event action
 
+state host = null
+state folded = false
+state lifted = false
+let box = null
+
 derive vars = ({ '--edge-top-bg': bg || null, '--edge-top-fg': color || null, '--edge-top-border': borderColor || null, '--edge-top-height': height ? height + 'px' : null })
+derive cls = 'bar' + (border ? ' border' : '') + (elevated ? ' elevated' : '') + (center ? ' center' : '') + (blur ? ' blur' : '') + (large ? ' large' : '') + (large && folded ? ' folded' : '') + (lifted ? ' lifted' : '')
 
 action goBack() {
   send('back')
   if (autoBack) history.back()
 }
 action act(a) {
+  if (a.disabled) return
   if (Kreftjs.native) Kreftjs.native.haptics.selection()
   if (a.onTap) a.onTap(a)
   send('action', a)
 }
+// the large title folds once the page has moved a little, and opens again at the very top.
+// It only folds when the page has room to scroll after the bar gets smaller, so a short page never flickers.
+action onScroll() {
+  if (!box) return
+  const y = box.scrollTop
+  lifted = y > 2
+  if (!large || !collapse) { folded = false; return }
+  if (!folded && y > 28 && box.scrollHeight - box.clientHeight > 140) folded = true
+  else if (folded && y <= 2) folded = false
+}
+action watchScroll() {
+  if (box) box.removeEventListener('scroll', onScroll)
+  const shell = host && host.closest ? host.closest('[data-edge-shell]') : null
+  box = scrollTarget ? document.querySelector(scrollTarget) : (shell ? shell.querySelector('[data-edge-scroll]') : null)
+  if (box) { box.addEventListener('scroll', onScroll, { passive: true }); onScroll() }
+}
+
+on ready { watchScroll() }
+on destroy { if (box) box.removeEventListener('scroll', onScroll) }
+watch scrollTarget { watchScroll() }
+watch large { onScroll() }
 
 <view>
-  <header class="bar" :class="{ border: border, elevated: elevated, center: center, blur: blur }" :style="vars">
-    <div class="side">
-      <button data-edge k-if="back" class="eb" type="button" aria-label="Back" @click="goBack()"><edge-icon name="back"></edge-icon></button>
-      <button data-edge k-each="a in left" k-key="a.id || a.icon || a.label" class="eb" type="button" aria-label={a.label || a.id} @click="act(a)">
-        <edge-icon name={a.icon} text={a.text} src={a.src}></edge-icon>
-        <span k-if="a.label && a.showLabel" class="lbl">{a.label}</span>
-        <edge-badge k-if="a.badge" class="pin" value={a.badge}></edge-badge>
-      </button>
-      <slot name="left"></slot>
+  <header k-ref="host" class={cls} :style="vars">
+    <div class="line">
+      <div class="side">
+        <button data-edge k-if="back" class="eb" type="button" aria-label="Back" @click="goBack()"><edge-icon name="back"></edge-icon></button>
+        <button data-edge k-each="a in left" k-key="a.id || a.icon || a.label" class="eb" type="button" aria-label={a.label || a.id} disabled={a.disabled} @click="act(a)">
+          <edge-icon name={a.icon} text={a.text} src={a.src}></edge-icon>
+          <span k-if="a.label && a.showLabel" class="lbl">{a.label}</span>
+          <edge-badge k-if="a.badge" class="pin" value={a.badge === true ? '' : a.badge} dot={a.badge === true} ring></edge-badge>
+        </button>
+        <slot name="left"></slot>
+      </div>
+      <div class="mid">
+        <slot name="title">
+          <div class="title">{title}</div>
+          <div k-if="subtitle" class="sub">{subtitle}</div>
+        </slot>
+      </div>
+      <div class="side end">
+        <slot name="right"></slot>
+        <button data-edge k-each="a in right" k-key="a.id || a.icon || a.label" class="eb" type="button" aria-label={a.label || a.id} disabled={a.disabled} @click="act(a)">
+          <edge-icon name={a.icon} text={a.text} src={a.src}></edge-icon>
+          <span k-if="a.label && a.showLabel" class="lbl">{a.label}</span>
+          <edge-badge k-if="a.badge" class="pin" value={a.badge === true ? '' : a.badge} dot={a.badge === true} ring></edge-badge>
+        </button>
+      </div>
     </div>
-    <div class="mid">
-      <slot name="title">
-        <div class="title">{title}</div>
-        <div k-if="subtitle" class="sub">{subtitle}</div>
-      </slot>
-    </div>
-    <div class="side end">
-      <slot name="right"></slot>
-      <button data-edge k-each="a in right" k-key="a.id || a.icon || a.label" class="eb" type="button" aria-label={a.label || a.id} @click="act(a)">
-        <edge-icon name={a.icon} text={a.text} src={a.src}></edge-icon>
-        <span k-if="a.label && a.showLabel" class="lbl">{a.label}</span>
-        <edge-badge k-if="a.badge" class="pin" value={a.badge}></edge-badge>
-      </button>
-    </div>
+    <div k-if="large" class="big" aria-hidden="true"><div class="bigt">{title}</div><div k-if="subtitle" class="bigs">{subtitle}</div></div>
+    <slot name="below"></slot>
+    <span k-if="loading" class="busy" role="progressbar" aria-label="Loading"></span>
   </header>
 </view>
 
 <style scoped>
-.bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 4px; box-sizing: border-box;
-  min-height: calc(var(--edge-top-height) + var(--edge-safe-top, 0px));
-  padding: var(--edge-safe-top, 0px) calc(8px + var(--edge-safe-right, 0px)) 0 calc(8px + var(--edge-safe-left, 0px));
-  background: var(--edge-top-bg); color: var(--edge-top-fg); }
-.bar.border { border-bottom: 1px solid var(--edge-top-border); }
-.bar.elevated { box-shadow: 0 2px 12px rgba(0, 0, 0, .14); }
-.bar.blur { background: color-mix(in srgb, var(--edge-top-bg) 78%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-.side { flex: none; min-width: 48px; display: flex; align-items: center; gap: 2px; }
+.bar { position: relative; z-index: 20; flex: none; box-sizing: border-box;
+  padding: var(--edge-safe-top, 0px) calc(4px + var(--edge-safe-right, 0px)) 0 calc(4px + var(--edge-safe-left, 0px));
+  background: var(--edge-top-bg); color: var(--edge-top-fg); font-family: var(--edge-font);
+  border-bottom: 1px solid transparent; transition: box-shadow var(--edge-normal) ease, border-color var(--edge-normal) ease; }
+.bar.border { border-bottom-color: var(--edge-top-border); }
+.bar.large.border { border-bottom-color: transparent; }
+.bar.large.border.folded, .bar.large.border.lifted { border-bottom-color: var(--edge-top-border); }
+.bar.elevated { box-shadow: var(--edge-shadow-2); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .bar.blur { background: color-mix(in srgb, var(--edge-top-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
+}
+.line { display: flex; align-items: center; gap: 4px; min-height: var(--edge-top-height); }
+.side { flex: none; min-width: 44px; display: flex; align-items: center; gap: 2px; }
 .side.end { justify-content: flex-end; }
-.mid { flex: 1 1 auto; min-width: 0; padding: 0 6px; display: flex; flex-direction: column; justify-content: center; }
-.bar.center .mid { align-items: center; text-align: center; }
-.title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub { font-size: 12px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: var(--edge-tap); min-height: var(--edge-tap); padding: 0 8px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 14px; }
-.eb:active { background: color-mix(in srgb, currentColor 12%, transparent); }
-.pin { position: absolute; top: 4px; right: 2px; }
+.mid { flex: 1 1 auto; min-width: 0; padding: 0 8px; display: flex; flex-direction: column; justify-content: center; transition: opacity var(--edge-normal) ease, transform var(--edge-normal) var(--edge-ease); }
+.bar.center .side { flex: 1 1 0; }
+.bar.center .mid { flex: 0 1 auto; max-width: 64%; align-items: center; text-align: center; }
+.title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub { font-size: 12px; line-height: 1.3; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--edge-tap); min-height: var(--edge-tap); padding: 0 10px; border: 0; border-radius: var(--edge-radius-full); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 600; transition: background var(--edge-fast) ease, transform var(--edge-fast) ease; }
+.eb:active { background: var(--edge-press); transform: scale(.94); }
+.eb:disabled { opacity: .4; }
+.pin { position: absolute; top: 5px; right: 3px; }
+[dir="rtl"] .pin { right: auto; left: 3px; }
+
+/* the large title: the small one waits out of sight until the big one folds away */
+.bar.large .mid { opacity: 0; transform: translateY(6px); }
+.bar.large.folded .mid { opacity: 1; transform: none; }
+.big { overflow: hidden; box-sizing: border-box; max-height: calc(var(--edge-top-large) + 24px); padding: 0 12px 10px; opacity: 1; transition: max-height var(--edge-normal) var(--edge-ease), opacity var(--edge-normal) ease, padding var(--edge-normal) var(--edge-ease); }
+.bar.folded .big { max-height: 0; padding-bottom: 0; opacity: 0; }
+.bigt { font-size: 32px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bigs { margin-top: 2px; font-size: 14px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.busy { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; overflow: hidden; }
+.busy::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 3px; background: var(--edge-accent); animation: edge-top-busy 1.1s ease-in-out infinite; }
+@keyframes edge-top-busy { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .busy::after { width: 100%; animation: none; opacity: .6; } }
 </style>

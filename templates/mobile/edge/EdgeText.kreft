@@ -1,24 +1,29 @@
 <!-- Text with the usual choices. <edge-text size="lg" weight={700} muted lines={2}>Long text…</edge-text>   or   <edge-text value={name}></edge-text>
-     size: xs sm md lg xl 2xl or a number (px)   weight   color   muted   align   lines (cut after n lines with …)   mono -->
+     size: xs sm md lg xl 2xl or a number (px)   weight   color   muted   align   lines (cut after n lines with …)   mono
+     tone: accent | danger | success | warning (a colour from edge.css)      upper (small capitals for a section title) -->
 prop value = ''
 prop size = 'md'
 prop weight = 400
 prop color = ''
 prop muted = false
+prop tone = ''
 prop align = ''
 prop lines = 0
 prop mono = false
+prop upper = false
 
 const SIZES = { xs: 12, sm: 14, md: 16, lg: 20, xl: 26, '2xl': 34 }
 derive px = typeof size === 'number' ? size : (SIZES[size] || 16)
-derive st = ({ fontSize: px + 'px', fontWeight: weight, color: color || null, textAlign: align || null, '--lines': lines || null })
-derive cls = 'txt' + (muted ? ' faint' : '') + (lines ? ' clamp' : '') + (mono ? ' mono' : '')
+derive st = ({ fontSize: px + 'px', fontWeight: weight, color: color || null, textAlign: align || null, '--lines': lines || null, letterSpacing: upper ? '.06em' : (px >= 24 ? '-0.025em' : null), lineHeight: px >= 24 ? 1.2 : null })
+derive cls = 'txt' + (muted ? ' faint' : '') + (tone ? ' tn-' + tone : '') + (lines ? ' clamp' : '') + (mono ? ' mono' : '') + (upper ? ' upper' : '')
 
 <view><span class={cls} :style="st">{value}<slot></slot></span></view>
 
 <style scoped>
 .txt { line-height: 1.4; }
 .txt.faint { color: var(--edge-muted); }
+.txt.tn-accent { color: var(--edge-accent); } .txt.tn-danger { color: var(--edge-danger); } .txt.tn-success { color: var(--edge-success); } .txt.tn-warning { color: var(--edge-warning); }
 .txt.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.txt.upper { text-transform: uppercase; }
 .txt.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
 </style>

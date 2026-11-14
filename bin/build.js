@@ -304,6 +304,9 @@ function writeHtaccess(dist, html) {
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase ${base}
+  # mark a request that carries a file hash (works on Apache 2.2 and 2.4)
+  RewriteCond %{QUERY_STRING} (^|&)v=[0-9a-f]{6,}
+  RewriteRule .* - [E=KREFT_HASHED:1]
   RewriteRule ^index\\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME}/index.html !-f
@@ -317,6 +320,10 @@ function writeHtaccess(dist, html) {
   <FilesMatch "^index\\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
+  # a file asked for with its hash (app.js?v=3f2a9c1b) never changes under that address: keep it for a year
+  Header set Cache-Control "public, max-age=31536000, immutable" env=KREFT_HASHED
+  # browsers that have seen the site over https go straight to https next time
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
 </IfModule>
 
 # never serve hidden files, keys, certificates, databases or dumps (.well-known/ stays open)

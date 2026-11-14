@@ -1,21 +1,27 @@
 <!-- A button made for thumbs. <edge-button label="Save" icon="check" variant="filled" full @click={save}></edge-button>
-     variant: filled | tonal | outline | text | danger     size: sm | md | lg     full (whole width)   round (pill)   loading   disabled
+     variant: filled | tonal | soft | outline | text | danger | success     size: sm | md | lg     full (whole width)   round (pill)   loading   disabled
+     icon (before the label)   iconEnd (after it)   square (an icon with no label: as wide as it is high)   badge (a number in the corner)   type: button | submit | reset
      bg / color change the colours. The default slot can replace the label. @click is sent unless it is disabled or loading. -->
 prop label = ''
 prop icon = ''
+prop iconEnd = ''
 prop variant = 'filled'
 prop size = 'md'
 prop full = false
 prop round = false
+prop square = false
 prop loading = false
 prop disabled = false
+prop badge = ''
+prop type = 'button'
 prop bg = ''
 prop color = ''
 prop haptics = true
 event click
 
 derive st = ({ '--b-bg': bg || null, '--b-fg': color || null })
-derive cls = 'eb v-' + variant + ' s-' + size + (full ? ' full' : '') + (round ? ' round' : '') + (loading ? ' loading' : '')
+derive cls = 'eb v-' + variant + ' s-' + size + (full ? ' full' : '') + (round ? ' round' : '') + (square ? ' square' : '') + (loading ? ' loading' : '')
+derive icoSize = size === 'sm' ? 18 : (size === 'lg' ? 22 : 20)
 
 action press(e) {
   if (disabled || loading) return
@@ -24,26 +30,36 @@ action press(e) {
 }
 
 <view>
-  <button data-edge type="button" class={cls} :style="st" disabled={disabled || loading} aria-busy={loading ? 'true' : 'false'} @click="press($event)">
-    <edge-activity-indicator k-if="loading" size={18}></edge-activity-indicator>
-    <edge-icon k-elif="icon" name={icon} size={20}></edge-icon>
-    <span k-if="label" class="lbl">{label}</span>
+  <button data-edge type={type} class={cls} :style="st" disabled={disabled || loading} aria-busy={loading ? 'true' : 'false'} aria-label={square && label ? label : null} @click="press($event)">
+    <edge-activity-indicator k-if="loading" size={18} color="currentColor"></edge-activity-indicator>
+    <edge-icon k-elif="icon" name={icon} size={icoSize}></edge-icon>
+    <span k-if="label && !square" class="lbl">{label}</span>
     <slot></slot>
+    <edge-icon k-if="iconEnd && !loading" name={iconEnd} size={icoSize}></edge-icon>
+    <edge-badge k-if="badge" class="pin" value={badge} ring></edge-badge>
   </button>
 </view>
 
 <style scoped>
-.eb { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--edge-tap); padding: 0 20px; border: 1px solid transparent; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: transform .08s ease, opacity .15s ease; box-sizing: border-box; }
-.eb:active { transform: scale(.97); }
-.eb:disabled { opacity: .5; cursor: default; transform: none; }
-.s-sm { min-height: 36px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
-.s-lg { min-height: 54px; padding: 0 28px; font-size: 18px; border-radius: 14px; }
+.eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--edge-tap); padding: 0 20px; border: 1.5px solid transparent; border-radius: var(--edge-radius); font: inherit; font-family: var(--edge-font); font-size: 16px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; box-sizing: border-box; transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
+.eb:active { transform: scale(.97); opacity: .86; }
+.eb:disabled { opacity: .45; cursor: default; transform: none; box-shadow: none; }
+.eb.loading:disabled { opacity: .75; }
+.lbl { overflow: hidden; text-overflow: ellipsis; }
+.s-sm { min-height: 36px; padding: 0 14px; gap: 6px; font-size: 14px; border-radius: var(--edge-radius-sm); }
+.s-sm::before { content: ''; position: absolute; top: -4px; bottom: -4px; left: 0; right: 0; }   /* a small button still has 44px to hit */
+.s-lg { min-height: 54px; padding: 0 28px; font-size: 17px; border-radius: 16px; }
 .full { display: flex; width: 100%; }
 .round { border-radius: 999px; }
-.v-filled { background: var(--b-bg, var(--edge-accent)); color: var(--b-fg, var(--edge-on-accent)); }
-.v-danger { background: var(--b-bg, var(--edge-danger)); color: var(--b-fg, #fff); }
+.square { padding: 0; width: var(--edge-tap); } .square.s-sm { width: 36px; } .square.s-lg { width: 54px; }
+.v-filled { background: var(--b-bg, var(--edge-accent)); color: var(--b-fg, var(--edge-on-accent)); box-shadow: var(--edge-shadow-1); }
+.v-danger { background: var(--b-bg, var(--edge-danger)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1); }
+.v-success { background: var(--b-bg, var(--edge-success)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1); }
 .v-tonal { background: var(--b-bg, var(--edge-surface)); color: var(--b-fg, var(--edge-fg)); }
+.v-soft { background: var(--b-bg, var(--edge-accent-soft)); color: var(--b-fg, var(--edge-accent)); }
 .v-outline { background: var(--b-bg, transparent); color: var(--b-fg, var(--edge-fg)); border-color: var(--edge-border); }
 .v-text { background: var(--b-bg, transparent); color: var(--b-fg, var(--edge-accent)); padding: 0 12px; }
-@media (prefers-reduced-motion: reduce) { .eb { transition: none; } }
+.v-outline:active, .v-text:active { background: var(--edge-press); opacity: 1; }
+.pin { position: absolute; top: -6px; right: -6px; }
+[dir="rtl"] .pin { right: auto; left: -6px; }
 </style>

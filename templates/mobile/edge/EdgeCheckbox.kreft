@@ -1,9 +1,14 @@
-<!-- <edge-checkbox k-model="agree" label="I agree to the terms"></edge-checkbox>      indeterminate   disabled -->
+<!-- <edge-checkbox k-model="agree" label="I agree to the terms"></edge-checkbox>
+     label   subtitle (a second, quieter line)   indeterminate   disabled   color (when ticked) -->
 prop modelValue = false
 prop label = ''
+prop subtitle = ''
+prop color = ''
 prop disabled = false
 prop indeterminate = false
 event update:modelValue
+
+derive st = ({ '--c-on': color || null })
 
 action flip() {
   if (disabled) return
@@ -12,18 +17,23 @@ action flip() {
 }
 
 <view>
-  <button data-edge type="button" class="cb" role="checkbox" aria-checked={indeterminate ? 'mixed' : (modelValue ? 'true' : 'false')} disabled={disabled} @click="flip()">
+  <button data-edge type="button" class="cb" :style="st" role="checkbox" aria-checked={indeterminate ? 'mixed' : (modelValue ? 'true' : 'false')} disabled={disabled} @click="flip()">
     <span class="box" :class="{ on: modelValue || indeterminate }">
       <edge-icon k-if="indeterminate" name="minus" size={16} stroke={3}></edge-icon>
-      <edge-icon k-elif="modelValue" name="check" size={16} stroke={3}></edge-icon>
+      <edge-icon k-elif="modelValue" class="tick" name="check" size={16} stroke={3}></edge-icon>
     </span>
-    <span k-if="label" class="lbl">{label}</span><slot></slot>
+    <span k-if="label || subtitle" class="txt"><span k-if="label" class="lbl">{label}</span><span k-if="subtitle" class="sb">{subtitle}</span></span><slot></slot>
   </button>
 </view>
 
 <style scoped>
-.cb { display: inline-flex; align-items: center; gap: 12px; min-height: var(--edge-tap); padding: 0; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; text-align: left; }
-.cb:disabled { opacity: .5; }
-.box { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 2px solid var(--edge-border); border-radius: 7px; color: var(--edge-on-accent); transition: background .12s ease, border-color .12s ease; flex: none; }
-.box.on { background: var(--edge-accent); border-color: var(--edge-accent); }
+.cb { display: inline-flex; align-items: center; gap: 12px; min-height: var(--edge-tap); padding: 0; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-family: var(--edge-font); font-size: 16px; text-align: left; text-align: start; }
+.cb:disabled { opacity: .45; }
+.box { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid var(--edge-surface-strong); border-radius: 8px; color: var(--edge-on-accent); transition: background var(--edge-fast) ease, border-color var(--edge-fast) ease, transform var(--edge-normal) var(--edge-spring); flex: none; }
+.cb:active .box { transform: scale(.88); }
+.box.on { background: var(--c-on, var(--edge-accent)); border-color: var(--c-on, var(--edge-accent)); }
+.tick { animation: edge-tick var(--edge-normal) var(--edge-spring); }
+@keyframes edge-tick { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+.txt { display: flex; flex-direction: column; min-width: 0; }
+.sb { font-size: 13px; color: var(--edge-muted); }
 </style>

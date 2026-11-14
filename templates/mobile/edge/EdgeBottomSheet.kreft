@@ -1,63 +1,98 @@
 <!-- A panel that slides up from the bottom. Drag it down to close.
      <edge-bottom-sheet k-model="show" title="Share" size="half"> … </edge-bottom-sheet>
-     modelValue (open)   title   size: auto | half | full      handle (the little bar, default yes)      dismissible (tap outside, drag down, back button) -->
+     modelValue (open)   title   subtitle   size: auto | half | full      handle (the little bar, default yes)      closeButton (× in the corner)
+     dismissible (tap outside, drag down, Esc, back button)      slots: default, footer (stays at the bottom while the middle scrolls)
+     A slow drag closes it past a third of its height; a quick flick closes it from anywhere. The keyboard focus moves into it and goes back when it closes. -->
 prop modelValue = false
 prop title = ''
+prop subtitle = ''
 prop size = 'auto'
 prop handle = true
+prop closeButton = false
 prop dismissible = true
 event update:modelValue
 event close
 
-state drag = 0
-let startY = null
+state panel = null
+state drag = 0          // px pulled down; -1 means "let go: slide all the way out"
+let start = null
 let offBack = null
+let before = null
 
-derive cls = 'sheet s-' + size + (drag ? ' dragging' : '')
-derive st = ({ transform: drag ? 'translateY(' + drag + 'px)' : null })
+derive cls = 'sheet s-' + size + (drag > 0 ? ' dragging' : '')
+derive st = ({ transform: drag === -1 ? 'translateY(105%)' : (drag > 0 ? 'translateY(' + drag + 'px)' : null) })
+derive shade = ({ opacity: drag > 0 && panel ? Math.max(0.2, 1 - drag / (panel.offsetHeight || 400)) : null })
 
-action close() { drag = 0; send('update:modelValue', false); send('close') }
-action outside(e) { if (dismissible && e.target === e.currentTarget) close() }
-action down(e) { if (dismissible) startY = e.clientY }
-action move(e) { if (startY !== null) drag = Math.max(0, e.clientY - startY) }
+action close() { send('update:modelValue', false); send('close') }
+action outside() { if (dismissible) close() }
+action down(e) { if (dismissible) { start = { y: e.clientY, t: Date.now() }; if (e.currentTarget.setPointerCapture) e.currentTarget.setPointerCapture(e.pointerId) } }
+action move(e) { if (start) drag = Math.max(0, e.clientY - start.y) }
 action up() {
-  if (startY === null) return
-  const far = drag > 100
-  startY = null
-  if (far) close(); else drag = 0
+  if (!start) return
+  const fast = drag > 30 && Date.now() - start.t < 260
+  const far = drag > (panel ? panel.offsetHeight / 3 : 120)
+  start = null
+  if (far || fast) { drag = -1; close() } else drag = 0
+}
+action key(e) {
+  if (e.key === 'Escape' && dismissible) { close(); return }
+  if (e.key !== 'Tab' || !panel) return
+  const all = Array.from(panel.querySelectorAll('button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'))
+  if (!all.length) { e.preventDefault(); return }
+  const first = all[0], last = all[all.length - 1]
+  if (e.shiftKey && (document.activeElement === first || document.activeElement === panel)) { last.focus(); e.preventDefault() }
+  else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault() }
 }
 
 watch modelValue {
-  drag = 0
   if (offBack) { offBack(); offBack = null }
-  if (modelValue && Kreftjs.native && dismissible) offBack = Kreftjs.native.pushBack(() => { close(); return true })
+  if (modelValue) {
+    drag = 0
+    before = document.activeElement
+    if (Kreftjs.native && dismissible) offBack = Kreftjs.native.pushBack(() => { close(); return true })
+    setTimeout(() => { if (panel) panel.focus() }, 40)
+  } else if (before && before.focus) { before.focus(); before = null }
 }
 on destroy { if (offBack) offBack() }
 
 <view>
   <kreft-portal to="body">
-    <div k-if="modelValue" class="scrim" k-animate="fade" @click="outside($event)">
-      <section class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title}>
+    <div k-if="modelValue" class="scrim" k-animate="fade">
+      <div class="shade" :style="shade" @click="outside()"></div>
+      <section k-ref="panel" class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" @keydown="key($event)">
         <div class="grab" @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up()" @pointercancel="up()">
           <span k-if="handle" class="bar"></span>
-          <h2 k-if="title" class="t">{title}</h2>
+          <div k-if="title || closeButton" class="top">
+            <div class="tt"><h2 k-if="title" class="t">{title}</h2><p k-if="subtitle" class="sub">{subtitle}</p></div>
+            <button data-edge k-if="closeButton" type="button" class="x" aria-label="Close" @click="close()"><edge-icon name="close" size={18} stroke={2.4}></edge-icon></button>
+          </div>
         </div>
         <div class="body"><slot></slot></div>
+        <footer class="foot"><slot name="footer"></slot></footer>
       </section>
     </div>
   </kreft-portal>
 </view>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; z-index: 900; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, .45); }
-.sheet { display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: 92%; background: var(--edge-card); color: var(--edge-fg); border-radius: 22px 22px 0 0; padding-bottom: var(--edge-safe-bottom, 0px); animation: edge-up .24s ease; }
-.sheet.dragging { animation: none; transition: none; }
+.scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; align-items: flex-end; justify-content: center; font-family: var(--edge-font); }
+.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); transition: opacity var(--edge-normal) ease; }
+.sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: 92%; box-sizing: border-box; outline: 0; background: var(--edge-raised); color: var(--edge-fg); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); padding-bottom: var(--edge-safe-bottom, 0px); transition: transform var(--edge-slow) var(--edge-ease); }
+.sheet.dragging { transition: none; }
 .s-half { height: 50%; } .s-full { height: 92%; }
-.grab { flex: none; padding: 8px 20px 4px; touch-action: none; cursor: grab; }
-.bar { display: block; width: 40px; height: 5px; margin: 0 auto 8px; border-radius: 3px; background: var(--edge-border); }
-.t { margin: 0 0 4px; font-size: 18px; }
-.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 20px; }
-@keyframes edge-up { from { transform: translateY(100%); } to { transform: none; } }
-.fade-in, .fade-out { transition: opacity .18s ease; } .fade-in-from, .fade-out-to { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }
+.grab { flex: none; padding: 10px 20px 6px; touch-action: none; cursor: grab; }
+.bar { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--edge-surface-strong); }
+.top { display: flex; align-items: flex-start; gap: 12px; }
+.tt { flex: 1; min-width: 0; }
+.t { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.sub { margin: 2px 0 0; font-size: 14px; color: var(--edge-muted); }
+.x { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--edge-surface); color: var(--edge-muted); }
+.x::before { content: ''; position: absolute; top: -6px; right: -6px; bottom: -6px; left: -6px; }
+.body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 20px 20px; }
+.foot { flex: none; padding: 12px 20px 16px; border-top: 1px solid var(--edge-border); } .foot:empty { display: none; }
+/* coming and going: the shade fades while the sheet slides (the times match, so both finish together) */
+.fade-in, .fade-out { transition: opacity var(--edge-slow) linear; }
+.fade-in-from, .fade-out-to { opacity: 1; }
+.fade-in-from .shade, .fade-out-to .shade { opacity: 0; }
+.fade-in-from .sheet, .fade-out-to .sheet { transform: translateY(105%); }
 </style>

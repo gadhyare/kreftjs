@@ -1,11 +1,15 @@
 <!-- Sections that open and close. One section:   <edge-accordion title="Shipping" k-model="open">Text…</edge-accordion>
      Many sections: <edge-accordion items={[{ title: 'Shipping', body: 'Free over 50' }, { title: 'Returns', body: '30 days' }]} single></edge-accordion>
-     (draw each body yourself with the `item` slot)      single: opening one closes the others      modelValue: open (one section) -->
+     (draw each body yourself with the `item` slot)      single: opening one closes the others      modelValue: open (one section)
+     items: [{ title, body, icon, id, disabled }]      icon (for one section)      inset: a rounded card around the sections -->
 prop title = ''
+prop icon = ''
 prop modelValue = false
 prop items = []
 prop single = false
+prop inset = false
 event update:modelValue
+event toggle
 
 state opened = []
 
@@ -13,30 +17,45 @@ action isOpen(i) { return opened.includes(i) }
 action toggle(i) {
   if (Kreftjs.native) Kreftjs.native.haptics.selection()
   opened = opened.includes(i) ? opened.filter((x) => x !== i) : (single ? [i] : [...opened, i])
+  send('toggle', { index: i, open: opened.includes(i) })
+}
+action flip() {
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  send('update:modelValue', !modelValue)
 }
 
 <view>
-  <div class="acc">
+  <div class="acc {inset ? 'inset' : ''}">
     <section k-if="items.length === 0" class="sec">
-      <button data-edge type="button" class="head" aria-expanded={modelValue ? 'true' : 'false'} @click="send('update:modelValue', !modelValue)">
+      <button data-edge type="button" class="head" aria-expanded={modelValue ? 'true' : 'false'} @click="flip()">
+        <edge-icon k-if="icon" class="hi" name={icon} size={22}></edge-icon>
         <span class="t">{title}</span><edge-icon class="chev {modelValue ? 'up' : ''}" name="chevron-down" size={20}></edge-icon>
       </button>
-      <div k-show="modelValue" class="body"><slot></slot></div>
+      <div class="fold {modelValue ? 'open' : ''}"><div class="inner"><div class="body"><slot></slot></div></div></div>
     </section>
     <section k-each="(it, i) in items" k-key="it.id || it.title" class="sec">
-      <button data-edge type="button" class="head" aria-expanded={isOpen(i) ? 'true' : 'false'} @click="toggle(i)">
+      <button data-edge type="button" class="head" aria-expanded={isOpen(i) ? 'true' : 'false'} disabled={it.disabled} @click="toggle(i)">
+        <edge-icon k-if="it.icon" class="hi" name={it.icon} size={22}></edge-icon>
         <span class="t">{it.title}</span><edge-icon class="chev {isOpen(i) ? 'up' : ''}" name="chevron-down" size={20}></edge-icon>
       </button>
-      <div k-show="isOpen(i)" class="body"><slot name="item" item={it}>{it.body}</slot></div>
+      <div class="fold {isOpen(i) ? 'open' : ''}"><div class="inner"><div class="body"><slot name="item" item={it}>{it.body}</slot></div></div></div>
     </section>
   </div>
 </view>
 
 <style scoped>
+.acc { font-family: var(--edge-font); }
+.acc.inset { padding: 0 16px; border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); }
 .sec + .sec { border-top: 1px solid var(--edge-border); }
-.sec { border-bottom: 1px solid var(--edge-border); }
-.head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 0 4px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; font-weight: 600; text-align: left; }
-.chev { color: var(--edge-muted); transition: transform .2s ease; } .chev.up { transform: rotate(180deg); }
+.acc:not(.inset) .sec:last-child { border-bottom: 1px solid var(--edge-border); }
+.head { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 4px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; font-weight: 600; text-align: left; text-align: start; }
+.head:disabled { opacity: .45; }
+.hi { color: var(--edge-muted); }
+.t { flex: 1; min-width: 0; }
+.chev { color: var(--edge-muted); transition: transform var(--edge-normal) var(--edge-ease); } .chev.up { transform: rotate(180deg); }
+/* the body opens by growing a grid row from nothing to its own height; an engine that cannot animate that just shows it */
+.fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows var(--edge-normal) var(--edge-ease), visibility 0s linear var(--edge-normal); }
+.fold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--edge-normal) var(--edge-ease), visibility 0s; }
+.inner { min-height: 0; overflow: hidden; }
 .body { padding: 0 4px 16px; color: var(--edge-muted); line-height: 1.5; }
-@media (prefers-reduced-motion: reduce) { .chev { transition: none; } }
 </style>

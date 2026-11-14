@@ -151,7 +151,7 @@ action copy() {
           </div>
 
           <div class="preview-toolbar">
-            <button class="preview-click-btn" @click={add} aria-label="Increment click count">
+            <button class="preview-click-btn" @click={add}>
               Clicks: {count}
             </button>
 
