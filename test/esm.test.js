@@ -40,7 +40,7 @@ test('import after a <script src="kreftjs.js">: one copy, so state is shared', (
     import { createRequire } from 'module';
     const classic = createRequire(import.meta.url)(${JSON.stringify(path.join(ROOT, 'kreftjs.js'))});
     const m = await import(${JSON.stringify(path.join(ROOT, 'kreftjs.mjs'))});
-    console.log(m.default === classic && m.store === classic.store);
+    console.log(String(m.default === classic && m.store === classic.store)); // a string: a terminal colours a printed boolean
   `);
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), 'true');
