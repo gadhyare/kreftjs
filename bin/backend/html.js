@@ -86,7 +86,7 @@ function escapeHtml(str) {
 function unescapeHtml(str) {
   if (str == null) return '';
   return String(str)
-    .replace(/&#x([0-9a-fA-F]+);?/g, (_, hex) => {
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
       const code = parseInt(hex, 16);
       return Number.isNaN(code) ? '' : String.fromCodePoint(Math.min(code, 0x10ffff));
     })
@@ -161,8 +161,8 @@ function cleanHtml(rawHtml, options = {}) {
   // Every pattern below is only run on the part of the text where it can still match (up to the last ">" , the last closing tag…).
   // A "<" after that point has nothing that could close it, and trying it anyway makes the work grow with the square of the length.
   let prev;
-  const BLOCK_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'applet', 'form', 'svg', 'math', 'noscript', 'template'];
-  const dangerousTagRegex = /<\/?(?:script|style|iframe|object|embed|applet|form|base|meta|link|svg|math|noscript|template)\b[^>]*>/gi;
+  const BLOCK_TAGS = ['script', 'style', 'iframe', 'object', 'embed', 'applet', 'form', 'svg', 'math', 'noscript', 'template', 'xmp', 'noembed', 'noframes'];
+  const dangerousTagRegex = /<\/?(?:script|style|iframe|object|embed|applet|form|base|meta|link|svg|math|noscript|template|xmp|noembed|noframes|plaintext)\b[^>]*>/gi;
   const upTo = (text, last, re, repl) => {   // run re only on text[0 .. last], leave the rest as it is
     if (last < 0) return text;
     return text.slice(0, last).replace(re, repl) + text.slice(last);

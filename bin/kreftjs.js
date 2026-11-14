@@ -1084,7 +1084,22 @@ async function devServer(args, { production = false } = {}) {
     } catch (e) { jsError(e.code === 'MISSING' ? 404 : 500, e.message); }
   }
   const privateDirs = [serverDir, ...(hasBackend ? ['app', 'routes', 'database', 'config', 'storage'].map((d) => path.join(backendDir, d)) : []), path.join(root, 'config')];
-  const insideServerDir = (file) => privateDirs.some((d) => file === d || file.startsWith(d + path.sep));
+  // macOS and Windows file systems ignore letter case (/SERVER/x.js opens server/x.js), so paths are compared
+  // by their real location and, there, without case
+  const foldCase = process.platform === 'darwin' || process.platform === 'win32';
+  const canonical = (p) => {
+    let real;
+    try { real = fs.realpathSync.native(p); } catch (_) {
+      try { real = path.join(fs.realpathSync.native(path.dirname(p)), path.basename(p)); } catch (_) { real = path.resolve(p); }
+    }
+    return foldCase ? real.toLowerCase() : real;
+  };
+  const privateCanon = privateDirs.map(canonical);
+  const insideServerDir = (file) => {
+    if (privateDirs.some((d) => file === d || file.startsWith(d + path.sep))) return true;
+    const f = canonical(file);
+    return privateCanon.some((d) => f === d || f.startsWith(d + path.sep));
+  };
 
   // kreftjs down: storage/framework/down.json → a 503 for everyone, except with the secret (kreft down --secret=…)
   const downPath = path.join(backendDir, 'storage', 'framework', 'down.json');
@@ -1260,7 +1275,9 @@ async function devServer(args, { production = false } = {}) {
 
       const file = path.join(root, urlPath);
       if (file !== root && !file.startsWith(root + path.sep)) { res.writeHead(403); return res.end('Forbidden'); } // stay inside the folder (not a neighbour like app-old/)
-      if (insideServerDir(file) && isFile(file)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found: ' + urlPath); } // server code stays on the server
+      // Windows also opens 'server./x.js', 'server /x.js' and 'x.js::$DATA' as server/x.js
+      if (process.platform === 'win32' && /[.\s](\/|$)|:/.test(urlPath)) { res.writeHead(400); return res.end('Bad request'); }
+      if (insideServerDir(file)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found: ' + urlPath); } // server code stays on the server
 
       if (isFile(file)) return send(res, file);
       if (!production && /\.js$/i.test(file)) {

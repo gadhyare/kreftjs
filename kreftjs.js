@@ -1336,7 +1336,7 @@
   }
   function decodeEntities(s) {
     return String(s == null ? '' : s)
-      .replace(/&#x([0-9a-fA-F]+);?/g, (_, h) => { const c = parseInt(h, 16); return Number.isNaN(c) ? '' : String.fromCodePoint(Math.min(c, 0x10ffff)); })
+      .replace(/&#x([0-9a-f]+);?/gi, (_, h) => { const c = parseInt(h, 16); return Number.isNaN(c) ? '' : String.fromCodePoint(Math.min(c, 0x10ffff)); })
       .replace(/&#(\d+);?/g, (_, d) => { const c = parseInt(d, 10); return Number.isNaN(c) ? '' : String.fromCodePoint(Math.min(c, 0x10ffff)); })
       .replace(/&(?:amp|lt|gt|quot|#39|#039|apos|nbsp|colon|tab|newline);/gi, (m) => UNESC_MAP[m.toLowerCase()] || m);
   }
@@ -1358,7 +1358,7 @@
     return false;
   }
   // Elements that are removed with everything inside them, and the attributes checked as addresses.
-  const DROP_TAGS = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'base', 'meta', 'link', 'svg', 'math', 'noscript', 'template', 'portal', 'param']);
+  const DROP_TAGS = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'base', 'meta', 'link', 'svg', 'math', 'noscript', 'template', 'portal', 'param', 'xmp', 'noembed', 'noframes', 'plaintext']);
   const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'data', 'background', 'ping', 'cite', 'longdesc', 'manifest', 'codebase']);
   function sanitizeNode(parent) {
     for (const child of [...parent.childNodes]) {
@@ -1392,8 +1392,8 @@
       try { return cleanHtmlDom(html); } catch (_) { /* fall through to the text-based cleaner below */ }
     }
     let prev;
-    const blockRegex = /<(script|style|iframe|object|embed|applet|form|svg|math|noscript|template)[\s\S]*?<\/\1>/gi;
-    const dangerousTagRegex = /<\/?(?:script|style|iframe|object|embed|applet|form|base|meta|link|svg|math|noscript|template)\b[^>]*>/gi;
+    const blockRegex = /<(script|style|iframe|object|embed|applet|form|svg|math|noscript|template|xmp|noembed|noframes)[\s\S]*?<\/\1>/gi;
+    const dangerousTagRegex = /<\/?(?:script|style|iframe|object|embed|applet|form|base|meta|link|svg|math|noscript|template|xmp|noembed|noframes|plaintext)\b[^>]*>/gi;
     do {
       prev = html;
       html = html
@@ -2492,7 +2492,11 @@
       if (is === cur) return;
       cur = is;
       if (!is) return sw.show(null);
-      const def = typeof is === 'string' ? (isKreftUrl(is) ? kreftComponent(is) : resolveComponent(is, inst)) : is;
+      let def;
+      if (typeof is !== 'string') def = is;
+      else if (!isKreftUrl(is)) def = resolveComponent(is, inst);
+      else if (ownComponentUrl(is)) def = kreftComponent(is);
+      else { warn(`Blocked <kreft-component :is="${is}">: a .kreft file is only loaded from this site (same origin, http or https).`); return sw.show(null); }
       sw.show(def || is, () => {
         if (def) return mountBlock(anchor.parentNode, anchor, el, scope, inst, (node) => mountComponent(node, def, scope, inst));
         const tag = String(is || '').trim();
@@ -3811,7 +3815,18 @@
     return { res, from: abs };
   }
   const kreftCache = new Map();
+  // .kreft files hold code, so they only come from this site: never data:, blob: or another origin
+  function ownComponentUrl(url) {
+    try {
+      const u = new URL(url, document.baseURI);
+      if (/^(?:data|blob|javascript|vbscript|about):$/i.test(u.protocol)) return false;
+      if (typeof location === 'undefined') return /^(?:https?|file):$/.test(u.protocol);
+      if (/^https?:$/.test(location.protocol)) return u.origin === location.origin;
+      return u.protocol === location.protocol && u.host === location.host; // file:// or an app scheme (desktop, mobile)
+    } catch (_) { return false; }
+  }
   function kreftComponent(url) {
+    if (!ownComponentUrl(url)) throw new Error(`Refusing to load "${url}": a .kreft file is only loaded from this site (same origin, http or https).`);
     const abs = new URL(url, document.baseURI).href;
     if (!kreftCache.has(abs)) {
       const alt = altExts(abs).find((a) => kreftCache.has(a));

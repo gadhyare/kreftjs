@@ -67,7 +67,7 @@ module.exports = function build(args) {
   const env = require('./env.js');
   env.loadEnv(project); // PUBLIC_ values from .env go into app.js, as Kreftjs.env
   // server code never goes into the built site: server/, backend app/ and routes/
-  if (!lay.split) for (const dir of [root, project]) ['server', 'app', 'routes'].forEach((d) => SERVER_DIRS.add(path.join(dir, d)));
+  if (!lay.split) for (const dir of [root, project]) ['server', 'app', 'routes', 'config'].forEach((d) => SERVER_DIRS.add(path.join(dir, d)));
   SERVER_DIRS.add(lay.backend === lay.project ? path.join(project, 'server') : lay.backend);
   const bare = new Set(), cssLinks = [];    // npm packages used by the .kreft files, and imported CSS files
 
@@ -318,6 +318,17 @@ function writeHtaccess(dist, html) {
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
+
+# never serve hidden files, keys, certificates, databases or dumps (.well-known/ stays open)
+<FilesMatch "(^\\.(?!well-known)|\\.(sql|bak|dump|key|pem|crt|p12|pfx|db|sqlite3?)$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 `);
 }
 
@@ -591,6 +602,10 @@ function copyCss(file, pkgDir, toDir, seen = new Set()) {
   }
 }
 
+const PUBLIC_DOTFILES = new Set(['.well-known', '.htaccess', '.nojekyll']);
+const secretFile = (name) => (name.startsWith('.') && !PUBLIC_DOTFILES.has(name))
+  || /\.(sql|bak|dump|key|pem|crt|p12|pfx)$/i.test(name)
+  || /^(docker-compose.*\.ya?ml|Dockerfile|composer\.(json|lock)|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i.test(name);
 function walk(dir, exclude) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -602,6 +617,9 @@ function walk(dir, exclude) {
     if (exclude && full === exclude) continue;
     if (SERVER_DIRS.has(full)) continue; // server/ code runs on the server only
     if (/^\.env(\..*)?$/.test(entry.name)) continue; // secrets stay on the server
+    // the same files the server never sends: hidden files (.npmrc, .netrc, .git…), keys and certificates,
+    // database dumps and backups, Docker files. .well-known/ and your own .htaccess are website files.
+    if (secretFile(entry.name)) continue;
     // signing material is never a website asset, wherever it sits (android/, build/, a custom folder)
     if (entry.name === 'keystore.properties' || /\.(jks|keystore)$/i.test(entry.name)) continue;
     if (entry.isSymbolicLink()) {
