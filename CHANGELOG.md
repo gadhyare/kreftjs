@@ -1,13 +1,13 @@
 # Changelog
 
-## 0.0.46-beta (unreleased)
+## 0.0.46-beta
 
 - `kreft build` in a project with a backend also writes `deploy/`: the whole app ready to upload to a Node.js host, in the same folders as the project (like a Laravel app) instead of one file: `public/` (the built site), `backend/` (app, routes, config, migrations… as they are, with empty `storage/` folders), `lang/`, a `package.json` (`npm start` = `kreft serve public`, `npm run migrate`, your packages + kreftjs), `.env.example` and a README. Your `.env`, `node_modules`, the local database, storage contents, keys and hidden files never go in. `dist/` is still written as before; `--no-deploy` skips the new folder, and the desktop and phone builds skip it by themselves.
 - `kreft serve` also takes `PORT` from `.env` (it only read the environment before).
 
 - `kreft build` no longer ships the Kreft manual with your app. `kreft new` puts it in `frontend/docs/` for you to read while developing (`kreft dev` serves it at `/docs`); the build now leaves that folder out, does not compile its viewer into `app.js` (about 24 KB less), and the built app has no `/docs` route. The app's own links already go to `PUBLIC_DOCS_URL`. Keep it with `kreft build --with-docs`; a `docs/` folder of your own is still copied.
 
-## 0.0.45-beta
+## 0.0.45-beta (not published: everything below ships in 0.0.46-beta)
 
 - Security: a WebSocket client could make the server keep memory without limit, with no login: thousands of empty fragments of a message that never ends, or pings whose answers it never reads. The server process (the site and `/api` too) could run out of memory. Now every frame counts toward a per-socket limit (`BROADCAST_MAX_FRAMES`, 1000 per window), a message may have at most `BROADCAST_MAX_FRAGMENTS` (128) parts, and pongs are dropped with the socket when it does not read (`BROADCAST_MAX_BUFFER_KB`). Found by a security review of 0.0.44-beta; update if your app uses real-time broadcasting.
 - The documentation page is much faster on phones: each chapter is its own section, and the browser only lays out the chapters near the screen (`content-visibility`). The page stays one long page; links, search and the menu work as before.
