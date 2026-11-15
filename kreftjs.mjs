@@ -1,7 +1,7 @@
 // kreftjs.mjs: generated from kreftjs.js by bin/esm.js. Do not edit; edit kreftjs.js and run: node bin/esm.js
 if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 /*!
- * Kreft v0.0.44-beta — reactive by nature
+ * Kreft v0.0.45-beta — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -5912,7 +5912,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     stores, storeLog, busLog,
   };
 
-  const VERSION = '0.0.44-beta';
+  const VERSION = '0.0.45-beta';
   const Kreftjs = {
     version: VERSION,
     // PUBLIC_ values from .env (kreft dev and kreft build put them here); never secrets

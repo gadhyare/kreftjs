@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.45-beta (unreleased)
+## 0.0.45-beta
 
 - Security: a WebSocket client could make the server keep memory without limit, with no login: thousands of empty fragments of a message that never ends, or pings whose answers it never reads. The server process (the site and `/api` too) could run out of memory. Now every frame counts toward a per-socket limit (`BROADCAST_MAX_FRAMES`, 1000 per window), a message may have at most `BROADCAST_MAX_FRAGMENTS` (128) parts, and pongs are dropped with the socket when it does not read (`BROADCAST_MAX_BUFFER_KB`). Found by a security review of 0.0.44-beta; update if your app uses real-time broadcasting.
 - The documentation page is much faster on phones: each chapter is its own section, and the browser only lays out the chapters near the screen (`content-visibility`). The page stays one long page; links, search and the menu work as before.
