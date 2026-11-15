@@ -226,6 +226,8 @@ function help() {
         --base <path>       Change the <base href> (for example /)
         --prerender [paths] Also save every page as ready HTML (needs: npm i -D jsdom)
         --include <folder>  Also copy this folder into the output (for example docs)
+        --with-docs         Keep docs/, the Kreft manual (left out by default: it is for development)
+        --no-deploy         Only dist/ (with a backend, kreft build also writes deploy/: public/ + backend/ + package.json)
         --no-htaccess       Do not write dist/.htaccess (page-address rules for Apache and Hostinger)
         --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)
     kreft add <packages...>     Install npm packages with strict security gatekeeper (alias: kreft install, kreft i)
@@ -719,8 +721,9 @@ async function devServer(args, { production = false } = {}) {
   // kreft dev only answers this computer; --host 0.0.0.0 shares it on your network.
   // kreft serve answers everyone (HOST in the environment can narrow it).
   let host = production ? process.env.HOST || '0.0.0.0' : '127.0.0.1';
+  let portGiven = false;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--port' || args[i] === '-p') port = Number(args[++i]) || port;
+    if (args[i] === '--port' || args[i] === '-p') { port = Number(args[++i]) || port; portGiven = true; }
     else if (args[i] === '--api') apiFile = args[++i];
     else if (args[i] === '--db') dbUrl = args[++i];
     else if (args[i] === '--migrations') migrations = path.resolve(args[++i]);
@@ -732,7 +735,7 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i] === '--seed') seedNew = true;
     else if (args[i] === '--force') force = true;
     else if (args[i] === '--host') host = args[++i];
-    else if (/^\d+$/.test(args[i])) port = Number(args[i]);
+    else if (/^\d+$/.test(args[i])) { port = Number(args[i]); portGiven = true; }
     else folder = args[i];
   }
   // frontend/ and backend/ (new projects): only frontend/ is served, backend/ can't be reached from a browser
@@ -748,6 +751,8 @@ async function devServer(args, { production = false } = {}) {
   const env = require('./env.js');
   const envDir = lay.split ? lay.project : require('./deps.js').projectDir(root);
   const envFile = env.loadEnv(envDir);
+  // kreft serve: PORT may also come from .env (it was read above, before .env was loaded); --port still wins
+  if (production && !portGiven && Number(process.env.PORT)) port = Number(process.env.PORT);
 
   // ----- a database: its tables become /api/<table>
   const config = readConfig(root);

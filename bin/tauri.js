@@ -291,7 +291,7 @@ async function build(args = []) {
   }
 
   console.log('\n  Step 1: Building Kreft static bundle with relative base (./)…');
-  const buildProc = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', ...forBuild], {
+  const buildProc = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-deploy', ...forBuild], {
     cwd: root,
     stdio: 'inherit',
   });

@@ -242,7 +242,7 @@ async function build(args = [], opts = {}) {
 
   console.log('\n  Step 1: Building the site (relative base)…');
   const kreftCli = path.join(__dirname, 'kreftjs.js');
-  const code = await run(process.execPath, [kreftCli, 'build', '--base', './', '--no-htaccess'], root);
+  const code = await run(process.execPath, [kreftCli, 'build', '--base', './', '--no-deploy', '--no-htaccess'], root);
   if (code) { console.error('  Build failed with code ' + code); process.exit(code); }
   // A phone app ships its files inside the app, so it needs no service worker (one would keep serving the old files after an update).
   // This sw.js is only for phones that still have the worker an older build registered: it clears its caches and removes itself.

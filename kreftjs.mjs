@@ -5154,6 +5154,10 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    */
   const routeFiles = new Map(); // absolute URL → function (Route) { … }  (kreft build puts them in app.js)
   function defineRoutes(path, fn) { routeFiles.set(new URL(path, document.baseURI).href, fn); }
+  // kreft build leaves some folders out (docs/, the Kreft manual): a route whose page is in one of them is not added
+  const omittedDirs = [];
+  function omitDirs(list) { omittedDirs.push(...[].concat(list).map((d) => String(d).replace(/^\.?\/+/, ''))); }
+  const isOmitted = (component) => typeof component === 'string' && omittedDirs.some((d) => component.replace(/^\.?\/+/, '').startsWith(d));
   function makeRouteBuilder() {
     const top = [];
     let into = top;                                   // where new routes go (children() switches it)
@@ -5171,7 +5175,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       rec.meta = { ...g.meta };
       if (g.layout !== undefined && into === top) rec.layout = g.layout;
       if (/:\w/.test(rec.path)) rec.props = true;      // /users/:id → prop id
-      into.push(rec);
+      if (!isOmitted(rec.component)) into.push(rec);
       const api = {
         name(n) { rec.name = g.name + n; return api; },
         title(t) { rec.meta.title = t; return api; },
@@ -5945,6 +5949,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     __hotDef: hotDef,
     __define: defineCompiled,
     __routes: defineRoutes,
+    __omit: omitDirs,
     __fileHeaders: (url) => fileHeaders(new URL(url, document.baseURI).href),
     __npmBase: '/__kreft/npm/', // where kreft dev serves files from node_modules (CSS imports)
     __import: (url) => import(url), // how built apps load the .js modules a .kreft file imports

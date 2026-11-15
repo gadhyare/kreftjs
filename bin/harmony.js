@@ -250,7 +250,7 @@ function build(args = []) {
   if (i >= 0) setApiUrl(root, args[i + 1] || '');
 
   console.log('\n  Step 1: Building the site (relative base)…');
-  const build = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-htaccess'], { cwd: root, stdio: 'inherit' });
+  const build = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-deploy', '--no-htaccess'], { cwd: root, stdio: 'inherit' });
   build.on('exit', (code) => {
     if (code) { console.error('  Build failed with code ' + code); process.exit(code); }
     // The app ships its files inside itself: no service worker, one would keep serving old files after an update.

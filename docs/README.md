@@ -1996,6 +1996,8 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `kreft mobile:ui`, `mobile:icons`, `mobile:splash` | The phone UI kit, the app icon and the splash screen: [The phone UI kit](#the-phone-ui-kit). |
 | `kreft make:home --mobile` / `--desktop` | An app-style home page: [Home pages made for apps](#home-pages-made-for-apps). |
 | `kreft build --pwa` | Also writes a manifest and a service worker (an installable site that works offline). |
+| `kreft build --no-deploy` | Writes `dist/` only. Without it, a project with a backend also gets `deploy/`: the whole app ready to upload ([Deploying the backend](#deploying-the-backend)). |
+| `kreft build --with-docs` | Keeps `docs/`, the Kreft manual that `kreft new` puts in an app. Without it the build leaves the manual out (it is for development; `kreft dev` serves it at `/docs`) and the built app has no `/docs` route. |
 
 ### Generators and database
 
@@ -2350,11 +2352,33 @@ It lists the routes of `Kreftjs.router({ routes })` in `index.html` and `routes/
 
 ### Deploying the backend
 
-```bash
-NODE_ENV=production kreft serve dist
+In a project with a backend, `kreft build` writes two folders: `dist/` (the website, as before) and `deploy/`, the whole app ready to upload to a Node.js host, in the same folders as your project (like a Laravel app), not packed into one file:
+
+```
+deploy/
+├── public/          the built website (the only folder a browser can reach; it has .htaccess for Apache)
+├── backend/         app/, routes/, config/, database/migrations and seeders, lang/ … as they are in your project
+│   └── storage/     empty folders: logs, cache, framework, app/public
+├── lang/            when the project has it
+├── package.json     npm start = kreft serve public · npm run migrate · your packages + kreftjs
+├── .env.example     the settings to fill in
+└── README.md        the steps below
 ```
 
-Before you do, work through the [Production checklist](#production-checklist).
+Upload `deploy/` and, on the server:
+
+```bash
+npm install --omit=dev        # kreftjs and your packages
+cp .env.example .env          # fill it in: APP_KEY (kreft key:generate), APP_URL, DATABASE_URL, MAIL_URL …
+npm run migrate               # creates or updates the tables
+npm start                     # kreft serve public (PORT from .env or the host, default 8000)
+```
+
+What never goes into `deploy/`: your `.env` (its `.env.example` is your project's own, or one made from `.env` with the secret values left empty), `node_modules`, the SQLite database of your computer, the contents of `storage/` (logs, uploads, cache), hidden files, keys and certificates. Uploads live in `backend/storage/app` on the server, so keep that folder when you upload a new build. `kreft build` only deletes a `deploy/` folder it made itself (it carries a `.kreft-deploy` file); `kreft build --no-deploy` writes `dist/` only.
+
+Queues and the schedule: run `npm run queue:work` and `npm run schedule:work` as their own processes (pm2, systemd) and set `QUEUE_WORKER=off` and `SCHEDULER=off` in `.env`, or leave both on and `npm start` runs them itself.
+
+Before you go live, work through the [Production checklist](#production-checklist).
 
 ## TypeScript
 

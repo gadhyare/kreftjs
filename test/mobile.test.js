@@ -156,7 +156,7 @@ test('mobile:setup refuses outside an app', () => {
 
 test('a phone app gets no service worker (it would keep serving old files after an update)', () => {
   const mobile = fs.readFileSync(path.join(__dirname, '..', 'bin', 'mobile.js'), 'utf8');
-  assert.match(mobile, /'build', '--base', '\.\/', '--no-htaccess'\]/, 'mobile:build builds without --pwa');
+  assert.match(mobile, /'build', '--base', '\.\/', '--no-deploy', '--no-htaccess'\]/, 'mobile:build builds without --pwa (and without deploy/: the phone only needs dist/)');
   assert.doesNotMatch(mobile, /'--pwa'/);
   const m = require('../bin/mobile.js');
   assert.match(m.RETIRE_SW, /caches\.delete/);
