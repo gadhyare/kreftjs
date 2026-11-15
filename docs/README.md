@@ -4,6 +4,8 @@
 
 Kreft is a small reactive framework with its own component language. You write a component in a `.kreft` file: declare your state, derived values and actions in plain words, then describe the page in a `<view>`. The framework also ships a full Node.js backend (routes, controllers, models, migrations, queues, mail) so one project can cover the whole stack.
 
+Kreft was created by [Mohamoud Hussen Abdi](https://github.com/gadhyare) with Claude AI.
+
 ```html
 <!-- Counter.kreft -->
 state count = 0
@@ -1878,6 +1880,9 @@ const other = Kreftjs.realtime({ host: 'realtime.example.com' })   // a second c
 | `BROADCAST_MAX_CONNECTIONS_PER_IP` | 100 | open sockets from one address |
 | `BROADCAST_MAX_CHANNELS` | 100 | channels one socket may join |
 | `BROADCAST_MAX_MESSAGES` / `BROADCAST_RATE_WINDOW_SEC` | 100 / 10 | messages a socket may send in that window (then it is closed) |
+| `BROADCAST_MAX_FRAMES` | 1000 | frames of any kind (pings, fragments) a socket may send in that window |
+| `BROADCAST_MAX_FRAGMENTS` | 128 | frames one message may be split into |
+| `BROADCAST_MAX_BUFFER_KB` | 1024 | unsent data (messages, pongs) before a socket that does not read is dropped |
 | `BROADCAST_ALLOWED_ORIGINS` | | other sites allowed to connect (`https://app.example.com`) |
 
 Every private and presence subscription is checked on the server. A browser from another site can't connect (its `Origin` must be this site, `APP_URL`, `KREFT_ALLOWED_ORIGINS` or `BROADCAST_ALLOWED_ORIGINS`), and `kreft dev` refuses other host names (DNS rebinding). Frames must be masked and text must be UTF-8. Compression is not offered (no compression bombs), and a socket that reads too slowly is dropped instead of filling memory. Banned addresses (`SHIELD=true`) can't open one. The SSE fallback only accepts `application/json` messages to a secret socket id, so a form on another site can't send one.
@@ -4416,3 +4421,7 @@ On its own, in the browser, Kreft sits next to the UI libraries:
 | **Seeder / Factory** | Fills the database with starting data / makes fake rows. |
 | **Policy** | A class that decides whether a user may do something to a model. |
 | **MCP** | Model Context Protocol: how AI agents read your project through tools. |
+
+## Credits
+
+Kreft was created by [Mohamoud Hussen Abdi](https://github.com/gadhyare) with Claude AI.

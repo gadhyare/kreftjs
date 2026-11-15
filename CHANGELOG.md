@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.45-beta (unreleased)
+
+- Security: a WebSocket client could make the server keep memory without limit, with no login: thousands of empty fragments of a message that never ends, or pings whose answers it never reads. The server process (the site and `/api` too) could run out of memory. Now every frame counts toward a per-socket limit (`BROADCAST_MAX_FRAMES`, 1000 per window), a message may have at most `BROADCAST_MAX_FRAGMENTS` (128) parts, and pongs are dropped with the socket when it does not read (`BROADCAST_MAX_BUFFER_KB`). Found by a security review of 0.0.44-beta; update if your app uses real-time broadcasting.
+- The documentation page is much faster on phones: each chapter is its own section, and the browser only lays out the chapters near the screen (`content-visibility`). The page stays one long page; links, search and the menu work as before.
+- Credits: Kreft was created by Mohamoud Hussen Abdi (github.com/gadhyare) with Claude AI. Shown on the website, in the manual, the README, the books and `package.json` (`author`).
+
 ## 0.0.44-beta
 
 - Real-time broadcasting, built in with no dependency: a WebSocket server (RFC 6455) on the same port as your app, with Server-Sent Events as fallback. Events with `broadcastOn()` reach the browsers on their channels when you `await event(...)`; `broadcast(e).toOthers(req)` skips the sender; `Broadcast.to('news').emit(...)` needs no class. Private and presence channels are authorized in `routes/channels.js` through `POST /api/broadcasting/auth`, which runs your `auth` middleware (session cookie + XSRF, or an API token) and answers with an HMAC token bound to one socket and one channel. Presence channels list who is here (`here`, `joining`, `leaving`), clients can whisper, and notifications have a `broadcast` channel. `BROADCAST_CONNECTION=redis` shares events and presence across processes and servers through Redis pub/sub.

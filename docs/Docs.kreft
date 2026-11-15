@@ -186,8 +186,15 @@ action syncScroll() {
   scrollPct = Math.min(100, Math.max(0, (top / max) * 100))
   showTop = top > 480
   if (ctl.moving || ctl.hashPending || !article || !article.isConnected) return
+  // first the chapter boxes (cheap: a chapter far from the screen is not laid out, its box keeps a size), then only
+  // the headings inside the chapter the reader is in. Measuring every heading would lay out the whole manual.
+  let chapterEl = null
+  for (const c of article.querySelectorAll('.doc-chapter')) {
+    if (c.getBoundingClientRect().top <= 120) chapterEl = c
+    else break
+  }
   let id = ''
-  for (const h of article.querySelectorAll('h2[id], h3[id]')) {
+  for (const h of (chapterEl || article).querySelectorAll('h2[id], h3[id]')) {
     if (h.getBoundingClientRect().top <= 120) id = h.id
     else break
   }
@@ -297,6 +304,7 @@ on ready {
             </div>
           {/for}
         </nav>
+        <p class="dv-credit">Created by <a href="https://github.com/gadhyare" target="_blank" rel="noopener">Mohamoud Hussen Abdi</a> with Claude AI</p>
       </aside>
 
       <!-- middle: the page -->
@@ -407,6 +415,9 @@ on ready {
 .dv-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr) 220px; gap: 0 40px; align-items: start; }
 .dv-side, .dv-toc { position: sticky; top: calc(var(--dv-bar) + 16px); max-height: calc(100vh - var(--dv-bar) - 32px); overflow: auto; }
 .dv-side { padding: 20px 8px 24px 0; scrollbar-width: thin; }
+.dv-credit { margin: 20px 12px 0; padding-top: 14px; border-top: 1px solid var(--dv-line); font-size: 12px; line-height: 1.5; color: var(--muted, #71717a); }
+.dv-credit a { color: inherit; font-weight: 600; text-decoration: none; }
+.dv-credit a:hover { text-decoration: underline; }
 .dv-main { min-width: 0; padding: 24px 0 64px; }
 .dv-toc { margin-top: 28px; scrollbar-width: thin; }
 .dv-toc-in { padding-inline-start: 16px; border-inline-start: 1px solid var(--dv-line); }
@@ -442,6 +453,9 @@ on ready {
 .dv-article { max-width: 780px; }
 .dv-body { font-size: 16px; line-height: 1.75; }
 .dv-body > :first-child { margin-top: 0; }
+/* the manual is one long page of 50 chapters: the browser only lays out and draws the chapters near the screen
+   (the others keep the size they had, or about 2400px before they were ever shown). Ctrl+F and links still find them. */
+.dv-body .doc-chapter { content-visibility: auto; contain-intrinsic-size: auto 2400px; }
 .dv-body p { margin: 0 0 16px; }
 .dv-body a { color: var(--dv-text); text-decoration: underline; text-decoration-color: var(--dv-line); text-underline-offset: 3px; }
 .dv-body a:hover { text-decoration-color: currentColor; }

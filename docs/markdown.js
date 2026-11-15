@@ -35,6 +35,9 @@ export function markdown(source) {
   let currentH2Id = null;
   let currentH2Title = null;
   let totalWords = 0;
+  // each chapter (##) is its own <section>, so the page can skip drawing the chapters far from the screen
+  let inChapter = false;
+  const closeChapter = () => { if (inChapter) { out.push('</section>'); inChapter = false; } };
 
   const addTextToCurrent = (txt) => {
     if (!txt) return;
@@ -86,6 +89,8 @@ export function markdown(source) {
           currentH2Title = cleanTitle;
         }
       }
+      if (level === 1) closeChapter();
+      if (level === 2) { closeChapter(); out.push(`<section class="doc-chapter" data-chapter="${esc(id)}">`); inChapter = true; }
       out.push(`<h${level} id="${esc(id)}" class="doc-heading doc-h${level}" data-id="${esc(id)}"><a href="#${esc(id)}" class="heading-anchor" aria-label="Link to section">#</a><span class="heading-title">${inline(text)}</span></h${level}>`);
       i++; continue;
     }
@@ -172,6 +177,7 @@ export function markdown(source) {
     addTextToCurrent(pText);
     out.push(`<p>${inline(pText)}</p>`);
   }
+  closeChapter();
   return {
     html: out.join('\n'),
     toc,

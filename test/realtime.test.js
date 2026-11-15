@@ -203,6 +203,38 @@ test('security: Origin, handshake, masking, size, binary, rate and connection li
   } finally { delete process.env.BROADCAST_MAX_CONNECTIONS_PER_IP; }
 });
 
+test('frames that never make a message are limited too: fragments, floods of pings, and pongs nobody reads', async () => {
+  // a message split into more fragments than allowed (empty ones cost memory but no bytes) is refused
+  let u = await rawUpgrade();
+  u.s.write(Buffer.concat([frame(1, Buffer.from('{'), { fin: false }), ...Array.from({ length: 200 }, () => frame(0, Buffer.alloc(0), { fin: false }))]));
+  await wait(150);
+  assert.equal(closeCodeOf(u.data().subarray(u.data().indexOf('\r\n\r\n') + 4)), 1009);
+  u.s.destroy();
+
+  // every frame counts, pings included, so the per-socket limit can't be sidestepped with frames that are not messages
+  process.env.BROADCAST_MAX_FRAMES = '50';
+  try {
+    u = await rawUpgrade();
+    u.s.write(Buffer.concat(Array.from({ length: 80 }, () => frame(9, Buffer.alloc(0)))));
+    await wait(150);
+    assert.equal(closeCodeOf(u.data().subarray(u.data().indexOf('\r\n\r\n') + 4)), 1008);
+    u.s.destroy();
+  } finally { delete process.env.BROADCAST_MAX_FRAMES; }
+
+  // a client that sends pings and never reads the pongs is dropped once the unsent data passes the limit
+  const EventEmitter = require('node:events');
+  const fake = Object.assign(new EventEmitter(), { destroyed: false, writableLength: 0, written: 0,
+    write(b) { this.written += b.length; this.writableLength += b.length; return false; },
+    end() {}, destroy() { if (!this.destroyed) { this.destroyed = true; this.emit('close'); } } });
+  process.env.BROADCAST_MAX_BUFFER_KB = '1';
+  try {
+    require('../bin/backend/websocket.js')._wsConnection(fake, Buffer.alloc(0), '192.0.2.7');
+    for (let i = 0; i < 40 && !fake.destroyed; i++) fake.emit('data', frame(9, Buffer.alloc(100, 1)));
+    assert.ok(fake.destroyed, 'the connection is dropped');
+    assert.ok(fake.written < 4096, `it stopped writing near the 1 KB limit (wrote ${fake.written} bytes)`);
+  } finally { delete process.env.BROADCAST_MAX_BUFFER_KB; }
+});
+
 test('Server-Sent Events: a stream, messages over POST, and a broadcast', async () => {
   const events = [];
   const req = http.get({ host: '127.0.0.1', port, path: '/broadcasting/sse' });

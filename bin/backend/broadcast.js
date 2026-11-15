@@ -57,6 +57,8 @@ function limits() {
     maxPerIp: num(e.BROADCAST_MAX_CONNECTIONS_PER_IP, 100),          // open sockets from one address
     maxChannels: num(e.BROADCAST_MAX_CHANNELS, 100),                 // channels one socket may join
     maxRate: num(e.BROADCAST_MAX_MESSAGES, 100),                     // messages a socket may send…
+    maxFrames: num(e.BROADCAST_MAX_FRAMES, 1000),                    // …and frames of any kind (pings, fragments)…
+    maxFragments: num(e.BROADCAST_MAX_FRAGMENTS, 128),               // frames one message may be split into
     rateWindowMs: num(e.BROADCAST_RATE_WINDOW_SEC, 10) * 1000,       // …in this many seconds
     maxBuffer: num(e.BROADCAST_MAX_BUFFER_KB, 1024) * 1024,          // unsent data before a slow socket is dropped
     heartbeatMs: num(e.BROADCAST_HEARTBEAT_SEC, 25) * 1000,

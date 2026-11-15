@@ -408,7 +408,7 @@ Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => toast(n.amount))
 - كل اشتراك في قناة خاصة أو قناة حضور يُفحص على الخادم.
 - لا يتصل متصفح من موقع آخر: يجب أن يكون `Origin` هذا الموقع أو `APP_URL` أو `BROADCAST_ALLOWED_ORIGINS`.
 - الإطارات مقنّعة والنص UTF-8 فقط، ولا ضغط (فلا قنابل ضغط).
-- حدود قابلة للضبط في `.env`: حجم الرسالة (`BROADCAST_MAX_MESSAGE_KB`، 16)، والاتصالات لكل عنوان (`BROADCAST_MAX_CONNECTIONS_PER_IP`، 100) وكلها (`BROADCAST_MAX_CONNECTIONS`، 10000)، والقنوات لكل اتصال (`BROADCAST_MAX_CHANNELS`، 100)، والرسائل في كل نافذة (`BROADCAST_MAX_MESSAGES`، 100 كل 10 ثوانٍ).
+- حدود قابلة للضبط في `.env`: حجم الرسالة (`BROADCAST_MAX_MESSAGE_KB`، 16)، والاتصالات لكل عنوان (`BROADCAST_MAX_CONNECTIONS_PER_IP`، 100) وكلها (`BROADCAST_MAX_CONNECTIONS`، 10000)، والقنوات لكل اتصال (`BROADCAST_MAX_CHANNELS`، 100)، والرسائل في كل نافذة (`BROADCAST_MAX_MESSAGES`، 100 كل 10 ثوانٍ)، والإطارات من أي نوع بما فيها ping والأجزاء (`BROADCAST_MAX_FRAMES`، 1000)، وأجزاء الرسالة الواحدة (`BROADCAST_MAX_FRAGMENTS`، 128).
 - الاتصال البطيء جدًا في القراءة يُقطع بدل أن يملأ الذاكرة، والعناوين المحظورة (`SHIELD=true`) لا تتصل.
 
 للاختبار: `Broadcast.fake()` ثم `Broadcast.assertBroadcast(OrderShipped)` و`Broadcast.assertBroadcastOn('private-orders.1')`.

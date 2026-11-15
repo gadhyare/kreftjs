@@ -3,6 +3,16 @@
   "version": "0.0.44-beta",
   "description": "A tiny reactive framework with its own component language (.kreft files): router with nested routes, stores, saved data, animations, an API client, hot reload, DevTools and a template engine.",
   "license": "Elastic-2.0",
+  "author": {
+    "name": "Mohamoud Hussen Abdi",
+    "url": "https://github.com/gadhyare"
+  },
+  "contributors": [
+    {
+      "name": "Claude AI (Anthropic)",
+      "url": "https://claude.ai"
+    }
+  ],
   "homepage": "https://kreftjs.com",
   "repository": {
     "type": "git",

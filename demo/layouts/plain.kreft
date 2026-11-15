@@ -10,6 +10,7 @@
     <kreft-link to="/basics">Examples</kreft-link>
     <kreft-link to="/playground">Playground</kreft-link>
     <kreft-link to="/docs">Docs</kreft-link>
+    <span class="credit">Created by <a href="https://github.com/gadhyare" target="_blank" rel="noopener">Mohamoud Hussen Abdi</a> with Claude AI</span>
   </footer>
 </view>
 
@@ -18,6 +19,8 @@ main { width: 100%; max-width: calc(var(--container) + var(--container-pad) * 2)
 footer { display: flex; align-items: center; gap: 20px; width: 100%; max-width: calc(var(--container) + var(--container-pad) * 2); margin: 0 auto; padding: 20px var(--container-pad) 36px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; box-sizing: border-box; }
 footer a { color: var(--muted); text-decoration: none; font-weight: 500; }
 footer a:hover { color: var(--foreground); }
+footer .credit { margin-inline-start: auto; }
+footer .credit a { color: var(--foreground); }
 @media (max-width: 640px) {
   main { padding: 0 16px 36px; }
   footer { padding: 20px 16px 36px; flex-wrap: wrap; gap: 14px; }

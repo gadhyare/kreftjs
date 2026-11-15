@@ -9,7 +9,8 @@
  * <path> is BROADCAST_PATH (default /broadcasting). kreft dev and kreft serve attach it by themselves;
  * your own Node server: require('kreftjs/server').Realtime.attach(server).
  *
- * Limits (see broadcast.js limits()): message size, connections per address and in total, messages per window, channels
+ * Limits (see broadcast.js limits()): message size, connections per address and in total, messages and frames per window,
+ * fragments per message, channels
  * per socket, unsent bytes per socket; frames must be masked, text must be UTF-8, no extensions (no compression bombs),
  * the Origin of a browser must be this site (or APP_URL, KREFT_ALLOWED_ORIGINS, BROADCAST_ALLOWED_ORIGINS).
  */
@@ -61,14 +62,18 @@ function wsConnection(socket, head, ip) {
   let buf = head && head.length ? Buffer.from(head) : Buffer.alloc(0);
   let frag = null; // { opcode, parts, size }
   let closing = false;
+  // every frame counts (pings and fragments too): the message limit alone can be sidestepped with frames that never
+  // make a message, and each one costs memory
+  const frames = { start: Date.now(), count: 0 };
+  const writable = () => { if (socket.writableLength > l.maxBuffer) { conn.terminate(); return false; } return true; };
   const conn = {
     transport: 'websocket', ip,
     sendRaw(text) {
       if (closing || socket.destroyed) return;
-      if (socket.writableLength > l.maxBuffer) { conn.terminate(); return; } // a reader too slow to keep up
+      if (!writable()) return; // a reader too slow to keep up
       socket.write(frame(0x1, Buffer.from(text, 'utf8')));
     },
-    ping() { if (!closing && !socket.destroyed) socket.write(frame(0x9, Buffer.alloc(0))); },
+    ping() { if (!closing && !socket.destroyed && writable()) socket.write(frame(0x9, Buffer.alloc(0))); },
     close(code = 1000, why = '') {
       if (closing) return;
       closing = true;
@@ -103,10 +108,14 @@ function wsConnection(socket, head, ip) {
       const data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
       for (let i = 0; i < data.length; i++) data[i] ^= mask[i & 3];
       buf = buf.subarray(off + 4 + len);
+      const t = Date.now();
+      if (t - frames.start > l.rateWindowMs) { frames.start = t; frames.count = 0; }
+      if (++frames.count > l.maxFrames) return failWith(1008, 'Too many frames');
       conn.alive = true;
       switch (opcode) {
         case 0x0:
           if (!frag) return failWith(1002, 'Unexpected continuation frame');
+          if (frag.parts.length >= l.maxFragments) return failWith(1009, 'Too many fragments');
           frag.parts.push(data); frag.size += data.length;
           if (fin) { const f = frag; frag = null; deliver(f.opcode, Buffer.concat(f.parts)); }
           break;
@@ -119,7 +128,7 @@ function wsConnection(socket, head, ip) {
           conn.close(code >= 1000 && code < 5000 && code !== 1005 && code !== 1006 ? code : 1000);
           return;
         }
-        case 0x9: if (!socket.destroyed) socket.write(frame(0xA, data)); break;
+        case 0x9: if (!socket.destroyed && writable()) socket.write(frame(0xA, data)); break; // a client that never reads its pongs is dropped
         case 0xA: break;
         default: return failWith(1002, 'Unknown opcode');
       }
@@ -212,4 +221,4 @@ function handleHttp(req, res, urlPath, { allowOrigin } = {}) {
   return true;
 }
 
-module.exports = { Realtime: { attach, handleHttp, basePath, originAllowed }, attach, handleHttp, originAllowed, _frame: frame };
+module.exports = { Realtime: { attach, handleHttp, basePath, originAllowed }, attach, handleHttp, originAllowed, _frame: frame, _wsConnection: wsConnection };

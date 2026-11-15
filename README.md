@@ -159,6 +159,10 @@ Package installs use a staged npm dependency review, configurable advisory and l
 
 Views are escaped, logins use HttpOnly cookies with CSRF protection, passwords use scrypt, and `kreft dev` only answers your own computer. The manual has a [Security overview](docs/README.md#security-overview) and a [Production checklist](docs/README.md#production-checklist). Run `npm test` to run the security regression tests.
 
+## Creator
+
+Kreft was created by **[Mohamoud Hussen Abdi](https://github.com/gadhyare)** with Claude AI.
+
 ## License
 
 Kreft is released under the [Elastic License 2.0](LICENSE). You may use it, including to build and sell your own applications, copy it and change it. You may not offer Kreft itself to others as a hosted or managed service, and you may not remove or hide its license notices.

@@ -1,5 +1,7 @@
 # Package security gatekeeper
 
+*Part of Kreft, created by [Mohamoud Hussen Abdi](https://github.com/gadhyare) with Claude AI.*
+
 `kreft install`, `kreft i` and `kreft add` use the same npm security pipeline.
 
 ```sh
