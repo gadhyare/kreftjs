@@ -2360,21 +2360,49 @@ deploy/
 ├── backend/         app/, routes/, config/, database/migrations and seeders, lang/ … as they are in your project
 │   └── storage/     empty folders: logs, cache, framework, app/public
 ├── lang/            when the project has it
-├── package.json     npm start = kreft serve public · npm run migrate · your packages + kreftjs
+├── server.js        the start file hosts find by themselves: the same as kreft serve public, from any folder
+├── package.json     main + npm start = server.js · npm run migrate · your packages + kreftjs + the database driver
 ├── .env.example     the settings to fill in
-└── README.md        the steps below
+├── .htaccess        a guard for the wrong upload (the whole folder in public_html)
+├── Dockerfile  .dockerignore  ecosystem.config.cjs (pm2)
+└── README.md        the steps for each kind of host
 ```
 
 Upload `deploy/` and, on the server:
 
 ```bash
-npm install --omit=dev        # kreftjs and your packages
-cp .env.example .env          # fill it in: APP_KEY (kreft key:generate), APP_URL, DATABASE_URL, MAIL_URL …
-npm run migrate               # creates or updates the tables
-npm start                     # kreft serve public (PORT from .env or the host, default 8000)
+npm install --omit=dev        # kreftjs, your packages and the database driver
+cp .env.example .env          # fill it in: APP_KEY (npx kreft key:generate --show), APP_URL, DATABASE_URL, MAIL_URL …
+npm run migrate               # creates or updates the tables (or KREFT_MIGRATE_ON_START=true)
+npm start                     # node server.js (PORT and HOST from the host or .env, default 8000)
 ```
 
 What never goes into `deploy/`: your `.env` (its `.env.example` is your project's own, or one made from `.env` with the secret values left empty), `node_modules`, the SQLite database of your computer, the contents of `storage/` (logs, uploads, cache), hidden files, keys and certificates. Uploads live in `backend/storage/app` on the server, so keep that folder when you upload a new build. `kreft build` only deletes a `deploy/` folder it made itself (it carries a `.kreft-deploy` file); `kreft build --no-deploy` writes `dist/` only.
+
+**The start file.** `server.js` goes to its own folder, then runs `kreft serve public` with the `kreftjs` package installed next to it. So it works as the "Application startup file" of cPanel's *Setup Node.js App* (Passenger, also on GoDaddy and Namecheap), as the entry file of a Hostinger Node.js app, under pm2, in Docker, or as `node server.js`, whatever folder the host starts it from. A project with `"type": "module"` gets the same file as an ES module.
+
+**Settings are checked before the server starts.** `kreft serve` (and so `server.js`) lists every missing or wrong setting in one message and exits with code 1, instead of crashing later or restarting over and over:
+
+| Stops the server | Only a warning |
+|---|---|
+| no `APP_KEY`, or one shorter than 16 bytes | an `APP_KEY` of 16–31 bytes (32 is best) |
+| no `APP_URL`, or one that is not a web address | `APP_URL` on localhost, or `http://` instead of `https://` |
+| no `DATABASE_URL` while `backend/database/migrations` has files | `APP_DEBUG=true`, `APP_ENV` other than `production` |
+| a MySQL / PostgreSQL `DATABASE_URL` whose driver is not installed (`npm install mysql2` / `npm install pg`) | `redis` chosen without `REDIS_URL` / `REDIS_HOST` |
+| Node.js older than 22.5; `backend/storage` or the SQLite folder not writable | |
+
+The message names the settings, never their values, and is also written to `backend/storage/logs/startup.log` (for hosts that hide the output). `KREFT_ENV_CHECK=off` skips the check.
+
+**Check before you upload.** `kreft deploy:check` (in the project, or `kreft deploy:check deploy`, or `npx kreft deploy:check` in the uploaded folder) prints what the server will need (the settings, the database driver, Node.js 22.5+, write access to `backend/storage`) and the same problems, without starting anything. `--json` gives the result as JSON.
+
+**Migrations at start.** `KREFT_MIGRATE_ON_START=true` runs new migrations every time the server starts, logging each one. Turn it on for one process only (not for every pm2 or container copy).
+
+**Health check.** `GET /up` answers `{"status":"ok","version":"1.2.3","database":"ok"}` (the version of your app's package.json), or 503 with `"database":"error"` when the database does not answer within 3 seconds. Nothing secret is in it, and it answers over plain HTTP too, so a load balancer or Docker can ask it. `HEALTH_PATH=/healthz` moves it, `HEALTH_PATH=off` turns it off.
+
+**Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js`, paste the settings (GoDaddy takes one `NAME=value` per line, no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
+
+> [!WARNING]
+> Never upload `deploy/` into `public_html` of a host that only serves files: the app needs Node.js, and a host that ignores `.htaccess` would hand out `backend/` and `.env`. If it happens anyway, `deploy/.htaccess` serves the site from `public/` and refuses `backend/`, `lang/`, `node_modules/`, `package.json`, `README.md`, `server.js` and every hidden file (Apache 2.2 and 2.4); `backend/` and `lang/` also refuse everything with their own `.htaccess`. For a site without a backend, upload the contents of `public/` only.
 
 Queues and the schedule: run `npm run queue:work` and `npm run schedule:work` as their own processes (pm2, systemd) and set `QUEUE_WORKER=off` and `SCHEDULER=off` in `.env`, or leave both on and `npm start` runs them itself.
 

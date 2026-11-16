@@ -2,6 +2,7 @@
 
 ## 0.0.47-beta (unreleased)
 
+- Production deploys that run without manual fixing: `deploy/server.js` (the start file cPanel/Passenger, GoDaddy, Hostinger, pm2 and Docker find by themselves; `npm start` and `main` point at it), a start-up check in `kreft serve` that lists every missing or wrong setting (APP_KEY, APP_URL, DATABASE_URL and its `mysql2`/`pg` driver, Node.js 22.5+, writable storage) and exits 1, `KREFT_MIGRATE_ON_START=true`, a `GET /up` health check (`HEALTH_PATH`), `deploy/.htaccess` that serves `public/` and refuses `backend/`, `.env` and the server files when the whole folder lands in `public_html`, `deploy/Dockerfile` + `.dockerignore`, `deploy/ecosystem.config.cjs` (pm2: web, queue worker, scheduler), the `kreft deploy:check` command, and host-by-host steps in `deploy/README.md`. `HOST` is now also read from `.env`.
 - `deploy/package.json` lists the database driver your `DATABASE_URL` needs (`mysql2` for MySQL / MariaDB, `pg` for PostgreSQL, at the version your project uses). On a Node.js host (GoDaddy, Hostinger, a VPS) the app stopped at start with "install its driver" when the driver was only installed on your computer.
 - The message for a missing database driver names the package to install: `npm install mysql2`, not `kreft add mysql2/promise`.
 
