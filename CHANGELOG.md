@@ -3,6 +3,7 @@
 ## 0.0.48-beta
 
 - Security: with `KREFT_SSR=all` (new apps), any request with a `Cookie` header, even a made-up one, was drawn again for that visitor instead of being answered from the guest cache: about 100 times the work of a cached page, from anyone, without logging in, in the same process as `/api`. Now only a login counts as signed in: the session cookie (`kreft_session`, or `SESSION_COOKIE`), a cookie named in the new `KREFT_SSR_COOKIES`, or an `Authorization` header. Other cookies (analytics, a theme) get the shared guest page, which also makes pages faster for those visitors. Found by a security review of 0.0.47-beta; update if you use `KREFT_SSR=all`.
+- The manual has four sections, like the kreftjs.com docs: `/docs` is a start page with a card each for Web, Desktop, Mobile and TV, and `/docs/web`, `/docs/desktop`, `/docs/mobile`, `/docs/tv` show that section's chapters with their own menu. Search covers all of them, and old `/docs#heading` links open the right section. New apps get the same viewer (`/docs/:section`). A new TV apps chapter says what is planned; TV apps are still not available.
 
 ## 0.0.47-beta
 
