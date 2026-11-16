@@ -43,6 +43,7 @@ const commands = {
   'link:storage': (a) => require('./artisan.js').commands['storage:link'](a),
   'unlink:storage': (a) => require('./artisan.js').commands['storage:unlink'](a),
   sitemap: (a) => require('./artisan.js').commands['sitemap'](a),
+  'deploy:check': (a) => require('./production.js').deployCheck(a),
   electron: (a) => require('./electron.js').run(a),
   'electron:dev': (a) => require('./electron.js').dev(a),
   'electron:build': (a) => require('./electron.js').build(a),
@@ -150,6 +151,10 @@ function help() {
                               postgres://user:pass@localhost:5432/shop  (kreft add pg)
     kreft serve [folder]    Run a built app for real users (folder: dist). Same --port and --db;
                             only the tables listed in kreftjs.config.json are served
+                            Checks .env first (APP_KEY, APP_URL, DATABASE_URL and its driver) and stops
+                            with every problem listed; GET /up answers { status, version, database }
+    kreft deploy:check [folder]  What the server needs (settings, database driver, Node.js, storage),
+                            for a project or its deploy/ folder, without starting it
 
   Bundler & Dev Server (Vite.js):
     kreft vite              Start Vite dev server and proxy backend API (alias: kreft vite:dev)
@@ -721,7 +726,7 @@ async function devServer(args, { production = false } = {}) {
   // kreft dev only answers this computer; --host 0.0.0.0 shares it on your network.
   // kreft serve answers everyone (HOST in the environment can narrow it).
   let host = production ? process.env.HOST || '0.0.0.0' : '127.0.0.1';
-  let portGiven = false;
+  let portGiven = false, hostGiven = false;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port' || args[i] === '-p') { port = Number(args[++i]) || port; portGiven = true; }
     else if (args[i] === '--api') apiFile = args[++i];
@@ -734,7 +739,7 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i] === '--backend') backendFolder = path.resolve(args[++i]);
     else if (args[i] === '--seed') seedNew = true;
     else if (args[i] === '--force') force = true;
-    else if (args[i] === '--host') host = args[++i];
+    else if (args[i] === '--host') { host = args[++i]; hostGiven = true; }
     else if (/^\d+$/.test(args[i])) { port = Number(args[i]); portGiven = true; }
     else folder = args[i];
   }
@@ -753,6 +758,7 @@ async function devServer(args, { production = false } = {}) {
   const envFile = env.loadEnv(envDir);
   // kreft serve: PORT may also come from .env (it was read above, before .env was loaded); --port still wins
   if (production && !portGiven && Number(process.env.PORT)) port = Number(process.env.PORT);
+  if (production && !hostGiven && process.env.HOST) host = process.env.HOST;
 
   // ----- a database: its tables become /api/<table>
   const config = readConfig(root);
@@ -776,8 +782,9 @@ async function devServer(args, { production = false } = {}) {
     console.error(`  The backend (${backendDir}) is inside the folder being served (${root}).\n  Serve the built site instead: kreft build, then kreft serve dist`);
     process.exit(1);
   }
-  if (production && hasBackend && !process.env.APP_KEY) console.warn('  Warning: no APP_KEY in .env. Signed links (email verification) stop working on every restart.');
-  let dbApi = null, db = null, dbNote = '';
+  // kreft serve: every missing or wrong setting (APP_KEY, APP_URL, DATABASE_URL and its driver …) in one message, then exit 1
+  if (production) require('./production.js').startupCheck({ project: envDir, backendDir: hasBackend ? backendDir : null, hasBackend, dbUrl, dbRoot: config.dir, envFile: envFile && (path.relative(process.cwd(), envFile) || '.env') });
+  let dbApi = null, db = null, dbNote = '', dbStage = 'open the database';
   if (dbUrl) {
     const { connect, migrate } = require('./db.js');
     const { createDbApi } = require('./db-api.js');
@@ -792,6 +799,13 @@ async function devServer(args, { production = false } = {}) {
         const ran = dir ? await migrator.migrate(db, dir, (f) => console.log(`  migrated  ${f}`)) : [];
         // --seed: a brand-new database gets database/seeders/DatabaseSeeder.js
         if (seedNew && isNew && ran.length) await migrator.seed(db, backendDir, { log: (n) => console.log(`  seeded    ${n}`) });
+      } else if (require('./production.js').isOn(process.env.KREFT_MIGRATE_ON_START)) { // opt-in: new migrations at start
+        const { installAlias } = require('./backend/index.js');
+        installAlias();
+        require('./backend/model.js').setBaseDir(backendDir);
+        dbStage = 'run the migrations (KREFT_MIGRATE_ON_START)';
+        await require('./production.js').migrateOnStart({ db, dir: migrations || migrationsDir(backendDir, config.dir, root) });
+        dbStage = 'open the database';
       }
       if (production && !config.tables && !hasBackend) console.log('  No "tables" in kreftjs.config.json: the database API shows no tables. List the ones the app may use.');
       // with routes/api.js, your routes are the API: tables are only served when kreftjs.config.json lists them
@@ -799,7 +813,7 @@ async function devServer(args, { production = false } = {}) {
       const names = await dbApi.tables();
       dbNote = `\n  Database: ${describeDb(dbUrl)}${names.length ? ' → /api/ (' + names.join(', ') + ')' : hasBackend ? '' : ' → /api/ (no tables yet)'}`;
     } catch (e) {
-      console.error('\n  Could not open the database: ' + e.message.replace(/\n/g, '\n  '));
+      console.error(`\n  Could not ${dbStage}: ` + e.message.replace(/\n/g, '\n  '));
       process.exit(1);
     }
     process.on('SIGINT', () => { db.close().finally(() => process.exit(0)); });
@@ -830,6 +844,9 @@ async function devServer(args, { production = false } = {}) {
     }
     backendNote = `\n  Routes:  ${path.relative(process.cwd(), apiRoutesFile) || 'routes/api.js'} → ${n} route${n === 1 ? '' : 's'} at /api  (kreft route:list)`;
   }
+
+  // ----- GET /up (HEALTH_PATH): { status, version, database } for load balancers, Docker and uptime monitors
+  const health = require('./production.js').healthCheck({ db, version: (() => { try { return JSON.parse(fs.readFileSync(path.join(envDir, 'package.json'), 'utf8')).version; } catch (_) { return null; } })() });
 
   // ----- your own server code: server/hello.js → /api/hello (any Node.js package can be used there)
   const deps = require('./deps.js');
@@ -1206,6 +1223,7 @@ async function devServer(args, { production = false } = {}) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end(`Blocked: this server only answers localhost. To reach it by the name "${hostOnly(req.headers.host)}", start it with KREFT_ALLOWED_HOSTS=${hostOnly(req.headers.host)} (or --host 0.0.0.0 to share it on your network).`);
       }
+      if (health && req.url.split('?')[0].replace(/\/+$/, '') === health.path && (await health(req, res, health.path))) return;
       // In production: plain HTTP is not allowed for security (force HTTPS / HSTS)
       if (isProd) {
         const isEncrypted = Boolean(req.socket && req.socket.encrypted);
@@ -1343,7 +1361,8 @@ async function devServer(args, { production = false } = {}) {
   server.listen(port, host, () => {
     // stop, with a message, if the project folder is deleted or moved to the Trash while the server runs
     require('./guard.js').watch([project, backendDir, process.cwd()], { onStop: () => server.close() });
-    const p = server.address().port;
+    const addr = server.address();
+    const p = addr && typeof addr === 'object' ? addr.port : port; // Passenger (cPanel) listens on its own socket
     const start = isFile(path.join(root, 'index.html')) ? '' : isFile(path.join(root, 'demo/index.html')) ? 'demo/' : '';
     const { renderDevBanner } = require('./terminal.js');
     console.log(renderDevBanner({

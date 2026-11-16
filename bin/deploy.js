@@ -7,9 +7,14 @@
  *   ├── backend/         app/, routes/, config/, database/migrations + seeders, lang/ … as they are (not one file)
  *   │   └── storage/     empty folders: logs, cache, framework, app/public (uploads stay on the server)
  *   ├── lang/  server/  kreftjs.config.json   when the project has them
- *   ├── package.json     npm start = kreft serve public; npm run migrate; the project's dependencies + kreftjs
+ *   ├── server.js        the start file hosts find by themselves (cPanel/Passenger, Hostinger, GoDaddy, node server.js):
+ *   │                    the same as kreft serve public, from any working folder
+ *   ├── package.json     main + npm start = server.js; npm run migrate; the project's dependencies + kreftjs
  *   ├── .env.example     the settings to fill in (never your .env: it holds your secrets)
- *   └── README.md        how to start it on the server
+ *   ├── .htaccess        when the whole folder lands in an Apache public_html: the site comes from public/ and
+ *   │                    backend/, package.json, .env … are refused (backend/, lang/, server/ get their own deny-all too)
+ *   ├── Dockerfile  .dockerignore  ecosystem.config.cjs (pm2: web + queue worker + scheduler)
+ *   └── README.md        how to start it on each kind of host
  *
  * Never copied: .env files, node_modules, the SQLite database of your computer, storage/ contents (logs, uploads,
  * cache), hidden files, keys and certificates. `kreft build --no-deploy` skips this folder.
@@ -90,8 +95,11 @@ function packageJson(project, kreftVersion) {
     version: own.version || '0.1.0',
     private: true,
     description: own.description,
+    main: 'server.js',
     scripts: {
-      start: 'kreft serve public',
+      start: 'node server.js',
+      serve: 'kreft serve public',
+      'deploy:check': 'kreft deploy:check',
       migrate: 'kreft migrate',
       'db:seed': 'kreft db:seed',
       'queue:work': 'kreft queue:work --queue=high,default,low',
@@ -104,31 +112,262 @@ function packageJson(project, kreftVersion) {
   return JSON.stringify(pkg, null, 2) + '\n';
 }
 
+// server.js: hosts look for it (cPanel "Setup Node.js App" / Passenger, Hostinger, GoDaddy) and start it from a folder
+// of their choosing, sometimes with require() instead of node. It goes to its own folder and runs kreft serve public with
+// the kreftjs package installed next to it. "type": "module" projects get the same file as an ES module.
+function serverJs(esm) {
+  const head = esm
+    ? `import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
+`
+    : `'use strict';
+const path = require('path');
+
+const dir = __dirname;
+`;
+  return `// The start file of this app: the same as \`npx kreft serve public\`, from any working folder.
+// Hosts find it by themselves (cPanel / GoDaddy / Hostinger "Node.js app": startup file server.js), or: node server.js
+// PORT and HOST come from the environment or .env. Made by kreft build: do not edit it, build again instead.
+${head}
+const [major, minor] = process.versions.node.split('.').map(Number);
+if (major < 22 || (major === 22 && minor < 5)) {
+  console.error('\\n  This app needs Node.js 22.5 or newer, and the server runs ' + process.version + '.\\n  Choose a newer Node.js version in the host\\'s Node.js settings.\\n');
+  process.exit(1);
+}
+process.chdir(dir); // .env, public/ and backend/ are found from here, whatever folder the host started in
+
+let cli;
+try {
+  cli = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: [dir] })), 'bin', 'kreftjs.js');
+} catch (_) {
+  console.error('\\n  The kreftjs package is not installed in ' + dir + '.\\n  Run: npm install --omit=dev   (in cPanel, GoDaddy or Hostinger: the "Run NPM Install" button)\\n');
+  process.exit(1);
+}
+process.argv = [process.argv[0], cli, 'serve', 'public', ...process.argv.slice(2)];
+require(cli);
+`;
+}
+
+// Apache 2.2 and 2.4: refuse a request (the same two forms as public/.htaccess)
+const DENY = `  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>`;
+const denyAll = `# Written by kreft build: this folder is server code, never a web page
+${DENY.replace(/^ {2}/gm, '')}
+`;
+const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// deploy/.htaccess: someone uploads the whole deploy/ folder into public_html of an Apache host. The site is served from
+// public/ (every address is rewritten there), and the server's own files are refused even if the rewrite does not run.
+// Names public/ has itself (a page folder called lang/) are not refused: their requests go to public/.
+function rootHtaccess(publicNames) {
+  const own = new Set(publicNames.map((n) => n.toLowerCase()));
+  const dirs = ['backend', 'lang', 'server', 'node_modules'].filter((d) => !own.has(d));
+  const files = ['package.json', 'package-lock.json', 'README.md', 'server.js', 'ecosystem.config.cjs', 'Dockerfile', 'kreftjs.config.json', 'tsconfig.json'].filter((f) => !own.has(f.toLowerCase()));
+  return `# Written by kreft build. This folder is a Node.js app: start it with node server.js (see README.md).
+# If it was uploaded whole into public_html of an Apache host, these rules serve the website from public/
+# and refuse every request for the server's own files (backend/, .env, package.json …).
+# Better: upload public/ alone into public_html, and the rest outside it.
+
+# the server's files, by name (also without mod_rewrite): hidden files (.env, .env.example …) and the app's own files
+<FilesMatch "^(\\.|(${files.map(reEsc).join('|')})$)">
+${DENY}
+</FilesMatch>
+
+# installed packages (node_modules/ has no .htaccess of its own), also without mod_rewrite
+<IfModule mod_alias.c>
+  RedirectMatch 403 (^|/)node_modules(/|$)
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # already rewritten into public/: public/.htaccess takes over (this only runs when public/ has none)
+  RewriteRule ^public/ - [L]
+  # the server's folders and hidden files: 403
+${dirs.length ? `  RewriteRule ^(${dirs.map(reEsc).join('|')})(/|$) - [F,L,NC]\n` : ''}  RewriteRule (^|/)\\.(?!well-known(/|$)) - [F,L]
+  RewriteRule ^(${files.map(reEsc).join('|')})$ - [F,L,NC]
+  # everything else is the website in public/
+  RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+`;
+}
+
+const dockerfile = () => `# Made by kreft build. docker build -t my-app . && docker run --env-file .env -p 8000:8000 my-app
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production APP_ENV=production PORT=8000 HOST=0.0.0.0
+
+# the packages first, so a code change does not install them again
+COPY package.json ./
+RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+
+COPY . .
+# storage/ (logs, sessions, uploads) and database/ (SQLite) are written while the app runs: mount volumes on them
+RUN mkdir -p backend/storage/logs backend/storage/cache backend/storage/framework backend/storage/app/public backend/database \\
+  && chown -R node:node backend/storage backend/database
+USER node
+
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \\
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8000)+(process.env.HEALTH_PATH||'/up')).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+CMD ["node", "server.js"]
+`;
+
+const dockerignore = () => `# Made by kreft build: what never goes into the image
+node_modules
+.env
+.env.*
+!.env.example
+backend/storage/logs/*
+backend/storage/app/*
+backend/storage/framework/*
+backend/storage/cache/*
+!backend/storage/**/.gitkeep
+backend/database/*.db
+backend/database/*.db-*
+backend/database/*.sqlite*
+Dockerfile
+.dockerignore
+.kreft-deploy
+`;
+
+// pm2: the website, the queue worker and the scheduler as three processes. The website does not run the queue or the
+// scheduler itself (QUEUE_WORKER=off, SCHEDULER=off), or every job would run twice.
+const ecosystem = (name) => `// Made by kreft build. pm2 start ecosystem.config.cjs && pm2 save   (pm2 startup: start them again after a reboot)
+const path = require('path');
+
+let kreft; // the kreft command of the kreftjs package installed here
+try { kreft = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: [__dirname] })), 'bin', 'kreftjs.js'); }
+catch (_) { kreft = path.join(__dirname, 'node_modules', 'kreftjs', 'bin', 'kreftjs.js'); }
+
+const common = { cwd: __dirname, autorestart: true, restart_delay: 5000, max_restarts: 10, min_uptime: 10000 };
+const env = { NODE_ENV: 'production', APP_ENV: 'production' };
+
+module.exports = {
+  apps: [
+    { ...common, name: ${JSON.stringify(name + '-web')}, script: 'server.js', env: { ...env, QUEUE_WORKER: 'off', SCHEDULER: 'off' } },
+    { ...common, name: ${JSON.stringify(name + '-queue')}, script: kreft, args: 'queue:work --queue=high,default,low', env },
+    { ...common, name: ${JSON.stringify(name + '-scheduler')}, script: kreft, args: 'schedule:work', env },
+  ],
+};
+`;
+
 const readme = (name) => `# ${name}: deploy
 
-This folder is the whole app, ready for a Node.js host (made by \`kreft build\`; do not edit it, build again instead).
+This folder is the whole app, ready for a Node.js host. \`kreft build\` made it: do not edit it, build again instead.
 
 \`\`\`
-public/      the website: point the domain here if your host serves files itself (it has .htaccess for Apache)
-backend/     the server: routes, controllers, models, migrations (never reachable from a browser)
-package.json npm start runs the app; npm run migrate creates the tables
-.env.example the settings: copy it to .env and fill it in
+public/              the website (the only folder a browser may reach)
+backend/             the server: routes, controllers, models, migrations, storage/
+server.js            the start file: hosts find it by themselves (or: node server.js)
+package.json         npm start = node server.js; npm run migrate creates the tables
+.env.example         the settings: copy it to .env, or paste them in the host's settings
+ecosystem.config.cjs pm2: website + queue worker + scheduler
+Dockerfile           a container image
+.htaccess            a guard, only for the wrong upload (see "Not on a static host" below)
 \`\`\`
 
-On the server:
+## The settings
+
+The app reads \`.env\` in this folder, and the host's environment settings (those win). At the least:
+
+\`\`\`
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:…              make one on your computer: npx kreft key:generate --show
+APP_URL=https://example.com
+DATABASE_URL=mysql://user:password@localhost:3306/name
+\`\`\`
+
+When something is missing, \`npm start\` stops at once and lists every missing or wrong setting (also written to
+\`backend/storage/logs/startup.log\`, for hosts that hide the output). \`npx kreft deploy:check\` reports the same
+without starting the server. \`KREFT_MIGRATE_ON_START=true\` runs new migrations at every start (one process only).
+\`GET /up\` answers \`{"status":"ok","version":"…","database":"ok"}\` for uptime monitors (\`HEALTH_PATH\` changes it,
+\`HEALTH_PATH=off\` turns it off).
+
+Node.js 22.5 or newer is needed (SQLite is built into it). MySQL needs the \`mysql2\` package and PostgreSQL \`pg\`:
+\`package.json\` lists the one your DATABASE_URL uses.
+
+## cPanel: "Setup Node.js App" (also GoDaddy and Namecheap cPanel hosting)
+
+1. Upload this folder (zip it, then extract it in File Manager) to a folder **outside** public_html, for example \`~/${name}\`.
+2. cPanel → Setup Node.js App → Create Application: Node.js version 22 or newer, Application mode Production,
+   Application root \`${name}\`, Application URL your domain, Application startup file \`server.js\`.
+3. Add the settings under "Environment variables" (APP_KEY, APP_URL, DATABASE_URL, APP_ENV=production …),
+   or put a \`.env\` file in the application root.
+4. Click "Run NPM Install", then run the migrations once: copy the "Enter to the virtual environment" command at the top
+   of the page into Terminal, then \`npm run migrate\` (or set KREFT_MIGRATE_ON_START=true).
+5. Restart. The host gives the app its port itself (Passenger): do not set PORT.
+
+## GoDaddy: Node.js hosting
+
+Point the app at this folder with the start command \`node server.js\` (or startup file \`server.js\`). Settings are pasted
+as one per line, NAME=value, no quotes and no spaces around =:
+
+\`\`\`
+APP_ENV=production
+APP_DEBUG=false
+APP_KEY=base64:paste-your-key-here
+APP_URL=https://example.com
+DATABASE_URL=mysql://user:password@host:3306/name
+\`\`\`
+
+The \`mysql2\` driver must be in package.json (it is, when your DATABASE_URL was MySQL at build time; otherwise
+\`npm install mysql2\` here). A missing setting stops the app with a clear message in the app's log, instead of restarting
+over and over.
+
+## Hostinger: Node.js app (hPanel → Websites → Node.js)
+
+1. Create a Node.js app, Node.js 22 or newer, and upload this folder (or connect the Git repository that holds it).
+2. Entry file: \`server.js\`. Build command: none. Install command: \`npm install --omit=dev\`.
+3. Add the settings under "Environment variables". Hostinger sets PORT itself.
+4. Run \`npm run migrate\` once from the SSH terminal in the app's folder (or set KREFT_MIGRATE_ON_START=true).
+
+## A VPS with pm2
 
 \`\`\`bash
-npm install --omit=dev        # installs kreftjs and your packages
-cp .env.example .env          # then fill it in: APP_KEY (kreft key:generate), APP_URL, DATABASE_URL, MAIL_URL …
-npm run migrate               # creates or updates the tables
-npm start                     # kreft serve public (PORT in .env, default 8000)
+npm install --omit=dev
+cp .env.example .env              # then fill it in
+npm run migrate
+npm install -g pm2
+pm2 start ecosystem.config.cjs    # website + queue worker + scheduler
+pm2 save && pm2 startup           # start them again after a reboot
 \`\`\`
 
-Background work: run \`npm run queue:work\` and \`npm run schedule:work\` as their own processes (pm2, systemd),
-and set QUEUE_WORKER=off and SCHEDULER=off in .env so \`npm start\` does not run them as well.
+Put nginx or Caddy in front for HTTPS (proxy to 127.0.0.1:8000), and set TRUSTED_PROXIES=127.0.0.1 in .env.
 Several processes or servers: BROADCAST_CONNECTION=redis and CACHE_STORE=redis.
 
-Files people upload are kept in backend/storage/app on the server: keep that folder when you upload a new build.
+## Docker
+
+\`\`\`bash
+docker build -t ${name} .
+docker run -d --env-file .env -p 8000:8000 \\
+  -v ${name}-storage:/app/backend/storage -v ${name}-db:/app/backend/database ${name}
+docker exec <container> npm run migrate     # or KREFT_MIGRATE_ON_START=true in .env
+\`\`\`
+
+The image answers its health check at /up.
+
+## Not on a static host
+
+Do not upload this whole folder into public_html of a host that only serves files (no Node.js app): the website would
+not run (it needs Node.js for logins and data), and on a host that ignores .htaccess anyone could download
+\`backend/\` (your code) and \`.env\` (your passwords). If the folder lands there by mistake, \`.htaccess\` serves the site
+from \`public/\` and refuses backend/, lang/, node_modules/, package.json, README.md, server.js and every hidden file.
+For a site without a backend, upload the contents of \`public/\` only.
+
+## Updates
+
+Build again, upload the new folder over the old one, \`npm install --omit=dev\`, \`npm run migrate\`, restart.
+Files people upload are kept in backend/storage/app on the server: keep that folder.
 `;
 
 // → { dir, files } or null when there is nothing to deploy (no backend)
@@ -163,10 +402,19 @@ function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log 
   }
   fs.writeFileSync(path.join(target, 'package.json'), packageJson(project, kreftVersion));
   fs.writeFileSync(path.join(target, '.env.example'), envExample(project));
-  fs.writeFileSync(path.join(target, 'README.md'), readme(path.basename(project)));
-  files += 3;
-  log(`  Deploy:  ${path.relative(process.cwd(), target) || target}/  (public/ + backend/ + package.json, ${files} files): upload it, then npm install --omit=dev && npm start`);
+  const name = (() => { try { return JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8')).name; } catch (_) { return null; } })() || path.basename(project);
+  const safe = String(name).replace(/^@[^/]+\//, '').replace(/[^A-Za-z0-9._-]+/g, '-') || 'app';
+  const esm = /"type"\s*:\s*"module"/.test(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
+  fs.writeFileSync(path.join(target, 'README.md'), readme(safe));
+  fs.writeFileSync(path.join(target, 'server.js'), serverJs(esm));
+  fs.writeFileSync(path.join(target, '.htaccess'), rootHtaccess(fs.existsSync(path.join(target, 'public')) ? fs.readdirSync(path.join(target, 'public')) : []));
+  for (const d of ['backend', 'lang', 'server']) if (fs.existsSync(path.join(target, d))) fs.writeFileSync(path.join(target, d, '.htaccess'), denyAll);
+  fs.writeFileSync(path.join(target, 'Dockerfile'), dockerfile());
+  fs.writeFileSync(path.join(target, '.dockerignore'), dockerignore());
+  fs.writeFileSync(path.join(target, 'ecosystem.config.cjs'), ecosystem(safe));
+  files += 8;
+  log(`  Deploy:  ${path.relative(process.cwd(), target) || target}/  (public/ + backend/ + package.json, ${files} files): upload it, then npm install --omit=dev && node server.js  (kreft deploy:check deploy)`);
   return { dir: target, files };
 }
 
-module.exports = { writeDeploy, envExample, MARKER };
+module.exports = { writeDeploy, envExample, rootHtaccess, serverJs, MARKER };
