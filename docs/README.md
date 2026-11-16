@@ -101,7 +101,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.48-beta
+kreft --version     # for example 0.0.49-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2319,7 +2319,7 @@ Then upload what is *inside* `dist/kreftjs-com` (not the folder itself, and incl
 
 ```bash
 npm test                       # the regression tests must pass
-npm version 0.0.48-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
+npm version 0.0.49-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
 npm pack --dry-run             # review the package contents
 npm publish --tag beta --access public  # runs tests first; needs npm authentication
 npm run build                  # then upload dist/kreftjs-com as above
@@ -2333,7 +2333,7 @@ Check that people get it with `npm view kreftjs version` and a fresh `npm instal
 npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
 npm install -g kreftjs@mobile-test                  # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.0.48-beta beta           # when it is good: the tag everyone uses moves
+npm dist-tag add kreftjs@0.0.49-beta beta           # when it is good: the tag everyone uses moves
 ```
 
 `package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
@@ -2469,6 +2469,8 @@ The message names the settings, never their values, and is also written to `back
 **Health check.** `GET /up` answers `{"status":"ok","version":"1.2.3","database":"ok"}` (the version of your app's package.json), or 503 with `"database":"error"` when the database does not answer within 3 seconds. Nothing secret is in it, and it answers over plain HTTP too, so a load balancer or Docker can ask it. `HEALTH_PATH=/healthz` moves it, `HEALTH_PATH=off` turns it off.
 
 **Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js`, paste the settings (GoDaddy takes one `NAME=value` per line, no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
+
+**Or let the host build it.** A host that installs and builds the project itself (Hostinger's *Node.js app* with a build command, and similar importers) can take the whole project: a new app's `package.json` lists `kreftjs` as a dependency (so `npm install` gives the host the `kreft` command and `npm run build` works), and `npm start` / the project's own `server.js` start the production server the build wrote to `deploy/`. Upload the project without `node_modules/`, `.env` and the local database, set the build command to `npm run build` and the entry file to `server.js`, and add the settings in the host's environment variables. An app made before 0.0.49-beta needs the same three changes by hand: `"dependencies": { "kreftjs": "<version>" }`, `"start": "node deploy/server.js"` (it was `kreft dev --seed`, the development server), and `npm install` to update `package-lock.json`.
 
 > [!WARNING]
 > Never upload `deploy/` into `public_html` of a host that only serves files: the app needs Node.js, and a host that ignores `.htaccess` would hand out `backend/` and `.env`. If it happens anyway, `deploy/.htaccess` serves the site from `public/` and refuses `backend/`, `lang/`, `node_modules/`, `package.json`, `README.md`, `server.js` and every hidden file (Apache 2.2 and 2.4); `backend/` and `lang/` also refuse everything with their own `.htaccess`. For a site without a backend, upload the contents of `public/` only.

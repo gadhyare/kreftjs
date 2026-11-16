@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.49-beta
+
+- New apps deploy on Node.js hosts that build the project themselves (Hostinger's *Node.js app* with uploaded files, and similar importers that run `npm install`, `npm run build`, `npm start`). Before, a new app's `package.json` had no dependencies, so the host's build stopped with `sh: kreft: command not found`, and `npm start` was `kreft dev --seed`, the development server with the demo login. Now `kreft new` writes `"dependencies": { "kreftjs": "<this version>" }`, `"engines": { "node": ">=22.5" }`, `npm start` = `node server.js`, and a `server.js` in the project that runs the production server `npm run build` writes to `deploy/` (or says to build first). `npm run dev` is unchanged, and the next steps after `kreft new` now say `npm install`. An app made before this version: add `kreftjs` to its dependencies, set `"start": "node deploy/server.js"`, and run `npm install` to update `package-lock.json` (the manual's deploy chapter has the steps).
+
 ## 0.0.48-beta
 
 - Security: with `KREFT_SSR=all` (new apps), any request with a `Cookie` header, even a made-up one, was drawn again for that visitor instead of being answered from the guest cache: about 100 times the work of a cached page, from anyone, without logging in, in the same process as `/api`. Now only a login counts as signed in: the session cookie (`kreft_session`, or `SESSION_COOKIE`), a cookie named in the new `KREFT_SSR_COOKIES`, or an `Authorization` header. Other cookies (analytics, a theme) get the shared guest page, which also makes pages faster for those visitors. Found by a security review of 0.0.47-beta; update if you use `KREFT_SSR=all`.

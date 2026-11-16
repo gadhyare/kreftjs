@@ -335,14 +335,20 @@ async function createProject(args) {
   copyFolder(path.join(__dirname, '..', 'docs'), path.join(front, 'docs'));
 
   const projectName = path.basename(target).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  // A Node.js host that builds the project itself (Hostinger "Node.js app", Vercel-like importers) runs npm install,
+  // npm run build and npm start: kreftjs must be a dependency (else "kreft: command not found"), and start must be the
+  // production server that the build writes to deploy/, never `kreft dev --seed` (the dev server, with the demo login)
   const projectPkg = {
     name: projectName,
     version: '0.1.0',
     private: true,
+    main: 'server.js',
     scripts: {
-      dev: 'kreft dev --seed', start: 'kreft dev --seed', build: 'kreft build', preview: 'kreft dev dist', serve: 'kreft serve dist',
+      dev: 'kreft dev --seed', start: 'node server.js', build: 'kreft build', preview: 'kreft dev dist', serve: 'kreft serve dist',
       migrate: 'kreft migrate', 'db:seed': 'kreft db:seed', 'migrate:fresh': 'kreft migrate:fresh --seed',
     },
+    engines: { node: '>=22.5' },
+    dependencies: { kreftjs: require('../package.json').version },
   };
   // .env: the project's own settings (from .env.example, with its name filled in)
   const example = path.join(target, '.env.example');
@@ -382,7 +388,8 @@ async function createProject(args) {
   Created ${name}/
 
   Next:
-    cd ${name}${ts ? '\n    npm install            (TypeScript, its Node.js types and esbuild)' : ''}${vite ? '\n    npm install            (install vite)\n    kreft vite:dev           (launch Vite dev server with instant HMR)' : ''}${electron ? '\n    npm install            (install electron & electron-builder)\n    kreft electron:dev       (launch desktop window)' : ''}${dbKind === 'mysql' ? '\n    kreft add mysql2         (the MySQL driver, verified & sandboxed)' : dbKind === 'postgres' ? '\n    kreft add pg             (the PostgreSQL driver, verified & sandboxed)' : ''}${dbKind && dbKind !== 'sqlite' ? '\n    (set DATABASE_URL in .env to your database)' : ''}
+    cd ${name}
+    npm install            (kreftjs${ts ? ', TypeScript, its Node.js types and esbuild' : ''}${vite ? ', vite' : ''}${electron ? ', electron & electron-builder' : ''})${vite ? '\n    kreft vite:dev           (launch Vite dev server with instant HMR)' : ''}${electron ? '\n    kreft electron:dev       (launch desktop window)' : ''}${dbKind === 'mysql' ? '\n    kreft add mysql2         (the MySQL driver, verified & sandboxed)' : dbKind === 'postgres' ? '\n    kreft add pg             (the PostgreSQL driver, verified & sandboxed)' : ''}${dbKind && dbKind !== 'sqlite' ? '\n    (set DATABASE_URL in .env to your database)' : ''}
     npm run dev
 
 ${auth ? `  Then log in as test@example.com with the password "password", or register.
