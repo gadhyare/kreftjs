@@ -148,3 +148,17 @@ test('the browser uses the data the server loaded instead of asking again (once 
   assert.equal(await json(win.Kreftjs.api.get('/api/me')), '{"name":"from network"}', 'the second time it asks the server');
   assert.equal(calls, 1);
 });
+
+test('an animation never holds the page when the browser gives no frames (background tab, frozen webview)', async () => {
+  const doc = parseDocument('<html><body><div id="app"></div></body></html>', 'http://localhost/');
+  const win = { document: doc, location: new URL('http://localhost/'), navigator: { userAgent: 'test' }, console, setTimeout, clearTimeout, setInterval, clearInterval, queueMicrotask, Promise, URL, URLSearchParams, addEventListener() {}, removeEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    requestAnimationFrame: () => 0, // frames never come
+    getComputedStyle: () => ({ transitionDuration: '0s', transitionDelay: '0s', animationDuration: '0s', animationDelay: '0s' }), CustomEvent: require('../bin/ssr/dom.js').CustomEvent };
+  win.window = win; doc.defaultView = win;
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'kreftjs.js'), 'utf8'), vm.createContext(win));
+  const ctx = win.Kreftjs.app({ template: '<p k-if="show" k-animate="fade">bye</p><span>{ show }</span>', init: () => ({ show: true }) }).mount(doc.getElementById('app'));
+  assert.match(doc.getElementById('app').innerHTML, /<p[^>]*>bye<\/p>/);
+  ctx.show = false;
+  await new Promise((r) => setTimeout(r, 400));
+  assert.doesNotMatch(doc.getElementById('app').innerHTML, /bye/, 'the leaving element is removed without frames');
+});

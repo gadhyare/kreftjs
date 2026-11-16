@@ -141,13 +141,16 @@ module.exports = function build(args) {
   const langData = langHelper.scanLangDir(langDirs);
   const langInject = Object.keys(langData).length ? `Kreftjs.translations(${JSON.stringify(langData)});\n` : '';
 
+  // file-based routing: the list of frontend/pages/ (bin/pages.js), so the built app needs no server to know its pages
+  const pageRoutes = require('./pages.js').scan(root, 'pages').filter((r) => kept(path.join(root, r.component)));
+  const pagesInject = pageRoutes.length ? `Kreftjs.__pages('pages/', ${JSON.stringify(pageRoutes)});\n` : '';
   const precompiled = [...fns].map(([key, src]) => `F[${JSON.stringify(key)}] = ${src};`).join('\n');
   const appJs = `/* Built by kreft build — do not edit. Rebuild from your .kreft files instead. */
 ${env.envScript(env.publicEnv())}
 (function (Kreftjs) {
   if (!Kreftjs) throw new Error('Load kreftjs.js before app.js');
   var F = Kreftjs.__precompiled;
-${langInject ? indent(langInject) : ''}${omitted.length ? indent(`Kreftjs.__omit(${JSON.stringify(omitted)}); // left out of this build: routes into these folders are dropped\n`) : ''}
+${langInject ? indent(langInject) : ''}${pagesInject ? indent(pagesInject) : ''}${omitted.length ? indent(`Kreftjs.__omit(${JSON.stringify(omitted)}); // left out of this build: routes into these folders are dropped\n`) : ''}
 ${indent(precompiled)}
 
 ${indent(components.join('\n\n'))}

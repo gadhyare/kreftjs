@@ -1288,6 +1288,13 @@ async function devServer(args, { production = false } = {}) {
         const name = urlPath.split('/')[2];
         return dbApi.tables().then((t) => (!name || t.includes(name) ? dbApi : mockApi)(req, res, urlPath));
       }
+      // file-based routing: the pages of frontend/pages/ as routes (a built app has this list in app.js)
+      if (urlPath === '/__kreft/pages.json') {
+        const dir = (() => { try { return new URL(req.url, 'http://x').searchParams.get('dir') || 'pages/'; } catch (_) { return 'pages/'; } })();
+        if (!/^[\w-]+(\/[\w-]+)*\/?$/.test(dir)) { res.writeHead(400); return res.end(); } // a folder of the app, nothing above it
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(JSON.stringify(require('./pages.js').scan(root, dir.replace(/\/$/, ''))));
+      }
       if (hot && urlPath.startsWith('/__kreft/')) return devFiles(req, res, urlPath);
       if (adminDir && (urlPath === '/admin' || urlPath.startsWith('/admin/'))) return adminFiles(req, res, urlPath);
       // /storage/…: files on the public disk (backend/storage/app/public), connected by kreft storage:link.

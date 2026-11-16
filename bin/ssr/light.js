@@ -259,7 +259,7 @@ function composeLight(original, page, route) {
     s.appendChild(doc.createTextNode(safeJson(page.data)));
     el.parentNode.insertBefore(s, source.nextSibling);
   }
-  if (page.title) doc.title = page.title;
+  if (page.title) { const t = doc.querySelector('title'); if (t && !t.hasAttribute('data-kreft-orig')) t.setAttribute('data-kreft-orig', t.textContent); doc.title = page.title; } // the app's own title stays known
   if (applyTags) applyTags(doc, page.tags, route === '/');
   for (const [a, v] of page.htmlAttrs) doc.documentElement.setAttribute(a, v);
   if (route !== '/' && !doc.querySelector('base')) {

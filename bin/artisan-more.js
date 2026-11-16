@@ -497,6 +497,12 @@ commands['sitemap'] = async function (args) {
     }
   }
 
+  // file-based routing (Kreftjs.router({ routes: [..., 'pages/'] })): every page of frontend/pages/ without a :param,
+  // except the ones behind a middleware (a signed-in page is not for search engines)
+  if (indexHtml && /['"]pages\/['"]/.test(fs.readFileSync(indexHtml, 'utf8'))) {
+    for (const r of require('./pages.js').scan(path.dirname(indexHtml), 'pages')) if (!r.middleware) add(r.path);
+  }
+
   // pages that come from your data: --urls urls.js, and `urls` in backend/routes/seo.js (it can use your models)
   const extra = [];
   try {

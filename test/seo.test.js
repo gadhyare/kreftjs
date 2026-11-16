@@ -56,7 +56,7 @@ test('seo.js inject: the page\'s own title, description and canonical are replac
   const html = '<!doctype html><html><head><title>Shop</title><meta name="description" content="Default"><meta name="viewport" content="width=device-width"><link rel="canonical" href="https://example.com/"></head><body></body></html>';
   const out = seoPages.inject(html, SEO.renderTags({ title: 'Post', description: 'About it', canonical: 'https://example.com/posts/a' }));
   assert.strictEqual((out.match(/<title/g) || []).length, 1);
-  assert.match(out, /<title>Post<\/title>/);
+  assert.match(out, /<title[^>]*>Post<\/title>/);
   assert.strictEqual((out.match(/name="description"/g) || []).length, 1);
   assert.match(out, /content="About it"/);
   assert.match(out, /name="viewport"/, 'tags it does not set stay');
@@ -104,7 +104,7 @@ for (const command of ['dev', 'serve']) test(`server (kreftjs ${command}): pages
 
     const post = await get(port, '/posts/hello');
     assert.strictEqual(post.status, 200);
-    assert.match(post.body, /<title>Post hello<\/title>/);
+    assert.match(post.body, /<title[^>]*>Post hello<\/title>/);
     assert.match(post.body, /name="description" content="About &quot;hello&quot;"/);
     assert.strictEqual((post.body.match(/name="description"/g) || []).length, 1, 'the default description is replaced');
     assert.doesNotMatch(post.body, /<\/script>"/, 'JSON-LD cannot close its <script>');
@@ -116,7 +116,7 @@ for (const command of ['dev', 'serve']) test(`server (kreftjs ${command}): pages
 
     const other = await get(port, '/about');
     assert.strictEqual(other.status, 200);
-    assert.match(other.body, /<title>Shop<\/title>/, 'an address seo.js does not list is the normal page');
+    assert.match(other.body, /<title[^>]*>Shop<\/title>/, 'an address seo.js does not list is the normal page');
   } finally {
     child.kill();
     fs.rmSync(tmp, { recursive: true, force: true });

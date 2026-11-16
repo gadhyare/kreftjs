@@ -74,7 +74,7 @@ test('prerender: every page keeps its own description, canonical, Open Graph and
     const about = fs.readFileSync(path.join(tmp, 'dist', 'about', 'index.html'), 'utf8');
     const count = (html, re) => (html.match(re) || []).length;
 
-    assert.match(home, /<title>Home<\/title>/);
+    assert.match(home, /<title[^>]*>Home<\/title>/);
     assert.match(home, /<meta name="description" content="Home page"[^>]*>/);
     assert.strictEqual(count(home, /name="description"/g), 1, 'the default description is replaced, not repeated');
     assert.match(home, /<link rel="canonical" href="https:\/\/example\.com\/"[^>]*>/);
@@ -89,7 +89,7 @@ test('prerender: every page keeps its own description, canonical, Open Graph and
     assert.strictEqual(count(home, /<link[^>]*rel="alternate"[^>]*hreflang=/g), 2, 'one alternate link per language');
     assert.doesNotMatch(about, /hreflang|dir="rtl"|lang="ar"/, 'another page does not get them');
 
-    assert.match(about, /<title>About<\/title>/);
+    assert.match(about, /<title[^>]*>About<\/title>/);
     assert.match(about, /<meta name="description" content="About us"[^>]*>/);
     assert.strictEqual(count(about, /name="description"/g), 1);
     assert.doesNotMatch(about, /rel="canonical"/, 'a page without its own canonical does not inherit the home page\'s');
@@ -197,7 +197,7 @@ test('server: crawlers get the page already drawn, and a 404 for an address the 
     const bot = await get('/about', BOT);
     assert.strictEqual(bot.status, 200);
     assert.match(bot.body, /<h1>About<\/h1>/, 'the content is in the first answer');
-    assert.match(bot.body, /<title>About<\/title>/);
+    assert.match(bot.body, /<title[^>]*>About<\/title>/);
     assert.match(bot.body, /name="description"[^>]*content="About us"|content="About us"[^>]*name="description"/);
     assert.match(String(bot.headers.vary), /User-Agent/i);
 

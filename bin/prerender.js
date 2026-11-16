@@ -195,7 +195,7 @@ function compose(JSDOM, original, page, route) {
   el.setAttribute('data-kreft-ssg', '');
   el.removeAttribute('k-cloak');
   el.parentNode.insertBefore(source, el.nextSibling);
-  if (page.title) doc.title = page.title;
+  if (page.title) { const t = doc.querySelector('title'); if (t && !t.hasAttribute('data-kreft-orig')) t.setAttribute('data-kreft-orig', t.textContent); doc.title = page.title; } // the app's own title stays known
   applyTags(doc, page.tags, route === '/');
   for (const [a, v] of page.htmlAttrs) doc.documentElement.setAttribute(a, v); // a page in another language
   if (route !== '/' && !doc.querySelector('base')) {

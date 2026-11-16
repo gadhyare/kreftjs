@@ -821,13 +821,17 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   /* ------------------------------------------------------------------ SEO */
   // The router replaces the page's SEO on every navigation; Kreftjs.seo() / useSeo() from a component adds to it.
   let seoState = {};
+  let baseTitle = null;
   function applySEO(seo = {}, replace = true) {
     if (typeof document === 'undefined') return;
     const next = typeof seo === 'string' ? { title: seo } : (seo || {});
     const merged = { ...seoState, ...next };
     for (const k of ['og', 'openGraph', 'twitter']) if (seoState[k] && next[k]) merged[k] = { ...seoState[k], ...next[k] };
     const data = seoState = replace ? next : merged;
+    // a page without a title gets the app's own (index.html's), not the last page's
+    if (baseTitle === null) { const t = document.querySelector('title'); baseTitle = (t && t.getAttribute('data-kreft-orig')) || document.title; }
     if (data.title) document.title = data.title;
+    else if (replace) document.title = baseTitle;
 
     // forget what the previous page set, so a page without a description or canonical does not keep the last one:
     // tags made here go away, tags that came with index.html (or the prerendered page) get their own content back
@@ -2339,7 +2343,15 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     }
     return null;
   }
-  const raf = (fn) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(fn) : setTimeout(fn, 16));
+  // a frame, or 100 ms when the page gets no frames (a background tab, a frozen webview): an animation that waits for
+  // frames must not hold the next page for ever (k-animate.after on <kreft-view> mounts the new page after it)
+  const raf = (fn) => {
+    if (typeof requestAnimationFrame !== 'function') return setTimeout(fn, 16);
+    let ran = false;
+    const once = () => { if (!ran) { ran = true; fn(); } };
+    requestAnimationFrame(once);
+    setTimeout(once, 100);
+  };
   // the longest transition or animation on an element, in ms
   function animTime(el) {
     if (typeof getComputedStyle !== 'function') return 0;
@@ -4539,8 +4551,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (!type || !IDENT.test(name)) return;
       propTypes[name] = { type, required: !hasDefault && !/\?$/.test(raw) && !/(?:^|[|\s])(?:null|undefined|any|unknown)(?:[|\s]|$)/.test(type) };
     };
-    const kw = /(prop|state|derive|derived|action|when|watch|on|use|share|receive|event|import|saved|load|layout|interface|type)(?![\w$])/y;
-    let layout;
+    const kw = /(prop|state|derive|derived|action|when|watch|on|use|share|receive|event|import|saved|load|layout|title|middleware|interface|type)(?![\w$])/y;
+    let layout, pageTitle, pageMiddleware;
     // `saved` and `load` are keywords when followed by `name =` or `name: Type =`, so `load(…)` stays a normal call
     const declares = (at, word) => {
       const rest = src.slice(at + word.length, at + 300);
@@ -4579,6 +4591,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       const lm = m && m[1] === 'layout' && src.slice(i).match(/^layout[ \t]+(?:(['"])([^'"\n]+)\1|([\w./-]+))[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
       if (m && m[1] === 'layout' && !lm) m = null;
       if (lm) { layout = lm[2] || lm[3]; if (layout === 'none' || layout === 'false') layout = false; i += lm[0].length; continue; }
+      // a page's route, for file-based routing (frontend/pages/): `title 'Users'` and `middleware auth, admin`,
+      // only like that, so `title = …` and `middleware(…)` stay code. The server reads them into the page list.
+      if (m && m[1] === 'title') {
+        const tm = src.slice(i).match(/^title[ \t]+(['"])([^'"\n]*)\1[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
+        if (tm) { pageTitle = tm[2]; i += tm[0].length; continue; }
+        m = null;
+      }
+      if (m && m[1] === 'middleware') {
+        const mm = src.slice(i).match(/^middleware[ \t]+([\w.:-]+(?:[ \t]*,[ \t]*[\w.:-]+)*)[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
+        if (mm) { pageMiddleware = mm[1].split(/[ \t]*,[ \t]*/); i += mm[0].length; continue; }
+        m = null;
+      }
       if (!m) {
         const end = readExpr(src, i);
         const stmt = stripTypeScript(src.slice(i, end)).trim();
@@ -4740,7 +4764,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         fail(i, e.message);
       }
     }
-    return { code: out.join('\n'), imports, props, propTypes, events, layout };
+    return { code: out.join('\n'), imports, props, propTypes, events, layout, pageTitle, pageMiddleware };
   }
 
   // a CSS file imported by a .kreft file: one <link> for the whole page, before the components' own styles
@@ -5305,8 +5329,31 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     return list;
   }
 
+  // File-based routing: a folder of pages ('pages/') becomes routes by its file names (bin/pages.js makes the list:
+  // kreft build puts it into app.js with Kreftjs.__pages, kreft dev answers /__kreft/pages.json)
+  const pageLists = new Map(); // 'pages/' → [{ path, component, name, title, middleware }]
+  function definePages(dir, list) { pageLists.set(String(dir).replace(/^\.?\/+/, '').replace(/\/*$/, '/'), list); }
+  async function loadPageDir(dir) {
+    const key = String(dir).replace(/^\.?\/+/, '').replace(/\/*$/, '/');
+    let list = pageLists.get(key);
+    if (!list) {
+      const res = await fetch(new URL('__kreft/pages.json?dir=' + encodeURIComponent(key), document.baseURI).href, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`Could not list the pages of "${key}" (${res.status}): file-based routing works with kreft dev and kreft build`);
+      list = await res.json();
+    }
+    const { Route, list: out } = makeRouteBuilder();
+    for (const p of list) {
+      const r = Route.view(p.path, p.component);
+      if (p.name) r.name(p.name);
+      if (p.title) r.title(p.title);
+      if (p.middleware && p.middleware.length) r.middleware(...p.middleware);
+    }
+    return out;
+  }
+
   function createRouter({ routes = [], mode = 'history', base, scrollToTop = true, layout = null, layouts = null, errors = null, middleware = {} } = {}) {
-    // routes: 'routes/web.kreft', or ['routes/web.kreft', 'routes/admin.kreft'], or the route objects themselves
+    // routes: 'routes/web.kreft', or ['routes/web.kreft', 'routes/admin.kreft'], or the route objects themselves;
+    // a folder ending in / ('pages/') adds a route for each page in it (file-based routing), after the ones before it
     const files = [].concat(routes).filter((r) => typeof r === 'string');
     const inline = [].concat(routes).filter((r) => r && typeof r === 'object');
     const middlewares = { ...middleware };
@@ -5329,7 +5376,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     const routesVersion = ref(0);
     // the route files load once, before the first page; their routes come after the inline ones, '*' last
     const loaded = files.length
-      ? Promise.all(files.map(loadRouteFile)).then((lists) => {
+      ? Promise.all(files.map((f) => (/\/$/.test(f) ? loadPageDir(f) : loadRouteFile(f)))).then((lists) => {
         const all = lists.flat();
         flatten(all.filter((r) => r.path !== '*'), null);
         flatten(all.filter((r) => r.path === '*'), null);
@@ -5987,6 +6034,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     __hotDef: hotDef,
     __define: defineCompiled,
     __routes: defineRoutes,
+    __pages: definePages,
     __omit: omitDirs,
     __fileHeaders: (url) => fileHeaders(new URL(url, document.baseURI).href),
     __npmBase: '/__kreft/npm/', // where kreft dev serves files from node_modules (CSS imports)

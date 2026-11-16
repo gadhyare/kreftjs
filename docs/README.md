@@ -950,6 +950,38 @@ Route.fallback('pages/NotFound.kreft')
 > [!NOTE]
 > Client-side `auth` middleware only decides which screens to show. It does not protect data: every API route must check the user on the server.
 
+### File-based routing
+
+Like Next.js and Nuxt, the pages in `frontend/pages/` can be routes by their file names, with no route file to write. Turn it on with `'pages/'` in the router's `routes`:
+
+```js
+Kreftjs.router({ routes: ['routes/web.kreft', 'pages/'] })   // routes written by hand come first and win
+```
+
+| File | Address |
+|---|---|
+| `pages/index.kreft` | `/` |
+| `pages/About.kreft` | `/about` (PascalCase becomes kebab-case: `ForgotPassword.kreft` → `/forgot-password`) |
+| `pages/posts/index.kreft` | `/posts` |
+| `pages/posts/[slug].kreft` | `/posts/:slug` (the page gets the prop `slug`) |
+| `pages/users/[[id]].kreft` | `/users/:id?` (optional) |
+| `pages/docs/[...path].kreft` | `/docs/*` (everything below `/docs`); `pages/[...missing].kreft` catches every unknown address |
+| `pages/(admin)/Reports.kreft` | `/reports` (a folder in brackets groups pages without adding to the address) |
+| `pages/_Card.kreft` | not a page (a name starting with `_` is a part) |
+
+A page says the rest of its route in its first lines:
+
+```html
+<!-- pages/(admin)/Reports.kreft -->
+title 'Reports'
+middleware auth, admin
+layout app
+
+<view>…</view>
+```
+
+`kreft dev` reads the folder on each request (`/__kreft/pages.json`), so a new file is a new page at once; `kreft build` writes the list into `app.js`, and `kreft sitemap` lists every page without a `:param` and without a middleware. Pages are drawn on the server like any other ([Pages drawn on the server](#pages-drawn-on-the-server)). Static addresses come before dynamic ones, and the catch-all last.
+
 ### Layouts
 
 A layout is the frame around your pages: bar, menu, footer. Put it in `layouts/` and use `<slot>` where the page goes.
