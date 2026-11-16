@@ -101,7 +101,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.47-beta
+kreft --version     # for example 0.0.48-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2319,7 +2319,7 @@ Then upload what is *inside* `dist/kreftjs-com` (not the folder itself, and incl
 
 ```bash
 npm test                       # the regression tests must pass
-npm version 0.0.47-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
+npm version 0.0.48-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
 npm pack --dry-run             # review the package contents
 npm publish --tag beta --access public  # runs tests first; needs npm authentication
 npm run build                  # then upload dist/kreftjs-com as above
@@ -2333,7 +2333,7 @@ Check that people get it with `npm view kreftjs version` and a fresh `npm instal
 npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
 npm install -g kreftjs@mobile-test                  # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.0.47-beta beta           # when it is good: the tag everyone uses moves
+npm dist-tag add kreftjs@0.0.48-beta beta           # when it is good: the tag everyone uses moves
 ```
 
 `package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
@@ -2394,8 +2394,8 @@ How it works:
 
 - **No extra package.** Kreft draws the page with its own small server DOM, in a fresh sandbox for every page, so nothing (stores, the signed-in user, caches) passes from one visitor to another. `KREFT_SSR_ENGINE=jsdom` uses jsdom instead (`npm i -D jsdom`).
 - **The data is loaded on the server.** Your pages don't change: `load posts = api.get('/api/posts')` runs on the server while the page is drawn. The answers go into the page (`<script type="application/json" id="kreft-data">`), and the browser's first `api.get` of the same address uses them instead of asking again. In the browser the page shows the same thing at once, with no second request.
-- **Signed-in visitors get their own page.** The visitor's cookie (or API token) goes with the page's requests to your own server, never to another site. New apps' `auth` store starts from `window.__KREFT_SSR_USER__` (the answer of `/api/user`, or `KREFT_SSR_USER_URL`), so pages behind `.middleware('auth')` are drawn with the user's data. Such a page is sent with `Cache-Control: private, no-store` and is never cached or shared.
-- **Guests share a cache, refreshed like Next.js ISR.** A page drawn for a visitor without a cookie is kept for `KREFT_SSR_TTL` seconds (default 300; `kreft dev` never keeps them). When it is older, the next visitor still gets it at once while it is drawn again in the background for the visitor after (`KREFT_SSR_STALE=off` waits for the new drawing instead). The same address asked twice at once is drawn once.
+- **Signed-in visitors get their own page.** A visitor is signed in when the request has the session cookie (`kreft_session`, or `SESSION_COOKIE`), another login cookie you name in `KREFT_SSR_COOKIES` (comma-separated), or an `Authorization` header; any other cookie (analytics, a theme) gets the guest page, so a made-up cookie cannot skip the cache. The visitor's cookie (or API token) goes with the page's requests to your own server, never to another site. New apps' `auth` store starts from `window.__KREFT_SSR_USER__` (the answer of `/api/user`, or `KREFT_SSR_USER_URL`), so pages behind `.middleware('auth')` are drawn with the user's data. Such a page is sent with `Cache-Control: private, no-store` and is never cached or shared.
+- **Guests share a cache, refreshed like Next.js ISR.** A page drawn for a visitor who is not signed in is kept for `KREFT_SSR_TTL` seconds (default 300; `kreft dev` never keeps them). When it is older, the next visitor still gets it at once while it is drawn again in the background for the visitor after (`KREFT_SSR_STALE=off` waits for the new drawing instead). The same address asked twice at once is drawn once.
 - **Draw a page again on demand.** After a change, tell the server which pages are out of date; the next visitor gets them drawn fresh:
 
   ```js

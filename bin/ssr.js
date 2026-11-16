@@ -15,7 +15,7 @@
  *
  *   KREFT_SSR_CONCURRENCY  pages drawn at the same time (light: 8, jsdom: 2)
  *
- * A signed-in visitor (a Cookie or Authorization header) gets the page drawn with their own data: their headers go
+ * A signed-in visitor (the session cookie, a cookie named in KREFT_SSR_COOKIES, or an Authorization header) gets the page drawn with their own data: their headers go
  * with the page's requests to this server, and that page is never cached or shared with anyone else.
  * The JSON answers of the page's GET requests to /api go into the page (<script id="kreft-data">); the browser uses
  * them instead of asking again.
@@ -34,6 +34,21 @@ const WAIT_MS = 15000;       // the longest a request waits for its turn
 const DRAW_MS = 15000;       // the longest one page may take
 const FAILED_MS = 30000;     // a page that failed is not tried again for this long
 const MAX_CACHED = 200;
+
+// the cookies that mean "signed in": the app's session cookie (SESSION_COOKIE, kreft_session by default), and any
+// other login cookie named in KREFT_SSR_COOKIES (comma-separated). Any other cookie (analytics, a theme, one made up by
+// anyone) is not a login: that visitor gets the shared guest page, so a made-up cookie cannot skip the cache.
+function loginCookies() {
+  return [process.env.SESSION_COOKIE || 'kreft_session', ...String(process.env.KREFT_SSR_COOKIES || '').split(',')].map((s) => s.trim()).filter(Boolean);
+}
+function signedIn(h) {
+  if (h.authorization) return true;
+  const names = loginCookies();
+  return String(h.cookie || '').split(';').some((part) => {
+    const i = part.indexOf('=');
+    return i > 0 && part.slice(i + 1).trim() !== '' && names.includes(part.slice(0, i).trim());
+  });
+}
 
 // '/posts/café 1' → '/posts/caf%C3%A9%201' (the address the server saw was already decoded)
 const encodePath = (p) => p.split('/').map((s) => encodeURIComponent(s)).join('/');
@@ -116,7 +131,7 @@ function create({ root, origin, log = () => { }, cached = true }) {
     if (!load()) return null;
     const h = (req && req.headers) || {};
     // a signed-in visitor: drawn for them alone, never from or into the shared cache
-    if (engine === 'light' && (h.cookie || h.authorization)) {
+    if (engine === 'light' && signedIn(h)) {
       const visitor = { cookie: h.cookie, authorization: h.authorization, 'accept-language': h['accept-language'] };
       if (!(await acquire())) return null;
       let timer;
@@ -192,4 +207,4 @@ function revalidate(target = '*') {
   return n;
 }
 
-module.exports = { create, BOT, encodePath, revalidate };
+module.exports = { create, BOT, encodePath, revalidate, signedIn };

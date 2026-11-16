@@ -77,7 +77,7 @@ function appServer() {
     seen.push({ url: req.url, cookie: req.headers.cookie || null });
     if (req.url === '/kreftjs.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(runtime); }
     if (req.url === '/api/me') {
-      const m = /session=(\w+)/.exec(req.headers.cookie || '');
+      const m = /kreft_session=(\w+)/.exec(req.headers.cookie || '');
       res.writeHead(m ? 200 : 401, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(m ? { name: m[1] === 'ayaan' ? 'Ayaan </script><b>' : m[1] } : { message: 'no' }));
     }
@@ -94,12 +94,12 @@ test('the light renderer draws a page with the visitor\'s data, and keeps the da
     const guest = await render('/');
     assert.match(guest.html, /<p id="who">guest<\/p>/);
     assert.deepEqual(guest.data, {}, 'a 401 is not kept');
-    const page = await render('/', { headers: { cookie: 'session=ayaan' } });
+    const page = await render('/', { headers: { cookie: 'kreft_session=ayaan' } });
     assert.match(page.html, /<p id="who">Ayaan &lt;\/script&gt;&lt;b&gt;<\/p>/, 'the visitor\'s own data, escaped');
     assert.deepEqual(page.data['/api/me'], { status: 200, body: { name: 'Ayaan </script><b>' } });
     assert.equal(page.title, 'Home');
     assert.ok(page.problems.some((p) => /another site/.test(p)), 'a request to another site is not made while drawing');
-    assert.ok(seen.filter((s) => s.url === '/api/me' && s.cookie === 'session=ayaan').length >= 1, 'the cookie went to this server');
+    assert.ok(seen.filter((s) => s.url === '/api/me' && s.cookie === 'kreft_session=ayaan').length >= 1, 'the cookie went to this server');
     // composed: the drawn view, the data in a script block that cannot be closed early
     const html = composeLight(page.shell, page, '/');
     assert.match(html, /<div id="app" data-kreft-ssg data-kreft-ssr><p id="who">Ayaan/);
@@ -117,8 +117,8 @@ test('signed-in pages are drawn for that visitor alone; guest pages are shared f
   try {
     const ssr = require('../bin/ssr.js').create({ root: ROOT, origin: () => origin, cached: true });
     assert.equal(ssr.engine, 'light');
-    const a = await ssr.render('/', '', { headers: { cookie: 'session=ayaan' } });
-    const b = await ssr.render('/', '', { headers: { cookie: 'session=bilan' } });
+    const a = await ssr.render('/', '', { headers: { cookie: 'kreft_session=ayaan' } });
+    const b = await ssr.render('/', '', { headers: { cookie: 'kreft_session=bilan' } });
     assert.equal(a.personal, true);
     assert.match(a.html, /Ayaan/);
     assert.match(b.html, /<p id="who">bilan<\/p>/);
@@ -128,6 +128,9 @@ test('signed-in pages are drawn for that visitor alone; guest pages are shared f
     assert.ok(!g1.personal);
     assert.equal(g1, g2, 'the guest page comes from the cache');
     assert.doesNotMatch(g1.html, /Ayaan|bilan/, 'the shared page has nobody\'s data');
+    // a cookie that is not a login (analytics, or one made up to skip the cache) gets the shared guest page
+    const junk = await ssr.render('/', '', { headers: { cookie: '_ga=GA1.1.1; theme=dark; kreft_session=' } });
+    assert.equal(junk, g1, 'a made-up cookie cannot make the server draw the page again');
   } finally {
     if (prev === undefined) delete process.env.KREFT_SSR; else process.env.KREFT_SSR = prev;
     server.close();

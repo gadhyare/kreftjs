@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.48-beta
+
+- Security: with `KREFT_SSR=all` (new apps), any request with a `Cookie` header, even a made-up one, was drawn again for that visitor instead of being answered from the guest cache: about 100 times the work of a cached page, from anyone, without logging in, in the same process as `/api`. Now only a login counts as signed in: the session cookie (`kreft_session`, or `SESSION_COOKIE`), a cookie named in the new `KREFT_SSR_COOKIES`, or an `Authorization` header. Other cookies (analytics, a theme) get the shared guest page, which also makes pages faster for those visitors. Found by a security review of 0.0.47-beta; update if you use `KREFT_SSR=all`.
+
 ## 0.0.47-beta
 
 - Fixes from building a real app (a blog: model, file pages, a server action, build, deploy) before this release:
