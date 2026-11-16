@@ -29,6 +29,7 @@ function inline(text) {
 export function markdown(source) {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const out = [], toc = [], sections = [], parts = [], usedIds = new Map();
+  const marks = []; // where each part (#) and chapter (##) starts in `out`: the page can show some chapters only
   let currentPart = null;
   let i = 0;
   let currentSection = null;
@@ -89,8 +90,8 @@ export function markdown(source) {
           currentH2Title = cleanTitle;
         }
       }
-      if (level === 1) closeChapter();
-      if (level === 2) { closeChapter(); out.push(`<section class="doc-chapter" data-chapter="${esc(id)}">`); inChapter = true; }
+      if (level === 1) { closeChapter(); marks.push({ kind: 'part', id, at: out.length }); }
+      if (level === 2) { closeChapter(); marks.push({ kind: 'chapter', id, partId: currentPart ? currentPart.id : null, at: out.length }); out.push(`<section class="doc-chapter" data-chapter="${esc(id)}">`); inChapter = true; }
       out.push(`<h${level} id="${esc(id)}" class="doc-heading doc-h${level}" data-id="${esc(id)}"><a href="#${esc(id)}" class="heading-anchor" aria-label="Link to section">#</a><span class="heading-title">${inline(text)}</span></h${level}>`);
       i++; continue;
     }
@@ -178,8 +179,13 @@ export function markdown(source) {
     out.push(`<p>${inline(pText)}</p>`);
   }
   closeChapter();
+  // the manual in pieces: { kind: 'part' | 'chapter', id, partId, html }. A part's piece is its # heading and the text
+  // under it; a chapter's piece is its whole <section>. Joined in order they make `html`.
+  const chunks = marks.map((m, n) => ({ kind: m.kind, id: m.id, partId: m.partId || null, html: out.slice(m.at, n + 1 < marks.length ? marks[n + 1].at : out.length).join('\n') }));
+  if (marks.length && marks[0].at > 0) chunks.unshift({ kind: 'intro', id: '', partId: null, html: out.slice(0, marks[0].at).join('\n') });
   return {
     html: out.join('\n'),
+    chunks,
     toc,
     parts,
     sections,

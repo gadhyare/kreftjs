@@ -26,6 +26,7 @@ Route.layout('guest').group(() => {
 
 // Documentation (docs/) and test suite (tests/)
 Route.view('/docs', 'docs/Docs.kreft').name('docs').title('Documentation').layout('docs')   // its own slim bar, not the dashboard sidebar
+Route.view('/docs/:section', 'docs/Docs.kreft').name('docs.section').title('Documentation').layout('docs')   // /docs/web, /docs/desktop, /docs/mobile, /docs/tv
 Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
 Route.prefix('/tests').name('tests.').group(() => {
   Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')

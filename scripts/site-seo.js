@@ -34,7 +34,7 @@ const pages = [];
   }
 })(dist);
 // the home page first, then the docs, then the rest in order
-const rank = (p) => (p === '/' ? 0 : p === '/docs' ? 1 : 2);
+const rank = (p) => (p === '/' ? 0 : p === '/docs' ? 1 : p.startsWith('/docs/') ? 2 : 3);
 pages.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 if (pages.length < 2) {
   console.error('  Only the home page was prerendered: build with --prerender (npm run build).');
@@ -44,18 +44,29 @@ if (pages.length < 2) {
 fs.writeFileSync(path.join(dist, 'sitemap.xml'), SEO.sitemap(pages, { baseUrl: site }));
 fs.writeFileSync(path.join(dist, 'robots.txt'), SEO.robots({ allow: '/', sitemapUrl: `${site}/sitemap.xml` }));
 
-// ---- llms.txt: the parts and chapters of the manual, read from the prerendered docs page (the ids are the real anchors)
+// ---- llms.txt: the chapters of the manual, read from the prerendered section pages (/docs/web, /docs/desktop,
+// /docs/mobile, /docs/tv: the ids are the real anchors). Web keeps the manual's parts; the others are one part each.
 const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
-const docsHtml = fs.existsSync(path.join(dist, 'docs', 'index.html')) ? fs.readFileSync(path.join(dist, 'docs', 'index.html'), 'utf8') : '';
+const SECTION_PAGES = [['web', 'Web'], ['desktop', 'Desktop apps'], ['mobile', 'Mobile apps'], ['tv', 'TV apps (coming soon)']];
 const parts = [];
-for (const m of docsHtml.matchAll(/<h([12]) id="([^"]+)"[^>]*>[\s\S]*?<span class="heading-title">([\s\S]*?)<\/span>/g)) {
-  const title = decode(m[3]);
-  if (m[1] === '1') parts.push({ title, chapters: [] });
-  else if (parts.length) parts[parts.length - 1].chapters.push({ title, id: m[2] });
+const listed = new Set(); // a chapter shown in several sections is listed once, in the first
+for (const [sec, secTitle] of SECTION_PAGES) {
+  const file = path.join(dist, 'docs', sec, 'index.html');
+  if (!fs.existsSync(file)) continue;
+  let own = null;
+  for (const m of fs.readFileSync(file, 'utf8').matchAll(/<h([12]) id="([^"]+)"[^>]*>[\s\S]*?<span class="heading-title">([\s\S]*?)<\/span>/g)) {
+    const title = decode(m[3]);
+    if (m[1] === '1') { parts.push({ title, chapters: [] }); continue; }
+    if (listed.has(m[2])) continue;
+    listed.add(m[2]);
+    if (sec !== 'web' && !own) parts.push((own = { title: secTitle, chapters: [] }));
+    const part = sec === 'web' ? parts[parts.length - 1] : own;
+    if (part) part.chapters.push({ title, id: m[2], sec });
+  }
 }
 const manual = path.join(dist, 'docs', 'README.md');
 if (!parts.length || !fs.existsSync(manual)) {
-  console.error('  The docs page was not prerendered, or docs/README.md is missing: cannot write llms.txt.');
+  console.error('  The docs section pages (/docs/web …) were not prerendered, or docs/README.md is missing: cannot write llms.txt.');
   process.exit(1);
 }
 
@@ -76,7 +87,7 @@ const llms = [
   ...parts.flatMap((part) => [
     `## ${part.title}`,
     '',
-    ...part.chapters.map((c) => `- [${c.title}](${site}/docs#${c.id})`),
+    ...part.chapters.map((c) => `- [${c.title}](${site}/docs/${c.sec}#${c.id})`),
     '',
   ]),
   '## Optional',

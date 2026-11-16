@@ -4004,6 +4004,35 @@ The components in `components/edge/` are plain `.kreft` files, so copy one and c
 - Camera, location and photo library on iPhone need a usage text in `ios/App/App/Info.plist`.
 - The framework's own checks run in the Android emulator: debug builds, the native plugins, the animated splash screen, `kreft mobile:run`, and live reload with `kreft mobile:dev` (a saved edit shows in the running app within seconds). iOS has not been run in a simulator by those checks, and store builds are not made.
 
+## TV apps
+
+> [!IMPORTANT]
+> TV apps are **not available yet**. Kreft has no TV packaging, no TV command and no remote-control navigation today. This chapter says what is planned, and what you can do on a TV now.
+
+### What is planned
+
+| TV system | Plan |
+|---|---|
+| Android TV | The Android app, with a remote-control (D-pad) focus ring and a TV layout kit |
+| Apple tvOS | A tvOS shell around the same pages |
+| LG webOS | A packaged web app for LG TVs |
+| Samsung Tizen | A packaged web app for Samsung TVs |
+
+The pages will be the same `.kreft` files as your website, desktop and phone apps, like every other target in [One codebase. Every screen.](#one-codebase-every-screen) There is no release date, and nothing here is promised until it ships and is tested.
+
+### What works on a TV today
+
+A TV that has a web browser can open your website. That is a website, not a packaged TV app: it is not in the TV's app store, and Kreft adds nothing for the remote. If you want your site to be usable from a TV browser now, plain web practice helps:
+
+- Use real `<button>` and `<a>` elements for everything that can be pressed, so the TV browser can move between them.
+- Give them a clear focus style (`:focus-visible`), large enough to see from a sofa.
+- Use large text and wide spacing, and keep the important things away from the edges of the screen.
+- Don't hide actions behind hover: a remote has no mouse.
+
+### Follow the progress
+
+New platforms are announced in the [changelog](https://github.com/gadhyare/kreftjs/blob/main/CHANGELOG.md) and on [kreftjs.com](https://kreftjs.com). Until a TV target is listed as available there, build for the web, desktop and phones.
+
 ## Packages
 
 `kreft install`, `kreft i` and `kreft add` use the same npm security pipeline.
