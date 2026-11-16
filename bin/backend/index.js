@@ -483,6 +483,8 @@ module.exports = {
   ThrottlesExceptions: require('./queue.js').ThrottlesExceptions, Skip: require('./queue.js').Skip,
   ...require('./broadcast.js'), // Broadcast, broadcast, Channel, PrivateChannel, PresenceChannel
   Realtime: require('./websocket.js').Realtime, // Realtime.attach(server) for your own Node server
+  // a page drawn on the server is drawn again for the next visitor: revalidatePage('/posts/' + post.slug), revalidatePage('/posts/*')
+  revalidatePage: (target) => require('../ssr.js').revalidate(target),
   action: require('./actions.js').action, // server actions: exports.create = action({ rules }, async (input, { user }) => …)
   ...require('./notifications.js'), // Notification
   ...require('./cache.js'),   // Cache

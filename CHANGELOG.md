@@ -2,6 +2,8 @@
 
 ## 0.0.47-beta (unreleased)
 
+- Cached server-drawn pages refresh like Next.js ISR: a page older than `KREFT_SSR_TTL` is still sent at once and drawn again in the background for the next visitor (`KREFT_SSR_STALE=off` to wait instead), and `revalidatePage('/posts/hello')` (or `'/posts/*'`, `'*'`) from backend code has a page drawn fresh on the next request.
+
 - `kreft build` splits the app by page, like Next.js and Nuxt: each page of `pages/` becomes its own file (`pages/Users.js?v=<hash>`, kept a year by the browser), loaded the first time it is visited; `app.js` keeps the shell, layouts and shared components (132 KB → 67 KB in a new app). Pages drawn on the server load their file the same way. `--no-split` keeps one `app.js`.
 
 - Server actions: functions in `backend/app/Actions/` wrapped in `action({ rules, public, authorize, middleware }, fn)` are called from pages with `Kreftjs.actions.posts.create(input)` (or `Kreftjs.action('posts/create')`), and work with `form.$submit`. Each is a POST route through the normal middleware; signed-in users only unless `public: true`; only `action()` exports are reachable. `kreft make:action`.

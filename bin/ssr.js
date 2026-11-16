@@ -135,7 +135,9 @@ function create({ root, origin, log = () => { }, cached = true }) {
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < ttl) return hit;
     if (failed.has(key) && Date.now() - failed.get(key) < FAILED_MS) return hit || null;
-    if (inflight.has(key)) return inflight.get(key);
+    // stale while revalidate (like ISR): an expired page is sent at once, and drawn again in the background for the next visitor
+    const stale = hit && ttl > 0 && process.env.KREFT_SSR_STALE !== 'off';
+    if (inflight.has(key)) return stale ? hit : inflight.get(key);
 
     const job = (async () => {
       if (!(await acquire())) return hit || null; // too many waiting: the normal page
@@ -162,10 +164,32 @@ function create({ root, origin, log = () => { }, cached = true }) {
       }
     })();
     inflight.set(key, job);
-    try { return await job; } finally { inflight.delete(key); }
+    const done = job.finally(() => inflight.delete(key));
+    if (stale) { done.catch(() => {}); return hit; }
+    return done;
   }
 
-  return { wants, render, isInternal, engine, clear: () => { cache.clear(); failed.clear(); } };
+  const instance = { wants, render, isInternal, engine, clear: () => { cache.clear(); failed.clear(); } };
+  instances.add({ cache, failed });
+  return instance;
 }
 
-module.exports = { create, BOT, encodePath };
+// Pages to draw again (on-demand revalidation): revalidate('/posts/hello'), revalidate('/posts/*'), revalidate('*').
+// The next visitor gets a freshly drawn page. Call it from backend code after a change (revalidatePage in kreftjs/server).
+// It acts on this server process; with several processes each keeps its own cache for KREFT_SSR_TTL seconds at most.
+const instances = new Set();
+function revalidate(target = '*') {
+  const t = String(target);
+  const all = t === '*' || t === '/*';
+  const prefix = !all && t.endsWith('/*') ? t.slice(0, -1) : null;
+  let n = 0;
+  for (const { cache, failed } of instances) {
+    for (const key of [...cache.keys()]) {
+      const p = key.split('?')[0];
+      if (all || (prefix ? p.startsWith(prefix) || p === prefix.slice(0, -1) : trimSlash(p) === trimSlash(t))) { cache.delete(key); failed.delete(key); n++; }
+    }
+  }
+  return n;
+}
+
+module.exports = { create, BOT, encodePath, revalidate };

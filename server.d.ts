@@ -978,6 +978,8 @@ export declare function action<I = Record<string, any>, R = any>(
   fn: (input: I, ctx: { user: any; req: any }) => R | Promise<R>
 ): (input: I, ctx: { user: any; req: any }) => Promise<R>
 export declare function action<I = Record<string, any>, R = any>(fn: (input: I, ctx: { user: any; req: any }) => R | Promise<R>): (input: I, ctx: { user: any; req: any }) => Promise<R>
+/** Have pages drawn on the server drawn again for the next visitor: '/posts/hello', '/posts/*' or '*'. Returns how many cached pages went. */
+export declare function revalidatePage(target?: string): number
 /** await broadcast(new OrderShipped(order)).toOthers(req) */
 export declare function broadcast(event: object): Promise<any> & { toOthers(req: any): Promise<any> }
 /** the WebSocket / SSE server; kreft dev and kreft serve attach it by themselves */

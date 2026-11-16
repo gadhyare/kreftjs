@@ -162,3 +162,41 @@ test('an animation never holds the page when the browser gives no frames (backgr
   await new Promise((r) => setTimeout(r, 400));
   assert.doesNotMatch(doc.getElementById('app').innerHTML, /bye/, 'the leaving element is removed without frames');
 });
+
+test('cached pages: an expired page is sent at once and drawn again behind the scenes; revalidate() draws it again now', async () => {
+  const runtime = fs.readFileSync(path.join(ROOT, 'kreftjs.js'), 'utf8');
+  let version = 'v1';
+  const srv = http.createServer((req, res) => {
+    if (req.url === '/kreftjs.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); return res.end(runtime); }
+    if (req.url === '/api/news') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ v: version })); }
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    res.end(`<!doctype html><html><head><title>N</title><base href="/"></head><body><div id="app"></div><script src="kreftjs.js"></script><script>
+      const news = Kreftjs.resource(() => Kreftjs.api.get('/api/news'))
+      Kreftjs.app({ template: '<p id="v">{ news.data ? news.data.v : "…" }</p>', init: () => ({ news }) }).mount('#app')
+    </script></body></html>`);
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const prev = { mode: process.env.KREFT_SSR, ttl: process.env.KREFT_SSR_TTL };
+  process.env.KREFT_SSR = 'all'; process.env.KREFT_SSR_TTL = '1';
+  try {
+    const ssr = require('../bin/ssr.js');
+    const inst = ssr.create({ root: ROOT, origin: () => `http://127.0.0.1:${srv.address().port}`, cached: true });
+    const shown = async () => (/<p id="v">(\w+)<\/p>/.exec((await inst.render('/', '', { headers: {} })).html) || [])[1];
+    assert.equal(await shown(), 'v1');
+    version = 'v2';
+    assert.equal(await shown(), 'v1', 'within KREFT_SSR_TTL: the cached page');
+    await new Promise((r) => setTimeout(r, 1100));
+    const t = Date.now();
+    assert.equal(await shown(), 'v1', 'expired: the old page at once…');
+    assert.ok(Date.now() - t < 50, 'without waiting for a new drawing');
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(await shown(), 'v2', '…and the next visitor gets the new one');
+    version = 'v3';
+    assert.ok(ssr.revalidate('/') >= 1, 'every cached copy of / (this server and any other in this process)');
+    assert.equal(await shown(), 'v3', 'revalidate: drawn again on the next request');
+    assert.equal(require('../server.js').revalidatePage('/nothing/here'), 0);
+  } finally {
+    for (const [k, v] of [['KREFT_SSR', prev.mode], ['KREFT_SSR_TTL', prev.ttl]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    srv.close();
+  }
+});

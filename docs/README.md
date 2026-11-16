@@ -2395,7 +2395,16 @@ How it works:
 - **No extra package.** Kreft draws the page with its own small server DOM, in a fresh sandbox for every page, so nothing (stores, the signed-in user, caches) passes from one visitor to another. `KREFT_SSR_ENGINE=jsdom` uses jsdom instead (`npm i -D jsdom`).
 - **The data is loaded on the server.** Your pages don't change: `load posts = api.get('/api/posts')` runs on the server while the page is drawn. The answers go into the page (`<script type="application/json" id="kreft-data">`), and the browser's first `api.get` of the same address uses them instead of asking again. In the browser the page shows the same thing at once, with no second request.
 - **Signed-in visitors get their own page.** The visitor's cookie (or API token) goes with the page's requests to your own server, never to another site. New apps' `auth` store starts from `window.__KREFT_SSR_USER__` (the answer of `/api/user`, or `KREFT_SSR_USER_URL`), so pages behind `.middleware('auth')` are drawn with the user's data. Such a page is sent with `Cache-Control: private, no-store` and is never cached or shared.
-- **Guests share a cache.** A page drawn for a visitor without a cookie is kept for `KREFT_SSR_TTL` seconds (default 300; `kreft dev` never keeps them). The same address asked twice at once is drawn once.
+- **Guests share a cache, refreshed like Next.js ISR.** A page drawn for a visitor without a cookie is kept for `KREFT_SSR_TTL` seconds (default 300; `kreft dev` never keeps them). When it is older, the next visitor still gets it at once while it is drawn again in the background for the visitor after (`KREFT_SSR_STALE=off` waits for the new drawing instead). The same address asked twice at once is drawn once.
+- **Draw a page again on demand.** After a change, tell the server which pages are out of date; the next visitor gets them drawn fresh:
+
+  ```js
+  const { revalidatePage } = require('kreftjs/server')
+  await post.save()
+  revalidatePage('/posts/' + post.slug)   // one page;  revalidatePage('/posts/*') a group;  revalidatePage('*') all
+  ```
+
+  It acts on the server process it runs in (with several processes, each one's copy expires after `KREFT_SSR_TTL`).
 - **Limits.** `KREFT_SSR_CONCURRENCY` pages are drawn at once (8 with the built-in engine, 2 with jsdom); the others wait up to 15 seconds. A page that takes longer than 15 seconds, fails, or is not a page of the app gets the normal page, and is not tried again for 30 seconds. While drawing, nothing is requested from other sites, WebSockets and timers don't run, and the page sees `window.__KREFT_SSR__ = true`.
 - If the app shows its `errors/404.kreft` page, the answer has status 404. A page that `kreft build --prerender` already drew is sent as it is. Responses carry `Vary: User-Agent, Cookie, Authorization` and the same security headers as every other page.
 
@@ -4369,7 +4378,7 @@ Go through this before your first real user:
 - Inside a view, `<` directly followed by a letter starts a tag, so write `{a < b}` with a space.
 - The memory of which two-factor codes were already used, and login tickets, is kept per process. Behind several servers, a code can be replayed once on each. The per-account lockout (kept in the cache) still limits guessing.
 - The sanitizer removes unsafe markup; it is not a substitute for choosing carefully what HTML you show.
-- `--prerender` makes static HTML at build time; on a running server `KREFT_SSR=all` draws every page for every visitor (see [Pages drawn on the server](#pages-drawn-on-the-server)). The browser takes a drawn page over by drawing it again from the same data, not by attaching to the server's HTML (no hydration of the existing nodes yet), and there is no streaming yet. Without server rendering an address the app does not have answers 200 (the app shows its own 404 page) unless `seo.js` says otherwise.
+- `--prerender` makes static HTML at build time; on a running server `KREFT_SSR=all` draws every page for every visitor (see [Pages drawn on the server](#pages-drawn-on-the-server)). The browser takes a drawn page over by drawing it again from the same data, not by attaching to the server's HTML (no hydration of the existing nodes yet). Pages are sent whole, not streamed: streaming would have to send the status before the page is drawn, so an address the app does not have could no longer answer 404. Without server rendering an address the app does not have answers 200 (the app shows its own 404 page) unless `seo.js` says otherwise.
 - `.kreft` files must be served over `http://` or `https://`, not opened from `file://`.
 - Phone apps run your web app in the phone's WebView and need a server for the backend; iOS builds need a Mac with Xcode. See [Mobile: what to know](#mobile-what-to-know).
 
@@ -4487,7 +4496,7 @@ On its own, in the browser, Kreft sits next to the UI libraries:
 
 **Choose something else when:**
 
-- **Next.js or Nuxt:** your team already knows React or Vue, you need the libraries of that ecosystem, or you need streaming, incremental updates of cached pages, or a browser that attaches to the server's HTML instead of drawing it again. Kreft draws every page on the server with its data (see "Pages drawn on the server"), but not those yet.
+- **Next.js or Nuxt:** your team already knows React or Vue, you need the libraries of that ecosystem, or you need streaming, or a browser that attaches to the server's HTML instead of drawing it again. Kreft draws every page on the server with its data, refreshes cached pages like ISR (see "Pages drawn on the server"), and splits the app by page, but does not stream.
 - **Astro:** the site is mostly content (blog, documentation, marketing) and ships almost no JavaScript. Kreft apps always ship the framework.
 - **SvelteKit:** you want server-drawn pages for every visitor with very little JavaScript in the browser, and you like Svelte.
 - **AdonisJS:** you want the same Laravel-like backend with a larger community and years of production use, and you will bring your own frontend.
