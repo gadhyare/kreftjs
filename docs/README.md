@@ -2048,6 +2048,7 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `kreft mobile:ui`, `mobile:icons`, `mobile:splash` | The phone UI kit, the app icon and the splash screen: [The phone UI kit](#the-phone-ui-kit). |
 | `kreft make:home --mobile` / `--desktop` | An app-style home page: [Home pages made for apps](#home-pages-made-for-apps). |
 | `kreft build --pwa` | Also writes a manifest and a service worker (an installable site that works offline). |
+| `kreft build --no-split` | Keeps every page in `app.js`. Without it, each page of `pages/` is its own file (`pages/Users.js?v=…`), loaded the first time it is visited, and `app.js` keeps only the shell, layouts and shared components (about half the size in a new app). Pages drawn on the server load their file the same way. |
 | `kreft build --no-deploy` | Writes `dist/` only. Without it, a project with a backend also gets `deploy/`: the whole app ready to upload ([Deploying the backend](#deploying-the-backend)). |
 | `kreft build --with-docs` | Keeps `docs/`, the Kreft manual that `kreft new` puts in an app. Without it the build leaves the manual out (it is for development; `kreft dev` serves it at `/docs`) and the built app has no `/docs` route. |
 

@@ -124,7 +124,8 @@ test('the example in chapter 21 compiles and uses only parts that exist', () => 
   fs.appendFileSync(routes, "\nRoute.view('/tasks', 'pages/Tasks.kreft').name('tasks').title('Tasks').layout('mobile')\n");
   const b = run(['build'], app);
   assert.strictEqual(b.status, 0, b.stdout + b.stderr);
-  assert.ok(fs.readFileSync(path.join(app, 'dist', 'app.js'), 'utf8').includes('edge-list'), 'the page is in the build');
+  const built = fs.readFileSync(path.join(app, 'dist', 'app.js'), 'utf8') + (fs.existsSync(path.join(app, 'dist', 'pages', 'Tasks.js')) ? fs.readFileSync(path.join(app, 'dist', 'pages', 'Tasks.js'), 'utf8') : '');
+  assert.ok(built.includes('edge-list'), 'the page is in the build (its own file, pages/Tasks.js)');
   for (const tag of m[1].match(/<edge-[a-z-]+/g)) assert.ok(fs.existsSync(path.join(app, 'frontend', 'components', 'edge', tag.slice(1).split('-').map((p) => p[0].toUpperCase() + p.slice(1)).join('') + '.kreft')), tag + ' exists');
 });
 

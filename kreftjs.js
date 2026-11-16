@@ -4135,8 +4135,33 @@
     const token = isFunction(t) ? t() : t;
     return token ? { Authorization: 'Bearer ' + token } : {};
   }
+  // Pages built into their own files (kreft build): app.js lists them (Kreftjs.__chunks), a page's file is loaded
+  // the first time it is needed, with a <script> tag (works with a strict Content-Security-Policy)
+  const chunkFiles = new Map(); // absolute .kreft address → absolute .js address
+  function defineChunks(map) { for (const k of Object.keys(map || {})) chunkFiles.set(new URL(k, document.baseURI).href, new URL(map[k], document.baseURI).href); }
+  const loadingScripts = new Map();
+  function loadScript(src) {
+    if (typeof window !== 'undefined' && typeof window.__kreftLoadScript === 'function') return window.__kreftLoadScript(src); // the server's renderer
+    if (!loadingScripts.has(src)) loadingScripts.set(src, new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => ok();
+      s.onerror = () => { loadingScripts.delete(src); no(new Error('Could not load ' + src)); };
+      document.head.appendChild(s);
+    }));
+    return loadingScripts.get(src);
+  }
   async function loadKreft(url) {
     const abs = new URL(url, document.baseURI).href;
+    const chunk = chunkFiles.get(abs) || chunkFiles.get(altExts(abs).find((a) => chunkFiles.has(a)));
+    if (chunk) {
+      const before = kreftCache.get(abs);
+      await loadScript(chunk);
+      const got = kreftCache.get(abs);
+      if (!got || got === before) throw new Error(`The page file ${chunk} did not define ${url}`);
+      return got.__loader ? loadDef(got) : got;
+    }
     const { res, from } = await fetchComponent(abs);
     if (from !== abs && kreftCache.has(abs)) kreftCache.set(from, kreftCache.get(abs)); // hot reload finds it under its real name
     if (!res.ok) throw new Error(`Could not load "${url}" (${res.status})`);
@@ -6052,6 +6077,7 @@
     __define: defineCompiled,
     __routes: defineRoutes,
     __pages: definePages,
+    __chunks: defineChunks,
     __omit: omitDirs,
     __fileHeaders: (url) => fileHeaders(new URL(url, document.baseURI).href),
     __npmBase: '/__kreft/npm/', // where kreft dev serves files from node_modules (CSS imports)

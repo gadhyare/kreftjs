@@ -127,6 +127,8 @@ function createLightRenderer({ origin, basePath = '/', maxWait = 5000, userAgent
       innerWidth: 1280, innerHeight: 800, outerWidth: 1280, outerHeight: 800, devicePixelRatio: 1, scrollX: 0, scrollY: 0, pageXOffset: 0, pageYOffset: 0,
       __KREFT_DEV__: true, // lets the renderer find the app and its router (as with jsdom)
       __KREFT_SSR__: true, // the page knows it is being drawn on the server
+      // a page built into its own file: fetched from this server and run in this sandbox
+      __kreftLoadScript: async (src) => { const r = await pageFetch(src); if (!r.ok) throw new Error(`could not load ${src} (${r.status})`); run(await r.text(), new URL(src).pathname); },
       __KREFT_SSR_USER__: ssrUser,
     });
     // window events, kept so 'load' and 'DOMContentLoaded' reach the scripts that wait for them

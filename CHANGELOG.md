@@ -2,6 +2,8 @@
 
 ## 0.0.47-beta (unreleased)
 
+- `kreft build` splits the app by page, like Next.js and Nuxt: each page of `pages/` becomes its own file (`pages/Users.js?v=<hash>`, kept a year by the browser), loaded the first time it is visited; `app.js` keeps the shell, layouts and shared components (132 KB → 67 KB in a new app). Pages drawn on the server load their file the same way. `--no-split` keeps one `app.js`.
+
 - Server actions: functions in `backend/app/Actions/` wrapped in `action({ rules, public, authorize, middleware }, fn)` are called from pages with `Kreftjs.actions.posts.create(input)` (or `Kreftjs.action('posts/create')`), and work with `form.$submit`. Each is a POST route through the normal middleware; signed-in users only unless `public: true`; only `action()` exports are reachable. `kreft make:action`.
 
 - File-based routing, like Next.js and Nuxt: `Kreftjs.router({ routes: ['routes/web.kreft', 'pages/'] })` makes a route of every page in `frontend/pages/` by its file name (`About.kreft` → `/about`, `posts/[slug].kreft` → `/posts/:slug`, `[[id]]` optional, `[...rest]` catch-all, `(group)` folders, `_parts` skipped). A page sets its route with `title 'Users'` and `middleware auth, admin` lines at the top (next to `layout`). `kreft dev` lists the pages at `/__kreft/pages.json`, `kreft build` puts the list into `app.js`, and `kreft sitemap` includes them.

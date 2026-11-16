@@ -8,6 +8,7 @@
  *   kreft build --prerender      also save every page as ready HTML (needs: npm i -D jsdom)
  *   kreft build --prerender --urls urls.js   ... and the addresses in that file (pages that come from your data)
  *   kreft build --include docs   also copy another folder into the output
+ *   kreft build --no-split       keep every page in app.js (by default each page of pages/ is its own file, loaded when visited)
  *   kreft build --no-deploy      do not write deploy/ (a project with a backend gets deploy/: public/ + backend/ +
  *                                package.json, the whole app ready to upload to a Node.js host, see deploy.js)
  *   kreft build --with-docs      keep docs/, the Kreft manual that kreft new puts in an app (left out by default:
@@ -41,7 +42,7 @@ const SERVER_DIRS = new Set();
 const SKIP = new Set(['node_modules', 'dist', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
 
 module.exports = function build(args) {
-  let pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true;
+  let pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true;
   const include = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' || args[i] === '-o') out = args[++i];
@@ -50,7 +51,8 @@ module.exports = function build(args) {
     else if (args[i] === '--no-htaccess') htaccess = false;
     else if (args[i] === '--no-minify') minify = false; // keep kreftjs.js readable (for debugging)
     else if (args[i] === '--with-docs') withDocs = true; // keep the Kreft manual (docs/) in the output
-    else if (args[i] === '--no-deploy') deploy = false;  // only dist/, no deploy/ (the desktop and phone builds)
+    else if (args[i] === '--no-deploy') deploy = false;
+    else if (args[i] === '--no-split') split = false; // one app.js with every page  // only dist/, no deploy/ (the desktop and phone builds)
     else if (args[i] === '--include') include.push(args[++i]); // another folder to copy in, like the docs
     else if (args[i] === '--prerender') prerender = args[i + 1] && !args[i + 1].startsWith('-') && args[i + 1].includes('/') ? args[++i].split(',') : [];
     else if (args[i] === '--urls') urlsFile = args[++i]; // a file with more addresses to prerender (pages from your data)
@@ -91,6 +93,7 @@ module.exports = function build(args) {
   const kreftFiles = walk(root, dist).filter((f) => isComp(f) && kept(f));
   const fns = new Map();             // precompiled expression functions: key → source
   const components = [];
+  const chunks = []; // the pages of pages/: each its own file, loaded when the page is visited
   let css = '';
   const errors = [];
 
@@ -121,9 +124,15 @@ module.exports = function build(args) {
       const out = compileFile(file, rel, base);
       out.bare.forEach((b) => bare.add(b));
       out.cssImports.forEach((c) => { if (!cssLinks.some((x) => x.spec === c.spec)) cssLinks.push(c); });
-      components.push(out.code);
       css += out.css;
-      collectExpressions(out.template, fns);
+      if (split && base === root && /^pages\//.test(rel)) {
+        const chunk = { rel, code: out.code, fns: new Map() };
+        collectExpressions(out.template, chunk.fns);
+        chunks.push(chunk);
+      } else {
+        components.push(out.code);
+        collectExpressions(out.template, fns);
+      }
     } catch (e) {
       errors.push(`  ${rel}: ${e.message}`);
     }
@@ -145,12 +154,28 @@ module.exports = function build(args) {
   const pageRoutes = require('./pages.js').scan(root, 'pages').filter((r) => kept(path.join(root, r.component)));
   const pagesInject = pageRoutes.length ? `Kreftjs.__pages('pages/', ${JSON.stringify(pageRoutes)});\n` : '';
   const precompiled = [...fns].map(([key, src]) => `F[${JSON.stringify(key)}] = ${src};`).join('\n');
+  // each page's file: its expressions and its definition; the name carries a hash of its content (cached for a year)
+  const chunkFiles = chunks.map((c) => {
+    const body = `/* Built by kreft build — ${c.rel}. Do not edit. */
+(function (Kreftjs) {
+  if (!Kreftjs) throw new Error('Load kreftjs.js before this page');
+  var F = Kreftjs.__precompiled;
+${indent([...c.fns].map(([key, src]) => `F[${JSON.stringify(key)}] = ${src};`).join('\n'))}
+
+${indent(c.code)}
+})(window.Kreftjs);
+`;
+    try { new Function(body); } catch (e) { fail(`Internal error: the page file of ${c.rel} does not parse: ${e.message}`); }
+    const out = c.rel.replace(/\.kreft(?:js)?$/i, '.js');
+    return { rel: c.rel, out, body, hash: require('crypto').createHash('sha1').update(body).digest('hex').slice(0, 8) };
+  });
+  const chunksInject = chunkFiles.length ? `Kreftjs.__chunks(${JSON.stringify(Object.fromEntries(chunkFiles.map((c) => [c.rel, c.out + '?v=' + c.hash])))});\n` : '';
   const appJs = `/* Built by kreft build — do not edit. Rebuild from your .kreft files instead. */
 ${env.envScript(env.publicEnv())}
 (function (Kreftjs) {
   if (!Kreftjs) throw new Error('Load kreftjs.js before app.js');
   var F = Kreftjs.__precompiled;
-${langInject ? indent(langInject) : ''}${pagesInject ? indent(pagesInject) : ''}${omitted.length ? indent(`Kreftjs.__omit(${JSON.stringify(omitted)}); // left out of this build: routes into these folders are dropped\n`) : ''}
+${langInject ? indent(langInject) : ''}${pagesInject ? indent(pagesInject) : ''}${chunksInject ? indent(chunksInject) : ''}${omitted.length ? indent(`Kreftjs.__omit(${JSON.stringify(omitted)}); // left out of this build: routes into these folders are dropped\n`) : ''}
 ${indent(precompiled)}
 
 ${indent(components.join('\n\n'))}
@@ -159,6 +184,7 @@ ${indent(components.join('\n\n'))}
   // app.js uses `with`, so it must stay a classic (non-module, non-strict) script — check it parses
   try { new Function(appJs); } catch (e) { fail('Internal error: app.js does not parse: ' + e.message); }
   write(dist, 'app.js', appJs);
+  for (const c of chunkFiles) { fs.mkdirSync(path.dirname(path.join(dist, c.out)), { recursive: true }); fs.writeFileSync(path.join(dist, c.out), c.body); }
   // the ready-made k-animate styles (fade, slide, scale, pop), first so your own CSS wins
   write(dist, 'app.css', '/* Kreft k-animate presets */\n' + Kreftjs.__presetCss + '\n\n' + css.trim() + '\n');
 

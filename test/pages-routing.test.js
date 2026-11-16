@@ -87,7 +87,9 @@ test('kreft build puts the page list in app.js; kreft sitemap lists the pages a 
     const m = appJs.match(/Kreftjs\.__pages\('pages\/', (\[.*\])\);/);
     assert.ok(m, 'the page list is in app.js');
     assert.ok(JSON.parse(m[1]).some((p) => p.path === '/about' && p.title === 'About us'));
-    assert.ok(!fs.existsSync(path.join(dir, 'dist', 'pages')), 'the .kreft files are compiled, not copied');
+    const builtPages = fs.readdirSync(path.join(dir, 'dist', 'pages'), { recursive: true });
+    assert.ok(!builtPages.some((f) => /\.kreft$/.test(f)), 'the .kreft files are compiled, not copied');
+    assert.ok(builtPages.includes('About.js'), 'each page is its own built file');
     const s = spawnSync(process.execPath, [CLI, 'sitemap', '--url', 'https://site.test'], { cwd: dir, encoding: 'utf8' });
     assert.equal(s.status, 0, s.stdout + s.stderr);
     const xml = fs.readFileSync(path.join(dir, 'public', 'sitemap.xml'), 'utf8');
