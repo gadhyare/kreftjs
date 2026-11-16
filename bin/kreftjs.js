@@ -1034,9 +1034,10 @@ async function devServer(args, { production = false } = {}) {
     }
     // a crawler or link preview gets the page already drawn (and a 404 when the app shows its 404 page)
     if (ssr.wants(req) && (!seo || seo.status === 200) && !fs.readFileSync(file, 'utf8').includes('data-kreft-ssg')) { // a page kreft build --prerender already drew is sent as it is
-      const page = await ssr.render(urlPath, search);
+      const page = await ssr.render(urlPath, search, req);
       if (page) {
-        res.writeHead(page.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': isProd ? 'no-cache' : 'no-store', 'Vary': 'User-Agent', 'X-Content-Type-Options': 'nosniff', ...prodHeaders });
+        // a page drawn with a visitor's own data is for them only: no shared cache may keep it
+        res.writeHead(page.status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': page.personal ? 'private, no-store' : isProd ? 'no-cache' : 'no-store', 'Vary': 'User-Agent, Cookie, Authorization', 'X-Content-Type-Options': 'nosniff', ...prodHeaders });
         return res.end(page.html);
       }
     }

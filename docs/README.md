@@ -2327,19 +2327,26 @@ module.exports = {
 
 `kreft dev` and `kreft serve` answer a page request with `index.html` plus the tags of the first matching address (`:param` and a trailing `/*` work). Set `APP_URL` and each page also gets its `canonical`. An address that isn't listed is the normal page. The browser keeps these tags until the first navigation, then the router's own tags take over.
 
-### Whole pages for crawlers
+### Pages drawn on the server
 
-A crawler or link preview (Googlebot, Bingbot, WhatsApp, Facebook, X, Slack, Telegram …) that doesn't run JavaScript would see an empty `<div id="app">`. For these visitors `kreft dev` and `kreft serve` open the page in the same simulated browser as `--prerender`, wait until its data has loaded, and answer with the page already drawn. If the app shows its `errors/404.kreft` page, the answer has status 404. A page that `kreft build --prerender` already drew is sent as it is. Everyone else gets the normal page.
+Like Next.js and Nuxt, `kreft dev` and `kreft serve` can answer every page request with the page already drawn: the visitor sees the content at once, search engines and link previews see it without running JavaScript, and the browser then takes the page over.
 
 ```bash
-npm i -D jsdom        # once per project
-KREFT_SSR=bots          # default: crawlers and link previews only
-KREFT_SSR=all           # every visitor
+KREFT_SSR=all           # every visitor (new apps: in .env)
+KREFT_SSR=bots          # crawlers and link previews only (the default for older apps)
 KREFT_SSR=off           # never
-KREFT_SSR_TTL=300       # seconds a drawn page is kept (kreft dev never keeps them)
 ```
 
-At most two pages are drawn at a time; the other crawlers wait for their turn (up to 15 seconds, 20 at once), and the same address asked twice is drawn once. A page that takes longer than 15 seconds, fails, or is not a page of the app is not tried again for 30 seconds, and the normal page is sent meanwhile, as it is when jsdom is missing. The query string is part of the address (`/search?q=sofa` is its own page). Images, styles and fonts from other sites are not downloaded while drawing, scripts are. Responses carry `Vary: User-Agent` and the same security headers as every other page. The simulated browser introduces itself with a secret `User-Agent` that changes on every start, so it is never drawn again.
+How it works:
+
+- **No extra package.** Kreft draws the page with its own small server DOM, in a fresh sandbox for every page, so nothing (stores, the signed-in user, caches) passes from one visitor to another. `KREFT_SSR_ENGINE=jsdom` uses jsdom instead (`npm i -D jsdom`).
+- **The data is loaded on the server.** Your pages don't change: `load posts = api.get('/api/posts')` runs on the server while the page is drawn. The answers go into the page (`<script type="application/json" id="kreft-data">`), and the browser's first `api.get` of the same address uses them instead of asking again. In the browser the page shows the same thing at once, with no second request.
+- **Signed-in visitors get their own page.** The visitor's cookie (or API token) goes with the page's requests to your own server, never to another site. New apps' `auth` store starts from `window.__KREFT_SSR_USER__` (the answer of `/api/user`, or `KREFT_SSR_USER_URL`), so pages behind `.middleware('auth')` are drawn with the user's data. Such a page is sent with `Cache-Control: private, no-store` and is never cached or shared.
+- **Guests share a cache.** A page drawn for a visitor without a cookie is kept for `KREFT_SSR_TTL` seconds (default 300; `kreft dev` never keeps them). The same address asked twice at once is drawn once.
+- **Limits.** `KREFT_SSR_CONCURRENCY` pages are drawn at once (8 with the built-in engine, 2 with jsdom); the others wait up to 15 seconds. A page that takes longer than 15 seconds, fails, or is not a page of the app gets the normal page, and is not tried again for 30 seconds. While drawing, nothing is requested from other sites, WebSockets and timers don't run, and the page sees `window.__KREFT_SSR__ = true`.
+- If the app shows its `errors/404.kreft` page, the answer has status 404. A page that `kreft build --prerender` already drew is sent as it is. Responses carry `Vary: User-Agent, Cookie, Authorization` and the same security headers as every other page.
+
+In production the built app draws a guest page in about 0.2 seconds the first time and answers from the cache after that; a signed-in page takes about the same, every time.
 
 ### Sitemap and robots.txt: `kreft sitemap`
 
@@ -4281,7 +4288,7 @@ Go through this before your first real user:
 - Inside a view, `<` directly followed by a letter starts a tag, so write `{a < b}` with a space.
 - The memory of which two-factor codes were already used, and login tickets, is kept per process. Behind several servers, a code can be replayed once on each. The per-account lockout (kept in the cache) still limits guessing.
 - The sanitizer removes unsafe markup; it is not a substitute for choosing carefully what HTML you show.
-- `--prerender` makes static HTML at build time. On a running server whole pages are drawn only for crawlers and link previews; every other visitor gets the page drawn by the browser, and an address the app does not have answers 200 (the app shows its own 404 page) unless `seo.js` says otherwise.
+- `--prerender` makes static HTML at build time; on a running server `KREFT_SSR=all` draws every page for every visitor (see [Pages drawn on the server](#pages-drawn-on-the-server)). The browser takes a drawn page over by drawing it again from the same data, not by attaching to the server's HTML (no hydration of the existing nodes yet), and there is no streaming yet. Without server rendering an address the app does not have answers 200 (the app shows its own 404 page) unless `seo.js` says otherwise.
 - `.kreft` files must be served over `http://` or `https://`, not opened from `file://`.
 - Phone apps run your web app in the phone's WebView and need a server for the backend; iOS builds need a Mac with Xcode. See [Mobile: what to know](#mobile-what-to-know).
 
@@ -4373,7 +4380,7 @@ Kreft is one framework for the browser and the server. The others below each cov
 |---|---|---|---|---|---|---|---|
 | **What it is** | Frontend and backend in one | React framework | Vue framework | Svelte framework | Content sites with islands of interactivity | Backend (MVC, Laravel style) | Backend (modules, dependency injection) |
 | **Components** | `.kreft` files, no Virtual DOM | React | Vue | Svelte (compiled) | Astro files; React, Vue, Svelte … inside | none (Edge templates, or React/Vue/Svelte through Inertia) | none |
-| **Pages drawn on the server** | At build time (`--prerender`), and for crawlers and link previews on request | Yes, for every visitor | Yes, for every visitor | Yes, for every visitor, or prerendered | Yes, mostly at build time | Edge templates, or SSR with Inertia | no |
+| **Pages drawn on the server** | Yes, for every visitor (`KREFT_SSR=all`, with the data loaded on the server and the signed-in user's own page), or at build time (`--prerender`) | Yes, for every visitor | Yes, for every visitor | Yes, for every visitor, or prerendered | Yes, mostly at build time | Edge templates, or SSR with Inertia | no |
 | **Database layer** | Active Record `Model`, migrations, seeders, factories | none (use Prisma, Drizzle …) | none | none | none | Lucid (Active Record) | none (TypeORM, Prisma, MikroORM …) |
 | **Sign-in, 2FA, API tokens** | All three built in, in every new project | none (Auth.js …) | none (a module) | none (Better Auth …) | none | Sign-in and API tokens official; 2FA through packages | none (Passport, your own) |
 | **Queues, mail, scheduler, cache** | Built in | none | none | none | none | Mail and cache official; queues and scheduler through packages | Modules |
@@ -4399,7 +4406,7 @@ On its own, in the browser, Kreft sits next to the UI libraries:
 
 **Choose something else when:**
 
-- **Next.js or Nuxt:** your team already knows React or Vue, you need the libraries of that ecosystem, or every visitor must get server-drawn HTML with streaming and incremental updates. Kreft draws whole pages on the server only for crawlers and link previews (see "Whole pages for crawlers").
+- **Next.js or Nuxt:** your team already knows React or Vue, you need the libraries of that ecosystem, or you need streaming, incremental updates of cached pages, or a browser that attaches to the server's HTML instead of drawing it again. Kreft draws every page on the server with its data (see "Pages drawn on the server"), but not those yet.
 - **Astro:** the site is mostly content (blog, documentation, marketing) and ships almost no JavaScript. Kreft apps always ship the framework.
 - **SvelteKit:** you want server-drawn pages for every visitor with very little JavaScript in the browser, and you like Svelte.
 - **AdonisJS:** you want the same Laravel-like backend with a larger community and years of production use, and you will bring your own frontend.

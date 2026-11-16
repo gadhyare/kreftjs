@@ -19,6 +19,9 @@ DATABASE_URL=sqlite:backend/database/app.db
 
 # Background work: queued jobs, mail and notifications (redis, database: the jobs table, run by kreftjs dev / kreftjs queue:work; sync: at once)
 QUEUE_CONNECTION=database
+# Pages drawn on the server for every visitor (all), only for search engines and link previews (bots), or never (off).
+# A signed-in visitor gets the page with their own data; the browser reuses the data the server loaded.
+KREFT_SSR=all
 # Real-time (routes/channels.js, Kreftjs.channel in the browser): memory (one server process) or redis (several processes or servers)
 BROADCAST_CONNECTION=memory
 # Cache.put / Cache.remember: redis, database, file or memory

@@ -22,7 +22,8 @@
     // this store only remembers the user's name and details for the pages. Kreftjs.api sends the cookie and
     // the X-XSRF-TOKEN header by itself.
     const auth = Kreftjs.store('auth', {
-      user: null,
+      // on the server (a page drawn for a signed-in visitor) Kreft passes the user it found from their cookie
+      user: window.__KREFT_SSR_USER__ || null,
       signIn({ user }) { this.user = user },
       signOut() { this.user = null },
       async logout() {

@@ -295,3 +295,5 @@ module.exports = async function prerender(dist, root, extra) {
 module.exports.createRenderer = createRenderer;
 module.exports.compose = compose;
 module.exports.loadJsdom = loadJsdom;
+module.exports.seoTags = seoTags;
+module.exports.applyTags = applyTags;

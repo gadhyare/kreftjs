@@ -2,6 +2,8 @@
 
 ## 0.0.47-beta (unreleased)
 
+- Pages drawn on the server for every visitor, like Next.js and Nuxt, with no extra package: a small built-in server DOM (`bin/ssr/dom.js`) and a renderer (`bin/ssr/light.js`) that draws each page in its own sandbox. `KREFT_SSR=all` (the default in new apps) draws every page; the data the page loads with `api.get` is loaded on the server, sent inside the page (`<script id="kreft-data">`), and reused by the browser instead of asking again. A signed-in visitor gets the page drawn with their own data (their cookie or token goes to your server only; new apps' `auth` store starts from `window.__KREFT_SSR_USER__`), sent `private, no-store` and never cached. Guest pages are cached. 8 pages are drawn at once (`KREFT_SSR_CONCURRENCY`); jsdom remains available with `KREFT_SSR_ENGINE=jsdom`.
+
 - `deploy/package.json` lists the database driver your `DATABASE_URL` needs (`mysql2` for MySQL / MariaDB, `pg` for PostgreSQL, at the version your project uses). On a Node.js host (GoDaddy, Hostinger, a VPS) the app stopped at start with "install its driver" when the driver was only installed on your computer.
 - The message for a missing database driver names the package to install: `npm install mysql2`, not `kreft add mysql2/promise`.
 

@@ -10,7 +10,15 @@
  *   KREFT_SSR=off    never
  *   KREFT_SSR_TTL    seconds a drawn page is kept (default 300)
  *
- * Needs jsdom (npm i -D jsdom). Without it, or when a page fails or is too slow, the normal page is sent.
+ * Two engines: light (default, bin/ssr/light.js: a small built-in DOM in a fresh sandbox per page, no dependency) and
+ * jsdom (KREFT_SSR_ENGINE=jsdom, needs npm i -D jsdom). When a page fails or is too slow, the normal page is sent.
+ *
+ *   KREFT_SSR_CONCURRENCY  pages drawn at the same time (light: 8, jsdom: 2)
+ *
+ * A signed-in visitor (a Cookie or Authorization header) gets the page drawn with their own data: their headers go
+ * with the page's requests to this server, and that page is never cached or shared with anyone else.
+ * The JSON answers of the page's GET requests to /api go into the page (<script id="kreft-data">); the browser uses
+ * them instead of asking again.
  * If the app answers with its 404 page (errors/404.kreft), the response status is 404 too.
  *
  * The simulated browser asks this same server, so its requests carry a secret User-Agent (new on every start):
@@ -19,7 +27,8 @@
 const crypto = require('crypto');
 
 const BOT = /bot\b|crawl|spider|slurp|facebookexternalhit|facebot|embedly|whatsapp|telegram|twitterbot|linkedinbot|pinterest|discord|slack|skype|vkshare|w3c_validator|lighthouse|bingpreview|google-inspectiontool|duckduckgo|yandex|baidu|applebot|petalbot|semrush|ahrefs|mj12/i;
-const MAX_ACTIVE = 2;        // pages drawn at the same time
+const ENGINE = () => (String(process.env.KREFT_SSR_ENGINE || 'light').toLowerCase() === 'jsdom' ? 'jsdom' : 'light');
+const MAX_ACTIVE_FOR = (engine) => Number(process.env.KREFT_SSR_CONCURRENCY) || (engine === 'jsdom' ? 2 : 8); // pages drawn at the same time
 const MAX_WAITING = 20;      // requests waiting for their turn; more than that get the normal page
 const WAIT_MS = 15000;       // the longest a request waits for its turn
 const DRAW_MS = 15000;       // the longest one page may take
@@ -39,9 +48,12 @@ function create({ root, origin, log = () => { }, cached = true }) {
   const failed = new Map();   // address → when it failed
   const inflight = new Map(); // address → the promise of the page being drawn (a second request waits for it)
   const waiting = [];
-  let active = 0, jsdom, unavailable = false;
+  let active = 0, jsdom, unavailable = false, light = null;
+  const engine = ENGINE();
+  const MAX_ACTIVE = MAX_ACTIVE_FOR(engine);
 
   function load() {
+    if (engine === 'light') return true; // built in
     if (jsdom || unavailable) return jsdom;
     try { jsdom = require('./prerender.js').loadJsdom(root); } catch (_) {
       unavailable = true;
@@ -73,7 +85,16 @@ function create({ root, origin, log = () => { }, cached = true }) {
     else active--;
   }
 
-  async function draw(urlPath, search) {
+  async function draw(urlPath, search, visitor) {
+    if (engine === 'light') {
+      const { createLightRenderer, composeLight } = require('./ssr/light.js');
+      if (!light) light = createLightRenderer({ origin: origin(), basePath: '/', maxWait: 5000, userAgent, root });
+      const page = await light(encodePath(urlPath) + search, { headers: visitor || {} });
+      if (page.shellStatus !== 200 || !page.html || !page.id) return null;
+      if (!page.errorStatus && trimSlash(decode(page.path)) !== trimSlash(urlPath)) return null; // the router sent it elsewhere
+      const html = composeLight(page.shell, page, urlPath);
+      return html ? { html, status: page.errorStatus || 200 } : null;
+    }
     const jsdomModule = load();
     const { JSDOM } = jsdomModule;
     const { createRenderer, compose } = require('./prerender.js');
@@ -90,9 +111,26 @@ function create({ root, origin, log = () => { }, cached = true }) {
     return { html: '<!doctype html>\n' + doc.documentElement.outerHTML + '\n', status: page.errorStatus || 200 };
   }
 
-  // { html, status } for a page address, or null (send the normal page)
-  async function render(urlPath, search = '') {
+  // { html, status, personal } for a page address, or null (send the normal page)
+  async function render(urlPath, search = '', req = null) {
     if (!load()) return null;
+    const h = (req && req.headers) || {};
+    // a signed-in visitor: drawn for them alone, never from or into the shared cache
+    if (engine === 'light' && (h.cookie || h.authorization)) {
+      const visitor = { cookie: h.cookie, authorization: h.authorization, 'accept-language': h['accept-language'] };
+      if (!(await acquire())) return null;
+      let timer;
+      try {
+        const out = await Promise.race([
+          draw(urlPath, search, visitor),
+          new Promise((_, no) => { timer = setTimeout(() => no(new Error('took longer than ' + DRAW_MS / 1000 + ' s')), DRAW_MS); }),
+        ]);
+        return out ? { ...out, personal: true } : null;
+      } catch (e) {
+        log('  SSR ' + urlPath + search + ': ' + String(e && e.message || e).split('\n')[0]);
+        return null;
+      } finally { clearTimeout(timer); release(); }
+    }
     const key = urlPath + search;
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < ttl) return hit;
@@ -127,7 +165,7 @@ function create({ root, origin, log = () => { }, cached = true }) {
     try { return await job; } finally { inflight.delete(key); }
   }
 
-  return { wants, render, isInternal, clear: () => { cache.clear(); failed.clear(); } };
+  return { wants, render, isInternal, engine, clear: () => { cache.clear(); failed.clear(); } };
 }
 
 module.exports = { create, BOT, encodePath };

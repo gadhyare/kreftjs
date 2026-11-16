@@ -3360,18 +3360,21 @@
         // copy with descriptors so getters stay getters (computed)
         let def = rootComponent; // a .kreft path like 'App.kreft', or an object
         let source = container.innerHTML;
-        if (container.hasAttribute('data-kreft-ssg')) { // a page made by `kreft build --prerender`: its first view came ready
+        // a page drawn on the server (kreft serve) or at build time (kreft build --prerender): its first view came ready
+        const drawn = container.hasAttribute('data-kreft-ssg');
+        if (drawn) {
           const t = document.querySelector('template[data-kreft-ssg-source]');
           source = t ? t.innerHTML : '';
           container.removeAttribute('data-kreft-ssg');
+          container.removeAttribute('data-kreft-ssr');
         }
         if (typeof def !== 'string') {
           def = Object.defineProperties({}, Object.getOwnPropertyDescriptors(rootComponent));
           if (!def.template) def.template = source; // in-DOM template
         }
-        container.innerHTML = '';
         container.removeAttribute('k-cloak');
         container.removeAttribute('s-cloak');
+        container.innerHTML = '';
         const placeholder = document.createElement('div');
         container.appendChild(placeholder);
         appScope = new EffectScope(true);
@@ -3550,6 +3553,25 @@
     if (!base || /^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return url;
     return base.replace(/\/+$/, '') + '/' + String(url).replace(/^\/+/, '');
   }
+  // Data from the server: a page drawn on the server carries the JSON answers of the requests it made
+  // (<script type="application/json" id="kreft-data">). The first GET of the same address in the browser uses it
+  // instead of asking again, so the page shows the same thing at once. Each answer is used once.
+  let serverData = null;
+  let apiInflight = 0; // requests on the way (the takeover of a drawn page waits for them)
+  function takeServerData(key) {
+    if (serverData === null) {
+      serverData = {};
+      const el = typeof document !== 'undefined' && document.getElementById && document.getElementById('kreft-data');
+      if (el) {
+        try { serverData = JSON.parse(el.textContent) || {}; } catch (_) { serverData = {}; }
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }
+    }
+    if (!Object.prototype.hasOwnProperty.call(serverData, key)) return null;
+    const hit = serverData[key];
+    delete serverData[key];
+    return hit;
+  }
   function createApi(defaults = {}) {
     let config = { base: '', headers: {}, timeout: 30000, credentials: 'same-origin', ...defaults };
     const hooks = { before: [], after: [], error: [] };
@@ -3607,19 +3629,35 @@
       let req = { method, url: full, headers, body: payload, credentials: o.credentials, signal: controller ? controller.signal : undefined };
       for (const h of hooks.before) req = (await h(req)) || req;
 
+      // a page drawn on the server already has this answer
+      if (sameOrigin && req.method === 'GET' && typeof location !== 'undefined') {
+        let key = null;
+        try { const u = new URL(req.url, (typeof document !== 'undefined' && document.baseURI) || location.href); key = u.pathname + u.search; } catch (_) { /* not an address */ }
+        const hit = key && takeServerData(key);
+        if (hit) {
+          clearTimeout(timer);
+          let result = o.full ? { data: hit.body, status: hit.status, headers: null, response: null, fromServer: true } : hit.body;
+          for (const h of hooks.after) { const r = await h(result, null); if (r !== undefined) result = r; }
+          return result;
+        }
+      }
+
       const fail = async (err) => {
         for (const h of hooks.error) { try { await h(err); } catch (_) { /* a hook must not hide the error */ } }
         throw err;
       };
       let res;
+      apiInflight++;
       try {
         res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body, credentials: req.credentials, signal: req.signal });
       } catch (e) {
+        apiInflight--;
         clearTimeout(timer);
         const msg = timedOut ? `Request timed out after ${o.timeout} ms` : e && e.name === 'AbortError' ? 'Request was cancelled' : 'Network error: ' + (e && e.message);
         return fail(new ApiError(msg, 0, null, null));
       }
       clearTimeout(timer);
+      apiInflight--;
 
       const type = (res.headers && res.headers.get('content-type')) || '';
       let data = null;
