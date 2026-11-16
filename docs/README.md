@@ -1427,6 +1427,26 @@ Generate them with `kreft make:request`, `kreft make:resource` and `kreft make:p
 
 A page receives data from the API with `load` (see [Fetching data](#fetching-data)). Return plain objects, collections or paginator results from controllers; hidden model fields (`static hidden`) are never included.
 
+### Server actions
+
+Like Next.js server actions, a page can call a function of your backend directly, with no route or `fetch` to write. Put them in `backend/app/Actions/` (`kreft make:action Posts`):
+
+```js
+// backend/app/Actions/Posts.js
+const { action } = require('kreftjs/server')
+exports.create = action({ rules: { title: 'required|max:120' } }, async (input, { user }) => Post.create({ ...input, user_id: user.id }))
+exports.latest = action({ public: true }, async () => Post.latest().limit(5).get())
+exports.remove = action({ authorize: (user) => user.is_admin }, async ({ id }) => { await Post.destroy(id) })
+```
+
+```js
+// in a page
+const post = await Kreftjs.actions.posts.create({ title })   // or Kreftjs.action('posts/create')({ title })
+await form.$submit(Kreftjs.actions.posts.create)             // a 422 fills the form's errors
+```
+
+Each action is a `POST /api/_actions/<file>/<name>` route (`kreft route:list` shows them) and goes through the same middleware as your other routes. Only functions wrapped in `action()` can be called; an action needs a signed-in user (`auth`) unless it says `public: true`; with `rules` it gets only the checked fields (422 otherwise); `authorize(user, input)` returning false gives 403; prototype keys are removed from the input.
+
 ## Models and the database
 
 Models are Active Record classes, like Eloquent:

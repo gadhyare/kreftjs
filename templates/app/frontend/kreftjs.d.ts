@@ -442,6 +442,10 @@ export interface KreftStatic {
   api: Api
   ApiError: typeof ApiError
   resource<T>(load: () => Promise<T>, options?: { initial?: T }): Resource<T>
+  /** a server action of backend/app/Actions/ by name: Kreftjs.action('posts/create')({ title }) */
+  action<T = any, I = any>(name: string): (input?: I, options?: Record<string, any>) => Promise<T>
+  /** server actions as properties: Kreftjs.actions.posts.create({ title }) (a 422 throws an ApiError with .errors) */
+  readonly actions: { [file: string]: { [name: string]: (input?: any, options?: Record<string, any>) => Promise<any> } & any }
   /** the real-time connection (made on the first channel) */
   readonly echo: Echo
   /** a second real-time connection with its own settings */
@@ -702,6 +706,8 @@ export default Kreftjs
 type KreftExport<N extends string> = N extends keyof KreftStatic ? KreftStatic[N] : unknown
 export declare const ApiError: KreftExport<'ApiError'>
 export declare const abort: KreftExport<'abort'>
+export declare const action: KreftExport<'action'>
+export declare const actions: KreftExport<'actions'>
 export declare const api: KreftExport<'api'>
 export declare const app: KreftExport<'app'>
 export declare const bus: KreftExport<'bus'>

@@ -828,6 +828,20 @@ class ${n} {
 
 module.exports = ${n}
 `,
+  action: (n, kebabName) => `const { action } = require('kreftjs/server')
+
+// Server actions: the pages call them directly, with no route to write.
+//   const item = await Kreftjs.actions['${kebabName}'].create({ name })      (kreft route:list shows /api/_actions/${kebabName}/…)
+// Only functions wrapped in action() can be called. They need a signed-in user unless they say public: true.
+
+exports.create = action({ rules: { name: 'required|max:120' } }, async (input, { user }) => {
+  // input holds only the checked fields; user is the signed-in user
+  return { ok: true, name: input.name, by: user.id }
+})
+
+// exports.list = action({ public: true }, async () => [])                           anyone may call it
+// exports.remove = action({ authorize: (user) => user.is_admin }, async ({ id }) => {})  only some users
+`,
   channel: (n) => `// Who may join a private or presence channel. In routes/channels.js:
 //   Broadcast.channel('${n.replace(/Channel$/, '').toLowerCase()}.{id}', require('../app/Broadcasting/${n}'))
 class ${n} {
@@ -1054,6 +1068,11 @@ function makeIn(folder, suffix, build, usage) {
 }
 make.job = makeIn('app/Jobs', '', (o, c, d, n, f) => write(f, stub.job(n)), 'kreft make:job SendWelcomeEmail');
 make.event = makeIn('app/Events', '', (o, c, d, n, f) => write(f, stub.event(n, o.flags.has('broadcast'))), 'kreft make:event OrderShipped [--broadcast]');
+make.action = makeIn('app/Actions', '', (o, c, d, n, f) => {
+  const name = [...d, n].map((x) => x.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()).join('/');
+  write(f, stub.action(n, name));
+  console.log(dim(`  In a page:  await Kreftjs.actions${name.split('/').map((x) => /^[a-z_$][\w$]*$/i.test(x) ? '.' + x : `['${x}']`).join('')}.create({ name: 'x' })`));
+}, 'kreft make:action Posts');
 make.channel = makeIn('app/Broadcasting', 'Channel', (o, c, d, n, f) => {
   write(f, stub.channel(n));
   console.log(dim(`  Use it in routes/channels.js:  Broadcast.channel('${n.replace(/Channel$/, '').toLowerCase()}.{id}', require('../app/Broadcasting/${[...d, n].join('/')}'))`));
@@ -1075,7 +1094,7 @@ make.factory = function (args) {
   const model = o.model ? nested(o.model) : { dirs: [], name: name.replace(/Factory$/, '') };
   write(path.join(ctx.base, 'database', 'factories', name + '.js'), stub.factory(name, model.name, '../../app/Models/' + [...model.dirs, model.name].join('/')));
 };
-for (const k of ['job', 'event', 'listener', 'channel', 'mail', 'notification', 'policy', 'request', 'resource', 'rule', 'observer', 'command', 'factory']) commands['make:' + k] = make[k];
+for (const k of ['job', 'event', 'listener', 'channel', 'action', 'mail', 'notification', 'policy', 'request', 'resource', 'rule', 'observer', 'command', 'factory']) commands['make:' + k] = make[k];
 
 /* ------------------------------------------------------------------ your own commands */
 // 'report:send {user} {name?} {--force} {--days=7}' → { name: 'report:send', args: [...], opts: [...] }

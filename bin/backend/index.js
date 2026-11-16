@@ -155,6 +155,8 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
         const mw = (kernel.broadcasting && kernel.broadcasting.middleware) || ['auth'];
         Route.post('/broadcasting/auth', (req) => Broadcast.authRequest(req)).middleware(mw).name('broadcasting.auth');
       }
+      // app/Actions/*.js: server actions the pages call directly (POST /api/_actions/<file>/<name>, see actions.js)
+      await require('./actions.js').registerActions(Route, baseDir, { load: loadModuleAsync, log });
       for (const r of Route.list()) if (Array.isArray(r.action) && r.action[0] == null) log.warn(`  Warning: ${[].concat(r.methods).join('|')} ${r.uri} has an undefined controller (a require() or import returned nothing). That route answers with an error.`);
     } catch (e) {
       loadError = e;
@@ -481,6 +483,7 @@ module.exports = {
   ThrottlesExceptions: require('./queue.js').ThrottlesExceptions, Skip: require('./queue.js').Skip,
   ...require('./broadcast.js'), // Broadcast, broadcast, Channel, PrivateChannel, PresenceChannel
   Realtime: require('./websocket.js').Realtime, // Realtime.attach(server) for your own Node server
+  action: require('./actions.js').action, // server actions: exports.create = action({ rules }, async (input, { user }) => …)
   ...require('./notifications.js'), // Notification
   ...require('./cache.js'),   // Cache
   ...require('./redis.js'),   // Redis

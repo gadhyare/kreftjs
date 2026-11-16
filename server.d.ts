@@ -960,6 +960,24 @@ export interface BroadcastManager {
   assertNothingBroadcast(): void
 }
 export declare const Broadcast: BroadcastManager
+/** Server actions in backend/app/Actions/*.js: exports.create = action({ rules }, async (input, { user, req }) => …).
+ *  Pages call them with Kreftjs.actions.<file>.<name>(input). A signed-in user is needed unless public: true. */
+export declare function action<I = Record<string, any>, R = any>(
+  options: {
+    /** validation rules (as req.validate): the action only gets the checked fields; a 422 otherwise */
+    rules?: Record<string, string | any[]>
+    messages?: Record<string, string>
+    names?: Record<string, string>
+    /** anyone may call it (no 'auth' middleware) */
+    public?: boolean
+    /** more middleware names, after 'auth' */
+    middleware?: string | string[]
+    /** false → 403 */
+    authorize?: (user: any, input: I, req: any) => boolean | Promise<boolean>
+  },
+  fn: (input: I, ctx: { user: any; req: any }) => R | Promise<R>
+): (input: I, ctx: { user: any; req: any }) => Promise<R>
+export declare function action<I = Record<string, any>, R = any>(fn: (input: I, ctx: { user: any; req: any }) => R | Promise<R>): (input: I, ctx: { user: any; req: any }) => Promise<R>
 /** await broadcast(new OrderShipped(order)).toOthers(req) */
 export declare function broadcast(event: object): Promise<any> & { toOthers(req: any): Promise<any> }
 /** the WebSocket / SSE server; kreft dev and kreft serve attach it by themselves */

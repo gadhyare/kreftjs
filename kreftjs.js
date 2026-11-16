@@ -3724,6 +3724,25 @@
    * joins every channel again after a reconnect, and sends X-Socket-ID with Kreftjs.api so toOthers() works.
    * Inside a component, listen() stops listening when the component goes away.
    * ================================================================ */
+  /* ================================================================
+   * Server actions — call a function of your backend (backend/app/Actions/) like a local one
+   *   const post = await Kreftjs.actions.posts.create({ title })   // app/Actions/Posts.js → exports.create
+   *   const create = Kreftjs.action('posts/create')                // the same, by name
+   *   await form.$submit(Kreftjs.actions.posts.create)             // a 422 fills the form's errors
+   * It is a POST to /api/_actions/<file>/<name> through Kreftjs.api (cookie, XSRF header, token, X-Socket-ID).
+   * ================================================================ */
+  function serverAction(name) {
+    const parts = String(name).split(/[./]/).filter(Boolean);
+    if (/\.\./.test(String(name)) || parts.length < 2 || parts.some((p) => !/^[\w$-]+$/.test(p))) throw new Error(`Kreftjs.action("${name}"): give "file/action", like "posts/create".`);
+    const url = '/api/_actions/' + parts.join('/');
+    return (input, opts) => api.post(url, input === undefined ? {} : input, opts);
+  }
+  const actionsOf = (prefix) => new Proxy(function () {}, {
+    get(_, key) { return typeof key === 'string' && key !== 'then' ? actionsOf(prefix.concat(key)) : undefined; },
+    apply(_, __, args) { return serverAction(prefix.join('/'))(...args); },
+  });
+  const actions = actionsOf([]);
+
   let currentSocketId = null;
   function createEcho(options) {
     let cfg = Object.assign({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', transports: ['websocket', 'sse'], host: null, api: null, reconnect: true, maxDelay: 30000 }, options || {});
@@ -6046,6 +6065,8 @@
     read: unref, unwrap: toRaw, raw: markRaw,
     // saving data, talking to servers
     saved, storage, api, ApiError, resource,
+    // server actions: Kreftjs.actions.posts.create(input), Kreftjs.action('posts/create')
+    action: serverAction, actions,
     // real-time: Kreftjs.channel('news').listen('headline', fn), Kreftjs.private('orders.1'), Kreftjs.presence('chat.lobby')
     // (presence, not join: { list | join } is a pipe, and templates see these names)
     get echo() { return echoInstance(); },

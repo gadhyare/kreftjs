@@ -2,6 +2,8 @@
 
 ## 0.0.47-beta (unreleased)
 
+- Server actions: functions in `backend/app/Actions/` wrapped in `action({ rules, public, authorize, middleware }, fn)` are called from pages with `Kreftjs.actions.posts.create(input)` (or `Kreftjs.action('posts/create')`), and work with `form.$submit`. Each is a POST route through the normal middleware; signed-in users only unless `public: true`; only `action()` exports are reachable. `kreft make:action`.
+
 - File-based routing, like Next.js and Nuxt: `Kreftjs.router({ routes: ['routes/web.kreft', 'pages/'] })` makes a route of every page in `frontend/pages/` by its file name (`About.kreft` → `/about`, `posts/[slug].kreft` → `/posts/:slug`, `[[id]]` optional, `[...rest]` catch-all, `(group)` folders, `_parts` skipped). A page sets its route with `title 'Users'` and `middleware auth, admin` lines at the top (next to `layout`). `kreft dev` lists the pages at `/__kreft/pages.json`, `kreft build` puts the list into `app.js`, and `kreft sitemap` includes them.
 - Fixed: with `<kreft-view k-animate.after="…">` (new apps have it), moving to another page could hang on the old page in a tab that gets no animation frames (a background tab, a frozen webview): the next page now mounts after 100 ms at the latest.
 - Fixed: a page without a `title` now shows the app's own title, not the previous page's.
