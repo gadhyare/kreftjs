@@ -142,12 +142,14 @@ function renderDevBanner({
   serverRoutesCount = 0,
   adminPath = null,
   database = null,
+  production = false,
+  readyMs = null,
 } = {}) {
   const localUrl = `http://localhost:${port}/${start}`;
   const netUrl = host !== '127.0.0.1' && host !== 'localhost' ? `http://${host}:${port}/${start}` : null;
 
   const lines = [
-    `  ${c.bold(c.white('KREFT'))} ${c.dim('v' + version)}  ${badge('DEV SERVER', c.bgCyan, c.black)}  ${c.dim('⚡ Ready in 45ms')}`,
+    `  ${c.bold(c.white('KREFT'))} ${c.dim('v' + version)}  ${production ? badge('PRODUCTION', c.bgGreen, c.black) : badge('DEV SERVER', c.bgCyan, c.black)}${readyMs != null ? '  ' + c.dim('⚡ Ready in ' + readyMs + 'ms') : ''}`,
     '---',
     `  ${c.cyan('➜')}  ${c.bold('Local:')}    ${c.underline(c.cyan(localUrl))}`,
   ];
@@ -177,8 +179,8 @@ function renderDevBanner({
   }
 
   lines.push('---');
-  lines.push(`  ${c.dim('Press')} ${c.bold('Ctrl+C')} ${c.dim('to stop the server ·')} ${c.dim('Press')} ${c.bold('h')} ${c.dim('for help')}`);
-  lines.push(`  ${c.dim('Stop the server (')}${c.bold('Ctrl+C')}${c.dim(') before you move or delete this folder.')}`);
+  lines.push(`  ${c.dim('Press')} ${c.bold('Ctrl+C')} ${c.dim('to stop the server')}`);
+  if (!production) lines.push(`  ${c.dim('Stop the server (')}${c.bold('Ctrl+C')}${c.dim(') before you move or delete this folder.')}`);
 
   return '\n' + renderBox(lines, { width: 66, borderColor: c.cyan }) + '\n';
 }

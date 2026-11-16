@@ -98,3 +98,47 @@ test('kreft build puts the page list in app.js; kreft sitemap lists the pages a 
     assert.ok(!/:slug|\*/.test(xml));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a page that a hand-written route already shows is not added again by its file name; sitemap follows groups', async () => {
+  const dir = app();
+  w(path.join(dir, 'routes', 'web.kreft'), "Route.view('/', 'pages/About.kreft')\nRoute.prefix('/admin').middleware('admin').group(() => { Route.view('/stats', 'pages/(admin)/Reports.kreft') })\nRoute.middleware('guest').group(() => { Route.view('/sign-in', 'pages/ForgotPassword.kreft') })\n");
+  fs.writeFileSync(path.join(dir, 'index.html'), fs.readFileSync(path.join(dir, 'index.html'), 'utf8').replace("routes: ['pages/']", "routes: ['routes/web.kreft', 'pages/']"));
+  const port = await freePort();
+  const proc = spawn(process.execPath, [CLI, 'dev', '--port', String(port)], { cwd: dir, env: { ...process.env, KREFT_SSR: 'all' }, stdio: 'ignore' });
+  const B = `http://127.0.0.1:${port}`;
+  try {
+    for (let i = 0; i < 80; i++) { try { await fetch(B + '/'); break; } catch (_) { await new Promise((r) => setTimeout(r, 150)); } }
+    const h1 = async (p) => ((await (await fetch(B + p)).text()).match(/<h1>([^<]*)<\/h1>/) || [])[1];
+    assert.equal(await h1('/'), 'About page', 'the hand-written route');
+    assert.equal(await h1('/about'), 'Not found here', '/about is not a second address of the same page');
+    assert.equal(await h1('/posts'), 'All posts', 'pages no route file shows still get their file route');
+  } finally { proc.kill(); }
+  try {
+    const s = spawnSync(process.execPath, [CLI, 'sitemap', '--url', 'https://site.test'], { cwd: dir, encoding: 'utf8' });
+    assert.equal(s.status, 0, s.stdout + s.stderr);
+    const locs = [...fs.readFileSync(path.join(dir, 'public', 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/site\.test([^<]*)<\/loc>/g)].map((m) => m[1]);
+    assert.ok(locs.includes('/sign-in'), 'a guest page is for search engines');
+    assert.ok(!locs.includes('/stats') && !locs.includes('/admin/stats'), 'a page behind a group middleware is not');
+    assert.ok(!locs.includes('/about') && !locs.includes('/forgot-password'), 'no second address for a routed page');
+    assert.ok(locs.includes('/posts'));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('k-for over a load value itself warns but the page still shows; a link with no address does not break it; push = go', async () => {
+  const dir = app();
+  w(path.join(dir, 'pages', 'Loaded.kreft'), "load posts = Promise.resolve([{ slug: 'a' }])\n\n<view><h1>Loaded page</h1><ul><li k-for=\"post in posts\"><kreft-link to={'/x/' + post.slug}>x</kreft-link></li></ul><kreft-link to={undefined}>nowhere</kreft-link></view>\n");
+  const port = await freePort();
+  const proc = spawn(process.execPath, [CLI, 'dev', '--port', String(port)], { cwd: dir, stdio: 'ignore' });
+  const origin = `http://127.0.0.1:${port}`;
+  try {
+    for (let i = 0; i < 80; i++) { try { await fetch(origin + '/'); break; } catch (_) { await new Promise((r) => setTimeout(r, 150)); } }
+    const { createLightRenderer } = require('../bin/ssr/light.js');
+    const page = await createLightRenderer({ origin, userAgent: 'kreft-test' })('/loaded');
+    assert.match(page.html, /<h1>Loaded page<\/h1>/, 'the page is drawn, not left blank');
+    assert.ok(page.problems.some((p) => /comes from load, so its list is posts\.data/.test(p)), page.problems.join('\n'));
+    assert.ok(page.problems.some((p) => /got no address/.test(p)));
+    assert.ok(!page.problems.some((p) => /reading 'query'/.test(p)));
+  } finally { proc.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  const K = require('../kreftjs.js');
+  assert.equal(typeof K.router({ routes: [] }).push, 'function');
+});

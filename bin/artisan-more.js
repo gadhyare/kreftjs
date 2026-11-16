@@ -485,7 +485,25 @@ commands['sitemap'] = async function (args) {
 
   if (webKreft) {
     const src = fs.readFileSync(webKreft, 'utf8');
-    for (const m of src.matchAll(/Route\.(?:view|get)\(\s*['"]([^'"]+)['"]/g)) add(m[1]);
+    // run the route file the way the browser does, so groups count: a prefix is added, and a page behind a
+    // middleware (auth, admin…) is for signed-in visitors, not for search engines
+    let list = null;
+    try {
+      const { Route, list: out } = require('../kreftjs.js').__internal.makeRouteBuilder();
+      new Function('Route', src)(Route);
+      list = out;
+    } catch (_) { list = null; }
+    if (list) {
+      const walk = (items, base) => items.forEach((r) => {
+        const p = base && r.path[0] !== '/' ? (base.replace(/\/$/, '') + '/' + r.path).replace(/\/$/, '') || '/' : r.path;
+        if (r.redirect || (r.middleware || []).some((m) => m !== 'guest')) return; // 'guest': a search engine is never signed in
+        add(p);
+        if (r.children) walk(r.children, p);
+      });
+      walk(list, '');
+    } else {
+      for (const m of src.matchAll(/Route\.(?:view|get)\(\s*['"]([^'"]+)['"]/g)) add(m[1]);
+    }
   }
 
   // routes written in Kreftjs.router({ routes: [{ path: '/about', component: ... }] }) in index.html
@@ -500,7 +518,12 @@ commands['sitemap'] = async function (args) {
   // file-based routing (Kreftjs.router({ routes: [..., 'pages/'] })): every page of frontend/pages/ without a :param,
   // except the ones behind a middleware (a signed-in page is not for search engines)
   if (indexHtml && /['"]pages\/['"]/.test(fs.readFileSync(indexHtml, 'utf8'))) {
-    for (const r of require('./pages.js').scan(path.dirname(indexHtml), 'pages')) if (!r.middleware) add(r.path);
+    // a page that a route file already shows (pages/Home.kreft as '/' in routes/web.kreft) is listed there, not again
+    const routesDir = path.join(path.dirname(indexHtml), 'routes');
+    const handWritten = fs.existsSync(routesDir) ? fs.readdirSync(routesDir).filter((f) => /\.kreft$/.test(f)).map((f) => fs.readFileSync(path.join(routesDir, f), 'utf8')).join('\n') + fs.readFileSync(indexHtml, 'utf8') : fs.readFileSync(indexHtml, 'utf8');
+    for (const r of require('./pages.js').scan(path.dirname(indexHtml), 'pages')) {
+      if (!r.middleware && !handWritten.includes(`'${r.component}'`) && !handWritten.includes(`"${r.component}"`)) add(r.path);
+    }
   }
 
   // pages that come from your data: --urls urls.js, and `urls` in backend/routes/seo.js (it can use your models)

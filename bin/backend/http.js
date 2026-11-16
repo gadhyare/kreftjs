@@ -153,6 +153,7 @@ class Request {
   }
   bearerToken() { const m = String(this.header('authorization', '')).match(/^Bearer\s+(.+)$/i); return m ? m[1].trim() : null; }
   route(name, fallback = null) { return this.params[name] ?? fallback; }
+  param(name, fallback = null) { return this.route(name, fallback); } // the same, for those used to Express
   all() { return { ...this.query, ...(isPlain(this.body) ? this.body : {}), ...(this.files || {}) }; }
   // uploads (multipart/form-data): req.file('avatar') → an UploadedFile (store(), extension(), size…)
   file(name) { const f = (this.files || {})[name]; return Array.isArray(f) ? f[0] : f || null; }

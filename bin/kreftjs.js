@@ -721,6 +721,7 @@ function installVscode() {
 
 /* ------------------------------------------------------------------ kreft dev */
 async function devServer(args, { production = false } = {}) {
+  const startedAt = Date.now();
   const isProd = Boolean(production || process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production');
   let port = production ? Number(process.env.PORT) || 8000 : 8000, folder = production ? 'dist' : '.', apiFile = null, delay = 0, saveApi = true, hot = !production, dbUrl = null, migrations = null, serverFolder = null, backendFolder = null, seedNew = false, force = false;
   // kreft dev only answers this computer; --host 0.0.0.0 shares it on your network.
@@ -1384,6 +1385,8 @@ async function devServer(args, { production = false } = {}) {
       serverRoutesCount,
       adminPath: adminDir ? `/admin/` : null,
       database: dbUrl ? describeDb(dbUrl) : null,
+      production: isProd,
+      readyMs: Date.now() - startedAt,
     }));
   });
 }

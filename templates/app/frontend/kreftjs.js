@@ -1,5 +1,5 @@
 /*!
- * Kreft v0.0.46-beta — reactive by nature
+ * Kreft v0.0.47-beta — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -2136,6 +2136,7 @@
     return true;
   }
 
+  const warnedLoads = new WeakSet();
   function compileFor(el, scope, inst) {
     const expr = stripBrace(el.getAttribute('k-each'));
     el.removeAttribute('k-each');
@@ -2179,7 +2180,9 @@
       const playIn = anim && (!first || anim.first);
       first = false;
       const before0 = anim ? new Map(blocks.map((b) => [b, firstEl(b.block)]).filter((x) => x[1]).map(([b, n]) => [b, n.getBoundingClientRect()])) : null;
-      const entries = toEntries(evaluate(scope, source, el));
+      const listed = evaluate(scope, source, el);
+      if (listed && listed.__kreftLoad && !warnedLoads.has(toRaw(listed))) { warnedLoads.add(toRaw(listed)); warn(`k-for="${expr}": "${source}" comes from load, so its list is ${source}.data (also ${source}.loading, ${source}.error). Write k-for="${aliases[0]} in ${source}.data".`); }
+      const entries = toEntries(listed && listed.__kreftLoad ? [] : listed);
       if (emptyTpl) {
         if (!entries.length && !emptyBlock) emptyBlock = mountBlock(anchor.parentNode, anchor, emptyTpl, scope, inst);
         else if (entries.length && emptyBlock) { emptyBlock.remove(); emptyBlock = null; }
@@ -3961,6 +3964,7 @@
    * ================================================================ */
   function resource(fn, options = {}) {
     const r = reactive({ data: options.initial === undefined ? null : options.initial, loading: false, error: null, loaded: false });
+    Object.defineProperty(toRaw(r), '__kreftLoad', { value: true }); // k-for can tell the developer to loop over .data
     let run = 0, quietFirst = !!(currentWait && currentWait.showsErrors);
     const start = (promise) => {
       const id = ++run;
@@ -5419,7 +5423,13 @@
     // the route files load once, before the first page; their routes come after the inline ones, '*' last
     const loaded = files.length
       ? Promise.all(files.map((f) => (/\/$/.test(f) ? loadPageDir(f) : loadRouteFile(f)))).then((lists) => {
-        const all = lists.flat();
+        // a page that a route written by hand already shows is not added again by its file name (pages/Home.kreft
+        // routed as '/' in routes/web.kreft does not also become /home)
+        const used = new Set();
+        const mark = (list) => list.forEach((r) => { if (typeof r.component === 'string') used.add(r.component.replace(/^\.?\/+/, '')); if (r.children) mark(r.children); });
+        mark(inline);
+        lists.forEach((l, i) => { if (!/\/$/.test(files[i])) mark(l); });
+        const all = lists.map((l, i) => (/\/$/.test(files[i]) ? l.filter((r) => !used.has(String(r.component).replace(/^\.?\/+/, ''))) : l)).flat();
         flatten(all.filter((r) => r.path !== '*'), null);
         flatten(all.filter((r) => r.path === '*'), null);
         const star = records.filter((r) => r.path === '*');
@@ -5435,6 +5445,7 @@
 
     function resolve(to) {
       routesVersion.value; // reactive dependency for computed links
+      if (to == null || to === '') { warn('A link or go() got no address (undefined): check the value given to "to".'); to = route.fullPath || '/'; }
       let path, query = {}, hash = '';
       let targetName = null;
       if (typeof to === 'string') {
@@ -5582,6 +5593,7 @@
       resolve, href: (to) => href(resolve(to).fullPath),
       // go('/users/5') or go({ name: 'user', params: { id: 5 } }) navigates; go(-1) moves through history
       go: (to) => (typeof to === 'number' ? history.go(to) : navigate(to, false)),
+      push: (to) => navigate(to, false), // the same as go(to), for those used to Vue Router and Next
       replace: (to) => navigate(to, true),
       back: () => history.back(),
       forward: () => history.forward(),
@@ -6043,7 +6055,7 @@
     stores, storeLog, busLog,
   };
 
-  const VERSION = '0.0.46-beta';
+  const VERSION = '0.0.47-beta';
   const Kreftjs = {
     version: VERSION,
     // PUBLIC_ values from .env (kreft dev and kreft build put them here); never secrets
@@ -6128,7 +6140,7 @@
 
   // the text-only helpers the build tool reuses, so built code matches the browser exactly
   Object.defineProperty(Kreftjs, '__internal', {
-    value: { expandBlocks, prepareTemplate, splitKreft, splitInterp, exactBrace, stripBrace, interpToExpr, quoteBraceAttrs, expandSelfClosing, scopeCss, hashString, propType, typeCheck, caseCond, simplePathRE, fnExpRE, forAliasRE, makeKreftDef, compileFn, evaluate, stripTypeScript, stripTsParams, bindEvent },
+    value: { expandBlocks, prepareTemplate, splitKreft, splitInterp, exactBrace, stripBrace, interpToExpr, quoteBraceAttrs, expandSelfClosing, scopeCss, hashString, propType, typeCheck, caseCond, simplePathRE, fnExpRE, forAliasRE, makeKreftDef, compileFn, evaluate, stripTypeScript, stripTsParams, bindEvent, makeRouteBuilder },
   });
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Kreftjs;

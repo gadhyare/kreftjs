@@ -270,6 +270,8 @@ export interface Router {
   abort(status?: number, message?: string): void
   readonly routes: RouteRecord[]
   go(to: RouteTarget | number): Promise<void> | void
+  /** the same as go(to), for those used to Vue Router and Next */
+  push(to: RouteTarget): Promise<void>
   replace(to: RouteTarget): Promise<void>
   back(): void
   forward(): void

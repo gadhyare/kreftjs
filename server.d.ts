@@ -18,6 +18,8 @@ export declare class Request {
   header(name: string, fallback?: string | null): string | null
   bearerToken(): string | null
   route(name: string, fallback?: any): any
+  /** the same as route(name): a value from the address, like :slug */
+  param(name: string, fallback?: any): any
   all(): Record<string, any>
   input(key?: string, fallback?: any): any
   has(key: string | string[]): boolean

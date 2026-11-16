@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.0.47-beta (unreleased)
+## 0.0.47-beta
+
+- Fixes from building a real app (a blog: model, file pages, a server action, build, deploy) before this release:
+  - With file-based routing on, a page that a route file already shows is no longer added again by its file name (a new app turning on `'pages/'` got `/home` and `/auth/login` as second addresses of its pages).
+  - `kreft sitemap` reads route files the way the browser does: a `prefix` is added (`/tests/about`, not `/about`), and pages inside a `middleware('auth')` group are left out (`guest` pages stay in).
+  - `k-for="post in posts"` over a `load` value no longer leaves the page blank with "Cannot read properties of undefined (reading 'query')": the page is drawn and a warning says to write `posts.data`. A `<kreft-link>` or `go()` with no address warns instead of breaking the page.
+  - `$router.push(to)` (the same as `go`) and, in the backend, `req.param(name)` (the same as `req.route`), for developers coming from Vue Router, Next and Express.
+  - The server banner says PRODUCTION under `node server.js` / `kreft serve` and shows the real start-up time; the "Press h for help" line, which did nothing, is gone.
 
 - Cached server-drawn pages refresh like Next.js ISR: a page older than `KREFT_SSR_TTL` is still sent at once and drawn again in the background for the next visitor (`KREFT_SSR_STALE=off` to wait instead), and `revalidatePage('/posts/hello')` (or `'/posts/*'`, `'*'`) from backend code has a page drawn fresh on the next request.
 
