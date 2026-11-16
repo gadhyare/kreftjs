@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawnSync, spawn } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
@@ -55,7 +55,8 @@ test('deploy/: public/ + backend/ in their own folders, package.json and .env.ex
     for (const f of ['public/index.html', 'public/app.js', 'public/kreftjs.js', 'public/.htaccess', 'public/test/note.txt',
       'backend/routes/api.js', 'backend/app/Models/Product.js', 'backend/database/migrations/0001_create_products.js',
       'backend/storage/logs/.gitkeep', 'backend/storage/app/public/.gitkeep', 'lang/ar.json',
-      'package.json', '.env.example', 'README.md', '.kreft-deploy']) assert.ok(list.includes(f), `deploy/${f} is there`);
+      'package.json', '.env.example', 'README.md', '.kreft-deploy', 'server.js', '.htaccess', 'backend/.htaccess', 'lang/.htaccess',
+      'Dockerfile', '.dockerignore', 'ecosystem.config.cjs']) assert.ok(list.includes(f), `deploy/${f} is there`);
     // dist/ is still written as before (the desktop and phone builds use it)
     assert.ok(fs.existsSync(path.join(dir, 'dist', 'index.html')));
     // what stays on this computer
@@ -66,7 +67,9 @@ test('deploy/: public/ + backend/ in their own folders, package.json and .env.ex
     for (const secret of ['SECRETSECRETSECRET', 'hunter2', 'u:pw@mail', 'SQLITE DATA', 'PRIVATE KEY']) assert.ok(!all.includes(secret), `${secret} is not in deploy/`);
     // package.json: starts the server, migrates, the app's own packages plus kreftjs, no dev tools
     const pkg = JSON.parse(fs.readFileSync(path.join(dep, 'package.json'), 'utf8'));
-    assert.equal(pkg.scripts.start, 'kreft serve public');
+    assert.equal(pkg.scripts.start, 'node server.js');
+    assert.equal(pkg.main, 'server.js');
+    assert.equal(pkg.scripts.serve, 'kreft serve public');
     assert.equal(pkg.scripts.migrate, 'kreft migrate');
     assert.equal(pkg.dependencies.dayjs, '^1.11.0');
     assert.equal(pkg.dependencies.kreftjs, require('../package.json').version);
@@ -129,4 +132,279 @@ test('the message for a missing database driver names the package to install (my
   try {
     await assert.rejects(connect('mysql://u:p@127.0.0.1:1/x', { root: dir }), (e) => /npm install mysql2\n/.test(e.message) && !/mysql2\/promise/.test(e.message));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ------------------------------------------------------------------ the production server (bin/production.js) */
+const prod = require('../bin/production.js');
+const KEY = 'base64:' + Buffer.alloc(32, 7).toString('base64');
+
+function backendDir({ migrations = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-prod-'));
+  w(path.join(dir, 'backend', 'routes', 'api.js'), '');
+  if (migrations) w(path.join(dir, 'backend', 'database', 'migrations', '0001_x.js'), 'module.exports = { up() {}, down() {} }\n');
+  return dir;
+}
+const check = (dir, env, more = {}) => prod.inspect({ project: dir, backendDir: path.join(dir, 'backend'), hasBackend: true, dbRoot: dir, dbUrl: env.DATABASE_URL || null, env, ...more });
+
+test('the start-up check lists every missing setting at once', () => {
+  const dir = backendDir();
+  try {
+    const r = check(dir, {});
+    assert.equal(r.errors.length, 3, r.errors.join('\n'));
+    assert.match(r.errors.join('\n'), /APP_KEY is not set[\s\S]*APP_URL is not set[\s\S]*DATABASE_URL is not set, and the app has migrations/);
+    // one message, every problem in it, no values
+    const text = prod.report(r, { envFile: '.env' });
+    assert.match(text, /Kreft can not start: 3 settings are missing or wrong/);
+    // a short key, an address that is not one, a database Kreft does not know
+    const bad = check(dir, { APP_KEY: 'short', APP_URL: 'not a url', DATABASE_URL: 'oracle://x' });
+    assert.match(bad.errors.join('\n'), /APP_KEY is too short \(5 bytes/);
+    assert.match(bad.errors.join('\n'), /APP_URL is not a web address/);
+    assert.match(bad.errors.join('\n'), /DATABASE_URL is not an address Kreft knows/);
+    assert.ok(!bad.errors.join('\n').includes('oracle://x'), 'the value is never repeated');
+    // all good: no errors; localhost and APP_DEBUG are warnings
+    const ok = check(dir, { APP_KEY: KEY, APP_URL: 'http://localhost:8000', DATABASE_URL: 'sqlite:backend/database/app.db', APP_DEBUG: 'true' });
+    assert.deepEqual(ok.errors, []);
+    assert.match(ok.warnings.join('\n'), /points at this computer/);
+    assert.match(ok.warnings.join('\n'), /APP_DEBUG=true/);
+    // a 24-byte key works but is a warning
+    assert.match(check(dir, { APP_KEY: 'x'.repeat(24), APP_URL: 'https://shop.test', DATABASE_URL: 'sqlite:db.db' }).warnings.join('\n'), /APP_KEY has 24 bytes/);
+    // no migrations: no database needed
+    fs.rmSync(path.join(dir, 'backend', 'database'), { recursive: true, force: true });
+    assert.deepEqual(check(dir, { APP_KEY: KEY, APP_URL: 'https://shop.test' }).errors, []);
+    // a site without a backend needs nothing
+    assert.deepEqual(prod.inspect({ project: dir, hasBackend: false, env: {} }).errors, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a MySQL or PostgreSQL DATABASE_URL without its driver says which package to install', () => {
+  const dir = backendDir();
+  const has = (name) => { try { require.resolve(name, { paths: [dir, process.cwd(), path.join(ROOT, 'bin')] }); return true; } catch (_) { return false; } };
+  try {
+    const env = { APP_KEY: KEY, APP_URL: 'https://shop.test' };
+    if (!has('mysql2')) assert.match(check(dir, { ...env, DATABASE_URL: 'mysql://u:p@db/shop' }).errors.join('\n'), /driver is not installed\. Run: npm install mysql2$/);
+    if (!has('pg')) assert.match(check(dir, { ...env, DATABASE_URL: 'postgres://u:p@db/shop' }).errors.join('\n'), /npm install pg$/);
+    // installed in the app's node_modules: found there
+    w(path.join(dir, 'node_modules', 'mysql2', 'package.json'), '{"name":"mysql2","version":"3.11.0","main":"index.js"}');
+    w(path.join(dir, 'node_modules', 'mysql2', 'index.js'), '');
+    assert.deepEqual(check(dir, { ...env, DATABASE_URL: 'mysql://u:p@db/shop' }).errors, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('startupCheck exits 1 with the message and writes it to storage/logs/startup.log; KREFT_ENV_CHECK=off skips it', () => {
+  const dir = backendDir();
+  const lines = [];
+  const log = { error: (t) => lines.push(t), warn: (t) => lines.push(t) };
+  let code = null;
+  const saved = { ...process.env };
+  try {
+    for (const k of ['APP_KEY', 'APP_URL', 'KREFT_ENV_CHECK']) delete process.env[k];
+    const opts = { project: dir, backendDir: path.join(dir, 'backend'), hasBackend: true, dbUrl: null, dbRoot: dir };
+    assert.equal(prod.startupCheck(opts, { exit: (c) => { code = c; }, log }), false);
+    assert.equal(code, 1);
+    assert.match(lines.join('\n'), /APP_KEY is not set/);
+    assert.match(fs.readFileSync(path.join(dir, 'backend', 'storage', 'logs', 'startup.log'), 'utf8'), /APP_URL is not set/);
+    process.env.KREFT_ENV_CHECK = 'off';
+    code = null;
+    assert.equal(prod.startupCheck(opts, { exit: (c) => { code = c; }, log }), true);
+    assert.equal(code, null);
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('GET /up answers { status, version, database }, 503 when the database fails; HEALTH_PATH moves or turns it off', async () => {
+  const call = async (handler, url, method = 'GET') => {
+    const res = { status: 0, headers: null, body: '', writeHead(s, h) { this.status = s; this.headers = h; }, end(b) { this.body = b || ''; } };
+    const answered = await handler({ method, url }, res, url);
+    return { answered, ...res, json: res.body ? JSON.parse(res.body) : null };
+  };
+  const saved = process.env.HEALTH_PATH;
+  try {
+    delete process.env.HEALTH_PATH;
+    const up = prod.healthCheck({ db: { query: async () => [{ 1: 1 }] }, version: '1.2.3' });
+    assert.equal(up.path, '/up');
+    const r = await call(up, '/up');
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { status: 'ok', version: '1.2.3', database: 'ok' });
+    assert.equal(r.headers['Cache-Control'], 'no-store');
+    assert.equal((await call(up, '/other')).answered, false);
+    assert.equal((await call(up, '/up', 'POST')).status, 405);
+    const down = await call(prod.healthCheck({ db: { query: async () => { throw new Error('ECONNREFUSED secret-host'); } }, version: '1' }), '/up');
+    assert.equal(down.status, 503);
+    assert.deepEqual(down.json, { status: 'error', version: '1', database: 'error' });
+    assert.ok(!down.body.includes('secret-host'), 'no error text in the answer');
+    assert.equal((await call(prod.healthCheck({ db: null }), '/up')).json.database, 'none');
+    process.env.HEALTH_PATH = 'healthz/';
+    assert.equal(prod.healthCheck({ db: null }).path, '/healthz');
+    process.env.HEALTH_PATH = 'off';
+    assert.equal(prod.healthCheck({ db: null }), null);
+  } finally { if (saved === undefined) delete process.env.HEALTH_PATH; else process.env.HEALTH_PATH = saved; }
+});
+
+/* ------------------------------------------------------------------ deploy/.htaccess */
+// The rules, read the way Apache reads them in deploy/ (per-folder: the path without the leading /), with JavaScript
+// regular expressions (the patterns use nothing PCRE and JavaScript read differently). Checked against a real Apache 2.4 too.
+function apache(htaccess) {
+  const files = new RegExp(htaccess.match(/<FilesMatch "([^"]+)">/)[1]);
+  const rules = [...htaccess.matchAll(/^\s*RewriteRule (\S+) (\S+) \[([^\]]+)\]/gm)].map(([, pat, to, flags]) => ({ re: new RegExp(pat, /NC/.test(flags) ? 'i' : ''), to, flags }));
+  const alias = new RegExp(htaccess.match(/RedirectMatch 403 (\S+)/)[1]);
+  return (url) => {
+    if (alias.test(url)) return 403;
+    const rel = url.replace(/^\//, '');
+    for (const r of rules) {
+      if (!r.re.test(rel)) continue;
+      if (/F/.test(r.flags)) return 403;
+      if (r.to === '-') return 'public/.htaccess';
+      return files.test(path.posix.basename(r.to.replace('$1', rel))) ? 403 : r.to.replace('$1', rel);
+    }
+    return files.test(path.posix.basename(rel)) ? 403 : rel;
+  };
+}
+
+test('deploy/.htaccess serves the site from public/ and refuses the server files (Apache 2.2 and 2.4)', () => {
+  const { rootHtaccess } = require('../bin/deploy.js');
+  const text = rootHtaccess(['index.html', 'app.js', '.htaccess']);
+  // both kinds of Apache: 2.4 (Require) and 2.2 (Order / Deny)
+  assert.match(text, /<IfModule mod_authz_core\.c>\s+Require all denied\s+<\/IfModule>\s+<IfModule !mod_authz_core\.c>\s+Order allow,deny\s+Deny from all/);
+  assert.doesNotMatch(text, /\[[^\]]*END/, 'no [END] flag: Apache 2.2 does not know it');
+  const route = apache(text);
+  for (const url of ['/backend/routes/api.js', '/backend/', '/Backend/.env', '/lang/ar.json', '/node_modules/kreftjs/package.json', '/server/x.js',
+    '/package.json', '/package-lock.json', '/README.md', '/server.js', '/ecosystem.config.cjs', '/Dockerfile', '/.env', '/.env.example',
+    '/.env.production', '/.htaccess', '/.kreft-deploy', '/.dockerignore', '/.git/config', '/kreftjs.config.json']) {
+    assert.equal(route(url), 403, `${url} is refused`);
+  }
+  assert.equal(route('/'), 'public/');
+  assert.equal(route('/about'), 'public/about');
+  assert.equal(route('/app.js'), 'public/app.js');
+  assert.equal(route('/.well-known/acme-challenge/x'), 'public/.well-known/acme-challenge/x');
+  assert.equal(route('/public/index.html'), 'public/.htaccess', 'already in public/: its own rules take over');
+  // a page folder of the site with the same name as a server folder is served from public/
+  const withLang = rootHtaccess(['index.html', 'lang']);
+  assert.equal(apache(withLang)('/lang/ar.json'), 'public/lang/ar.json');
+  assert.equal(apache(withLang)('/backend/x'), 403);
+  // backend/, lang/ and server/ refuse everything on their own, even without mod_rewrite
+  const dir = project();
+  try {
+    assert.equal(build(dir).status, 0);
+    for (const d of ['backend', 'lang']) assert.match(fs.readFileSync(path.join(dir, 'deploy', d, '.htaccess'), 'utf8'), /Require all denied[\s\S]*Deny from all/);
+    assert.match(fs.readFileSync(path.join(dir, 'deploy', '.htaccess'), 'utf8'), /RewriteRule \^\(\.\*\)\$ public\/\$1 \[L\]/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Dockerfile, .dockerignore and the pm2 file run the web, the queue worker and the scheduler', () => {
+  const dir = project();
+  try {
+    assert.equal(build(dir).status, 0);
+    const dep = path.join(dir, 'deploy');
+    const docker = fs.readFileSync(path.join(dep, 'Dockerfile'), 'utf8');
+    assert.match(docker, /^FROM node:22/m);
+    assert.match(docker, /npm install --omit=dev/);
+    assert.match(docker, /HEALTHCHECK[\s\S]*\/up/);
+    assert.match(docker, /CMD \["node", "server\.js"\]/);
+    assert.match(docker, /^USER node$/m);
+    assert.match(fs.readFileSync(path.join(dep, '.dockerignore'), 'utf8'), /^\.env$/m);
+    const pm2 = require(path.join(dep, 'ecosystem.config.cjs'));
+    const [web, queue, scheduler] = pm2.apps;
+    assert.equal(web.script, 'server.js');
+    assert.equal(fs.realpathSync(web.cwd), fs.realpathSync(dep));
+    assert.equal(web.env.QUEUE_WORKER, 'off');
+    assert.equal(web.env.SCHEDULER, 'off');
+    assert.match(queue.args, /^queue:work/);
+    assert.equal(scheduler.args, 'schedule:work');
+    assert.match(queue.script, /kreftjs\.js$/);
+    const readme = fs.readFileSync(path.join(dep, 'README.md'), 'utf8');
+    for (const host of ['Setup Node.js App', 'GoDaddy', 'Hostinger', 'pm2', 'Docker', 'Not on a static host', 'NAME=value']) assert.ok(readme.includes(host), `README: ${host}`);
+    // an ES module project gets an ES module server.js
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ ...pkg, type: 'module' }));
+    assert.equal(build(dir).status, 0);
+    const esm = fs.readFileSync(path.join(dep, 'server.js'), 'utf8');
+    assert.match(esm, /^import path from 'node:path';/m);
+    assert.equal(spawnSync(process.execPath, ['--check', path.join(dep, 'server.js')]).status, 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+/* ------------------------------------------------------------------ end to end: deploy/ copied to a server folder */
+const net = require('node:net');
+const http = require('node:http');
+const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
+const get = (port, url, headers = {}) => new Promise((ok, fail) => http.get({ port, host: '127.0.0.1', path: url, headers }, (res) => {
+  let body = ''; res.on('data', (d) => (body += d)); res.on('end', () => ok({ status: res.statusCode, headers: res.headers, body }));
+}).on('error', fail));
+// the server folder: deploy/ with node_modules/kreftjs linked to this repository (instead of npm install)
+function serverFolder() {
+  const dir = project();
+  assert.equal(build(dir).status, 0);
+  const srv = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-srv-'));
+  fs.cpSync(path.join(dir, 'deploy'), srv, { recursive: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(path.join(srv, 'node_modules'));
+  fs.symlinkSync(ROOT, path.join(srv, 'node_modules', 'kreftjs'), 'junction');
+  return srv;
+}
+// some sandboxes forbid connections to 127.0.0.1: the servers can not be reached there
+const canLoopback = spawnSync(process.execPath, ['-e', "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{const c=require('net').connect(s.address().port,'127.0.0.1',()=>{c.end();s.close();process.exit(0)});c.on('error',()=>process.exit(1))});s.on('error',()=>process.exit(1))"]).status === 0;
+const cleanEnv = () => { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(APP_|DATABASE_URL|PORT|HOST|KREFT_|HEALTH_PATH|QUEUE_|SCHEDULER|NODE_ENV)/.test(k)) delete e[k]; return e; };
+
+test('node server.js: refuses to start with every missing setting, then starts from any folder with .env, migrates and answers /up', { skip: !canLoopback && 'loopback network connection is restricted' }, async () => {
+  const srv = serverFolder();
+  const elsewhere = os.tmpdir();
+  let child;
+  try {
+    // nothing set: exit 1, one message with every problem (not a crash loop on the first request)
+    const r = spawnSync(process.execPath, [path.join(srv, 'server.js')], { cwd: elsewhere, encoding: 'utf8', env: { ...cleanEnv(), PORT: '1' }, timeout: 20000 });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stderr, /Kreft can not start: 3 settings are missing or wrong[\s\S]*APP_KEY[\s\S]*APP_URL[\s\S]*DATABASE_URL/);
+    assert.match(fs.readFileSync(path.join(srv, 'backend', 'storage', 'logs', 'startup.log'), 'utf8'), /APP_KEY is not set/);
+    // kreft deploy:check says the same, without starting
+    const c = spawnSync(process.execPath, [CLI, 'deploy:check', srv], { cwd: elsewhere, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(c.status, 1, c.stdout + c.stderr);
+    assert.match(c.stdout, /The server needs:[\s\S]*Node\.js 22\.5[\s\S]*APP_KEY[\s\S]*write access to backend\/storage/);
+    assert.match(c.stdout, /The server would not start/);
+
+    // .env filled in: PORT and HOST from it, migrations at start, /up over plain HTTP even with an https APP_URL
+    const port = await freePort();
+    fs.writeFileSync(path.join(srv, '.env'), `APP_ENV=production\nAPP_DEBUG=false\nAPP_KEY=${KEY}\nAPP_URL=https://shop.test\nDATABASE_URL=sqlite:backend/database/app.db\nKREFT_MIGRATE_ON_START=true\nPORT=${port}\nHOST=127.0.0.1\nKREFT_SSR=off\n`);
+    const ok = spawnSync(process.execPath, [CLI, 'deploy:check', '--json'], { cwd: srv, encoding: 'utf8', env: cleanEnv() });
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.deepEqual(JSON.parse(ok.stdout).errors, []);
+    // started the way Passenger (cPanel) does: require() of the start file, from another folder
+    let out = '';
+    child = spawn(process.execPath, ['-e', `require(${JSON.stringify(path.join(srv, 'server.js'))})`], { cwd: elsewhere, env: cleanEnv() });
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    let up = null;
+    for (let i = 0; i < 100 && !up; i++) { try { up = await get(port, '/up'); } catch (_) { await new Promise((k) => setTimeout(k, 100)); } }
+    assert.ok(up, 'the server did not start: ' + out);
+    assert.equal(up.status, 200);
+    assert.deepEqual(JSON.parse(up.body), { status: 'ok', version: '1.2.3', database: 'ok' });
+    assert.match(out, /migrated\s+0001_create_products\.js/);
+    assert.ok(fs.existsSync(path.join(srv, 'backend', 'database', 'app.db')), 'the SQLite file is in deploy/backend/database');
+    // the rest still goes to HTTPS, and the server code is not reachable
+    assert.equal((await get(port, '/')).status, 301);
+    const page = await get(port, '/', { 'X-Forwarded-Proto': 'https' });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /<div id="app">/);
+    assert.equal((await get(port, '/backend/routes/api.js', { 'X-Forwarded-Proto': 'https' })).status, 404);
+    assert.equal((await get(port, '/.env', { 'X-Forwarded-Proto': 'https' })).status, 404);
+    assert.equal((await get(port, '/server.js', { 'X-Forwarded-Proto': 'https' })).status, 404);
+    const api = await get(port, '/api/hello', { 'X-Forwarded-Proto': 'https', Accept: 'application/json' });
+    assert.equal(api.status, 200, api.body);
+    assert.deepEqual(JSON.parse(api.body), { hi: 1 });
+  } finally {
+    if (child) child.kill();
+    fs.rmSync(srv, { recursive: true, force: true });
+  }
+});
+
+test('server.js without npm install says to install, instead of a stack trace', () => {
+  const srv = serverFolder();
+  try {
+    fs.rmSync(path.join(srv, 'node_modules'), { recursive: true, force: true });
+    const r = spawnSync(process.execPath, [path.join(srv, 'server.js')], { cwd: os.tmpdir(), encoding: 'utf8', env: cleanEnv() });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /The kreftjs package is not installed[\s\S]*npm install --omit=dev/);
+  } finally { fs.rmSync(srv, { recursive: true, force: true }); }
 });

@@ -96,7 +96,7 @@ for (const command of ['dev', 'serve']) test(`server (kreftjs ${command}): pages
     '/posts/:slug': async ({ slug }) => slug === 'missing' ? null : { title: 'Post ' + slug, description: 'About "' + slug + '"', schema: { name: '</script>' } },
   }\n`);
   const port = await freePort();
-  const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin/kreftjs.js'), command, path.join(tmp, 'frontend'), '--backend', path.join(tmp, 'backend'), '--port', String(port), ...(command === 'dev' ? ['--no-hot'] : [])], { cwd: tmp, stdio: 'ignore', env: { ...process.env, ...(command === 'serve' ? { APP_ENV: 'production', APP_KEY: 'base64:' + Buffer.alloc(32, 7).toString('base64') } : {}) } });
+  const child = spawn(process.execPath, [path.join(__dirname, '..', 'bin/kreftjs.js'), command, path.join(tmp, 'frontend'), '--backend', path.join(tmp, 'backend'), '--port', String(port), ...(command === 'dev' ? ['--no-hot'] : [])], { cwd: tmp, stdio: 'ignore', env: { ...process.env, ...(command === 'serve' ? { APP_ENV: 'production', APP_KEY: 'base64:' + Buffer.alloc(32, 7).toString('base64'), APP_URL: 'http://shop.test' } : {}) } });
   try {
     let up = false;
     for (let i = 0; i < 60 && !up; i++) { try { await get(port, '/'); up = true; } catch (_) { await new Promise((ok) => setTimeout(ok, 100)); } }
