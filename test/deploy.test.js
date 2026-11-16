@@ -70,6 +70,8 @@ test('deploy/: public/ + backend/ in their own folders, package.json and .env.ex
     assert.equal(pkg.scripts.migrate, 'kreft migrate');
     assert.equal(pkg.dependencies.dayjs, '^1.11.0');
     assert.equal(pkg.dependencies.kreftjs, require('../package.json').version);
+    // DATABASE_URL is MySQL: its driver is a dependency, or the server stops with "install its driver"
+    assert.match(pkg.dependencies.mysql2, /^\^\d+\./);
     assert.equal(pkg.devDependencies, undefined);
     assert.equal(pkg.version, '1.2.3');
     // .env.example made from .env: the names, with only safe values
@@ -115,5 +117,16 @@ test('a site without a backend gets only dist/', () => {
     const r = build(dir);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.ok(!fs.existsSync(path.join(dir, 'deploy')));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the message for a missing database driver names the package to install (mysql2, not mysql2/promise)', async () => {
+  let installed = true;
+  try { require.resolve('mysql2/promise'); } catch (_) { installed = false; }
+  if (installed) return; // the driver is installed here: nothing to report
+  const { connect } = require('../bin/db.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-driver-'));
+  try {
+    await assert.rejects(connect('mysql://u:p@127.0.0.1:1/x', { root: dir }), (e) => /npm install mysql2\n/.test(e.message) && !/mysql2\/promise/.test(e.message));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

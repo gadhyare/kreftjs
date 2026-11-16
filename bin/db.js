@@ -33,7 +33,11 @@ function parseUrl(url) {
 function driver(name, root) {
   const paths = [root || process.cwd(), process.cwd(), __dirname];
   try { return require(require.resolve(name, { paths })); }
-  catch (_) { throw new Error(`To use this database, install its driver in your project:\n\n    kreft add ${name}\n`); }
+  catch (_) {
+    // 'mysql2/promise' is a file of the mysql2 package: the package is what gets installed
+    const pkg = name.startsWith('@') ? name.split('/').slice(0, 2).join('/') : name.split('/')[0];
+    throw new Error(`To use this database, install its driver in your project:\n\n    npm install ${pkg}\n`);
+  }
 }
 
 const TEXT = /char|text|clob|string|uuid|enum|json/i;

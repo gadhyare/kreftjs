@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.47-beta (unreleased)
+
+- `deploy/package.json` lists the database driver your `DATABASE_URL` needs (`mysql2` for MySQL / MariaDB, `pg` for PostgreSQL, at the version your project uses). On a Node.js host (GoDaddy, Hostinger, a VPS) the app stopped at start with "install its driver" when the driver was only installed on your computer.
+- The message for a missing database driver names the package to install: `npm install mysql2`, not `kreft add mysql2/promise`.
+
 ## 0.0.46-beta
 
 - `kreft build` in a project with a backend also writes `deploy/`: the whole app ready to upload to a Node.js host, in the same folders as the project (like a Laravel app) instead of one file: `public/` (the built site), `backend/` (app, routes, config, migrations… as they are, with empty `storage/` folders), `lang/`, a `package.json` (`npm start` = `kreft serve public`, `npm run migrate`, your packages + kreftjs), `.env.example` and a README. Your `.env`, `node_modules`, the local database, storage contents, keys and hidden files never go in. `dist/` is still written as before; `--no-deploy` skips the new folder, and the desktop and phone builds skip it by themselves.

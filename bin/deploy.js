@@ -62,11 +62,29 @@ function envExample(project) {
   return text;
 }
 
+const DRIVERS = { mysql: { name: 'mysql2', version: '^3.11.0' }, postgres: { name: 'pg', version: '^8.13.0' } };
+function driversFor(project) {
+  let url = process.env.DATABASE_URL || '';
+  for (const f of ['.env', '.env.example']) {
+    if (url) break;
+    try { const m = fs.readFileSync(path.join(project, f), 'utf8').match(/^\s*DATABASE_URL\s*=\s*["']?([^"'\s#]+)/m); if (m) url = m[1]; } catch (_) {}
+  }
+  const kind = /^mysql|^mariadb/i.test(url) ? 'mysql' : /^postgres/i.test(url) ? 'postgres' : null;
+  if (!kind) return [];
+  const d = { ...DRIVERS[kind] };
+  // the version this project already uses, when it has one installed
+  try { d.version = '^' + JSON.parse(fs.readFileSync(path.join(project, 'node_modules', d.name, 'package.json'), 'utf8')).version; } catch (_) {}
+  return [d];
+}
+
 function packageJson(project, kreftVersion) {
   let own = {};
   try { own = JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8')); } catch (_) {}
   const deps = { ...(own.dependencies || {}) };
   if (!deps.kreftjs) deps.kreftjs = kreftVersion; // the kreft command on the server
+  // the database driver DATABASE_URL needs (mysql2 / pg): it may only be on this computer (installed globally,
+  // or next to kreft), and the server would stop with "install its driver"
+  for (const d of driversFor(project)) if (!deps[d.name]) deps[d.name] = d.version;
   const pkg = {
     name: own.name || path.basename(project),
     version: own.version || '0.1.0',
