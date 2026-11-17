@@ -246,6 +246,24 @@ action copy() {
       </div>
       <p>Then <code>cd my-app</code> and <code>npm run dev</code>. Coming from Vue? The <kreft-link to="/docs">docs</kreft-link> have a table with the Kreft name for every Vue feature.</p>
     </section>
+
+    <!-- Who made it: the author, with links people (and search engines) can follow to the same person -->
+    <section class="creator" aria-labelledby="creator-title">
+      <h2 id="creator-title">Created by</h2>
+      <div class="creator-card">
+        <a class="creator-avatar" href="https://github.com/gadhyare" target="_blank" rel="me noopener" aria-hidden="true" tabindex="-1">MH</a>
+        <div class="creator-body">
+          <p class="creator-name"><a href="https://github.com/gadhyare" target="_blank" rel="me noopener">Mohamoud Hussen Abdi</a></p>
+          <p class="creator-aka">Also known as Maxamuud Xuseen and Maxamuud Cabdiraxmaan</p>
+          <p class="creator-text">KreftJS is designed and built by Mohamoud Hussen Abdi, with Claude AI.</p>
+          <ul class="creator-links">
+            <li><a href="https://github.com/gadhyare" target="_blank" rel="me noopener">GitHub @gadhyare</a></li>
+            <li><a href="https://github.com/gadhyare/kreftjs" target="_blank" rel="noopener">Source code</a></li>
+            <li><a href="https://www.npmjs.com/package/kreftjs" target="_blank" rel="noopener">npm: kreftjs</a></li>
+          </ul>
+        </div>
+      </div>
+    </section>
   </div>
 </view>
 
@@ -649,8 +667,8 @@ action copy() {
 
 /* Subsections */
 section + section { border-top: 1px solid var(--border); }
-.language, .inside, .begin { padding: 56px 0; }
-.language h2, .inside h2, .begin h2 { font-size: 24px; letter-spacing: -0.03em; margin: 0 0 24px; color: var(--foreground); }
+.language, .inside, .begin, .creator { padding: 56px 0; }
+.language h2, .inside h2, .begin h2, .creator h2 { font-size: 24px; letter-spacing: -0.03em; margin: 0 0 24px; color: var(--foreground); }
 dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; margin: 0; border-top: 1px solid var(--border); }
 dl div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); align-items: baseline; }
 dt a { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--foreground); text-decoration: none; }
@@ -667,6 +685,18 @@ dd { margin: 0; color: var(--muted); }
 .term code::before { content: '$ '; color: var(--muted); }
 .term button { background: var(--primary); color: var(--primary-foreground); border: none; padding: 6px 12px; border-radius: 4px; font-size: 12px; cursor: pointer; }
 .begin p { color: var(--muted); max-width: 40em; }
+.creator-card { display: flex; gap: 20px; align-items: flex-start; padding: 24px; border: 1px solid var(--border); border-radius: 14px; background: var(--card, transparent); max-width: 720px; }
+.creator-avatar { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground, #fff); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; text-decoration: none; }
+.creator-body { min-width: 0; }
+.creator-body p { margin: 0; }
+.creator-name { font-size: 18px; font-weight: 600; }
+.creator-name a { color: var(--foreground); text-decoration: none; }
+.creator-name a:hover { text-decoration: underline; }
+.creator-aka { color: var(--muted); font-size: 13px; margin-top: 2px !important; }
+.creator-text { color: var(--muted); margin-top: 12px !important; max-width: 40em; }
+.creator-links { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; padding: 0; }
+.creator-links a { color: var(--foreground); font-weight: 500; font-size: 14px; text-decoration: none; }
+.creator-links a:hover { text-decoration: underline; }
 
 @media (max-width: 1100px) {
   .hero-grid { gap: 32px; }
@@ -704,8 +734,8 @@ dd { margin: 0; color: var(--muted); }
   .floating-preview { padding: 14px; border-radius: 14px; }
   .preview-name { font-size: 17px; }
   .preview-metrics { display: none; }
-  .language, .inside, .begin { padding: 28px 0; }
-  .language h2, .inside h2, .begin h2 { font-size: 19px; margin-bottom: 14px; }
+  .language, .inside, .begin, .creator { padding: 28px 0; }
+  .language h2, .inside h2, .begin h2, .creator h2 { font-size: 19px; margin-bottom: 14px; }
   /* the 12 words and the 9 parts in two columns, not one long list */
   dl { grid-template-columns: 1fr 1fr; column-gap: 16px; font-size: 13px; }
   dl div { grid-template-columns: 1fr; gap: 1px; padding: 8px 0; }
@@ -717,6 +747,9 @@ dd { margin: 0; color: var(--muted); }
   .term { max-width: 100%; }
   .term code { min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 12.5px; }
   .begin p { font-size: 13px; }
+  .creator-card { padding: 16px; gap: 14px; }
+  .creator-avatar { width: 44px; height: 44px; font-size: 15px; }
+  .creator-name { font-size: 16px; }
   .site-foot { flex-wrap: wrap; gap: 6px 14px; padding-top: 16px; font-size: 12px; }
 }
 @media (max-width: 380px) {
