@@ -7,7 +7,7 @@ Welcome to your **Kreft** full-stack application.
 ```bash
 npm run dev       # Start dev server with hot-reload + backend API (http://localhost:8000)
 npm run build     # Compile minified production assets into dist/, and the app ready to upload into deploy/
-npm start         # Run the production server that npm run build wrote (deploy/server.js)
+npm start         # Run the production server: the built dist/ and the backend API (server.js)
 npm test          # Run backend & frontend test suites
 ```
 

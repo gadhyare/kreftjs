@@ -40,7 +40,7 @@ test('server.js before a build says to run npm run build, instead of a stack tra
   const { app } = newApp(t);
   const r = spawnSync(process.execPath, [path.join(app, 'server.js')], { cwd: os.tmpdir(), encoding: 'utf8' });
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /deploy\/server\.js is missing: run `npm run build` first/);
+  assert.match(r.stderr, /dist\/ is missing: run `npm run build` first/);
 });
 
 const freePort = () => new Promise((ok) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
@@ -50,7 +50,7 @@ const get = (port, url) => new Promise((ok, fail) => http.get({ port, host: '127
 const canLoopback = spawnSync(process.execPath, ['-e', "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{const c=require('net').connect(s.address().port,'127.0.0.1',()=>{c.end();s.close();process.exit(0)});c.on('error',()=>process.exit(1))});s.on('error',()=>process.exit(1))"]).status === 0;
 const cleanEnv = () => { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^(APP_|DATABASE_URL|PORT|HOST|KREFT_|HEALTH_PATH|QUEUE_|SCHEDULER|NODE_ENV)/.test(k)) delete e[k]; return e; };
 
-test('the host flow: build in the project, then the project\'s server.js runs the production server', { skip: !canLoopback && 'loopback network connection is restricted' }, async (t) => {
+test('the host flow: build in the project, then server.js serves dist/ and the API, and a new build keeps the database and uploads', { skip: !canLoopback && 'loopback network connection is restricted' }, async (t) => {
   const { app } = newApp(t);
   // npm install, without the network: kreftjs from this repository
   fs.mkdirSync(path.join(app, 'node_modules'));
@@ -58,7 +58,7 @@ test('the host flow: build in the project, then the project\'s server.js runs th
   fs.rmSync(path.join(app, '.env')); // a host has its settings in the environment, not in an uploaded .env
   const b = spawnSync(process.execPath, [KREFT, 'build'], { cwd: app, encoding: 'utf8' });
   assert.equal(b.status, 0, b.stdout + b.stderr);
-  assert.ok(fs.existsSync(path.join(app, 'deploy', 'server.js')));
+  assert.ok(fs.existsSync(path.join(app, 'dist', 'index.html')));
 
   const port = await freePort();
   const env = { ...cleanEnv(), APP_ENV: 'production', APP_DEBUG: 'false', APP_KEY: 'base64:' + Buffer.alloc(32, 7).toString('base64'),
@@ -76,4 +76,18 @@ test('the host flow: build in the project, then the project\'s server.js runs th
   assert.match(out, /PRODUCTION/, 'the production server, not kreft dev');
   assert.doesNotMatch(out, /test@example\.com/, 'no demo login is seeded');
   assert.equal((await get(port, '/')).status, 200);
+  for (const secret of ['/backend/routes/api.js', '/.env', '/server.js', '/package.json']) assert.equal((await get(port, secret)).status, 404, secret);
+  child.kill();
+  await new Promise((k) => child.once('exit', k));
+
+  // the live data is in the project's backend/, not in deploy/: building again (a redeploy) keeps it
+  const db = path.join(app, 'backend', 'database', 'app.db');
+  const upload = path.join(app, 'backend', 'storage', 'app', 'public', 'avatar.png');
+  assert.ok(fs.existsSync(db), 'the SQLite database is in backend/database');
+  fs.mkdirSync(path.dirname(upload), { recursive: true });
+  fs.writeFileSync(upload, 'x');
+  const again = spawnSync(process.execPath, [KREFT, 'build'], { cwd: app, encoding: 'utf8' });
+  assert.equal(again.status, 0, again.stdout + again.stderr);
+  assert.ok(fs.existsSync(db), 'a build keeps the database');
+  assert.ok(fs.existsSync(upload), 'a build keeps the uploads');
 });

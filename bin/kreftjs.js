@@ -337,7 +337,8 @@ async function createProject(args) {
   const projectName = path.basename(target).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
   // A Node.js host that builds the project itself (Hostinger "Node.js app", Vercel-like importers) runs npm install,
   // npm run build and npm start: kreftjs must be a dependency (else "kreft: command not found"), and start must be the
-  // production server that the build writes to deploy/, never `kreft dev --seed` (the dev server, with the demo login)
+  // production server (server.js: kreft serve dist, with the data in backend/), never `kreft dev --seed` (the dev server,
+  // with the demo login). Not deploy/server.js: deploy/ is deleted on every build, with a database or uploads inside it
   const projectPkg = {
     name: projectName,
     version: '0.1.0',
