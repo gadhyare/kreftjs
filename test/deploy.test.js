@@ -408,3 +408,47 @@ test('server.js without npm install says to install, instead of a stack trace', 
     assert.match(r.stderr, /The kreftjs package is not installed[\s\S]*npm install --omit=dev/);
   } finally { fs.rmSync(srv, { recursive: true, force: true }); }
 });
+
+/* ------------------------------------------------------------------ a new build keeps the app's settings and data */
+test('building again keeps .env, the databases, backend/storage/, node_modules/, .well-known and the storage link; the code is replaced', () => {
+  const dir = project();
+  try {
+    assert.equal(build(dir).status, 0);
+    const dep = path.join(dir, 'deploy');
+    // what a live app and its host wrote into deploy/
+    const live = {
+      '.env': 'APP_KEY=base64:server-key\nDATABASE_URL=sqlite:backend/database/app.db\n',
+      '.env.production': 'APP_URL=https://shop.test\n',
+      'backend/database/app.db': 'live-db', 'backend/database/app.db-wal': 'wal',
+      'data/other.sqlite': 'elsewhere',
+      'backend/storage/app/public/avatars/1.png': 'photo', 'backend/storage/framework/sessions/abc': 'session',
+      'backend/storage/logs/kreft.log': 'log',
+      'node_modules/kreftjs/package.json': '{"name":"kreftjs"}',
+      'public/.well-known/acme-challenge/token': 'ssl',
+    };
+    for (const [rel, text] of Object.entries(live)) w(path.join(dep, rel), text);
+    fs.symlinkSync(path.join(dep, 'backend', 'storage', 'app', 'public'), path.join(dep, 'public', 'storage'), 'junction');
+    // build output that must go: an old page, an edited copy of the code, a stale file
+    w(path.join(dep, 'public', 'old-page', 'index.html'), 'old');
+    w(path.join(dep, 'backend', 'routes', 'api.js'), '// edited on the server');
+    w(path.join(dep, 'backend', 'routes', 'removed.js'), '// no longer in the project');
+
+    const r = build(dir);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    for (const [rel, text] of Object.entries(live)) assert.equal(fs.readFileSync(path.join(dep, rel), 'utf8'), text, rel + ' is kept as it was');
+    assert.ok(fs.lstatSync(path.join(dep, 'public', 'storage')).isSymbolicLink(), 'the storage link is kept');
+    assert.match(r.stdout, /Kept:.*\.env.*backend\/database\/app\.db.*backend\/storage/);
+
+    assert.ok(!fs.existsSync(path.join(dep, 'public', 'old-page')), 'a page that is gone is removed');
+    assert.ok(!fs.existsSync(path.join(dep, 'backend', 'routes', 'removed.js')), 'a file that is gone is removed');
+    assert.equal(fs.readFileSync(path.join(dep, 'backend', 'routes', 'api.js'), 'utf8'), fs.readFileSync(path.join(dir, 'backend', 'routes', 'api.js'), 'utf8'), 'the code is the new build');
+    assert.ok(fs.existsSync(path.join(dep, '.env.example')) && fs.existsSync(path.join(dep, 'server.js')), 'the build files are written again');
+    assert.doesNotMatch(fs.readFileSync(path.join(dep, '.env.example'), 'utf8'), /server-key/, '.env.example is the project\'s, not the server .env');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('keptOnRebuild: settings and data are kept, build output is not', () => {
+  const { keptOnRebuild } = require('../bin/deploy.js');
+  for (const rel of ['.env', '.env.production', 'backend/storage', 'node_modules', 'public/.well-known', 'public/storage', 'backend/database/app.db', 'backend/database/app.db-shm', 'app.sqlite3']) assert.ok(keptOnRebuild(rel, false), rel);
+  for (const rel of ['.env.example', 'server.js', 'package.json', 'backend/routes/api.js', 'backend/database/migrations', 'public/index.html', 'public/app.db', '.htaccess']) assert.ok(!keptOnRebuild(rel, rel.endsWith('migrations')), rel);
+});

@@ -2,6 +2,7 @@
 
 ## 0.0.50-beta
 
+- `kreft build` no longer deletes the app's settings and data when it writes `deploy/` again. Before, every build removed the whole folder, so on a server that builds in place the settings, the database and customer uploads were lost. Now the new code replaces the old (files that are gone from the project are removed), and `.env` / `.env.*` (not `.env.example`), every database file (`*.db`, `*.sqlite` with `-wal`, `-shm`, `-journal`), all of `backend/storage/` (uploads, sessions, cache, logs, queued jobs), `node_modules/`, `public/.well-known/` and the `public/storage` link are kept as they are. The build lists them after `Kept:`.
 - Fixed: on a host that builds the project (the new 0.0.49-beta setup), the database and uploads could be deleted. The project's `server.js` started `deploy/server.js`, so a SQLite database (`DATABASE_URL=sqlite:backend/database/app.db`) and uploaded files were saved inside `deploy/`, and `kreft build` deletes and writes `deploy/` again: the next build or redeploy erased them. `server.js` now runs `kreft serve dist` from the project folder (the same as `npm run serve`): the data stays in the project's `backend/`, which a build never touches, and `.env` in the project folder is read. It also checks the Node.js version and says what to do when `dist/` or the kreftjs package is missing. Apps made with 0.0.49-beta: copy `server.js` from a new app (`kreft new`), or set `"start": "kreft serve dist"`.
 
 ## 0.0.49-beta

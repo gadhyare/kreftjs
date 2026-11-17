@@ -367,8 +367,41 @@ For a site without a backend, upload the contents of \`public/\` only.
 ## Updates
 
 Build again, upload the new folder over the old one, \`npm install --omit=dev\`, \`npm run migrate\`, restart.
-Files people upload are kept in backend/storage/app on the server: keep that folder.
+On the server, keep \`.env\`, the database file (SQLite) and \`backend/storage/\` (customer uploads): do not upload over them.
+A build on the server itself (\`npm run build\`) keeps them by itself, with \`node_modules/\` and \`public/.well-known/\`.
 `;
+
+// What a running app writes into deploy/, and what the host or the developer set up there: a build never deletes it.
+// The settings (.env), the databases, backend/storage/ (customer uploads, sessions, cache, logs, queued jobs), the
+// installed packages, the SSL check folder and the public/storage link. Paths are relative to deploy/, with /.
+const DATA_FILE = /\.(db|sqlite3?)(-wal|-shm|-journal)?$/i;
+function keptOnRebuild(rel, isDir) {
+  const top = rel.split('/')[0];
+  if (rel === top && /^\.env(\..+)?$/i.test(top) && top.toLowerCase() !== '.env.example') return true; // .env, .env.production …
+  if (rel === 'node_modules') return true;
+  if (rel === 'backend/storage') return true;
+  if (rel === 'public/.well-known' || rel === 'public/storage') return true;
+  if (!isDir && top !== 'public' && DATA_FILE.test(rel)) return true; // SQLite: backend/database/app.db, or wherever DATABASE_URL points
+  return false;
+}
+
+// empties deploy/ for the new build, except what keptOnRebuild() names; → the paths that were kept
+function clearForRebuild(target) {
+  const kept = [];
+  (function walk(dir, rel) {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const r = rel ? rel + '/' + e.name : e.name;
+      const full = path.join(dir, e.name);
+      const isDir = e.isDirectory(); // a symbolic link is never followed: it is kept or removed as a link
+      if (keptOnRebuild(r, isDir)) { kept.push(r); continue; }
+      if (isDir) {
+        walk(full, r);
+        if (!fs.readdirSync(full).length) fs.rmdirSync(full);
+      } else fs.rmSync(full, { force: true });
+    }
+  })(target, '');
+  return kept;
+}
 
 // → { dir, files } or null when there is nothing to deploy (no backend)
 function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log = console.log }) {
@@ -377,13 +410,14 @@ function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log 
   if (inside(target, frontend) || inside(target, backend) || inside(dist, target) || target === project) {
     throw new Error(`The deploy folder (${target}) must not be the project, or inside frontend/, backend/ or dist/.`);
   }
-  // only ever delete a folder this command made
+  // only ever clear a folder this command made, and never the app's settings and data (see keptOnRebuild)
+  let kept = [];
   if (fs.existsSync(target)) {
     if (!fs.existsSync(path.join(target, MARKER))) throw new Error(`${path.relative(process.cwd(), target) || target}/ exists and was not made by kreft build. Move it away, or skip this step with --no-deploy.`);
-    fs.rmSync(target, { recursive: true, force: true });
+    kept = clearForRebuild(target);
   }
   fs.mkdirSync(target, { recursive: true });
-  fs.writeFileSync(path.join(target, MARKER), 'Made by kreft build: it deletes and writes this folder again on every build.\n');
+  fs.writeFileSync(path.join(target, MARKER), 'Made by kreft build: every build writes this folder again, and keeps .env, the databases, backend/storage/, node_modules/, public/.well-known/ and public/storage.\n');
 
   let files = 0;
   // public/: the built site as it is
@@ -414,7 +448,8 @@ function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log 
   fs.writeFileSync(path.join(target, 'ecosystem.config.cjs'), ecosystem(safe));
   files += 8;
   log(`  Deploy:  ${path.relative(process.cwd(), target) || target}/  (public/ + backend/ + package.json, ${files} files): upload it, then npm install --omit=dev && node server.js  (kreft deploy:check deploy)`);
-  return { dir: target, files };
+  if (kept.length) log(`  Kept:    ${kept.join(', ')}  (settings and data: a build never deletes them)`);
+  return { dir: target, files, kept };
 }
 
-module.exports = { writeDeploy, envExample, rootHtaccess, serverJs, MARKER };
+module.exports = { writeDeploy, envExample, rootHtaccess, serverJs, MARKER, keptOnRebuild };
