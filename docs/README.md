@@ -327,6 +327,7 @@ A `.kreft` file has three parts:
 | `prop` | `prop start = 0` | A value the parent passes in. The value after `=` is the default. |
 | `event` | `event save, remove` | Events this component sends to its parent with `send('save', data)`. |
 | `use` | `use cart` | Use a shared store. `use mouse = trackMouse()` uses shared logic from a `.js` file. |
+| `shared` | `shared settings = { theme: 'dark' }` | Like `state`, and shared with everything inside this component (the same as `state` + `share`). |
 | `share` / `receive` | `share theme = 'dark'` | Give a value to everything inside this component / take a value a parent shared. |
 | `import` | `import Card from './Card.kreft'` | Use another component or a JavaScript module. |
 | `saved` | `saved todos = []` | Like `state`, but kept in the browser (localStorage). |
@@ -790,8 +791,7 @@ use mouse = trackMouse()
 
 ```html
 <!-- Layout.kreft -->
-state settings = { theme: 'dark', lang: 'so' }
-share settings = settings
+shared settings = { theme: 'dark', lang: 'so' }
 
 <!-- any component inside it, however deep -->
 receive settings
@@ -799,7 +799,14 @@ receive settings
 <view><p>Theme: {settings.theme}</p></view>
 ```
 
-Share a `state` object and every receiver updates when it changes. `Kreftjs.app(…).share('key', value)` shares with the whole app.
+`shared settings = { … }` is state that this component uses like any `state`, and shares with everything inside it. It is the short way to write:
+
+```html
+state settings = { theme: 'dark', lang: 'so' }
+share settings = settings
+```
+
+A change made anywhere, in the layout or in a component that received it, shows everywhere. `share` on its own gives a value as it is: `share theme = 'dark'` for a value that does not change; for one that changes, use `shared` (or share a `state`). `Kreftjs.app(…).share('key', value)` shares with the whole app.
 
 ### Event bus
 
@@ -4480,13 +4487,13 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 
 | Group | Names |
 |---|---|
-| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `prop` `event` `use` `share` `receive` `import` `saved` `load` `layout` |
+| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `prop` `event` `use` `shared` `share` `receive` `import` `saved` `load` `layout` |
 | In the script | `send` `props` `bus` `store` `$route` `$router` `tick` and every `Kreft` function |
 | In the view | `{expr}` `attr={expr}` `@event` `k-if` `k-elif` `k-else` `k-each` `k-key` `k-match` `k-case` `k-default` `k-model` `k-show` `k-text` `k-html` `k-ref` `k-skip` `k-once` `k-memo` `k-animate` `{for}` |
 | App | `Kreftjs.app(rootOrPath)` then `.component()` `.directive()` `.share()` `.use()` `.mount()` `.unmount()` |
 | Data | `store` (`$patch` `$reset` `$watch`) `state` `signal` `derived` `readonly` `saved` `storage` |
 | Reacting | `watch` `effect` `tick` `onCleanup` `onReady` `onUpdate` `onShow` `onHide` `onDestroy` |
-| Sharing | `bus` (`on` `once` `off` `send`) `share` `receive` |
+| Sharing | `bus` (`on` `once` `off` `send`) `shared` `share` `receive` |
 | Forms | `form(values, rules)` (`$error` `$errors` `$valid` `$busy` `$submit` `$check` `$reset` `$setErrors`) and `validate(values, rules)` |
 | Server data | `table(name)` and `api` (`get` `post` `put` `patch` `delete` `setup` `create` `onError`) |
 | Languages | `$t` `$choice` `$locale` `$dir`, `Kreftjs.locale()` `Kreftjs.translations()` |
@@ -4551,7 +4558,7 @@ On its own, in the browser, Kreft sits next to the UI libraries:
 | `v-model`, `v-once`, `v-memo` | `k-model`, `k-once`, `k-memo` |
 | `defineProps`, `defineEmits`, `emit` | `prop`, `event`, `send()` |
 | slots, scoped slots | `<slot>`, `<template k-slot:name="{ item }">` |
-| `provide`, `inject` | `share`, `receive` |
+| `provide`, `inject` | `shared` / `share`, `receive` |
 | `onMounted`, `onUpdated`, `onUnmounted` | `on ready`, `on update`, `on destroy` |
 | `<KeepAlive>`, `<Teleport>`, `<Suspense>` | `keep`, `<kreft-portal>`, `<kreft-wait>` |
 | `<Transition>` | `k-animate="fade"` |

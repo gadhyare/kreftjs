@@ -39,7 +39,7 @@
           }
         },
         {
-          "match": "\\b(prop|state|saved|derive|load|use|share|receive|event)\\s+([A-Za-z_$][\\w$]*)",
+          "match": "\\b(prop|state|saved|shared|derive|load|use|share|receive|event)\\s+([A-Za-z_$][\\w$]*)",
           "captures": {
             "1": { "name": "keyword.control.kreftjs storage.type.kreftjs" },
             "2": { "name": "variable.other.readwrite.kreftjs variable.other.property.kreftjs" }

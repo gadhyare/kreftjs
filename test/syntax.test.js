@@ -95,3 +95,44 @@ test('typed props warn on a wrong value and when a required one is missing', nee
   assert.ok(warns.some((m) => /prop "tone" should be 'info' \| 'warn'/.test(m)), warns.join('\n'));
   assert.ok(warns.some((m) => /Missing required prop: "label"/.test(m)), warns.join('\n'));
 });
+
+// `shared settings = { … }` reads like English and is the same as `state settings = { … }` + `share settings = settings`
+const SHARED_FILES = (parent) => ({
+  'App.kreft': `import Child from './Child.kreft'\n${parent}\n<view><p class="top">{settings.theme}/{settings.lang}</p><child></child><button class="local" @click="settings.lang = 'so'">so</button></view>`,
+  'Child.kreft': `receive settings\n<view><i>{settings.theme}</i><button class="dark" @click="settings.theme = 'light'">light</button></view>`,
+});
+async function mountShared(parent) {
+  const { w, K, warns } = boot();
+  const files = SHARED_FILES(parent);
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  await K.app('App.kreft').mount(root);
+  await new Promise((r) => setTimeout(r, 50));
+  const click = async (sel) => { root.querySelector(sel).click(); await new Promise((r) => setTimeout(r, 20)); };
+  return { root, click, warns };
+}
+
+for (const [label, parent] of [
+  ['shared settings = { … }', "shared settings = { theme: 'dark', lang: 'en' }"],
+  ['state + share (the long form)', "state settings = { theme: 'dark', lang: 'en' }\nshare settings = settings"],
+]) {
+  test(`${label}: the component uses it as state, a child receives it, and a change on either side shows on both`, needDom, async () => {
+    const { root, click, warns } = await mountShared(parent);
+    assert.match(root.querySelector('.top').textContent, /^dark\/en$/);
+    assert.strictEqual(root.querySelector('i').textContent, 'dark', 'the child received it');
+    await click('.dark');                                   // the child changes it
+    assert.strictEqual(root.querySelector('.top').textContent, 'light/en', 'the parent sees the child\'s change');
+    assert.strictEqual(root.querySelector('i').textContent, 'light');
+    await click('.local');                                  // the parent changes it
+    assert.strictEqual(root.querySelector('.top').textContent, 'light/so');
+    assert.deepStrictEqual(warns, []);
+  });
+}
+
+test('shared: a variable named shared is still code, and "shared x" without a value says how to write it', needDom, async () => {
+  const { K } = boot();
+  const def = await K.compile(`state shared = 1\naction more() { shared = shared + 1 }\n<view><p>{shared}</p></view>`, 'Plain.kreft');
+  assert.ok(def.init, 'a state named shared compiles');
+  await assert.rejects(() => K.compile(`shared settings\n<view></view>`, 'Bad.kreft'));
+  await assert.rejects(() => K.compile(`shared settings =\n<view></view>`, 'Bad.kreft'), /"shared settings" needs a value, like: shared settings = \{ theme: 'dark' \}/);
+});

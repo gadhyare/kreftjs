@@ -4599,7 +4599,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (!type || !IDENT.test(name)) return;
       propTypes[name] = { type, required: !hasDefault && !/\?$/.test(raw) && !/(?:^|[|\s])(?:null|undefined|any|unknown)(?:[|\s]|$)/.test(type) };
     };
-    const kw = /(prop|state|derive|derived|action|when|watch|on|use|share|receive|event|import|saved|load|layout|title|middleware|interface|type)(?![\w$])/y;
+    const kw = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|load|layout|title|middleware|interface|type)(?![\w$])/y;
     let layout, pageTitle, pageMiddleware;
     // `saved` and `load` are keywords when followed by `name =` or `name: Type =`, so `load(…)` stays a normal call
     const declares = (at, word) => {
@@ -4631,7 +4631,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (src.startsWith('<!--', i)) { const e = src.indexOf('-->', i); i = e < 0 ? src.length : e + 3; continue; }
       kw.lastIndex = i;
       let m = kw.exec(src);
-      if (m && (m[1] === 'saved' || m[1] === 'load') && !declares(i, m[1])) m = null;
+      if (m && (m[1] === 'saved' || m[1] === 'load' || m[1] === 'shared') && !declares(i, m[1])) m = null;
       if (m && (m[1] === 'watch' || m[1] === 'when') && /^\w+\s*\(/.test(src.slice(i))) m = null;
       if (m && m[1] === 'interface' && !/^interface\s+[A-Za-z_$][\w$]*/.test(src.slice(i, i + 120))) m = null;
       if (m && m[1] === 'type' && !/^type\s+[A-Za-z_$][\w$]*(?:\s*<[^>]*>)?\s*=(?!=)/.test(src.slice(i, i + 160))) m = null;
@@ -4737,6 +4737,16 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           out.push(word === 'receive'
             ? `$h.receive(${JSON.stringify(name)}, ${fn}, ${value != null});`
             : `$h.${normWord}(${JSON.stringify(name)}, ${fn});`);
+          i = after(end); continue;
+        }
+        // `shared settings = { … }`: state that this component also shares with everything inside it, the same as
+        // `state settings = { … }` followed by `share settings = settings` (receive it with `receive settings`)
+        if (word === 'shared') {
+          const end = readExpr(src, j);
+          const { name, value } = nameValue(j, end, word);
+          if (value == null || !String(value).trim()) fail(j, `"shared ${name}" needs a value, like: shared ${name} = { theme: 'dark' }`);
+          out.push(`$h.state(${JSON.stringify(name)}, () => (${value}));`);
+          out.push(`$h.share(${JSON.stringify(name)}, () => (${name}));`);
           i = after(end); continue;
         }
         if (word === 'saved') {

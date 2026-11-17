@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `shared`, a new `.kreft` keyword that reads like English: `shared settings = { theme: 'dark', lang: 'en' }` is state this component uses like any `state` and also shares with everything inside it (`receive settings`), the same as `state settings = { … }` followed by `share settings = settings`. A change in the component or in any receiver shows everywhere. A variable named `shared` is still code. VS Code, Sublime and Vim colour the new word, and the kreftjs.com Sharing page uses it.
+
 ## 0.0.50-beta
 
 - `kreft build` no longer deletes the app's settings and data when it writes `deploy/` again. Before, every build removed the whole folder, so on a server that builds in place the settings, the database and customer uploads were lost. Now the new code replaces the old (files that are gone from the project are removed), and `.env` / `.env.*` (not `.env.example`), every database file (`*.db`, `*.sqlite` with `-wal`, `-shm`, `-journal`), all of `backend/storage/` (uploads, sessions, cache, logs, queued jobs), `node_modules/`, `public/.well-known/` and the `public/storage` link are kept as they are. The build lists them after `Kept:`.
