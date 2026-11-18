@@ -1,40 +1,192 @@
-<!-- Shop: changes the shared "cart" store; the header badge updates too -->
+<!-- Shop: a storefront wired to the shared "cart" store; the header badge updates with it -->
 use cart
 
 state products = [
-  { id: 1, name: 'Notebook', price: 4 },
-  { id: 2, name: 'Pen', price: 1 },
-  { id: 3, name: 'Backpack', price: 25 },
+  { id: 1, name: 'Field Notebook', price: 4, initial: 'N', kind: 'Paper', tone: 1, blurb: 'A small notebook for sketches, lists and half-finished ideas.' },
+  { id: 2, name: 'Fine Pen', price: 1, initial: 'P', kind: 'Writing', tone: 2, blurb: 'A reliable black pen. The kind that always works when you need it.' },
+  { id: 3, name: 'Canvas Backpack', price: 25, initial: 'B', kind: 'Carry', tone: 3, blurb: 'One main pocket, one laptop sleeve, and room for a charger.' },
+  { id: 4, name: 'Sticker Pack', price: 3, initial: 'S', kind: 'Paper', tone: 4, blurb: 'Six small stickers for a laptop lid or a water bottle.' },
+  { id: 5, name: 'Everyday Tote', price: 12, initial: 'T', kind: 'Carry', tone: 5, blurb: 'A plain cotton tote that folds into itself for the drawer.' },
+  { id: 6, name: 'Steel Bottle', price: 9, initial: 'W', kind: 'Desk', tone: 6, blurb: 'Keeps water cold through the afternoon. No plastic aftertaste.' },
 ]
 
-<view>
-  <section class="card">
-    <h2>Shop</h2>
-    <div class="grid">
-      <div class="product" k-each="p in products" k-key="p.id">
-        <strong>{p.name}</strong>
-        <span class="muted">${p.price}</span>
-        <button class="primary" @click="cart.add(p)">Add to cart</button>
-      </div>
-    </div>
-  </section>
+derive cartLines = (() => {
+  const lines = new Map()
+  for (const p of cart.items) {
+    if (!lines.has(p.id)) lines.set(p.id, { ...p, qty: 0, initial: p.initial || (p.name || '?').slice(0, 1).toUpperCase(), tone: p.tone || 1 })
+    lines.get(p.id).qty++
+  }
+  return [...lines.values()]
+})()
 
-  <section class="card">
-    <h2>Cart <small class="muted">({cart.count})</small></h2>
-    <p k-if="!cart.count" class="muted">Your cart is empty.</p>
-    <ul k-else>
-      <li k-each="(item, i) in cart.items" k-key="i">
-        {item.name} — ${item.price}
-        <button @click="cart.remove(i)" aria-label="Remove">✕</button>
-      </li>
-    </ul>
-    <p><strong>Total: ${cart.total}</strong></p>
-  </section>
+action addOne(id) {
+  const product = products.find((p) => p.id === id)
+  if (product) cart.add(product)
+}
+
+action removeOne(id) {
+  const at = cart.items.findIndex((p) => p.id === id)
+  if (at >= 0) cart.remove(at)
+}
+
+action clearCart() {
+  cart.items.splice(0, cart.items.length)
+}
+
+action checkout() {
+  bus.send('toast', 'Demo checkout — no payment is taken.')
+}
+
+<view>
+  <div class="shop">
+    <header class="shop-head">
+      <div>
+        <p class="shop-eyebrow">Kreft shop</p>
+        <h1>Small tools. <span>One shared cart.</span></h1>
+        <p class="lead">A real storefront wired to the same <code>cart</code> store as the header. Add something and watch the badge.</p>
+      </div>
+      <div class="shop-badges" aria-label="Shop details">
+        <span><i aria-hidden="true"></i>Shared store</span>
+        <span>Saved in browser</span>
+      </div>
+    </header>
+
+    <div class="shop-grid">
+      <section class="catalog">
+        <div class="catalog-head">
+          <div><p class="shop-eyebrow">Catalog</p><h2>Everything in the drawer</h2></div>
+          <span class="catalog-count">{products.length} products</span>
+        </div>
+
+        <div class="product-grid">
+          {for p in products key p.id}
+            <article class="product">
+              <div class="product-top">
+                <span class={'product-icon tone-' + p.tone}>{p.initial}</span>
+                <span class="product-kind">{p.kind}</span>
+              </div>
+              <h3>{p.name}</h3>
+              <p>{p.blurb}</p>
+              <div class="product-foot">
+                <strong>${p.price}</strong>
+                <button type="button" @click="cart.add(p)">Add to cart</button>
+              </div>
+            </article>
+          {/for}
+        </div>
+      </section>
+
+      <aside class="cart" aria-label="Cart">
+        <div class="cart-head">
+          <div><p class="shop-eyebrow">Cart</p><h2>{cart.count} {cart.count === 1 ? 'item' : 'items'}</h2></div>
+          <button type="button" class="cart-clear" k-if="cart.count" @click={clearCart}>Clear</button>
+        </div>
+
+        <p class="cart-empty" k-if="!cart.count">Nothing here yet. Add something from the catalog.</p>
+
+        <ul class="cart-list" k-else>
+          {for line in cartLines key line.id}
+            <li>
+              <span class={'cart-icon tone-' + line.tone}>{line.initial}</span>
+              <div class="cart-copy">
+                <strong>{line.name}</strong>
+                <small>${line.price} each</small>
+              </div>
+              <div class="qty">
+                <button type="button" @click="removeOne(line.id)" aria-label={'Remove one ' + line.name}>−</button>
+                <span>{line.qty}</span>
+                <button type="button" @click="addOne(line.id)" aria-label={'Add one ' + line.name}>+</button>
+              </div>
+            </li>
+          {/for}
+        </ul>
+
+        <div class="cart-total" k-if="cart.count">
+          <div class="total-row"><span>Items</span><strong>{cart.count}</strong></div>
+          <div class="total-row total"><span>Total</span><strong>${cart.total}</strong></div>
+          <button type="button" class="checkout" @click={checkout}>Checkout</button>
+          <p>Demo checkout. Nothing is charged.</p>
+        </div>
+
+        <p class="cart-note">The cart is a shared store, so the header count and this panel always agree.</p>
+      </aside>
+    </div>
+  </div>
 </view>
 
 <style scoped>
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
-.product { border: 1px solid var(--border); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
-ul { padding-left: 18px; }
-li button { border: none; background: none; }
+.shop { color: var(--foreground); }
+.shop-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.shop-eyebrow { margin: 0 0 7px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.shop-head h1 { margin: 0 0 10px; max-width: 590px; font-size: clamp(34px, 4.5vw, 46px); line-height: 1.04; letter-spacing: -.045em; }
+.shop-head h1 span { color: var(--primary); }
+.shop-head .lead { max-width: 610px; margin: 0; font-size: 15px; line-height: 1.6; }
+.shop-head .lead code { padding: 1px 5px; border: 1px solid var(--border); background: var(--accent); font-size: .9em; }
+.shop-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
+.shop-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.shop-badges i { width: 5px; height: 5px; background: var(--success); }
+
+.shop-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.catalog { min-width: 0; }
+.catalog-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.catalog-head h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
+.catalog-count { font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.product { display: flex; flex-direction: column; min-width: 0; padding: 14px; background: var(--card); border: 1px solid var(--border); }
+.product-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.product-icon, .cart-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid; font-family: var(--mono); font-size: 15px; font-weight: 700; }
+.product-kind { font-family: var(--mono); font-size: 8.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.product h3 { margin: 0 0 5px; font-size: 17px; letter-spacing: -.02em; }
+.product p { margin: 0 0 16px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.product-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--border); }
+.product-foot strong { font-size: 18px; letter-spacing: -.03em; }
+.product-foot button { height: 30px; padding: 0 10px; border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground); font: 600 11px var(--font); cursor: pointer; }
+.product-foot button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+.tone-1 { color: #a9482b; background: #f4e5db; border-color: #e3c8b7; }
+.tone-2 { color: #2f5a46; background: #e7efe7; border-color: #c9ddcf; }
+.tone-3 { color: #6a7f52; background: #eef0e2; border-color: #d8ddc5; }
+.tone-4 { color: #8a5a2b; background: #f4ecdf; border-color: #e4d4bc; }
+.tone-5 { color: #3b6b6b; background: #e5efee; border-color: #c9ddda; }
+.tone-6 { color: #8a4a3a; background: #f3e7e2; border-color: #e0c9bf; }
+
+.cart { position: sticky; top: calc(64px + 16px); padding: 16px; background: var(--card); border: 1px solid var(--border); }
+.cart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.cart-head h2 { margin: 0; font-size: 23px; letter-spacing: -.035em; line-height: 1.1; }
+.cart-clear { padding: 0; border: 0; background: none; color: var(--muted); font: 500 11px var(--font); cursor: pointer; text-decoration: underline; }
+.cart-clear:hover { color: var(--foreground); }
+.cart-empty { margin: 16px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.cart-list { list-style: none; margin: 0; padding: 0; }
+.cart-list li { display: flex; align-items: center; gap: 9px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.cart-icon { width: 27px; height: 27px; font-size: 11px; }
+.cart-copy { flex: 1; min-width: 0; }
+.cart-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.cart-copy small { display: block; margin-top: 1px; font-size: 10.5px; color: var(--muted); }
+.qty { display: inline-flex; align-items: center; flex: none; border: 1px solid var(--border); }
+.qty button { width: 22px; height: 22px; padding: 0; border: 0; background: transparent; color: var(--foreground); font-size: 13px; cursor: pointer; }
+.qty button:hover { background: var(--accent); }
+.qty span { min-width: 20px; text-align: center; font-family: var(--mono); font-size: 10px; }
+.cart-total { padding-top: 13px; }
+.total-row { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 7px; font-size: 11.5px; color: var(--muted); }
+.total-row strong { color: var(--foreground); font-weight: 600; }
+.total-row.total { margin-top: 9px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 14px; color: var(--foreground); }
+.total-row.total strong { font-size: 20px; letter-spacing: -.03em; }
+.checkout { width: 100%; height: 38px; margin-top: 11px; border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground); font: 600 12px var(--font); cursor: pointer; }
+.checkout:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.cart-total p { margin: 7px 0 0; font-size: 9.5px; color: var(--muted); text-align: center; }
+.cart-note { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid var(--border); font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+
+@media (max-width: 820px) {
+  .shop-grid { grid-template-columns: minmax(0, 1fr); }
+  .cart { position: static; }
+}
+@media (max-width: 760px) {
+  .shop-head { display: block; }
+  .shop-badges { margin-top: 14px; padding-bottom: 0; }
+}
+@media (max-width: 520px) {
+  .shop-head h1 { font-size: 32px; }
+  .product-grid { grid-template-columns: minmax(0, 1fr); }
+  .catalog-head h2 { font-size: 21px; }
+}
 </style>

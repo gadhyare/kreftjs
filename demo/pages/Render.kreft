@@ -1,8 +1,119 @@
-<!-- The template engine: Kreftjs.render(view, data) → an HTML string -->
-state view = '<h3>Hello {name}</h3>\n<ul>\n  {for skill in skills}\n    <li>{skill}</li>\n  {/for}\n</ul>'
-state data = '{\n  "name": "Maxamuud Xussen",\n  "skills": ["JavaScript", "Kreft", "Tailwind"]\n}'
+<!-- The template engine: Kreftjs.render(view, data) → an HTML string. Edit the view and data and watch the output. -->
+const EXAMPLES = [
+  {
+    id: 'profile',
+    name: 'Profile',
+    hint: 'interpolation · loops',
+    view: [
+      '<div style="max-width:390px;padding:24px;border:1px solid #dfe7f3;background:#f8faff;font-family:system-ui;color:#0a1020">',
+      '  <p style="margin:0 0 6px;font:600 10px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#2f5bff">Profile</p>',
+      '  <h2 style="margin:0 0 4px;font-size:28px;letter-spacing:-.03em;color:#0a1020">{name}</h2>',
+      '  <p style="margin:0 0 16px;color:#55627a">{role}</p>',
+      '  <ul style="margin:0;padding-left:18px;line-height:1.7">',
+      '    {for skill in skills}',
+      '      <li>{skill}</li>',
+      '    {/for}',
+      '  </ul>',
+      '</div>',
+    ].join('\n'),
+    data: JSON.stringify({
+      name: 'Ada Lovelace',
+      role: 'Engineer · London',
+      skills: ['JavaScript', 'Kreft', 'Systems design'],
+    }, null, 2),
+  },
+  {
+    id: 'invoice',
+    name: 'Invoice',
+    hint: 'tables · nested data',
+    view: [
+      '<div style="padding:24px;border:1px solid #dfe7f3;background:#fff;font-family:system-ui;color:#0a1020">',
+      '  <div style="display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #dfe7f3;padding-bottom:14px">',
+      '    <div><p style="margin:0;font:600 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;color:#2f5bff">Invoice</p><h2 style="margin:4px 0 0;font-size:26px;color:#0a1020">{number}</h2></div>',
+      '    <div style="text-align:right;font-size:12px;color:#55627a"><strong style="color:#0a1020">{customer}</strong><br>{date}</div>',
+      '  </div>',
+      '  <table style="width:100%;margin-top:16px;border-collapse:collapse;font-size:13px">',
+      '    <thead><tr style="text-align:left;color:#55627a"><th style="padding:8px 0">Item</th><th style="text-align:center">Qty</th><th style="text-align:right">Total</th></tr></thead>',
+      '    <tbody>',
+      '      {for item in items}',
+      '        <tr><td style="padding:8px 0;border-top:1px solid #eef2f8">{item.name}</td><td style="text-align:center;border-top:1px solid #eef2f8">{item.qty}</td><td style="text-align:right;border-top:1px solid #eef2f8">${item.total}</td></tr>',
+      '      {/for}',
+      '    </tbody>',
+      '    <tfoot><tr><td colspan="2" style="padding:12px 0 0;text-align:right;color:#55627a">Total</td><td style="padding:12px 0 0;text-align:right;font-size:18px;font-weight:700">${total}</td></tr></tfoot>',
+      '  </table>',
+      '</div>',
+    ].join('\n'),
+    data: JSON.stringify({
+      number: 'INV-1042',
+      customer: 'Kreft Studio',
+      date: '17 Nov 2026',
+      items: [
+        { name: 'Design retainer', qty: 1, total: 1200 },
+        { name: 'Implementation', qty: 16, total: 2400 },
+        { name: 'Support', qty: 4, total: 400 },
+      ],
+      total: 4000,
+    }, null, 2),
+  },
+  {
+    id: 'email',
+    name: 'Email',
+    hint: 'attributes · links',
+    view: [
+      '<div style="max-width:430px;margin:0 auto;padding:26px;border:1px solid #dfe7f3;background:#fff;font-family:system-ui;color:#0a1020">',
+      '  <p style="margin:0 0 8px;font:600 10px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#2f5bff">Kreft</p>',
+      '  <h1 style="margin:0 0 10px;font-size:28px;letter-spacing:-.04em;color:#0a1020">Welcome, {name}.</h1>',
+      '  <p style="margin:0 0 18px;color:#55627a;line-height:1.6">{intro}</p>',
+      '  <a href="{url}" style="display:inline-block;padding:10px 14px;background:#2f5bff;color:#fff;font-size:13px;font-weight:600;text-decoration:none">Open your account</a>',
+      '  <p style="margin:22px 0 0;font-size:12px;color:#8a97aa">— {sender}</p>',
+      '</div>',
+    ].join('\n'),
+    data: JSON.stringify({
+      name: 'Sam',
+      intro: 'Your workspace is ready. Open it to make your first page, invite a teammate, or connect a database.',
+      url: 'https://example.com/welcome',
+      sender: 'The Kreft team',
+    }, null, 2),
+  },
+  {
+    id: 'release',
+    name: 'Release notes',
+    hint: 'conditionals · lists',
+    view: [
+      '<div style="padding:24px;border:1px solid #dfe7f3;background:#f8faff;font-family:system-ui;color:#0a1020">',
+      '  <p style="margin:0 0 4px;font:600 10px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#2f5bff">Release notes</p>',
+      '  <h2 style="margin:0 0 6px;font-size:28px;letter-spacing:-.03em;color:#0a1020">{version}</h2>',
+      '  <p style="margin:0 0 14px;color:#55627a">{summary}</p>',
+      '  <p k-if="urgent" style="padding:10px 12px;border-left:3px solid #b45309;background:#fff6e8;color:#8a4b00;font-size:12px">{urgentText}</p>',
+      '  <ul style="margin:16px 0 0;padding-left:18px;line-height:1.7">',
+      '    {for note in notes}',
+      '      <li>{note}</li>',
+      '    {/for}',
+      '  </ul>',
+      '</div>',
+    ].join('\n'),
+    data: JSON.stringify({
+      version: 'Kreft 0.0.50',
+      summary: 'A smaller build, a faster first render, and clearer errors.',
+      urgent: true,
+      urgentText: 'Upgrade before 30 November: the old cookie format ends on that date.',
+      notes: ['Faster hot reload', 'A new template engine', 'Arabic and RTL fixes'],
+    }, null, 2),
+  },
+]
+
+state view = EXAMPLES[0].view
+state data = EXAMPLES[0].data
+state example = EXAMPLES[0].id
 state html = ''
 state error = ''
+state tab = 'preview'
+state copied = false
+
+derive examples = EXAMPLES
+derive viewLines = view.split('\n').length
+derive dataLines = data.split('\n').length
+derive htmlChars = html.length
 
 action run() {
   try {
@@ -10,6 +121,7 @@ action run() {
     error = ''
   } catch (e) {
     error = e.message
+    html = ''
   }
 }
 
@@ -17,34 +129,201 @@ watch view { run() }
 watch data { run() }
 on start { run() }
 
-<view>
-  <section class="card">
-    <h1>Template engine</h1>
-    <p class="lead"><code>Kreftjs.render(view, data)</code> turns a view and data into HTML text, for emails, print pages or HTML you build in JavaScript. Edit either box.</p>
-    <div class="grid">
-      <label>View
-        <textarea k-model="view" rows="8" spellcheck="false"></textarea>
-      </label>
-      <label>Data (JSON)
-        <textarea k-model="data" rows="8" spellcheck="false"></textarea>
-      </label>
-    </div>
-    <p class="error" k-if="error">{error}</p>
-  </section>
+action loadExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id)
+  if (!ex) return
+  example = id
+  view = ex.view
+  data = ex.data
+  tab = 'preview'
+  run()
+}
 
-  <section class="card">
-    <h2>The HTML text</h2>
-    <pre>{html}</pre>
-    <h2>How it looks</h2>
-    <div class="preview" k-html="html"></div>
-    <p class="muted">This page compiles views in the browser, so it doesn't work under a strict Content-Security-Policy.</p>
-  </section>
+action formatData() {
+  try {
+    data = JSON.stringify(JSON.parse(data), null, 2)
+    error = ''
+  } catch (e) {
+    error = e.message
+    html = ''
+  }
+}
+
+action copyHtml() {
+  if (!html) return
+  if (navigator.clipboard) navigator.clipboard.writeText(html).then(() => {
+    copied = true
+    setTimeout(() => { copied = false }, 1500)
+  }).catch(() => {})
+}
+
+<view>
+  <div class="rp">
+    <header class="rp-head">
+      <div>
+        <p class="rp-eyebrow">Template engine</p>
+        <h1>HTML in. HTML out.</h1>
+        <p class="lead"><code>Kreftjs.render(view, data)</code> turns a view and data into an HTML string — for emails, print pages and HTML built in JavaScript. Every value is escaped.</p>
+      </div>
+      <div class="rp-badges" aria-label="Template engine details">
+        <span><i aria-hidden="true"></i>No DOM</span>
+        <span>Escaped output</span>
+      </div>
+    </header>
+
+    <div class="rp-toolbar">
+      <div class="rp-examples" aria-label="Examples">
+        <span class="rp-examples-label">Examples</span>
+        {for ex in examples key ex.id}
+          <button type="button" class={'rp-example' + (example === ex.id ? ' on' : '')} @click="loadExample(ex.id)" title={ex.hint}>{ex.name}</button>
+        {/for}
+        <span class="rp-custom" k-if="example === 'custom'">Custom</span>
+      </div>
+      <div class="rp-actions">
+        <button type="button" @click="formatData">Format JSON</button>
+        <button type="button" @click="copyHtml">{copied ? 'Copied' : 'Copy HTML'}</button>
+        <button type="button" class="primary" @click="run">Render</button>
+      </div>
+    </div>
+
+    <div class="rp-work">
+      <section class="rp-pane rp-view-pane">
+        <div class="rp-pane-head"><span>View</span><span>{viewLines} lines</span></div>
+        <textarea k-model="view" @input="example = 'custom'" spellcheck="false" aria-label="View template"></textarea>
+      </section>
+
+      <section class="rp-pane rp-data-pane">
+        <div class="rp-pane-head"><span>Data · JSON</span><span>{dataLines} lines</span></div>
+        <textarea k-model="data" @input="example = 'custom'" spellcheck="false" aria-label="JSON data"></textarea>
+      </section>
+
+      <section class="rp-result">
+        <div class="rp-result-head">
+          <span>Output</span>
+          <div class="rp-tabs" role="tablist" aria-label="Output mode">
+            <button type="button" role="tab" class={tab === 'preview' ? 'on' : ''} aria-selected={tab === 'preview' ? 'true' : 'false'} @click="tab = 'preview'">Preview</button>
+            <button type="button" role="tab" class={tab === 'html' ? 'on' : ''} aria-selected={tab === 'html' ? 'true' : 'false'} @click="tab = 'html'">HTML</button>
+          </div>
+          <span>{htmlChars} chars</span>
+        </div>
+
+        <div k-if="error" class="rp-error">
+          <strong>Template error</strong>
+          <pre>{error}</pre>
+        </div>
+        <div k-elif="tab === 'preview'" class="rp-preview" k-html="html"></div>
+        <pre k-else class="rp-html">{html}</pre>
+      </section>
+    </div>
+
+    <footer class="rp-foot">
+      <p><strong>Tip</strong> The preview is injected with <code>k-html</code>; the template engine escapes values before they reach it.</p>
+      <p class="rp-csp">A strict Content-Security-Policy can block the in-browser preview.</p>
+      <kreft-link to="/docs/web#server-templates">Read the template guide <span aria-hidden="true">→</span></kreft-link>
+    </footer>
+  </div>
 </view>
 
 <style scoped>
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
-label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
-textarea { font: 13px/1.5 ui-monospace, monospace; padding: 8px; border: 1px solid var(--input); }
-.preview { border: 1px dashed var(--input); padding: 12px; }
-.error { color: var(--destructive); }
+.rp { width: 100%; padding-top: 38px; color: var(--foreground); }
+.rp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.rp-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.rp-head h1 { margin: 0 0 10px; font-size: clamp(38px, 4.5vw, 52px); line-height: 1.03; letter-spacing: -.045em; }
+.rp-head .lead { max-width: 680px; margin: 0; font-size: 15px; line-height: 1.6; }
+.rp-head .lead code { padding: 1px 5px; border: 1px solid var(--border); background: var(--accent); font-size: .9em; }
+.rp-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
+.rp-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.rp-badges i { width: 5px; height: 5px; background: var(--success); }
+
+.rp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
+.rp-examples { display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.rp-examples::-webkit-scrollbar { display: none; }
+.rp-examples-label { flex: none; margin-right: 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.rp-example { flex: none; height: 29px; padding: 0 10px; border: 1px solid var(--border); background: transparent; color: var(--muted); font: 500 12px var(--font); cursor: pointer; }
+.rp-example:hover { color: var(--foreground); border-color: var(--muted); }
+.rp-example.on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.rp-custom { flex: none; margin-left: 4px; padding: 3px 7px; border: 1px dashed var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; text-transform: uppercase; }
+.rp-actions { display: flex; gap: 5px; flex: none; }
+.rp-actions button { height: 30px; padding: 0 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: 500 11px var(--font); cursor: pointer; }
+.rp-actions button:hover { border-color: var(--muted); }
+.rp-actions button.primary { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.rp-actions button.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+
+.rp-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .82fr) minmax(0, 1.13fr); height: 600px; border: 1px solid #1b2740; background: #0a1020; }
+.rp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #080d18; border-right: 1px solid #1b2740; }
+.rp-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid #1b2740; background: #0b1322; color: #8fa3c4; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.rp-pane textarea { flex: 1; min-height: 0; width: 100%; margin: 0; padding: 14px 16px; resize: none; border: 0; outline: 0; background: #080d18; color: #dbe6fa; font: 12px/1.7 var(--mono); tab-size: 2; overflow: auto; scrollbar-color: #2a3a5c transparent; }
+.rp-pane textarea:focus { }
+
+.rp-result { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
+.rp-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 10px 0 12px; border-bottom: 1px solid #dfe7f3; background: #f4f7fc; color: #8a97aa; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.rp-tabs { display: flex; gap: 3px; }
+.rp-tabs button { height: 22px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: #7b8aa3; font: 500 10px var(--mono); cursor: pointer; }
+.rp-tabs button:hover { color: #1f46e0; }
+.rp-tabs button.on { border-color: #2f5bff; background: #edf3ff; color: #2f5bff; }
+.rp-preview { flex: 1; min-height: 0; overflow: auto; padding: 18px; background: #fff; color: #0a1020; }
+.rp-preview > :first-child { margin-top: 0; }
+.rp-preview > :last-child { margin-bottom: 0; }
+.rp-html { flex: 1; min-height: 0; margin: 0; padding: 15px 16px; overflow: auto; background: #080d18; color: #dbe6fa; font: 11.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rp-error { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: #2a1017; color: #fecdd3; }
+.rp-error strong { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #fda4af; }
+.rp-error pre { margin: 0; white-space: pre-wrap; font: 11.5px/1.6 var(--mono); }
+
+.rp-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 16px; margin-top: 12px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.rp-foot p { margin: 0; }
+.rp-foot strong { color: var(--foreground); font-weight: 600; }
+.rp-foot code { padding: 1px 4px; border: 1px solid var(--border); background: var(--accent); font-size: .9em; }
+.rp-csp { margin-left: auto !important; }
+.rp-foot a { color: var(--primary); font-weight: 600; text-decoration: none; }
+.rp-foot a:hover { text-decoration: underline; }
+
+@media (max-width: 980px) {
+  .rp-work { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: auto; }
+  .rp-view-pane, .rp-data-pane { height: 390px; }
+  .rp-result { grid-column: 1 / -1; height: 430px; border-top: 1px solid #1b2740; }
+  .rp-view-pane { border-right: 1px solid #1b2740; }
+}
+@media (max-width: 760px) {
+  .rp { padding-top: 24px; }
+  .rp-head { display: block; }
+  .rp-badges { margin-top: 14px; padding-bottom: 0; }
+  .rp-toolbar { display: block; }
+  .rp-actions { margin-top: 9px; }
+  .rp-examples { margin-bottom: 2px; }
+  .rp-work { display: block; }
+  .rp-view-pane, .rp-data-pane { height: 360px; border-right: 0; border-bottom: 1px solid #1b2740; }
+  .rp-result { height: 430px; border-top: 0; }
+  .rp-csp { margin-left: 0 !important; }
+}
+@media (max-width: 520px) {
+  .rp-head h1 { font-size: 36px; }
+  .rp-actions button { flex: 1; }
+  .rp-actions { display: flex; }
+  .rp-example { font-size: 11px; }
+}
+
+/* Field-manual light template workbench */
+.rp-work { border: 1px solid var(--border); background: var(--card); }
+.rp-pane { background: var(--card); border-right: 1px solid var(--border); }
+.rp-pane-head { background: var(--accent); border-bottom: 1px solid var(--border); color: var(--muted); }
+.rp-pane textarea { background: var(--card); color: var(--foreground); caret-color: var(--primary); }
+.rp-pane textarea:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+.rp-result { background: var(--card); }
+.rp-result-head { background: var(--accent); border-bottom: 1px solid var(--border); color: var(--muted); }
+.rp-tabs button { color: var(--muted); }
+.rp-tabs button:hover { color: var(--primary); }
+.rp-tabs button.on { border-color: var(--primary); background: var(--accent); color: var(--primary); }
+.rp-html { background: var(--accent); color: var(--foreground); }
+.rp-error { background: var(--destructive-bg); color: var(--destructive); }
+.rp-error strong { color: var(--destructive); }
+.rp-actions button { background: var(--card); border-color: var(--border); color: var(--foreground); }
+.rp-actions button:hover { border-color: var(--primary); color: var(--primary); }
+.rp-actions button.primary { background: var(--primary); border-color: var(--border); color: var(--primary-foreground); }
+.rp-actions button.primary:hover { background: var(--primary-hover); color: var(--primary-foreground); }
+.rp-example { border-color: var(--border); color: var(--muted); }
+.rp-example:hover { color: var(--foreground); border-color: var(--primary); }
+.rp-example.on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.rp-custom { border-color: var(--border); color: var(--muted); }
+.rp-foot code { background: var(--accent); }
+
 </style>

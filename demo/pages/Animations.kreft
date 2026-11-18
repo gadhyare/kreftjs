@@ -1,6 +1,12 @@
-<!-- k-animate: fade, slide, scale, pop or your own CSS · lists that move · k-animate.after -->
+<!-- k-animate: fade, slide, scale, pop, your own CSS · k-show vs k-if · staggered entrances · lists that move · k-animate.after -->
 state shown = true
 state boxShown = true
+state blurShown = true
+state flipShown = true
+state springShown = true
+state keepShown = true
+state ifShown = true
+state staggerShown = true
 state liked = false
 state fruit = ''
 state next = 5
@@ -10,9 +16,19 @@ state fruits = [
   { id: 3, name: 'Papaya' },
   { id: 4, name: 'Guava' },
 ]
-state dropCss = `.drop-in, .drop-out { transition: all .35s ease }
-.drop-in-from { opacity: 0; transform: translateY(-30px) }
-.drop-out-to { opacity: 0; transform: translateX(60px) rotate(6deg) }`
+
+state customCss = `.drop-in, .drop-out { transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s }
+.drop-in-from { opacity: 0; transform: translateY(-32px) }
+.drop-out-to { opacity: 0; transform: translateX(40px) rotate(6deg) }
+
+.blur-in, .blur-out { transition: opacity .35s, filter .35s, transform .35s }
+.blur-in-from, .blur-out-to { opacity: 0; filter: blur(12px); transform: scale(1.04) }
+
+.flip-in, .flip-out { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .35s }
+.flip-in-from, .flip-out-to { opacity: 0; transform: perspective(700px) rotateX(-75deg) }
+
+.spring-in, .spring-out { transition: transform .55s cubic-bezier(.34,1.56,.64,1), opacity .3s }
+.spring-in-from, .spring-out-to { opacity: 0; transform: translateY(26px) scale(.86) }`
 
 action add() {
   fruits.unshift({ id: next, name: fruit.trim() || 'Fruit ' + next })
@@ -22,64 +38,257 @@ action add() {
 action remove(id) { fruits = fruits.filter((f) => f.id !== id) }
 action shuffle() { fruits = [...fruits].sort(() => Math.random() - 0.5) }
 
+let staggerTimer
+action replayStagger() {
+  staggerShown = false
+  clearTimeout(staggerTimer)
+  staggerTimer = setTimeout(() => { staggerShown = true }, 260)
+}
+
+on destroy { clearTimeout(staggerTimer) }
+
 <view>
-  <section class="card">
-    <h1>Animations</h1>
-    <p class="lead"><code>k-animate</code> plays CSS classes while an element comes in and goes out. Four are ready to use: fade, slide, scale and pop.</p>
-    <button class="primary" @click="shown = !shown">{shown ? 'Hide' : 'Show'} them</button>
-    <div class="grid">
-      <div class="spot"><p k-if="shown" k-animate="fade" class="chip">fade</p></div>
-      <div class="spot"><p k-if="shown" k-animate="slide" class="chip">slide</p></div>
-      <div class="spot"><p k-if="shown" k-animate="scale" class="chip">scale</p></div>
-      <div class="spot"><p k-if="shown" k-animate="pop" class="chip">pop</p></div>
-    </div>
-  </section>
+  <div class="anim-page">
+    <header class="anim-head">
+      <div>
+        <p class="anim-eyebrow">Kreft animations</p>
+        <h1>Make it move.</h1>
+        <p class="lead">Presets for the usual cases, custom CSS for the rest, and list changes that feel connected instead of jumpy.</p>
+      </div>
+      <div class="anim-badges" aria-label="Animation features">
+        <span><i aria-hidden="true"></i>Transitions</span>
+        <span>No library</span>
+      </div>
+    </header>
 
-  <section class="card">
-    <h2>Your own animation, with <code>k-show</code></h2>
-    <p class="muted">Name it, then write CSS for <code>name-in</code> / <code>name-in-from</code> (coming in) and <code>name-out</code> / <code>name-out-to</code> (going out).</p>
-    <button @click="boxShown = !boxShown">Toggle</button>
-    <div k-show="boxShown" k-animate="drop" class="box">I drop in and fly out.</div>
-    <pre>{dropCss}</pre>
-  </section>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">01 · Presets</p>
+          <h2>Four ready-made entrances</h2>
+        </div>
+        <button class="primary" @click="shown = !shown">{shown ? 'Hide examples' : 'Show examples'}</button>
+      </div>
+      <p class="muted section-lede">Each label is a real <code>k-animate</code> name. They leave in reverse, so the effect is visible both ways.</p>
+      <div class="grid">
+        <div class="spot"><p k-if="shown" k-animate="fade" class="chip">fade</p></div>
+        <div class="spot"><p k-if="shown" k-animate="slide" class="chip">slide</p></div>
+        <div class="spot"><p k-if="shown" k-animate="scale" class="chip">scale</p></div>
+        <div class="spot"><p k-if="shown" k-animate="pop" class="chip">pop</p></div>
+      </div>
+    </section>
 
-  <section class="card">
-    <h2>Lists: <code>\{for … animate slide}</code></h2>
-    <p class="muted">New items slide in, removed ones slide out, and the rest move to their new place.</p>
-    <form class="row" @submit.prevent={add}>
-      <input k-model="fruit" placeholder="A fruit" aria-label="Fruit">
-      <button class="primary">Add</button>
-      <button type="button" @click={shuffle}>Shuffle</button>
-    </form>
-    <ul class="fruits">
-      {for f in fruits key f.id animate slide}
-        <li>{f.name} <button @click="remove(f.id)" aria-label={'Remove ' + f.name}>✕</button></li>
-      {empty}
-        <li class="muted">No fruit left.</li>
-      {/for}
-    </ul>
-  </section>
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">02 · Custom CSS</p>
+          <h2>Give it your own motion</h2>
+        </div>
+        <span class="small-note">k-show keeps the element</span>
+      </div>
+      <p class="muted section-lede">Name the animation, write the four classes, and use it like a preset. The code below is the whole recipe.</p>
 
-  <section class="card">
-    <h2>One after the other: <code>k-animate.after</code></h2>
-    <p class="muted">With <code>k-if</code> / <code>k-else</code>, <code>.after</code> lets the old one leave before the new one comes in. The pages of this demo change the same way: <code>&lt;kreft-view k-animate.after="page"&gt;</code>.</p>
-    <button @click="liked = !liked">Switch</button>
-    <p k-if="liked" k-animate.after="scale" class="chip big">❤ Liked</p>
-    <p k-else class="chip big">♡ Not yet</p>
-  </section>
+      <div class="motion-grid">
+        <article class="motion-card">
+          <div class="motion-head"><span>Drop</span><button type="button" @click="boxShown = !boxShown">{boxShown ? 'Hide' : 'Show'}</button></div>
+          <div class="motion-stage"><span k-show="boxShown" k-animate="drop" class="motion-chip">Drop in</span></div>
+        </article>
+        <article class="motion-card">
+          <div class="motion-head"><span>Blur</span><button type="button" @click="blurShown = !blurShown">{blurShown ? 'Hide' : 'Show'}</button></div>
+          <div class="motion-stage"><span k-show="blurShown" k-animate="blur" class="motion-chip blur">Blur in</span></div>
+        </article>
+        <article class="motion-card">
+          <div class="motion-head"><span>Flip</span><button type="button" @click="flipShown = !flipShown">{flipShown ? 'Hide' : 'Show'}</button></div>
+          <div class="motion-stage"><span k-show="flipShown" k-animate="flip" class="motion-chip flip">Flip in</span></div>
+        </article>
+        <article class="motion-card">
+          <div class="motion-head"><span>Spring</span><button type="button" @click="springShown = !springShown">{springShown ? 'Hide' : 'Show'}</button></div>
+          <div class="motion-stage"><span k-show="springShown" k-animate="spring" class="motion-chip spring">Spring in</span></div>
+        </article>
+      </div>
+
+      <pre class="code-sample">{customCss}</pre>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">03 · Keep or rebuild</p>
+          <h2><code>k-show</code> vs <code>k-if</code></h2>
+        </div>
+      </div>
+      <p class="muted section-lede">Both can animate. The difference is what happens to the DOM: type in both boxes, hide them, then show them again.</p>
+      <div class="compare-grid">
+        <article class="compare-panel">
+          <div class="compare-head">
+            <div><span class="compare-tag">k-show</span><strong>Keeps the element</strong></div>
+            <button type="button" @click="keepShown = !keepShown">{keepShown ? 'Hide' : 'Show'}</button>
+          </div>
+          <div k-show="keepShown" k-animate="fade" class="compare-body">
+            <p>The input keeps its value.</p>
+            <input placeholder="Type something here">
+          </div>
+        </article>
+        <article class="compare-panel">
+          <div class="compare-head">
+            <div><span class="compare-tag">k-if</span><strong>Rebuilds the element</strong></div>
+            <button type="button" @click="ifShown = !ifShown">{ifShown ? 'Hide' : 'Show'}</button>
+          </div>
+          <div k-if="ifShown" k-animate="fade" class="compare-body">
+            <p>The input starts fresh.</p>
+            <input placeholder="Type something here">
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">04 · Stagger</p>
+          <h2>One after another</h2>
+        </div>
+        <button @click="replayStagger">Replay</button>
+      </div>
+      <p class="muted section-lede">A tiny <code>animation-delay</code> turns four identical entrances into a sequence. This is CSS, not a special API.</p>
+      <div class="stagger" k-if="staggerShown">
+        <article k-animate="pop" class="anim-toast" style="animation-delay: 0ms">
+          <span class="anim-toast-icon">✓</span><div><strong>Deploy finished</strong><p>Production is up to date.</p></div>
+        </article>
+        <article k-animate="pop" class="anim-toast" style="animation-delay: 90ms">
+          <span class="anim-toast-icon">✉</span><div><strong>New comment</strong><p>“The docs look good.”</p></div>
+        </article>
+        <article k-animate="pop" class="anim-toast" style="animation-delay: 180ms">
+          <span class="anim-toast-icon">★</span><div><strong>New review</strong><p>Five stars from a customer.</p></div>
+        </article>
+        <article k-animate="pop" class="anim-toast" style="animation-delay: 270ms">
+          <span class="anim-toast-icon">↗</span><div><strong>Traffic up</strong><p>Visits are 18% higher today.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">05 · Lists</p>
+          <h2>Changes that move together</h2>
+        </div>
+      </div>
+      <p class="muted section-lede">New items slide in, removed ones slide out, and the rest move to their new place.</p>
+      <form class="row" @submit.prevent={add}>
+        <input k-model="fruit" placeholder="A fruit" aria-label="Fruit">
+        <button class="primary">Add</button>
+        <button type="button" @click={shuffle}>Shuffle</button>
+      </form>
+      <ul class="fruits">
+        {for f in fruits key f.id animate slide}
+          <li><span>{f.name}</span><button @click="remove(f.id)" aria-label={'Remove ' + f.name}>✕</button></li>
+        {empty}
+          <li class="muted">No fruit left.</li>
+        {/for}
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <div>
+          <p class="section-kicker">06 · After</p>
+          <h2>Wait for the exit</h2>
+        </div>
+      </div>
+      <p class="muted section-lede"><code>k-animate.after</code> lets the old state leave before the new one arrives. The pages of this demo change the same way: <code>&lt;kreft-view k-animate.after="page"&gt;</code>.</p>
+      <button @click="liked = !liked">Switch</button>
+      <p k-if="liked" k-animate.after="scale" class="chip big">❤ Liked</p>
+      <p k-else class="chip big">♡ Not yet</p>
+    </section>
+  </div>
 </view>
 
 <style scoped>
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
-.spot { height: 52px; border: 1px dashed var(--input); display: grid; place-items: center; }
-.chip { margin: 0; padding: 6px 14px; background: var(--ink); color: #fff; font-weight: 600; }
-.chip.big { display: inline-block; margin-top: 12px; font-size: 18px; }
-.box { margin-top: 12px; padding: 16px; background: var(--accent); border: 1px solid var(--border); }
-.drop-in, .drop-out { transition: all .35s ease; }
-.drop-in-from { opacity: 0; transform: translateY(-30px); }
-.drop-out-to { opacity: 0; transform: translateX(60px) rotate(6deg); }
+.anim-page { color: var(--foreground); }
+.anim-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.anim-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.anim-head h1 { margin: 0 0 10px; font-size: clamp(38px, 5vw, 48px); line-height: 1.04; letter-spacing: -.045em; }
+.anim-head .lead { max-width: 620px; margin: 0; font-size: 15px; line-height: 1.6; }
+.anim-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
+.anim-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.anim-badges i { width: 5px; height: 5px; background: var(--success); }
+
+.card { margin-bottom: 14px; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 8px; }
+.section-kicker { margin: 0 0 5px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.section-head h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
+.section-lede { margin: 0 0 16px; max-width: 720px; font-size: 13px; line-height: 1.6; }
+.small-note { font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+.spot { height: 66px; border: 1px dashed var(--input); display: grid; place-items: center; background: var(--background); }
+.chip { display: inline-flex; align-items: center; height: auto; margin: 0; padding: 7px 14px; background: var(--foreground); color: var(--background); font-size: 12px; font-weight: 600; line-height: 1.25; }
+.chip.big { display: flex; width: max-content; min-height: 34px; margin-top: 12px; font-size: 18px; }
+
+.motion-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.motion-card { min-width: 0; border: 1px solid var(--border); background: var(--background); }
+.motion-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.motion-head button { height: 24px; padding: 0 8px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: 500 10px var(--font); text-transform: none; letter-spacing: 0; cursor: pointer; }
+.motion-head button:hover { border-color: var(--muted); }
+.motion-stage { display: grid; place-items: center; min-height: 88px; padding: 12px; overflow: hidden; }
+.motion-chip { display: inline-block; padding: 10px 16px; background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 600; }
+.motion-chip.blur { background: var(--accent); color: var(--foreground); border: 1px solid var(--border); }
+.motion-chip.flip { background: var(--warm-bg); color: var(--warm); border: 1px solid color-mix(in srgb, var(--warm) 28%, transparent); }
+.motion-chip.spring { background: var(--success-bg); color: var(--success); border: 1px solid color-mix(in srgb, var(--success) 28%, transparent); }
+
+.code-sample { margin: 0; padding: 13px 14px; max-height: 245px; overflow: auto; white-space: pre; background: var(--terminal-bg); color: var(--terminal-fg); border: 0; font: 11px/1.65 var(--mono); }
+
+.compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.compare-panel { border: 1px solid var(--border); background: var(--background); }
+.compare-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.compare-head > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.compare-head strong { font-size: 12px; font-weight: 500; color: var(--muted); }
+.compare-tag { padding: 2px 5px; border: 1px solid var(--border); font-family: var(--mono); font-size: 9px; color: var(--primary); }
+.compare-head button { height: 24px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: 500 10px var(--font); cursor: pointer; }
+.compare-body { min-height: 104px; padding: 12px; }
+.compare-body p { margin: 0 0 9px; font-size: 12px; color: var(--muted); }
+.compare-body input { width: 100%; height: 36px; padding: 0 9px; border: 1px solid var(--input); background: var(--card); color: var(--foreground); font: 13px var(--font); }
+
+.stagger { display: grid; gap: 7px; }
+.stagger .pop-in { animation-fill-mode: both; }
+.anim-toast { display: flex; align-items: center; gap: 11px; padding: 11px 13px; border: 1px solid var(--border); background: var(--background); }
+.anim-toast-icon { display: grid; place-items: center; flex: none; width: 27px; height: 27px; background: var(--primary); color: var(--primary-foreground); font-size: 13px; font-weight: 700; }
+.anim-toast strong { display: block; font-size: 12.5px; line-height: 1.3; }
+.anim-toast p { margin: 2px 0 0; font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row input { flex: 1; min-width: 170px; height: 38px; padding: 0 10px; border: 1px solid var(--input); background: var(--background); color: var(--foreground); font: 13px var(--font); }
 .fruits { list-style: none; padding: 0; margin: 12px 0 0; }
-.fruits li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; margin-bottom: 6px; background: var(--accent);}
-@media (max-width: 560px) { .grid { grid-template-columns: repeat(2, 1fr); } }
+.fruits li { display: flex; justify-content: space-between; align-items: center; min-height: 38px; padding: 8px 12px; margin-bottom: 6px; background: var(--accent); font-size: 13px; }
+.fruits li button { width: 24px; height: 24px; border: 1px solid transparent; background: transparent; color: var(--muted); font-size: 15px; cursor: pointer; }
+.fruits li button:hover { color: var(--destructive); border-color: var(--border); }
+
+.drop-in, .drop-out { transition: transform .4s cubic-bezier(.2,.8,.2,1), opacity .3s; }
+.drop-in-from { opacity: 0; transform: translateY(-32px); }
+.drop-out-to { opacity: 0; transform: translateX(40px) rotate(6deg); }
+
+.blur-in, .blur-out { transition: opacity .35s, filter .35s, transform .35s; }
+.blur-in-from, .blur-out-to { opacity: 0; filter: blur(12px); transform: scale(1.04); }
+
+.flip-in, .flip-out { transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+.flip-in-from, .flip-out-to { opacity: 0; transform: perspective(700px) rotateX(-75deg); }
+
+.spring-in, .spring-out { transition: transform .55s cubic-bezier(.34,1.56,.64,1), opacity .3s; }
+.spring-in-from, .spring-out-to { opacity: 0; transform: translateY(26px) scale(.86); }
+
+@media (max-width: 760px) {
+  .anim-head { display: block; }
+  .anim-badges { margin-top: 14px; padding-bottom: 0; }
+  .motion-grid, .compare-grid { grid-template-columns: 1fr; }
+  .grid { grid-template-columns: repeat(2, 1fr); }
+  .section-head { display: block; }
+  .section-head > button, .section-head > .small-note { margin-top: 10px; }
+}
+@media (max-width: 520px) {
+  .anim-head h1 { font-size: 34px; }
+  .card { padding: 16px; }
+  .section-head h2 { font-size: 21px; }
+  .compare-head strong { display: none; }
+}
 </style>

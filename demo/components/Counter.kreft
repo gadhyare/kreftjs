@@ -1,7 +1,6 @@
-<!-- A counter that starts from the "start" prop -->
+<!-- A counter that starts from the "start" prop. It keeps its count in localStorage. -->
 prop start = 0
 
-// saved: the count is kept in localStorage, so it survives a reload
 saved count = start
 derive double = count * 2
 derive big = count > 10
@@ -14,18 +13,30 @@ when big {
 }
 
 <view>
-  <section class="card">
-    <h2>Counter</h2>
+  <section class="counter">
+    <div class="counter-head"><span>Counter</span><span>saved · child component</span></div>
     <div class="row">
-      <button @click={subtract}>−</button>
-      <strong>{count}</strong>
-      <button @click={add}>+</button>
+      <button type="button" class="step" @click={subtract} aria-label="Subtract one">−</button>
+      <div class="value">{count}</div>
+      <button type="button" class="step" @click={add} aria-label="Add one">+</button>
     </div>
-    <p class="muted">Double: {double} · {big ? 'big number!' : 'keep going'}</p>
+    <div class="meta">
+      <span>Double <strong>{double}</strong></span>
+      <span class={big ? 'hot' : ''}>{big ? 'big number' : 'keep going'}</span>
+    </div>
   </section>
 </view>
 
 <style scoped>
-.row { display: flex; align-items: center; gap: 12px; }
-strong { font-size: 28px; min-width: 2ch; text-align: center; }
+.counter, .counter * { }
+.counter { padding: 20px; background: var(--card); border: 1px solid var(--border); }
+.counter-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 10px; margin-bottom: 14px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.counter-head span:last-child { font-weight: 400; letter-spacing: .02em; text-transform: none; }
+.row { display: flex; align-items: center; gap: 10px; }
+.step { width: 38px; height: 38px; padding: 0; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: 500 20px/1 var(--font); cursor: pointer; }
+.step:hover { border-color: var(--primary); color: var(--primary); }
+.value { flex: 1; text-align: center; color: var(--primary); font-size: 52px; font-weight: 750; line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 15px; padding-top: 10px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; }
+.meta strong { color: var(--foreground); font-weight: 600; }
+.meta .hot { color: var(--warm); font-weight: 600; }
 </style>

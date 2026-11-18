@@ -84,7 +84,7 @@ test('the website has a Platforms page, linked from the bar and the menu, that s
 
 test('the design system defines both colour schemes with the same variables', () => {
   const css = read('demo/ui.css');
-  assert.match(css, /the "Horizon" design system/);
+  assert.match(css, /the "Kreft Field Manual" design system/);
   const light = css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)'));
   const dark = css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf(':root[data-theme="light"]'));
   const vars = (block) => [...block.matchAll(/^\s*(--[a-z0-9-]+):/gm)].map((m) => m[1]);

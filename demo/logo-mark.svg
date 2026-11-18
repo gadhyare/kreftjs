@@ -9,7 +9,7 @@
       <stop offset="1" stop-color="#c42b00" stop-opacity="0"/>
     </linearGradient>
   </defs>
-  <rect width="640" height="640" rx="140" fill="#fff"/>
+  <rect width="640" height="640" fill="#fff"/>
   <g transform="translate(320 320) scale(0.86) translate(-751.5 -403)">
     <!-- the stem -->
     <path d="M498 300 Q498 280 515 268 L620 190 Q632 186 636 198 L636 375 L525 480 Q510 495 508 512 L508 612 Q508 618 500 618 L498 606 Z" fill="#2b2b2b"/>

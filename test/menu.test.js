@@ -19,9 +19,10 @@ test('the footer of the start page links to the Playground', () => {
   assert.match(read('demo/layouts/plain.kreft'), /<kreft-link to="\/playground">Playground<\/kreft-link>/);
 });
 
-test('the bar fits small phones: Examples leaves the bar, and the 360 px rules tighten it', () => {
+test('the bar fits small phones: the links move into the menu, and the 380 px rules tighten it', () => {
   const header = read('demo/components/SiteHeader.kreft');
-  assert.match(header, /@media \(max-width: 440px\) \{\s*\.top \.nav-extra \{ display: none; \}/);
-  assert.match(header, /@media \(max-width: 360px\) \{[\s\S]*\.bar-inner \{ padding: 0 10px; \}/);
+  assert.match(header, /@media \(max-width: 760px\) \{[^}]*\}[\s\S]*?\.menu-button \{ display: inline-flex;/, 'the menu button comes in');
+  assert.match(header, /@media \(max-width: 560px\) \{\s*\.top \{ display: none; \}/, 'the links (Examples too) leave the bar');
+  assert.match(header, /@media \(max-width: 380px\) \{\s*\.bar-inner \{ padding: 0 10px; \}/);
   assert.match(header, /class="nav-extra">Examples</);
 });

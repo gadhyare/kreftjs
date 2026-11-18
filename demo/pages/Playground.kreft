@@ -1,88 +1,810 @@
-<!-- Playground: edit a .kreft component and see it run. The preview is a sandboxed iframe, so a mistake cannot break this page. -->
-// every tag below is written with \x3c for the opening bracket, so this page's own compiler does not mistake it for its own
-state source = [
-  'state count = 0',
-  '',
-  'action add() { count++ }',
-  '',
-  '\x3cview>',
-  '  \x3ch1>Hello Kreft\x3c/h1>',
-  '  \x3cbutton k-on:click="add()">Clicked {count} times\x3c/button>',
-  '\x3c/view>',
-  '',
-  '\x3cstyle scoped>',
-  'button { padding: 8px 14px; border-radius: 6px; }',
-  '\x3c/style>',
-].join('\n')
-state srcdoc = ''
-state shared = false
+<!-- Playground: edit a .kreft component and see it run. The preview is a sandboxed iframe, so a mistake cannot break this page.
+     Every tag inside an example is written with \x3c for the opening bracket, so this page's own compiler does not mistake it
+     for its own markup. -->
+const EXAMPLES = [
+  {
+    id: 'counter',
+    name: 'Counter',
+    hint: 'state · action',
+    code: [
+      'state count = 0',
+      '',
+      'action add() { count++ }',
+      'action reset() { count = 0 }',
+      '',
+      '\x3cview>',
+      '  \x3cmain class="counter">',
+      '    \x3cp class="kicker">A tiny Kreft component\x3c/p>',
+      '    \x3cdiv class="value">{count}\x3c/div>',
+      '    \x3cp class="label">clicks\x3c/p>',
+      '    \x3cdiv class="actions">',
+      '      \x3cbutton @click={add}>Add one\x3c/button>',
+      '      \x3cbutton class="ghost" @click={reset}>Reset\x3c/button>',
+      '    \x3c/div>',
+      '  \x3c/main>',
+      '\x3c/view>',
+      '',
+      '\x3cstyle scoped>',
+      '.counter { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 8px; padding: 32px; text-align: center; background: radial-gradient(circle at 50% 0%, #e6efff, #f8faff 60%); color: #0a1020; }',
+      '.kicker { margin: 0; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #4f5f7a; }',
+      '.value { font-size: clamp(72px, 22vw, 120px); font-weight: 800; letter-spacing: -.06em; line-height: .95; color: #1f46e0; font-variant-numeric: tabular-nums; }',
+      '.label { margin: 0 0 18px; color: #55627a; }',
+      '.actions { display: flex; gap: 8px; }',
+      'button { height: 42px; padding: 0 18px; border: 1px solid #2f5bff; background: #2f5bff; color: #fff; font: 600 14px system-ui; cursor: pointer; }',
+      'button.ghost { background: transparent; color: #1f46e0; }',
+      'button:hover { filter: brightness(1.06); }',
+      '\x3c/style>',
+    ].join('\n'),
+  },
+  {
+    id: 'tasks',
+    name: 'Tasks',
+    hint: 'lists · forms · derive',
+    code: [
+      'state todos = [',
+      '  { id: 1, text: "Read the Kreft guide", done: true },',
+      '  { id: 2, text: "Build a small app", done: false }',
+      ']',
+      'state text = ""',
+      'derive left = todos.filter((t) => !t.done).length',
+      '',
+      'action add() {',
+      '  const value = text.trim()',
+      '  if (!value) return',
+      '  todos = [...todos, { id: Date.now(), text: value, done: false }]',
+      '  text = ""',
+      '}',
+      '',
+      'action remove(id) {',
+      '  todos = todos.filter((t) => t.id !== id)',
+      '}',
+      '',
+      '\x3cview>',
+      '  \x3cmain class="todo">',
+      '    \x3cheader>',
+      '      \x3cp class="kicker">Today\x3c/p>',
+      '      \x3ch1>{left} \x3cspan>left\x3c/span>\x3c/h1>',
+      '    \x3c/header>',
+      '    \x3cform @submit.prevent={add}>',
+      '      \x3cinput k-model="text" placeholder="What needs doing?" aria-label="New task">',
+      '      \x3cbutton>Add\x3c/button>',
+      '    \x3c/form>',
+      '    \x3cul>',
+      '      {for t in todos key t.id}',
+      '        \x3cli class={t.done ? "done" : ""}>',
+      '          \x3clabel>\x3cinput type="checkbox" k-model="t.done"> \x3cspan>{t.text}\x3c/span>\x3c/label>',
+      '          \x3cbutton class="remove" @click="remove(t.id)" aria-label="Remove">×\x3c/button>',
+      '        \x3c/li>',
+      '      {empty}',
+      '        \x3cli class="empty">Nothing left. Add a task above.\x3c/li>',
+      '      {/for}',
+      '    \x3c/ul>',
+      '  \x3c/main>',
+      '\x3c/view>',
+      '',
+      '\x3cstyle scoped>',
+      '.todo { min-height: 100vh; max-width: 520px; margin: 0 auto; padding: 40px 26px; background: #fffdf8; color: #1c1917; }',
+      '.kicker { margin: 0 0 4px; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #78716c; }',
+      'h1 { margin: 0 0 22px; font-size: 52px; line-height: 1; letter-spacing: -.05em; color: #1c1917; }',
+      'h1 span { font-size: 16px; font-weight: 500; letter-spacing: 0; color: #a8a29e; }',
+      'form { display: flex; gap: 8px; margin-bottom: 18px; }',
+      'input[type=text], form input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; background: #fff; border: 1px solid #e7e5e4; font: 14px system-ui; color: #1c1917; }',
+      'form button { height: 44px; padding: 0 18px; border: 1px solid #1c1917; background: #1c1917; color: #fff; font: 600 13px system-ui; cursor: pointer; }',
+      'ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid #e7e5e4; }',
+      'li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; border-bottom: 1px solid #e7e5e4; }',
+      'li label { display: flex; align-items: center; gap: 10px; font-size: 14px; }',
+      'li.done span { color: #a8a29e; text-decoration: line-through; }',
+      '.remove { width: 28px; height: 28px; border: 0; background: transparent; color: #a8a29e; font-size: 18px; cursor: pointer; }',
+      '.remove:hover { color: #b91c1c; }',
+      '.empty { color: #a8a29e; font-size: 13px; }',
+      '\x3c/style>',
+    ].join('\n'),
+  },
+  {
+    id: 'signup',
+    name: 'Sign-up',
+    hint: 'forms · derived state',
+    code: [
+      'state name = ""',
+      'state email = ""',
+      'state sent = false',
+      'derive valid = name.trim().length > 1 && email.includes("@")',
+      '',
+      'action submit() {',
+      '  if (!valid) return',
+      '  sent = true',
+      '}',
+      '',
+      'action edit() { sent = false }',
+      '',
+      '\x3cview>',
+      '  \x3cmain class="signup">',
+      '    \x3csection class="panel">',
+      '      \x3cp class="kicker">Kreft account\x3c/p>',
+      '      \x3ch1>Start building.\x3c/h1>',
+      '      \x3cp class="sub">A form with state, a derived check and a success state.\x3c/p>',
+      '      \x3cform @submit.prevent={submit}>',
+      '        \x3clabel>Name \x3cinput k-model="name" @input={edit} placeholder="Ada Lovelace">\x3c/label>',
+      '        \x3clabel>Email \x3cinput k-model="email" @input={edit} type="email" placeholder="ada@example.com">\x3c/label>',
+      '        \x3cbutton disabled={!valid}>Create account\x3c/button>',
+      '      \x3c/form>',
+      '      \x3cp class="hint" k-if="!valid">Use a name and a valid email.\x3c/p>',
+      '      \x3cp class="ok" k-if="sent">Welcome, {name}. Your workspace is ready.\x3c/p>',
+      '    \x3c/section>',
+      '  \x3c/main>',
+      '\x3c/view>',
+      '',
+      '\x3cstyle scoped>',
+      '.signup { min-height: 100vh; display: grid; place-items: center; padding: 30px; background: linear-gradient(135deg, #eef4ff, #f8fbff 50%, #e9fbf2); color: #0a1020; }',
+      '.panel { width: min(100%, 410px); padding: 30px; background: #fff; border: 1px solid #dfe7f3; }',
+      '.kicker { margin: 0 0 8px; font: 600 10px/1.4 ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #2f5bff; }',
+      'h1 { margin: 0 0 8px; font-size: 36px; letter-spacing: -.04em; line-height: 1.05; }',
+      '.sub { margin: 0 0 22px; font-size: 14px; line-height: 1.55; color: #55627a; }',
+      'form { display: grid; gap: 12px; }',
+      'label { display: grid; gap: 5px; font: 600 11px/1.4 ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; color: #55627a; }',
+      'input { height: 42px; padding: 0 12px; background: #fbfcff; border: 1px solid #dfe7f3; font: 14px system-ui; color: #0a1020; }',
+      'input:focus { outline: 2px solid #2f5bff; outline-offset: 1px; }',
+      'button { height: 44px; margin-top: 6px; border: 1px solid #2f5bff; background: #2f5bff; color: #fff; font: 600 14px system-ui; cursor: pointer; }',
+      'button:disabled { opacity: .4; cursor: not-allowed; }',
+      '.hint { margin: 12px 0 0; font-size: 12px; color: #b45309; }',
+      '.ok { margin: 14px 0 0; padding: 10px 12px; border-left: 3px solid #087a56; background: #effaf5; color: #087a56; font-size: 13px; }',
+      '\x3c/style>',
+    ].join('\n'),
+  },
+  {
+    id: 'profile',
+    name: 'Profile',
+    hint: 'bindings · dynamic style',
+    code: [
+      'state name = "Ada Lovelace"',
+      'state role = "Engineer"',
+      'state hue = 152',
+      '',
+      'action shuffle() {',
+      '  hue = Math.floor(Math.random() * 360)',
+      '}',
+      '',
+      '\x3cview>',
+      '  \x3cmain class="stage" style={"--hue:" + hue}>',
+      '    \x3carticle class="card">',
+      '      \x3cdiv class="avatar">{name.slice(0, 1)}\x3c/div>',
+      '      \x3ch1>{name}\x3c/h1>',
+      '      \x3cp class="role">{role}\x3c/p>',
+      '      \x3cdiv class="chips">\x3cspan>state\x3c/span>\x3cspan>derive\x3c/span>\x3cspan>action\x3c/span>\x3c/div>',
+      '      \x3clabel>Name \x3cinput k-model="name">\x3c/label>',
+      '      \x3clabel>Role \x3cinput k-model="role">\x3c/label>',
+      '      \x3clabel>Accent \x3cinput type="range" min="0" max="360" k-model.number="hue">\x3c/label>',
+      '      \x3cbutton @click={shuffle}>Surprise me\x3c/button>',
+      '    \x3c/article>',
+      '  \x3c/main>',
+      '\x3c/view>',
+      '',
+      '\x3cstyle scoped>',
+      '.stage { min-height: 100vh; display: grid; place-items: center; padding: 28px; background: hsl(var(--hue), 64%, 94%); transition: background .3s ease; color: #0a1020; }',
+      '.card { width: min(100%, 380px); padding: 28px; background: #fff; border: 1px solid hsl(var(--hue), 30%, 82%); border-top: 4px solid hsl(var(--hue), 70%, 45%); }',
+      '.avatar { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 16px; background: hsl(var(--hue), 70%, 92%); color: hsl(var(--hue), 68%, 34%); font: 700 26px system-ui; }',
+      'h1 { margin: 0 0 4px; font-size: 30px; letter-spacing: -.035em; line-height: 1.1; }',
+      '.role { margin: 0 0 14px; color: hsl(var(--hue), 45%, 34%); font: 600 12px ui-monospace, monospace; letter-spacing: .06em; text-transform: uppercase; }',
+      '.chips { display: flex; gap: 5px; margin-bottom: 20px; }',
+      '.chips span { padding: 2px 6px; border: 1px solid hsl(var(--hue), 35%, 84%); background: hsl(var(--hue), 60%, 97%); color: hsl(var(--hue), 48%, 38%); font: 600 9px ui-monospace, monospace; letter-spacing: .04em; }',
+      'label { display: grid; gap: 5px; margin-bottom: 11px; font: 600 10px ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: #55627a; }',
+      'input[type=text], label input:not([type=range]) { height: 38px; padding: 0 10px; border: 1px solid #dfe7f3; background: #fbfcff; font: 13px system-ui; color: #0a1020; }',
+      'input[type=range] { width: 100%; accent-color: hsl(var(--hue), 70%, 45%); }',
+      'button { width: 100%; height: 40px; margin-top: 4px; border: 1px solid hsl(var(--hue), 65%, 42%); background: hsl(var(--hue), 65%, 44%); color: #fff; font: 600 13px system-ui; cursor: pointer; }',
+      '\x3c/style>',
+    ].join('\n'),
+  },
+]
 
-// the runtime this page runs on is also put inside the preview (as text, so the sandboxed frame needs no network)
-let runtimeText = ''
-const loadRuntime = async () => {
-  if (!runtimeText) {
-    const url = document.querySelector('script[src*="kreftjs"]').src
-    runtimeText = (await (await fetch(url)).text()).replace(/\x3c\/script/gi, '\\x3c/script')
+const STORAGE_KEY = 'kreft-playground-code'
+const previewCss = 'html,body{margin:0;min-height:100%;}*{box-sizing:border-box}body{font:15px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f6f8fc;color:#0a1020;}#err{margin:0;padding:20px;color:#b91c1c;font:12px/1.6 ui-monospace,monospace;white-space:pre-wrap;}#err:empty{display:none}'
+
+const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/\x3c/g, '&lt;').replace(/>/g, '&gt;')
+
+// A small, honest highlighter for the editor: enough colour to read the code, no external library.
+const highlightKreft = (code) => {
+  const re = /(\x3c!--[\s\S]*?-->|\/\/[^\n]*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|\x3c\/?[A-Za-z][^>]*>|\b(?:state|derive|action|watch|load|on|ready|destroy|when|saved|prop|event|use|import|export|return|if|else|for|in|key|async|await|const|let|function|true|false|null)\b|\b\d+(?:\.\d+)?\b)/g
+  let out = ''
+  let last = 0
+  let m
+  while ((m = re.exec(code))) {
+    out += escapeHtml(code.slice(last, m.index))
+    const token = m[0]
+    let cls = 'tok-key'
+    if (token.startsWith('\x3c!--') || token.startsWith('//')) cls = 'tok-com'
+    else if (/^['"`]/.test(token)) cls = 'tok-str'
+    else if (token.startsWith('\x3c')) cls = 'tok-tag'
+    else if (/^\d/.test(token)) cls = 'tok-num'
+    out += '\x3cspan class="' + cls + '">' + escapeHtml(token) + '\x3c/span>'
+    last = re.lastIndex
   }
-  return runtimeText
+  return out + escapeHtml(code.slice(last))
 }
 
-// build the page the iframe shows: the runtime, then the component compiled from the text
+state source = EXAMPLES[0].code
+state example = EXAMPLES[0].id
+state srcdoc = ''
+state shared = false
+state copied = false
+state autoRun = true
+state wrap = false
+state device = 'desktop'
+state status = 'idle'
+state error = ''
+state message = 'Ready.'
+state runMs = 0
+
+derive examples = EXAMPLES
+derive highlighted = highlightKreft(source)
+derive lineNumbers = source.split('\n').map((_, i) => i + 1).join('\n')
+derive lineCount = source.split('\n').length
+derive charCount = source.length
+derive statusLabel = status === 'live' ? 'Live' : status === 'error' ? 'Error' : status === 'running' ? 'Running' : status === 'editing' ? 'Editing' : 'Ready'
+
+let timer
+let runSeq = 0
+let runStarted = 0
+let runtimePromise = null
+let previewBuilt = false
+let frameReady = false
+let queuedCode = ''
+let queuedRun = 0
+
+// Load the runtime as a normal same-origin script, then inject its text once. Shared hosts can block
+// fetch() or a cross-origin script inside an opaque-origin iframe; a script tag in this page still works.
+function loadRuntimeSource() {
+  if (window.KREFT_PLAYGROUND_RUNTIME) return Promise.resolve(window.KREFT_PLAYGROUND_RUNTIME)
+  if (runtimePromise) return runtimePromise
+  runtimePromise = new Promise((resolve, reject) => {
+    const src = new URL('playground-runtime.js', document.baseURI).href
+    const script = document.createElement('script')
+    script.src = src
+    script.onload = () => {
+      if (window.KREFT_PLAYGROUND_RUNTIME) resolve(window.KREFT_PLAYGROUND_RUNTIME)
+      else { runtimePromise = null; reject(new Error('playground-runtime.js loaded but did not provide the runtime.')) }
+    }
+    script.onerror = () => { runtimePromise = null; reject(new Error('Could not load playground-runtime.js. Upload it next to index.html.')) }
+    document.head.appendChild(script)
+  })
+  return runtimePromise
+}
+
+function previewDocument(runtime) {
+  const source = runtime.replace(/\x3c\/script/gi, '\\x3c/script')
+  const bridge = '\x3cscript>(function(){var currentRun=0;function report(type,run,message){try{parent.postMessage({source:"kreft-playground",run:run,type:type,message:message||""},"*")}catch(_){}}function fail(run,message){var el=document.getElementById("err");if(el)el.textContent=message||"";report("error",run,message)}window.addEventListener("error",function(e){fail(currentRun,e.message)});window.addEventListener("message",function(e){var d=e.data;if(!d||d.source!=="kreft-playground"||d.type!=="run")return;currentRun=d.run;var el=document.getElementById("err");if(el)el.textContent="";var host=document.getElementById("app");if(typeof Kreftjs==="undefined"){fail(currentRun,"The Kreft runtime did not load.");return}try{host.innerHTML="";Kreftjs.compile(d.code,"playground.kreft").then(function(def){if(d.run!==currentRun)return;Kreftjs.app(def).mount(host);report("ok",currentRun,"")}).catch(function(err){fail(currentRun,err.message)})}catch(err){fail(currentRun,err.message)}});report("ready",0,"")})();\x3c/script>'
+  return '\x3c!doctype html>\x3cmeta charset="utf-8">\x3cmeta name="viewport" content="width=device-width, initial-scale=1">'
+    + '\x3cstyle>' + previewCss + '\x3c/style>'
+    + '\x3cbody>\x3cdiv id="app">\x3c/div>\x3cpre id="err">\x3c/pre>'
+    + '\x3cscript>' + source + '\x3c/script>'
+    + bridge
+}
+
+function sendRun(seq, code) {
+  const frame = document.getElementById('playground-frame')
+  if (!frame || !frame.contentWindow) return
+  if (!frameReady) {
+    queuedRun = seq
+    queuedCode = code
+    return
+  }
+  frame.contentWindow.postMessage({ source: 'kreft-playground', type: 'run', run: seq, code }, '*')
+}
+
+// Build the sandboxed preview once, then send each edit to it.
 action run() {
-  loadRuntime().then((runtime) => {
-    const code = JSON.stringify(source).replace(/\x3c/g, '\\u003c')
-    srcdoc = '\x3c!doctype html>\x3cmeta charset="utf-8">\x3cbody style="font:15px system-ui;margin:12px;background:#fff;color:#111">'
-      + '\x3cdiv id="app">\x3c/div>\x3cpre id="err" style="color:#b91c1c;white-space:pre-wrap">\x3c/pre>'
-      + '\x3cscript>' + runtime + '\x3c/script>'
-      + '\x3cscript>Kreftjs.compile(' + code + ', "playground.kreft")'
-      + '.then(function (def) { Kreftjs.app(def).mount("#app") })'
-      + '.catch(function (e) { document.getElementById("err").textContent = e.message })\x3c/script>'
-    const frame = document.getElementById('playground-frame')
-    if (frame) frame.srcdoc = srcdoc
+  clearTimeout(timer)
+  const seq = ++runSeq
+  runStarted = performance.now()
+  status = 'running'
+  error = ''
+  message = 'Compiling and mounting…'
+
+  loadRuntimeSource().then((runtime) => {
+    if (seq !== runSeq) return
+    if (!previewBuilt) {
+      previewBuilt = true
+      frameReady = false
+      queuedRun = seq
+      queuedCode = source
+      srcdoc = previewDocument(runtime)
+      const frame = document.getElementById('playground-frame')
+      if (frame) frame.srcdoc = srcdoc
+    } else {
+      sendRun(seq, source)
+    }
+    setTimeout(() => {
+      if (seq !== runSeq || status !== 'running') return
+      status = 'error'
+      error = 'The preview did not finish. Check the browser console for details.'
+    }, 5000)
+  }).catch((e) => {
+    if (seq !== runSeq) return
+    status = 'error'
+    error = e.message
   })
 }
 
 // run a moment after the last key press
-let timer
 watch source {
+  try { localStorage.setItem(STORAGE_KEY, source) } catch (_) {}
   clearTimeout(timer)
-  timer = setTimeout(run, 400)
+  if (!autoRun) {
+    status = 'idle'
+    message = 'Auto-run is off. Press Run when you are ready.'
+    return
+  }
+  status = 'editing'
+  message = 'Waiting for you to finish typing…'
+  timer = setTimeout(run, 420)
+}
+
+action toggleAuto() {
+  autoRun = !autoRun
+  if (autoRun) run()
+  else {
+    clearTimeout(timer)
+    status = 'idle'
+    message = 'Auto-run is off. Press Run when you are ready.'
+  }
+}
+
+action loadExample(id) {
+  const ex = EXAMPLES.find((e) => e.id === id)
+  if (!ex) return
+  example = id
+  source = ex.code
+  run()
+}
+
+action copyCode() {
+  const done = () => {
+    copied = true
+    setTimeout(() => { copied = false }, 1500)
+  }
+  if (navigator.clipboard) navigator.clipboard.writeText(source).then(done).catch(() => {
+    message = 'Copy failed. Select the code and copy it manually.'
+  })
+  else done()
+}
+
+action download() {
+  const blob = new Blob([source], { type: 'text/plain' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = 'playground.kreft'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
 // a link that holds the code (it lives in the address after #, never sent to a server)
 action share() {
   const link = location.href.split('#')[0] + '#code=' + encodeURIComponent(btoa(unescape(encodeURIComponent(source))))
-  navigator.clipboard && navigator.clipboard.writeText(link)
+  if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {})
   history.replaceState(null, '', link)
   shared = true
-  setTimeout(() => { shared = false }, 1500)
+  setTimeout(() => { shared = false }, 1800)
+}
+
+action syncEditor(e) {
+  const ta = e.target
+  const hl = document.getElementById('pg-highlight')
+  const gutter = document.getElementById('pg-gutter')
+  if (hl) { hl.scrollTop = ta.scrollTop; hl.scrollLeft = ta.scrollLeft }
+  if (gutter) gutter.scrollTop = ta.scrollTop
+}
+
+action editorKeys(e) {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    e.preventDefault()
+    run()
+    return
+  }
+  if (e.key === 'Escape') {
+    e.target.blur()
+    return
+  }
+  if (e.key === 'Tab' && !e.shiftKey) {
+    e.preventDefault()
+    const ta = e.target
+    const start = ta.selectionStart
+    const end = ta.selectionEnd
+    ta.value = ta.value.slice(0, start) + '  ' + ta.value.slice(end)
+    ta.selectionStart = ta.selectionEnd = start + 2
+    ta.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+action onPreviewMessage(e) {
+  const d = e.data
+  if (!d || d.source !== 'kreft-playground') return
+  if (d.type === 'ready') {
+    frameReady = true
+    if (queuedCode) {
+      const code = queuedCode
+      const run = queuedRun
+      queuedCode = ''
+      queuedRun = 0
+      sendRun(run, code)
+    } else {
+      sendRun(runSeq, source)
+    }
+    return
+  }
+  if (d.run !== runSeq) return
+  if (d.type === 'ok') {
+    status = 'live'
+    error = ''
+    message = 'Compiled and running.'
+    runMs = Math.max(1, Math.round(performance.now() - runStarted))
+  } else if (d.type === 'error') {
+    status = 'error'
+    error = d.message || 'The component did not compile.'
+    message = ''
+  }
+}
+
+action onGlobalKey(e) {
+  if (e.defaultPrevented) return
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+    e.preventDefault()
+    run()
+  }
 }
 
 on ready {
+  if (window.innerWidth < 760) wrap = true
   const m = location.hash.match(/code=([^&]+)/)
-  if (m) { try { source = decodeURIComponent(escape(atob(decodeURIComponent(m[1])))) } catch (_) {} }
+  if (m) {
+    try {
+      source = decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))
+      const match = EXAMPLES.find((e) => e.code === source)
+      example = match ? match.id : 'custom'
+    } catch (_) {}
+  } else {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY)
+      if (saved) {
+        source = saved
+        const match = EXAMPLES.find((e) => e.code === saved)
+        example = match ? match.id : 'custom'
+      }
+    } catch (_) {}
+  }
+  window.addEventListener('message', onPreviewMessage)
+  window.addEventListener('keydown', onGlobalKey)
   run()
 }
 
+on destroy {
+  clearTimeout(timer)
+  window.removeEventListener('message', onPreviewMessage)
+  window.removeEventListener('keydown', onGlobalKey)
+}
+
 <view>
-  <section class="card">
-    <h1>Playground</h1>
-    <p class="lead">Edit a <code>.kreft</code> component and see it run.</p>
-    <div class="bar">
-      <button k-on:click="run()">Run</button>
-      <button k-on:click="share()">{shared ? 'Link copied' : 'Share link'}</button>
+  <section class="pg">
+    <header class="pg-head">
+      <div class="pg-head-copy">
+        <p class="pg-eyebrow">Kreft playground</p>
+        <h1>Write it. Run it. Share it.</h1>
+        <p class="pg-lead">A complete Kreft component, compiled in your browser. Change anything — the preview follows.</p>
+      </div>
+      <div class="pg-badges" aria-label="Playground details">
+        <span class="pg-badge"><span class="pg-badge-dot"></span>Browser runtime</span>
+        <span class="pg-badge">No install</span>
+      </div>
+    </header>
+
+    <ul class="pg-points">
+      <li><span class="pg-point-num">01</span><div><strong>Edit the source</strong><p>A real component with state, actions and scoped styles.</p></div></li>
+      <li><span class="pg-point-num">02</span><div><strong>See it live</strong><p>Every pause compiles the code in a sandboxed iframe.</p></div></li>
+      <li><span class="pg-point-num">03</span><div><strong>Share the link</strong><p>The whole component lives in the URL — no account, no server.</p></div></li>
+    </ul>
+
+    <div class="pg-examples" aria-label="Examples">
+      <span class="pg-examples-label">Examples</span>
+      {for ex in examples key ex.id}
+        <button type="button" class={'pg-example' + (example === ex.id ? ' on' : '')} @click="loadExample(ex.id)" title={ex.hint}>{ex.name}</button>
+      {/for}
+      <span class="pg-custom" k-if="example === 'custom'">Custom</span>
     </div>
-    <div class="grid">
-      <textarea k-model="source" spellcheck="false" aria-label="Component code"></textarea>
-      <iframe id="playground-frame" sandbox="allow-scripts" title="Preview"></iframe>
+
+    <div class="pg-workbench">
+      <div class="pg-bar">
+        <div class="pg-file">
+          <span class="pg-file-dot" aria-hidden="true"></span>
+          <strong>playground.kreft</strong>
+          <span class="pg-file-tag">Kreft</span>
+        </div>
+        <div class="pg-actions">
+          <button type="button" @click="copyCode" title="Copy the component">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+          <button type="button" @click="download" title="Download playground.kreft">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+            Download
+          </button>
+          <button type="button" @click="share" title="Copy a link that contains this code">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>
+            {shared ? 'Link copied' : 'Share'}
+          </button>
+          <button type="button" class="primary" @click="run">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            Run <kbd>⌘↵</kbd>
+          </button>
+        </div>
+      </div>
+
+      <div class="pg-split">
+        <section class="pg-pane pg-editor-pane">
+          <div class="pg-pane-head">
+            <span>Editor</span>
+            <span class="pg-pane-tools">
+              <button type="button" class={'pg-wrap' + (wrap ? ' on' : '')} @click="wrap = !wrap" title="Wrap long lines">{wrap ? 'Wrap on' : 'Wrap'}</button>
+              <span>{lineCount} lines</span>
+            </span>
+          </div>
+          <div class={'pg-editor' + (wrap ? ' wrap' : '')}>
+            <pre class="pg-gutter" id="pg-gutter" aria-hidden="true">{lineNumbers}</pre>
+            <div class="pg-code">
+              <pre class="pg-highlight" id="pg-highlight" aria-hidden="true" k-html="highlighted"></pre>
+              <textarea k-model="source" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Component code" @input="example = 'custom'" @scroll="syncEditor($event)" @keydown="editorKeys($event)"></textarea>
+            </div>
+          </div>
+        </section>
+
+        <section class="pg-pane pg-preview-pane">
+          <div class="pg-pane-head">
+            <span><span class={'pg-live ' + status} aria-hidden="true"></span>Preview</span>
+            <span class="pg-pane-tools">
+              <span class="pg-devices" role="group" aria-label="Preview width">
+                <button type="button" class={device === 'desktop' ? 'on' : ''} @click="device = 'desktop'" title="Desktop width" aria-label="Desktop width">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>
+                </button>
+                <button type="button" class={device === 'tablet' ? 'on' : ''} @click="device = 'tablet'" title="Tablet width" aria-label="Tablet width">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M11 18h2"/></svg>
+                </button>
+                <button type="button" class={device === 'phone' ? 'on' : ''} @click="device = 'phone'" title="Phone width" aria-label="Phone width">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M11 18.5h2"/></svg>
+                </button>
+              </span>
+              <span k-if="runMs && status === 'live'">{runMs} ms</span>
+            </span>
+          </div>
+          <div class={'pg-frame device-' + device}>
+            <iframe id="playground-frame" sandbox="allow-scripts" title="Preview"></iframe>
+          </div>
+        </section>
+      </div>
+
+      <div class={'pg-status ' + status}>
+        <span class="pg-status-label"><span class="pg-status-dot" aria-hidden="true"></span>{statusLabel}</span>
+        <span class="pg-status-msg" k-if="status === 'error'" title={error}>{error}</span>
+        <span class="pg-status-msg" k-else>{message}</span>
+        <span class="pg-status-right">{charCount} chars</span>
+        <button type="button" class={'pg-auto' + (autoRun ? ' on' : '')} @click="toggleAuto" title="Run automatically after you stop typing">
+          <span class="pg-auto-dot" aria-hidden="true"></span>Auto-run
+        </button>
+      </div>
+
+      <div class="pg-error" k-if="error">
+        <span>Compile error</span>
+        <pre>{error}</pre>
+      </div>
     </div>
-    <p class="muted">The preview compiles in the browser, so it does not work under a strict Content-Security-Policy.</p>
+
+    <footer class="pg-foot">
+      <p><strong>Tip</strong> Share puts the component in the URL hash; nothing is sent to a server.</p>
+      <p class="pg-csp">A strict Content-Security-Policy can block the in-browser preview.</p>
+      <kreft-link to="/docs/web#components-and-the-kreft-file">Read the component guide <span aria-hidden="true">→</span></kreft-link>
+    </footer>
   </section>
 </view>
 
 <style scoped>
-.bar { display: flex; gap: 8px; margin: 12px 0; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
-textarea { font: 13px/1.5 ui-monospace, monospace; padding: 10px; border: 1px solid var(--input); min-height: 420px; tab-size: 2; }
-iframe { width: 100%; min-height: 420px; border: 1px dashed var(--input); background: #fff; }
+.pg { width: 100%; padding-top: 38px; color: var(--foreground); }
+.pg, .pg *, .pg *::before, .pg *::after { }
+.pg-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 28px; margin-bottom: 22px; }
+.pg-head-copy { max-width: 700px; }
+.pg-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.pg-head h1 { margin: 0 0 12px; font-size: clamp(38px, 4.2vw, 54px); line-height: 1.02; letter-spacing: -.045em; font-weight: 750; }
+.pg-lead { margin: 0; font-size: 15px; line-height: 1.6; color: var(--muted); }
+.pg-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
+.pg-badge { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.pg-badge-dot { width: 5px; height: 5px; background: var(--success); }
+
+.pg-points { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 20px; padding: 0; list-style: none; border: 1px solid var(--border); background: var(--card); }
+.pg-points li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 14px 16px; border-right: 1px solid var(--border); }
+.pg-points li:last-child { border-right: 0; }
+.pg-point-num { padding-top: 2px; font-family: var(--mono); font-size: 9.5px; font-weight: 600; letter-spacing: .06em; color: var(--primary); }
+.pg-points strong { display: block; font-size: 12.5px; font-weight: 650; line-height: 1.3; }
+.pg-points p { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+.pg-examples { display: flex; align-items: center; gap: 5px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+.pg-examples::-webkit-scrollbar { display: none; }
+.pg-examples-label { flex: none; margin-right: 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.pg-example { flex: none; height: 29px; padding: 0 10px; border: 1px solid var(--border); background: transparent; color: var(--muted); font: 500 12px/1 var(--font); cursor: pointer; }
+.pg-example:hover { color: var(--foreground); border-color: var(--muted); }
+.pg-example.on { color: var(--primary-foreground); border-color: var(--primary); background: var(--primary); }
+.pg-custom { flex: none; margin-left: 4px; padding: 3px 7px; border: 1px dashed var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+
+.pg-workbench { border: 1px solid #1b2740; background: #0a1020; }
+.pg-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 0 12px; background: #0d1526; border-bottom: 1px solid #1b2740; color: #dbe6fa; }
+.pg-file { display: flex; align-items: center; gap: 8px; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.pg-file strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.pg-file-dot { width: 7px; height: 7px; flex: none; background: #4ade80; }
+.pg-file-tag { padding: 1px 5px; border: 1px solid #293653; color: #8fa3c4; font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
+.pg-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 5px; }
+.pg-actions button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 9px; border: 1px solid #293653; background: transparent; color: #c7d5ec; font: 500 11px/1 var(--font); cursor: pointer; }
+.pg-actions button:hover { border-color: #4d628c; color: #fff; }
+.pg-actions button.primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.pg-actions button.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+.pg-actions kbd { padding: 2px 4px; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: transparent; color: inherit; font-family: var(--mono); font-size: 9px; line-height: 1; }
+
+.pg-split { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); height: 560px; }
+.pg-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.pg-editor-pane { border-right: 1px solid #1b2740; }
+.pg-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 37px; flex: none; padding: 0 12px; background: #0b1322; border-bottom: 1px solid #1b2740; color: #8fa3c4; font-family: var(--mono); font-size: 9.5px; letter-spacing: .07em; text-transform: uppercase; }
+.pg-pane-tools { display: inline-flex; align-items: center; gap: 8px; }
+.pg-wrap { height: 20px; padding: 0 6px; border: 1px solid #293653; background: transparent; color: #8fa3c4; font: 500 9px/1 var(--mono); letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+.pg-wrap:hover { color: #dbe6fa; border-color: #4d628c; }
+.pg-wrap.on { color: #bfdbfe; border-color: #2f5bff; background: rgba(47, 91, 255, .16); }
+.pg-preview-pane .pg-pane-head { background: #f4f7fc; border-bottom: 1px solid #dfe7f3; color: #55627a; }
+.pg-devices { display: inline-flex; gap: 3px; }
+.pg-devices button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid #dfe7f3; background: transparent; color: #7b8aa3; cursor: pointer; }
+.pg-devices button:hover { color: #1f46e0; border-color: #b9c8dd; }
+.pg-devices button.on { color: #2f5bff; border-color: #2f5bff; background: #edf3ff; }
+.pg-live { display: inline-block; width: 6px; height: 6px; margin-right: 7px; background: #64748b; vertical-align: 1px; }
+.pg-live.live { background: #22c55e; }
+.pg-live.error { background: #ef4444; }
+.pg-live.running { background: #f59e0b; }
+.pg-live.editing { background: #60a5fa; }
+
+.pg-editor { display: flex; flex: 1; min-height: 0; overflow: hidden; background: #080d18; }
+.pg-gutter { flex: none; width: 46px; margin: 0; padding: 14px 8px 28px 0; overflow: hidden; border: 0; border-right: 1px solid #162036; background: #070b14; color: #3d4d6a; font: 12.5px/1.65 var(--mono); text-align: right; white-space: pre; user-select: none; }
+.pg-code { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.pg-highlight { position: absolute; inset: 0; margin: 0; padding: 14px 16px 28px; overflow: hidden; border: 0; background: transparent; color: #dbe6fa; font: 12.5px/1.65 var(--mono); white-space: pre; tab-size: 2; pointer-events: none; }
+.pg-code textarea { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; padding: 14px 16px 28px; resize: none; border: 0; outline: 0; background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: #8fb0ff; font: 12.5px/1.65 var(--mono); white-space: pre; tab-size: 2; overflow: auto; scrollbar-color: #2a3a5c transparent; }
+.pg-code textarea::selection { background: rgba(91, 130, 255, .38); -webkit-text-fill-color: #fff; color: #fff; }
+.pg-code textarea:focus { }
+.pg-editor.wrap .pg-gutter, .pg-editor.wrap .pg-highlight { display: none; }
+.pg-editor.wrap .pg-code textarea { color: #dbe6fa; -webkit-text-fill-color: currentColor; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: hidden; }
+.tok-com { color: #5f7292; font-style: italic; }
+.tok-str { color: #9ae6b4; }
+.tok-tag { color: #67e8f9; }
+.tok-key { color: #8ba8ff; }
+.tok-num { color: #fbbf24; }
+
+.pg-frame { display: flex; justify-content: center; flex: 1; min-height: 0; background: #dfe7f3; }
+.pg-frame iframe { display: block; flex: none; width: 100%; height: 100%; border: 0; background: #fff; transition: width .18s ease; }
+.pg-frame.device-tablet iframe { width: min(100%, 480px); border-left: 1px solid #c6d3e5; border-right: 1px solid #c6d3e5; }
+.pg-frame.device-phone iframe { width: min(100%, 340px); border-left: 1px solid #c6d3e5; border-right: 1px solid #c6d3e5; }
+
+.pg-status { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; background: #0b1322; border-top: 1px solid #1b2740; color: #8fa3c4; font-family: var(--mono); font-size: 10px; }
+.pg-status-label { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #c7d5ec; }
+.pg-status-dot { width: 5px; height: 5px; background: #64748b; }
+.pg-status.live .pg-status-dot { background: #22c55e; }
+.pg-status.error .pg-status-dot { background: #ef4444; }
+.pg-status.running .pg-status-dot { background: #f59e0b; }
+.pg-status.editing .pg-status-dot { background: #60a5fa; }
+.pg-status-msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #7f92b2; }
+.pg-status.error .pg-status-msg { color: #fca5a5; }
+.pg-status-right { margin-left: auto; flex: none; color: #667b9d; }
+.pg-auto { display: inline-flex; align-items: center; gap: 5px; height: 23px; padding: 0 7px; border: 1px solid #293653; background: transparent; color: #8fa3c4; font: 500 9px/1 var(--mono); cursor: pointer; white-space: nowrap; }
+.pg-auto-dot { width: 4px; height: 4px; background: #64748b; }
+.pg-auto.on { color: #bbf7d0; border-color: #166534; }
+.pg-auto.on .pg-auto-dot { background: #22c55e; }
+.pg-auto:hover { border-color: #4d628c; }
+
+.pg-error { padding: 10px 12px; border-top: 1px solid #5b1e2b; background: #2a1017; color: #fecdd3; font-family: var(--mono); font-size: 11px; line-height: 1.55; }
+.pg-error > span { display: block; margin-bottom: 4px; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #fda4af; }
+.pg-error pre { margin: 0; max-height: 110px; overflow: auto; white-space: pre-wrap; font: inherit; }
+
+.pg-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 12px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.pg-foot p { margin: 0; }
+.pg-foot strong { color: var(--foreground); font-weight: 600; }
+.pg-csp { margin-left: auto !important; }
+.pg-foot a { color: var(--primary); font-weight: 600; text-decoration: none; }
+.pg-foot a:hover { text-decoration: underline; }
+
+@media (max-width: 760px) {
+  .pg { padding-top: 24px; }
+  .pg-head { display: block; }
+  .pg-badges { margin-top: 14px; padding-bottom: 0; }
+  .pg-points { grid-template-columns: 1fr; }
+  .pg-points li { border-right: 0; border-bottom: 1px solid var(--border); }
+  .pg-points li:last-child { border-bottom: 0; }
+  .pg-split { display: block; height: auto; }
+  .pg-editor-pane { border-right: 0; border-bottom: 1px solid #1b2740; }
+  .pg-editor { flex: none; height: 420px; }
+  .pg-frame { flex: none; height: 360px; }
+  .pg-bar { flex-wrap: wrap; padding: 9px 10px; }
+  .pg-actions { justify-content: flex-start; width: 100%; }
+  .pg-actions button { flex: 1 1 auto; justify-content: center; }
+  .pg-status { flex-wrap: wrap; padding: 8px 10px; gap: 7px 10px; }
+  .pg-status-right { margin-left: 0; }
+  .pg-status-msg { order: 3; flex-basis: 100%; white-space: normal; }
+  .pg-csp { margin-left: 0 !important; }
+}
+@media (max-width: 480px) {
+  .pg-head h1 { max-width: 300px; font-size: 34px; }
+  .pg-actions button { padding: 0 7px; font-size: 10.5px; }
+  .pg-actions kbd { display: none; }
+  .pg-file-tag { display: none; }
+}
+@media (max-width: 360px) {
+  .pg-head h1 { max-width: 240px; font-size: 30px; }
+  .pg-lead { font-size: 14px; }
+  .pg-points li { padding: 12px; }
+  .pg-actions button { padding: 0 6px; font-size: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-example, .pg-actions button, .pg-auto, .pg-foot a { transition: none; }
+}
+
+/* Field-manual light workbench */
+.pg-workbench { background: var(--card); border: 1px solid var(--border); }
+.pg-bar { background: var(--accent); border-bottom: 1px solid var(--border); color: var(--foreground); }
+.pg-file-tag { border-color: var(--border); color: var(--muted); }
+.pg-file-dot { background: var(--success); }
+.pg-actions button { background: var(--card); border-color: var(--border); color: var(--foreground); }
+.pg-actions button:hover { background: var(--accent); border-color: var(--border); color: var(--foreground); }
+.pg-actions button.primary { background: var(--primary); border-color: var(--border); color: var(--primary-foreground); }
+.pg-actions button.primary:hover { background: var(--primary-hover); border-color: var(--border); color: var(--primary-foreground); }
+.pg-actions kbd { border-color: var(--border); color: inherit; }
+.pg-editor-pane { border-right: 1px solid var(--border); }
+.pg-pane-head { background: var(--accent); border-bottom: 1px solid var(--border); color: var(--muted); }
+.pg-preview-pane .pg-pane-head { background: var(--card); border-bottom-color: var(--border); color: var(--muted); }
+.pg-live { background: var(--muted); }
+.pg-live.live { background: var(--success); }
+.pg-live.error { background: var(--destructive); }
+.pg-live.running { background: var(--warm); }
+.pg-live.editing { background: var(--primary); }
+.pg-editor { background: var(--card); }
+.pg-gutter { background: var(--accent); color: var(--muted); border-right: 1px solid var(--border); }
+.pg-highlight { background: transparent; color: var(--foreground); }
+.pg-code textarea { background: transparent; color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--primary); }
+.pg-code textarea::selection { background: var(--accent); color: var(--foreground); -webkit-text-fill-color: var(--foreground); }
+.pg-code textarea:focus { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pg-editor.wrap .pg-code textarea { color: var(--foreground); -webkit-text-fill-color: currentColor; }
+.tok-com { color: #8a8375; font-style: italic; }
+.tok-str { color: #5a6b3f; }
+.tok-tag { color: var(--primary-2); }
+.tok-key { color: var(--primary); }
+.tok-num { color: #8a5a2b; }
+.pg-frame { background: var(--accent); }
+.pg-frame.device-tablet iframe, .pg-frame.device-phone iframe { border-color: var(--border); }
+.pg-devices button { border-color: var(--border); color: var(--muted); background: transparent; }
+.pg-devices button:hover { color: var(--primary); border-color: var(--primary); }
+.pg-devices button.on { color: var(--primary); border-color: var(--primary); background: var(--accent); }
+.pg-status { background: var(--accent); border-top: 1px solid var(--border); color: var(--muted); }
+.pg-status-label { color: var(--foreground); }
+.pg-status-dot { background: var(--muted); }
+.pg-status.live .pg-status-dot { background: var(--success); }
+.pg-status.error .pg-status-dot { background: var(--destructive); }
+.pg-status.running .pg-status-dot { background: var(--warm); }
+.pg-status.editing .pg-status-dot { background: var(--primary); }
+.pg-status-msg { color: var(--muted); }
+.pg-status.error .pg-status-msg { color: var(--destructive); }
+.pg-status-right { color: var(--muted); }
+.pg-auto { border-color: var(--border); color: var(--muted); }
+.pg-auto-dot { background: var(--muted); }
+.pg-auto.on { color: var(--success); border-color: var(--success); }
+.pg-auto.on .pg-auto-dot { background: var(--success); }
+.pg-auto:hover { border-color: var(--primary); color: var(--primary); }
+.pg-wrap { border-color: var(--border); color: var(--muted); }
+.pg-wrap:hover { color: var(--foreground); border-color: var(--border); }
+.pg-wrap.on { color: var(--primary); border-color: var(--primary); background: var(--accent); }
+.pg-error { background: var(--destructive-bg); color: var(--destructive); border-top: 1px solid var(--destructive); }
+.pg-error > span { color: var(--destructive); }
+
+</style>
+
+<style>
+/* Token colours live outside the scoped block because the highlighted HTML is injected. */
+.tok-com { color: var(--muted); font-style: italic; }
+.tok-str { color: color-mix(in srgb, var(--primary-2) 78%, var(--foreground)); }
+.tok-tag { color: var(--primary-2); }
+.tok-key { color: var(--primary); }
+.tok-num { color: var(--warm); }
 </style>

@@ -102,19 +102,43 @@
         // Tools
         { path: '/security', component: 'pages/Security.kreft', meta: { title: 'HTML Security · Kreft' } },
         { path: '/error-monitor', component: 'pages/ErrorMonitor.kreft', meta: { title: 'Error Monitor · Kreft' } },
-        { path: '/render', component: 'pages/Render.kreft', meta: { title: 'Template engine · Kreft' } },
-        { path: '/playground', component: 'pages/Playground.kreft', meta: { title: 'Playground · Kreft' } },
+        { path: '/render', component: 'pages/Render.kreft', layout: 'plain', meta: { title: 'Template engine · Kreft' } },
+        { path: '/playground', component: 'pages/Playground.kreft', layout: 'plain', meta: { title: 'Playground · Kreft' } },
         { path: '/tools', component: 'pages/Tools.kreft', meta: { title: 'Dev tools · Kreft' } },
       ],
     })
 
+    // Motion for the site (styles in ui.css). Nothing moves for people who ask for less motion, nor while a page is
+    // drawn on the server: a part already on the screen stays as it is, only what is still below rises in when reached.
+    const still = () => window.__KREFT_SSR__ || window.__KREFT_PRERENDER__ || !window.IntersectionObserver ||
+      (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
+    function replay(el, name) { el.classList.remove(name); void el.offsetWidth; el.classList.add(name) }
+    const reveal = {
+      // k-reveal={2}: the third in a row, so it waits a little after the others
+      ready(el, b) {
+        if (still() || el.getBoundingClientRect().top < innerHeight) return
+        el.style.setProperty('--reveal-delay', Math.min(Number(b.value) || 0, 8) * 70 + 'ms')
+        el.classList.add('reveal-wait')
+        el._reveal = new IntersectionObserver(([e]) => {
+          if (!e.isIntersecting) return
+          el._reveal.disconnect()
+          el.classList.replace('reveal-wait', 'reveal-in')
+        }, { rootMargin: '0px 0px -8% 0px' })
+        el._reveal.observe(el)
+      },
+      destroy(el) { if (el._reveal) el._reveal.disconnect() },
+    }
+
     // 3) The app itself is a .kreft file too
     Kreftjs.app('App.kreft')
+      .component('FieldMarquee', 'components/FieldMarquee.kreft') // the shared field-notes ticker
       .component('SiteHeader', 'components/SiteHeader.kreft') // the bar both layouts use
       .component('Counter', 'components/Counter.kreft')
       .component('TodoList', 'components/TodoList.kreft')
       // a custom directive: <input k-focus> gets the focus when it appears
       .directive('focus', { ready(el) { el.focus() } })
+      .directive('reveal', reveal) // <section k-reveal> rises into view when it is scrolled to
+      .directive('bump', { update(el, b) { if (b.value !== b.oldValue) replay(el, 'bump-in') } }) // <b k-bump={count}> pops on a change
       .use(router)
       .mount('#app')
   </script>

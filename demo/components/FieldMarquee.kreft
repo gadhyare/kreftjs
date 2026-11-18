@@ -1,0 +1,105 @@
+<!-- A single field-notes ticker shared by every layout. -->
+state notes = [
+  'The JavaScript framework that reads like English.',
+  'Components, backend and database in one small framework.',
+  'A small framework for the whole stack.',
+  'KreftJS — you’ll love it from the very first line.',
+]
+
+<view>
+  <div class="marquee-band" aria-label="Kreft field notes">
+    <div class="marquee-label"><span class="marquee-live" aria-hidden="true"></span>Field notes / 01</div>
+    <div class="marquee-window" aria-hidden="true">
+      <div class="marquee-track">
+        <div class="marquee-group">
+          {for note in notes key note}<span class="marquee-note">{note}</span><span class="marquee-sep">◆</span>{/for}
+        </div>
+        <div class="marquee-group">
+          {for note in notes key note}<span class="marquee-note">{note}</span><span class="marquee-sep">◆</span>{/for}
+        </div>
+      </div>
+    </div>
+  </div>
+</view>
+
+<style scoped>
+.marquee-band {
+  --band-bg: #223b2f;
+  --band-fg: #f6f0e4;
+  --band-accent: #dca06d;
+  --band-line: #3a5647;
+  --band-label: #a9482b;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 46px;
+  margin: 0;
+  overflow: hidden;
+  background: var(--band-bg);
+  border-top: 1px solid var(--band-line);
+  border-bottom: 1px solid var(--band-line);
+  color: var(--band-fg);
+  font-family: var(--font);
+}
+.marquee-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 0 18px;
+  background: var(--band-label);
+  border-right: 1px solid var(--band-line);
+  color: #fff9f0;
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.marquee-live { width: 6px; height: 6px; background: #fff9f0; }
+.marquee-window {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-run 38s linear infinite;
+  will-change: transform;
+}
+.marquee-band:hover .marquee-track { animation-play-state: paused; }
+.marquee-group { display: flex; align-items: center; flex: none; }
+.marquee-note {
+  display: block;
+  padding: 0 20px;
+  color: var(--band-fg);
+  font-family: var(--serif);
+  font-size: 18px;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.marquee-sep { color: var(--band-accent); font-family: var(--mono); font-size: 10px; }
+@keyframes marquee-run {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@media (max-width: 760px) {
+  .marquee-band { height: 42px; }
+  .marquee-label { padding: 0 12px; font-size: 7.5px; }
+  .marquee-note { padding: 0 14px; font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marquee-track { animation: none; }
+  .marquee-window { overflow-x: auto; }
+  .marquee-group[aria-hidden="true"] { display: none; }
+}
+</style>

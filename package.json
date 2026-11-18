@@ -42,6 +42,8 @@
     "prepublishOnly": "node bin/esm.js --check && npm test",
     "publish:beta": "npm publish --tag beta --access public",
     "publish:check": "npm publish --dry-run --tag beta --access public",
+    "playground:runtime": "node scripts/playground-runtime.js",
+    "prebuild": "node scripts/playground-runtime.js",
     "book": "node scripts/build-books.js"
   },
   "files": [

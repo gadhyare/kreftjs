@@ -9,12 +9,12 @@ state copied = ''
 state systems = ['macOS', 'Linux', 'Windows']
 state runtimes = [
   { id: 'electron', name: 'Electron', pitch: 'Ships Chromium, so the page is the same on every system. Installers are about 100 MB.',
-    needs: 'Node.js only', add: 'kreft add electron', dev: 'kreft electron:dev', build: 'kreft electron:build', file: 'config/electron.config.js',
+    needs: 'Node.js only', best: 'Apps that must look identical on every system', add: 'kreft add electron', dev: 'kreft electron:dev', build: 'kreft electron:build', file: 'config/electron.config.js',
     out: { macOS: '.dmg · .zip', Linux: 'AppImage · .deb · .rpm', Windows: 'NSIS installer · portable .exe' },
     flags: { macOS: '--mac', Linux: '--linux', Windows: '--win' },
     status: { macOS: 'tested', Linux: 'untested', Windows: 'untested' } },
   { id: 'tauri', name: 'Tauri', pitch: 'Uses the web view the system already has, so installers are a few megabytes. The native part is Rust.',
-    needs: 'Node.js and Rust', add: 'kreft add tauri', dev: 'kreft tauri:dev', build: 'kreft tauri:build', file: 'config/tauri.config.js',
+    needs: 'Node.js and Rust', best: 'Small downloads and the system web view', add: 'kreft add tauri', dev: 'kreft tauri:dev', build: 'kreft tauri:build', file: 'config/tauri.config.js',
     out: { macOS: '.app · .dmg', Linux: 'AppImage · .deb · .rpm', Windows: 'NSIS installer · .msi' },
     flags: { macOS: '--bundles app,dmg', Linux: '--bundles appimage,deb', Windows: '--bundles nsis,msi' },
     status: { macOS: 'tested', Linux: 'untested', Windows: 'untested' } },
@@ -47,37 +47,64 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
 
 <view>
   <div class="plat">
-    <section class="intro">
-      <p class="kicker">Platforms</p>
-      <h1>One codebase. <span class="grad-text">Every screen.</span></h1>
-      <p class="lead">Write your pages once in <code>.kreft</code> files. Ship them as a website, a desktop app for macOS, Linux and Windows, and a phone or tablet app for iOS, Android and HarmonyOS. TV apps are next.</p>
-      <div class="legend" aria-label="What the labels mean">
-        <span class="chip ok">Tested</span><span class="legend-text">run for real by Kreft's own tests</span>
-        <span class="chip untested">Not tested here</span><span class="legend-text">the same code, not run by Kreft on that system</span>
-        <span class="chip soon">Coming soon</span><span class="legend-text">planned, not available yet</span>
-      </div>
-    </section>
+    <div class="intro-grid">
+      <section class="intro">
+        <p class="kicker">Platforms</p>
+        <h1>One codebase. <span class="grad-text">Every screen.</span></h1>
+        <p class="lead">Write your pages once in <code>.kreft</code> files. Ship them as a website, a desktop app for macOS, Linux and Windows, and a phone or tablet app for iOS, Android and HarmonyOS. TV apps are next.</p>
+        <div class="legend" aria-label="What the labels mean">
+          <span class="chip ok">Tested</span><span class="legend-text">run for real by Kreft's own tests</span>
+          <span class="chip untested">Not tested here</span><span class="legend-text">the same code, not run by Kreft on that system</span>
+          <span class="chip soon">Coming soon</span><span class="legend-text">planned, not available yet</span>
+        </div>
+      </section>
+
+      <aside class="coverage" aria-label="Platform coverage">
+        <p class="coverage-title">At a glance</p>
+        <div class="coverage-row"><span>Web</span><strong>Every browser</strong><small>the base target</small></div>
+        <div class="coverage-row"><span>Desktop</span><strong>{runtimes.length} runtimes</strong><small>{systems.length} systems</small></div>
+        <div class="coverage-row"><span>Mobile</span><strong>{phones.length} targets</strong><small>iOS · Android · HarmonyOS</small></div>
+        <div class="coverage-row"><span>TV</span><strong>{soon.length} planned</strong><small>not available yet</small></div>
+        <p class="coverage-note">The status labels report only the systems Kreft has actually run.</p>
+      </aside>
+    </div>
 
     <div class="tabs" role="tablist" aria-label="Platform type">
       <button role="tab" class="tab {tab === 'desktop' ? 'on' : ''}" aria-selected={tab === 'desktop' ? 'true' : 'false'} @click="show('desktop')">
-        <span class="tab-title">Desktop</span><span class="tab-sub">macOS · Linux · Windows</span>
+        <span class="tab-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/></svg>
+          Desktop
+        </span>
+        <span class="tab-sub">macOS · Linux · Windows</span>
       </button>
       <button role="tab" class="tab {tab === 'mobile' ? 'on' : ''}" aria-selected={tab === 'mobile' ? 'true' : 'false'} @click="show('mobile')">
-        <span class="tab-title">Mobile</span><span class="tab-sub">iOS · Android · HarmonyOS</span>
+        <span class="tab-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="1.5"/><path d="M11 18.5h2"/></svg>
+          Mobile
+        </span>
+        <span class="tab-sub">iOS · Android · HarmonyOS</span>
       </button>
       <button role="tab" class="tab {tab === 'tv' ? 'on' : ''}" aria-selected={tab === 'tv' ? 'true' : 'false'} @click="show('tv')">
-        <span class="tab-title">TV <span class="chip soon tiny">Soon</span></span><span class="tab-sub">Android TV · tvOS · webOS · Tizen</span>
+        <span class="tab-title">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12.5" rx="1"/><path d="M8 2.5l4 3.5 4-3.5M7 21.5h10"/></svg>
+          TV <span class="chip soon tiny">Soon</span>
+        </span>
+        <span class="tab-sub">Android TV · tvOS · webOS · Tizen</span>
       </button>
     </div>
 
     <!-- DESKTOP -->
     <section k-if="tab === 'desktop'" class="panel" role="tabpanel">
-      <div class="runtime-pick" role="group" aria-label="Runtime">
+      <div class="runtimes" role="group" aria-label="Runtime">
         {for r in runtimes key r.id}
-          <button class="runtime {rt === r.id ? 'on' : ''}" @click="pick(r.id)" aria-pressed={rt === r.id ? 'true' : 'false'}>{r.name}</button>
+          <button type="button" class={'runtime-card' + (rt === r.id ? ' on' : '')} @click="pick(r.id)" aria-pressed={rt === r.id ? 'true' : 'false'}>
+            <span class="runtime-top"><span class="runtime-name">{r.name}</span><span class="runtime-state">{rt === r.id ? 'Selected' : 'Choose'}</span></span>
+            <span class="runtime-pitch">{r.pitch}</span>
+            <span class="runtime-meta"><span>Needs</span><strong>{r.needs}</strong></span>
+            <span class="runtime-meta"><span>Best for</span><strong>{r.best}</strong></span>
+          </button>
         {/for}
       </div>
-      <p class="pitch">{current.pitch} <span class="muted">Needs: {current.needs}.</span></p>
 
       <div class="matrix">
         {for os in systems key os}
@@ -168,83 +195,119 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
 </view>
 
 <style scoped>
-.plat { padding: 48px 0 72px; font-family: var(--font); }
-.intro { max-width: 760px; margin-bottom: 36px; }
-.intro h1 { font-size: clamp(36px, 5.6vw, 60px); line-height: 1.04; letter-spacing: -0.045em; margin-bottom: 16px; }
-.intro .lead { font-size: 18px; max-width: 640px; }
-.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 8px; }
-.legend-text { font-size: 12.5px; color: var(--muted); margin-right: 12px; }
+.plat { padding: 44px 0 72px; font-family: var(--font); color: var(--foreground); }
+.plat, .plat * { }
+.intro-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; margin-bottom: 32px; }
+.intro { max-width: 770px; margin: 0; }
+.intro h1 { font-size: clamp(38px, 5.2vw, 58px); line-height: 1.04; letter-spacing: -0.045em; margin: 0 0 16px; }
+.intro .lead { font-size: 17.5px; line-height: 1.6; max-width: 650px; margin: 0; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 18px; }
+.legend-text { font-size: 12px; color: var(--muted); margin-right: 10px; }
+.chip { display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border: 1px solid var(--border); background: transparent; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.chip.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-bg); }
+.chip.untested { color: var(--muted); background: var(--accent); }
+.chip.soon { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 28%, transparent); background: var(--warm-bg); }
+.chip.tiny { height: 18px; padding: 0 5px; font-size: 8px; }
 
-.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 28px; }
-.tab { height: auto; flex-direction: column; align-items: flex-start; gap: 3px; padding: 16px 18px; border-radius: var(--radius-lg); text-align: left; white-space: normal; background: var(--card); box-shadow: var(--shadow-sm); }
-.tab-title { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; display: inline-flex; align-items: center; gap: 8px; }
-.tab-sub { font-size: 12.5px; font-weight: 400; color: var(--muted); }
-.tab.on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent), var(--shadow-md); }
+.coverage { border: 1px solid var(--border); background: var(--card); }
+.coverage-title { margin: 0; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--accent); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.coverage-row { display: grid; grid-template-columns: 58px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.coverage-row > span { grid-row: 1 / span 2; padding-top: 2px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.coverage-row strong { font-size: 12.5px; font-weight: 650; line-height: 1.3; }
+.coverage-row small { font-size: 10.5px; line-height: 1.35; color: var(--muted); }
+.coverage-note { margin: 0; padding: 11px 14px; font-size: 10.5px; line-height: 1.45; color: var(--muted); }
+
+.tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 24px; }
+.tab { height: auto; flex-direction: column; align-items: flex-start; gap: 4px; padding: 14px 16px; border: 1px solid var(--border); border-top: 3px solid transparent; background: var(--card); color: var(--foreground); text-align: left; white-space: normal; cursor: pointer; }
+.tab:hover { border-color: var(--muted); border-top-color: transparent; }
+.tab.on { border-color: var(--primary); border-top-color: var(--primary); background: color-mix(in srgb, var(--primary) 4%, var(--card)); }
+.tab-title { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+.tab-title svg { color: var(--muted); }
 .tab.on .tab-title { color: var(--primary); }
-.tiny { height: 19px; padding: 0 7px; font-size: 10.5px; }
+.tab.on .tab-title svg { color: var(--primary); }
+.tab-sub { font-size: 11.5px; font-weight: 400; color: var(--muted); }
 
-.panel { margin-bottom: 52px; }
-.pitch { font-size: 16.5px; line-height: 1.55; max-width: 760px; margin-bottom: 22px; }
-.runtime-pick { display: inline-flex; padding: 4px; gap: 4px; background: var(--accent); border: 1px solid var(--border); border-radius: 999px; margin-bottom: 18px; }
-.runtime { height: 34px; padding: 0 20px; border-radius: 999px; border-color: transparent; background: transparent; box-shadow: none; color: var(--muted); font-weight: 600; }
-.runtime.on { background: var(--card); color: var(--foreground); box-shadow: var(--shadow-md); }
+.panel { margin-bottom: 48px; }
+.pitch { font-size: 15.5px; line-height: 1.6; max-width: 800px; margin: 0 0 20px; color: var(--foreground); }
+.runtimes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+.runtime-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 9px; width: 100%; height: auto; padding: 16px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); text-align: left; white-space: normal; cursor: pointer; font: inherit; }
+.runtime-card:hover { border-color: var(--muted); }
+.runtime-card.on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 4%, var(--card)); }
+.runtime-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.runtime-name { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+.runtime-state { font-family: var(--mono); font-size: 8.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.runtime-card.on .runtime-state { color: var(--primary); }
+.runtime-pitch { font-size: 12.5px; line-height: 1.55; color: var(--muted); }
+.runtime-meta { display: flex; align-items: baseline; gap: 9px; padding-top: 7px; border-top: 1px solid var(--border); font-size: 11.5px; line-height: 1.4; }
+.runtime-meta > span { flex: none; width: 52px; font-family: var(--mono); font-size: 8.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.runtime-meta > strong { font-weight: 500; color: var(--foreground); }
 
-.matrix, .phones, .soon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 28px; }
+.matrix, .phones, .soon-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .soon-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.os-card, .phone-card, .soon-card { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); padding: 22px; min-width: 0; }
+.os-card, .phone-card, .soon-card { min-width: 0; padding: 20px; background: var(--card); border: 1px solid var(--border); }
 .os-card header, .phone-card header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.os-card h3, .phone-card h3, .soon-card h3 { margin: 0; font-size: 20px; letter-spacing: -0.03em; }
-.out { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; margin: 0 0 12px; }
-.out-label { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); min-width: 44px; }
+.os-card h3, .phone-card h3, .soon-card h3 { margin: 0; font-size: 19px; letter-spacing: -0.03em; }
+.out { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; margin: 0 0 11px; color: var(--foreground); }
+.out-label { flex: none; min-width: 42px; font-family: var(--mono); font-size: 8.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
 .cmd-line { margin: 0; }
-.cmd-line code { display: block; overflow-x: auto; white-space: nowrap; padding: 8px 10px; }
-.how { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
-.note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
-.soon-card { border-style: dashed; box-shadow: none; background: color-mix(in srgb, var(--warm-bg) 45%, var(--card)); }
-.soon-card p { font-size: 13.5px; color: var(--muted); margin: 8px 0 14px; }
+.cmd-line code { display: block; overflow-x: auto; white-space: nowrap; padding: 7px 9px; background: var(--accent); border: 1px solid var(--border); font-size: 11px; }
+.how { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 0 0 12px; }
+.note { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+.soon-card { border-style: dashed; background: color-mix(in srgb, var(--warm-bg) 45%, var(--card)); }
+.soon-card p { font-size: 12.5px; color: var(--muted); margin: 8px 0 14px; line-height: 1.5; }
 
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 28px; }
-.step { display: flex; gap: 14px; background: var(--accent); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; min-width: 0; }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+.step { display: flex; gap: 13px; min-width: 0; padding: 18px; background: var(--accent); border: 1px solid var(--border); }
 .step > div { min-width: 0; flex: 1; }
-.step p { font-size: 13.5px; color: var(--muted); margin: 4px 0 12px; }
-.n { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--primary-foreground); font-weight: 700; font-size: 13px; display: grid; place-items: center; }
-.more { font-size: 13.5px; font-weight: 600; text-decoration: none; }
+.step p { font-size: 12.5px; line-height: 1.5; color: var(--muted); margin: 4px 0 11px; }
+.n { flex: none; display: grid; place-items: center; width: 26px; height: 26px; background: var(--primary); color: var(--primary-foreground); font-family: var(--mono); font-weight: 600; font-size: 11px; }
+.more { font-size: 12px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.more:hover { text-decoration: underline; }
 
-.term { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; background: var(--terminal-bg); color: var(--terminal-fg); border-radius: var(--radius); min-width: 0; }
-.term code { background: none; border: none; color: inherit; padding: 0; font-size: 13px; overflow-x: auto; white-space: nowrap; min-width: 0; }
-.term .sm { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.18); color: #fff; box-shadow: none; }
-.term .sm:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.term { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; padding: 7px 7px 7px 12px; background: var(--terminal-bg); color: var(--terminal-fg); border: 1px solid #1b2740; }
+.term code { min-width: 0; overflow-x: auto; white-space: nowrap; padding: 0; background: none; border: 0; color: inherit; font-size: 11.5px; }
+.term .sm { height: 25px; padding: 0 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.08); color: #fff; font-size: 10.5px; }
+.term .sm:hover { background: rgba(255,255,255,.18); color: #fff; }
 
-.defaults { background: var(--card); border: 1px solid var(--card-border); border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow-sm); }
-.defaults h3 { margin-bottom: 10px; }
-.defaults ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 14px; }
-.defaults p { font-size: 14px; }
+.defaults { padding: 22px; background: var(--card); border: 1px solid var(--border); }
+.defaults h3 { margin: 0 0 10px; font-size: 17px; letter-spacing: -.02em; }
+.defaults ul { display: grid; gap: 7px; margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+.defaults p { font-size: 13px; line-height: 1.55; }
 
-.soon-banner { background: var(--warm-bg); border: 1px solid color-mix(in srgb, var(--warm) 30%, transparent); border-radius: var(--radius-lg); padding: 28px; margin-bottom: 24px; }
-.soon-banner h2 { margin: 12px 0 8px; }
-.soon-banner p { margin: 0; max-width: 680px; color: var(--foreground); }
+.soon-banner { padding: 24px; margin-bottom: 20px; background: var(--warm-bg); border: 1px solid color-mix(in srgb, var(--warm) 28%, transparent); border-left: 4px solid var(--warm); }
+.soon-banner h2 { margin: 10px 0 8px; font-size: 28px; letter-spacing: -.03em; }
+.soon-banner p { margin: 0; max-width: 720px; font-size: 13.5px; line-height: 1.6; color: var(--foreground); }
 
-.cta { text-align: center; padding: 44px 24px; border-radius: 24px; background: var(--card); border: 1px solid var(--card-border); box-shadow: var(--shadow-lg); }
-.cta .term { max-width: 460px; margin: 18px auto; text-align: left; }
-.cta-links { display: flex; justify-content: center; gap: 24px; margin: 0; }
-.cta-links a { font-weight: 600; text-decoration: none; }
+.cta { padding: 38px 24px; text-align: center; background: var(--card); border: 1px solid var(--border); }
+.cta h2 { margin: 0; font-size: 28px; letter-spacing: -.03em; }
+.cta .term { max-width: 460px; margin: 16px auto; text-align: left; }
+.cta-links { display: flex; justify-content: center; gap: 22px; margin: 0; }
+.cta-links a { font-size: 12.5px; font-weight: 600; color: var(--primary); text-decoration: none; }
+.cta-links a:hover { text-decoration: underline; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
+  .intro-grid { grid-template-columns: minmax(0, 1fr) 280px; gap: 32px; }
   .soon-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1000px) {
   .steps { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .intro-grid { grid-template-columns: 1fr; }
+  .coverage { max-width: 420px; }
 }
 @media (max-width: 760px) {
   .plat { padding: 28px 0 48px; }
-  .matrix, .phones { grid-template-columns: minmax(0, 1fr); }
-  .tabs { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .matrix, .phones, .runtimes { grid-template-columns: minmax(0, 1fr); }
+  .tabs { grid-template-columns: minmax(0, 1fr); gap: 7px; }
   .tab { padding: 12px 14px; }
   .intro .lead { font-size: 16px; }
+  .intro h1 { font-size: 38px; }
+  .soon-banner h2 { font-size: 25px; }
 }
 @media (max-width: 480px) {
   .soon-grid { grid-template-columns: minmax(0, 1fr); }
-  .runtime-pick { display: flex; }
-  .runtime { flex: 1; padding: 0 8px; }
-  .cta { padding: 32px 16px; }
+  .cta { padding: 30px 16px; }
   .cta-links { flex-wrap: wrap; gap: 14px; }
 }
 </style>

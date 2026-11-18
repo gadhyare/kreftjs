@@ -431,7 +431,6 @@
     .demo-top-progress-bar {
       height: 100%;
       background: linear-gradient(90deg, #ef4444, #f97316);
-      box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
       transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.35s ease;
     }
 
@@ -478,7 +477,6 @@
       color: var(--muted);
       border: 1px solid var(--border);
       padding: 2px 8px;
-      border-radius: 999px;
     }
     .sidebar-toggle-btn {
       display: inline-flex;
@@ -488,7 +486,6 @@
       color: var(--foreground);
       border: 1px solid var(--border);
       padding: 6px 12px;
-      border-radius: 6px;
       cursor: pointer;
       font-size: 13px;
       font-weight: 500;
@@ -506,7 +503,6 @@
       gap: 6px;
       background: var(--card);
       padding: 4px;
-      border-radius: 10px;
       border: 1px solid var(--border);
       overflow-x: auto;
     }
@@ -520,7 +516,6 @@
       font-size: 13px;
       font-weight: 500;
       padding: 6px 12px;
-      border-radius: 7px;
       cursor: pointer;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       white-space: nowrap;
@@ -533,7 +528,6 @@
       color: var(--foreground);
       background: var(--background);
       border-color: var(--border);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       font-weight: 600;
     }
     .demo-tab-icon {
@@ -545,7 +539,6 @@
     .demo-tab-tag {
       font-size: 10px;
       padding: 1px 6px;
-      border-radius: 999px;
       background: var(--accent);
       color: var(--muted);
       border: 1px solid var(--border);
@@ -570,7 +563,6 @@
     .demo-docs-sidebar {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
       padding: 18px;
       height: fit-content;
     }
@@ -599,7 +591,6 @@
       padding: 8px 10px;
       background: transparent;
       border: 1px solid transparent;
-      border-radius: 8px;
       cursor: pointer;
       text-align: left;
       color: var(--muted);
@@ -615,7 +606,6 @@
       background: var(--accent);
       border-color: var(--border);
       font-weight: 600;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
     }
     .demo-item-icon {
       display: flex;
@@ -646,7 +636,6 @@
     .demo-item-badge {
       font-size: 10px;
       padding: 1px 6px;
-      border-radius: 999px;
       background: var(--border);
       color: var(--muted);
       font-weight: 600;
@@ -672,8 +661,6 @@
       font-family: inherit;
       background: var(--accent);
       border: 1px solid var(--border);
-      border-radius: 4px;
-      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
     }
 
     /* MAIN TAB PANELS & STABLE SMOOTH TRANSITIONS */
@@ -684,9 +671,7 @@
     .demo-tab-panel {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
       padding: 32px;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
       min-height: 480px;
       box-sizing: border-box;
       will-change: opacity, transform;
@@ -747,14 +732,12 @@
     .demo-card {
       background: var(--background);
       border: 1px solid var(--border);
-      border-radius: 10px;
       padding: 18px;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
       transform: none !important;
     }
     .demo-card:hover {
       border-color: var(--muted);
-      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
     }
     .card-icon {
       font-size: 24px;
@@ -775,7 +758,6 @@
     /* PREVIEW BOX */
     .interactive-preview-box {
       border: 1px solid var(--border);
-      border-radius: 10px;
       background: var(--background);
       overflow: hidden;
       margin-top: 16px;
@@ -791,7 +773,6 @@
     .preview-dot {
       width: 10px;
       height: 10px;
-      border-radius: 50%;
     }
     .preview-dot.red { background: #ef4444; }
     .preview-dot.yellow { background: #f59e0b; }
@@ -827,7 +808,6 @@
       color: var(--background);
       border: none;
       padding: 6px 14px;
-      border-radius: 6px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
@@ -856,13 +836,11 @@
       gap: 16px;
       padding: 16px;
       border: 1px solid var(--border);
-      border-radius: 10px;
       background: var(--background);
     }
     .step-badge {
       width: 32px;
       height: 32px;
-      border-radius: 50%;
       background: #ef4444;
       color: #fff;
       display: flex;
@@ -893,7 +871,6 @@
       gap: 12px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 6px;
       padding: 8px 12px;
       font-family: var(--font-mono, monospace);
       font-size: 13px;
@@ -903,7 +880,6 @@
       border: 1px solid var(--border);
       color: var(--foreground);
       padding: 4px 10px;
-      border-radius: 4px;
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
@@ -913,7 +889,6 @@
     .api-table-wrapper {
       overflow-x: auto;
       border: 1px solid var(--border);
-      border-radius: 8px;
     }
     .api-table {
       width: 100%;
@@ -936,7 +911,6 @@
     .api-table code {
       background: var(--accent);
       padding: 2px 6px;
-      border-radius: 4px;
       font-size: 12px;
       color: #ef4444;
     }
@@ -950,7 +924,6 @@
     .arch-card {
       background: var(--background);
       border: 1px solid var(--border);
-      border-radius: 10px;
       padding: 18px;
     }
     .arch-badge {
@@ -960,7 +933,6 @@
       color: #ef4444;
       background: rgba(255, 45, 32, 0.1);
       padding: 2px 8px;
-      border-radius: 999px;
       margin-bottom: 8px;
     }
     .arch-card h3 {
@@ -989,7 +961,6 @@
       flex-direction: column;
       background: var(--background);
       border: 1px solid var(--border);
-      border-radius: 8px;
       padding: 12px 18px;
       cursor: pointer;
       text-align: left;
@@ -998,7 +969,6 @@
     }
     .pager-btn:hover {
       border-color: #ef4444;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
     }
     .pager-btn.next { text-align: right; }
     .pager-direction {
@@ -1047,9 +1017,7 @@
         width: 280px;
         max-width: 84vw;
         height: 100%;
-        border-radius: 0;
         z-index: 60;
-        box-shadow: 4px 0 24px rgba(0, 0, 0, 0.15);
         animation: demoSlideIn 0.22s ease-out;
         box-sizing: border-box;
       }

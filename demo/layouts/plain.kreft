@@ -1,7 +1,45 @@
-<!-- The plain layout: the bar and a wide page, no menu. The start page asks for it (`layout plain`),
-     and so does the /docs route ({ layout: 'plain' }). -->
+<!-- The plain layout: the bar, the shared field-notes ticker and a wide page. -->
+state menuOpen = false
+
+watch $route.path { menuOpen = false }
+watch menuOpen { document.body.style.overflow = menuOpen ? 'hidden' : '' }
+action onKeydown(e) {
+  if (e.key === 'Escape' && menuOpen) menuOpen = false
+}
+on ready {
+  window.addEventListener('keydown', onKeydown)
+}
+on destroy {
+  window.removeEventListener('keydown', onKeydown)
+  document.body.style.overflow = ''
+}
+
 <view>
-  <site-header></site-header>
+  <site-header menu open={menuOpen} @toggle="menuOpen = !menuOpen"></site-header>
+  <field-marquee></field-marquee>
+  <div class="drawer-backdrop {menuOpen ? 'open' : ''}" @click="menuOpen = false" aria-hidden="true"></div>
+  <aside class="drawer {menuOpen ? 'open' : ''}" aria-label="Menu" aria-hidden={menuOpen ? 'false' : 'true'}>
+    <div class="drawer-head">
+      <span class="drawer-title">Index</span>
+      <button class="drawer-close" @click="menuOpen = false" aria-label="Close menu">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <p class="drawer-group">Start</p>
+    <kreft-link to="/">Start</kreft-link>
+    <kreft-link to="/docs">Documentation</kreft-link>
+    <kreft-link to="/platforms">Platforms</kreft-link>
+    <kreft-link to="/playground">Playground</kreft-link>
+    <p class="drawer-group">Learn</p>
+    <kreft-link to="/basics">Basics</kreft-link>
+    <kreft-link to="/components">Components</kreft-link>
+    <kreft-link to="/animations">Animations</kreft-link>
+    <kreft-link to="/render">Template engine</kreft-link>
+    <p class="drawer-group">More</p>
+    <kreft-link to="/shop">Shop</kreft-link>
+    <kreft-link to="/tools">Dev tools</kreft-link>
+    <p class="drawer-note">Kreft field manual · {Kreftjs.version}</p>
+  </aside>
   <main>
     <slot></slot>
   </main>
@@ -15,14 +53,106 @@
 </view>
 
 <style scoped>
-main { width: 100%; max-width: calc(var(--container) + var(--container-pad) * 2); margin: 0 auto; padding: 0 var(--container-pad) 48px; box-sizing: border-box; }
-footer { display: flex; align-items: center; gap: 20px; width: 100%; max-width: calc(var(--container) + var(--container-pad) * 2); margin: 0 auto; padding: 20px var(--container-pad) 36px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; box-sizing: border-box; }
-footer a { color: var(--muted); text-decoration: none; font-weight: 500; }
-footer a:hover { color: var(--foreground); }
-footer .credit { margin-inline-start: auto; }
-footer .credit a { color: var(--foreground); }
+main {
+  width: 100%;
+  max-width: calc(var(--container) + var(--container-pad) * 2);
+  margin: 0 auto;
+  padding: 0 var(--container-pad) 56px;
+  box-sizing: border-box;
+}
+/* Small-screen index, opened from the side by the bar button. */
+.drawer-backdrop { display: none; }
+.drawer { display: none; }
+@media (max-width: 760px) {
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    background: rgba(31, 40, 34, .34);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    display: block;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: 0;
+    z-index: 60;
+    width: 300px;
+    max-width: 86vw;
+    padding: 14px 12px 42px;
+    overflow-y: auto;
+    background: var(--shell);
+    color: var(--shell-fg);
+    border-inline-end: 1px solid var(--border);
+    box-sizing: border-box;
+    transform: translateX(-100%);
+    transition: transform .22s cubic-bezier(.16, 1, .3, 1);
+    counter-reset: idx;
+  }
+  [dir="rtl"] .drawer { transform: translateX(100%); }
+  .drawer.open { transform: none; }
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 6px 12px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-title { color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .11em; text-transform: uppercase; }
+  .drawer-close { width: 32px; height: 32px; padding: 0; border: 1px solid transparent; background: transparent; color: var(--muted); }
+  .drawer-close:hover { color: var(--foreground); background: var(--accent); border-color: var(--border); transform: none; }
+  .drawer-group { margin: 20px 8px 6px; color: var(--primary); font-family: var(--mono); font-size: 8.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+  .drawer a {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 8px 9px;
+    border-left: 2px solid transparent;
+    color: var(--muted);
+    font-family: var(--font);
+    font-size: 13.5px;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .drawer a::before { counter-increment: idx; content: counter(idx, decimal-leading-zero); flex: none; width: 20px; color: var(--muted); font-family: var(--mono); font-size: 8.5px; }
+  .drawer a:hover { color: var(--foreground); background: var(--accent); border-left-color: var(--border); }
+  .drawer a.kreft-link-exact, .drawer a.kreft-link-active { color: var(--primary); background: var(--accent); border-left-color: var(--primary); font-weight: 600; }
+  .drawer a.kreft-link-exact::before, .drawer a.kreft-link-active::before { color: var(--primary); }
+  .drawer-note { margin: 26px 8px 0; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 8.5px; letter-spacing: .04em; text-transform: uppercase; }
+}
+footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  width: 100%;
+  margin: 0;
+  padding: 22px max(16px, calc((100vw - var(--container)) / 2 + var(--container-pad))) 30px;
+  background: var(--shell);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+  box-sizing: border-box;
+}
+footer a { color: var(--foreground); text-decoration: none; font-weight: 600; }
+footer a:hover { color: var(--primary); background: transparent; }
+footer .credit { margin-inline-start: auto; font-size: 9.5px; letter-spacing: .03em; }
+footer .credit a { color: var(--primary); }
 @media (max-width: 640px) {
-  main { padding: 0 16px 36px; }
-  footer { padding: 20px 16px 36px; flex-wrap: wrap; gap: 14px; }
+  main { padding: 0 16px 40px; }
+  footer { padding: 18px 16px 24px; gap: 7px 16px; }
+  footer .credit { flex-basis: 100%; margin-inline-start: 0; }
 }
 </style>

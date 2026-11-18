@@ -4,3 +4,6 @@ demo/database/*.db*
 .DS_Store
 .env
 scratch/
+
+# written by npm run build (scripts/playground-runtime.js): a copy of kreftjs.js for the playground
+demo/playground-runtime.js
