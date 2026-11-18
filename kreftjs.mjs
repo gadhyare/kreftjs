@@ -2303,7 +2303,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     }
     const locals = buildSlotLocals(slot.pattern, ciProxy(slotProps));
     const slotScope = locals ? createChildScope(slot.scope, locals) : slot.scope;
-    mountBlock(anchor.parentNode, anchor, slot.tpl, slotScope, slot.inst); // compiled in the parent's scope
+    // compiled in the parent's scope; but what the component with the <slot> shares (`shared` / `share`, a layout's
+    // settings) reaches the components in it, as in Vue: a stand-in for the parent that only looks shared values up here.
+    // Its provides already include the parent's (this component is inside it), so nothing that worked before changes.
+    const owner = slot.inst && inst && inst !== slot.inst
+      ? Object.create(slot.inst, { provides: { value: inst.provides, writable: true, enumerable: true } })
+      : slot.inst;
+    mountBlock(anchor.parentNode, anchor, slot.tpl, slotScope, owner);
   }
 
   /* ---------- k-animate="fade": CSS classes while things come and go ----------

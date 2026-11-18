@@ -311,3 +311,27 @@ test('shared works for a plain value too: the component and a receiver change it
   assert.equal(root.querySelector('.p').textContent + '/' + root.querySelector('i').textContent, '12/12');
   assert.deepStrictEqual(warns, []);
 });
+
+test('shared in a component with a <slot> reaches what is put in the slot: a component, and a page inside its router layout', needDom, async () => {
+  for (const kind of ['slot', 'layout']) {
+    const files = {
+      'Box.kreft': "shared settings = { name: 'friend' }\n<view><section><slot></slot></section></view>",
+      'app.kreft': "shared settings = { name: 'friend' }\n<view><header>{settings.name}</header><main><slot></slot></main></view>",
+      'Inner.kreft': "receive settings\n<view><p class=\"got\">{settings.name}</p><button @click=\"settings.name = 'Ada'\">x</button></view>",
+      'App.kreft': kind === 'slot' ? "import Box from './Box.kreft'\nimport Inner from './Inner.kreft'\n<view><box><inner></inner></box></view>" : '<view><kreft-view></kreft-view></view>',
+    };
+    const { w, K, warns } = boot();
+    w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+    const root = w.document.getElementById('app');
+    const app = K.app('App.kreft');
+    if (kind === 'layout') app.use(K.router({ routes: [{ path: '/', component: 'Inner.kreft' }], layout: 'app' }));
+    await app.mount(root);
+    await sleep(80);
+    assert.strictEqual(root.querySelector('.got').textContent, 'friend', kind + ': the slotted component received it');
+    root.querySelector('button').click();
+    await sleep(20);
+    assert.strictEqual(root.querySelector('.got').textContent, 'Ada');
+    if (kind === 'layout') assert.strictEqual(root.querySelector('header').textContent, 'Ada', 'the layout sees the page change it');
+    assert.deepStrictEqual(warns, [], kind);
+  }
+});

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: what a component shares (`shared` / `share`) did not reach what is put in its `<slot>`, so a page inside its layout could not `receive` the layout's settings (it showed the raw `{ … }` and warned "Nothing was shared"). Slot content now sees what the component with the `<slot>` shares, as in Vue, while keeping its own scope. Found by building a demo app.
 - `npm run book` (for people working on Kreft) makes the two books from their Markdown: the Arabic one from `book/ar/` in the order of its index, the English one from the manual, with the version on the cover. A chapter left out of the index stops it. The Arabic book has a new chapter on AI agents, and both books have the new words (`{if}`, `every` / `after`, `watch … after`, `shared`).
 
 ## 0.0.51-beta
