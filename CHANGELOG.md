@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.51-beta
 
 - `bench/tokens/`: the same five apps in Kreft, React, Vue and Svelte, and a script that counts their code tokens. Kreft takes the fewest in every app: 561 in all, against 848 (Vue), 851 (Svelte) and 1,077 (React). A test keeps the Kreft versions working and the shortest.
 - The Arabic book's mobile chapter pointed to the old chapter number for desktop apps; the mobile-docs test now finds the chapter by its name, so renumbering the book does not break it.
