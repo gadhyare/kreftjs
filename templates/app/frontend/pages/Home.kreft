@@ -1,22 +1,343 @@
-<!-- The home page: make it yours, this file is all of it. A tour of what Kreft can do is at /welcome (pages/Welcome.kreft). -->
+<!-- The home page, drawn as a blueprint sheet. This file is all of it: make it yours.
+     The three lines below are the whole idea of Kreft: a value that can change (state) and something the page can do (action).
+     Change 'world' to your name and save: the card in the drawing answers without a restart.
+     A tour of what Kreft can do is at /welcome (pages/Welcome.kreft). -->
+
+state name = 'world'
+state count = 0
+action add() { count++ }
+
+state app = Kreftjs.env.PUBLIC_APP_NAME || 'my-kreft-app'
+state version = Kreftjs.version
+state ms = 0            // how long this page took to appear
+state field = null      // k-ref="field": the drawing, where the waves are painted
+const born = performance.now()
+let stopWaves = () => {}
+
+on ready {
+  ms = Math.max(1, Math.round(performance.now() - born))
+  stopWaves = waves(field)
+}
+on destroy { stopWaves() }
+
+action readDrawing() { field && field.scrollIntoView({ behavior: 'smooth', block: 'center' }) }
+
+// The wave field behind the drawing: lines that bend away from the pointer.
+// People who asked for less motion get the same lines, drawn once and still.
+function waves(box) {
+  const canvas = box && box.querySelector('canvas')
+  if (!canvas || !canvas.getContext) return () => {}
+  const g = canvas.getContext('2d')
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const pointer = { x: -9999, y: -9999, pull: 0 }
+  let w = 0, h = 0, frame = 0, seen = true
+  const size = () => {
+    const r = box.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2)
+    w = r.width; h = r.height
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr)
+    g.setTransform(dpr, 0, 0, dpr, 0, 0)
+    paint(calm ? 0 : performance.now())   // a new size clears the canvas: draw it again at once
+  }
+  const paint = (t) => {
+    const css = getComputedStyle(box), colors = [css.getPropertyValue('--wave-a'), css.getPropertyValue('--wave-b')]
+    g.clearRect(0, 0, w, h)
+    const rows = Math.max(10, Math.round(h / 17))
+    for (let i = 0; i < rows; i++) {
+      const base = (i + 0.5) * h / rows
+      g.beginPath()
+      for (let x = 0; x <= w; x += 8) {
+        const dx = x - pointer.x, dy = base - pointer.y
+        const push = pointer.pull * 30 * Math.exp(-(dx * dx + dy * dy) / 9000) * Math.sign(dy || 1)
+        const y = base + Math.sin(x / 90 + t / 1400 + i * 0.55) * 4 + Math.sin(x / 37 - t / 2100 + i) * 1.5 + push
+        if (x === 0) g.moveTo(x, y); else g.lineTo(x, y)
+      }
+      g.strokeStyle = colors[i % 2]
+      g.lineWidth = 1
+      g.stroke()
+    }
+  }
+  const loop = (t) => {
+    pointer.pull += ((pointer.x > -9999 ? 1 : 0) - pointer.pull) * 0.08
+    paint(t)
+    frame = seen && !document.hidden ? requestAnimationFrame(loop) : 0
+  }
+  const move = (e) => { const r = box.getBoundingClientRect(); pointer.x = e.clientX - r.left; pointer.y = e.clientY - r.top }
+  const leave = () => { pointer.x = pointer.y = -9999 }
+  const wake = () => { if (!frame && seen && !document.hidden) frame = requestAnimationFrame(loop) }
+  const sizer = new ResizeObserver(size)
+  sizer.observe(box)
+  size()
+  if (calm) return () => sizer.disconnect()
+  const eye = new IntersectionObserver(([e]) => { seen = e.isIntersecting; wake() })
+  eye.observe(box)
+  box.addEventListener('pointermove', move)
+  box.addEventListener('pointerleave', leave)
+  document.addEventListener('visibilitychange', wake)
+  wake()
+  return () => {
+    cancelAnimationFrame(frame); sizer.disconnect(); eye.disconnect()
+    box.removeEventListener('pointermove', move); box.removeEventListener('pointerleave', leave)
+    document.removeEventListener('visibilitychange', wake)
+  }
+}
+
 <view>
-  <main class="home">
-    <h1>{Kreftjs.env.PUBLIC_APP_NAME || 'My Kreft app'}</h1>
-    <p class="muted">Your app is running. Change this page in <code>frontend/pages/Home.kreft</code>.</p>
-    <nav>
-      <kreft-link k-if="$store.auth.user" to="/dashboard" class="pill-btn primary">Dashboard</kreft-link>
-      <kreft-link k-if="!$store.auth.user" to="/login" class="pill-btn primary">Log in</kreft-link>
-      <kreft-link k-if="!$store.auth.user" to="/register" class="pill-btn">Sign up</kreft-link>
-      <kreft-link to="/welcome" class="pill-btn">Tour</kreft-link>
-      <kreft-link to="/docs" class="pill-btn">Docs</kreft-link>
+  <main class="bp">
+    <div class="sheet">
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+
+      <header class="head">
+        <div class="brand"><img src="logo-mark.svg" alt="" width="26" height="26"><b>kreft</b><span class="tag">New project</span></div>
+        <div class="title"><b>Project blueprint / Sheet 001</b><span>One page, drawn to scale</span></div>
+        <div class="meta"><span><b>Scale</b> 1:1</span><span><b>Rev</b> {version}</span><span><b>Status</b> Live</span></div>
+      </header>
+
+      <section class="hero">
+        <div class="lead">
+          <p class="fig"><i class="sq"></i>Fig. 01 / First page</p>
+          <h1>Your first page, <em>drawn to scale.</em></h1>
+          <p class="sub">A live page is already on the board. Every part is labeled, every part is yours. Change one word and follow the drawing.</p>
+        </div>
+        <aside class="data">
+          <p class="row cap"><span>Sheet data</span><span>001</span></p>
+          <dl>
+            <div class="row"><dt>Component</dt><dd>pages/Home.kreft</dd></div>
+            <div class="row"><dt>Route</dt><dd>/</dd></div>
+            <div class="row"><dt>State</dt><dd>name · count</dd></div>
+            <div class="row"><dt>Runtime</dt><dd><span class="hot">live</span> / {ms} ms</dd></div>
+          </dl>
+          <div class="actions">
+            <kreft-link to="/docs#your-first-app" class="btn go">Start editing →</kreft-link>
+            <button type="button" class="btn" @click={readDrawing}>Read the drawing</button>
+          </div>
+        </aside>
+      </section>
+
+      <section class="field" k-ref="field" aria-label="Figure 2: the page as a drawing, with a live card">
+        <canvas aria-hidden="true"></canvas>
+        <p class="fig fig2"><i class="sq line"></i>Fig. 02 / Wave field <span>Move the pointer to disturb</span></p>
+        <svg class="drawing" viewBox="0 0 960 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <marker id="bp-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 8 4 0 8" class="hot-fill"/></marker>
+          </defs>
+          <!-- the page, seen from above at an angle: one sheet, its shadow, and the parts on it -->
+          <g transform="matrix(0.866 0.5 -0.866 0.5 470 44)">
+            <rect x="6" y="8" width="240" height="170" class="slab"/>
+            <rect width="240" height="170" class="paper"/>
+            <rect x="10" y="10" width="220" height="150" class="frame"/>
+            <rect x="26" y="26" width="34" height="5" class="blue"/>
+            <rect x="26" y="40" width="120" height="9" class="ink"/>
+            <rect x="160" y="40" width="44" height="5" class="hot-fill"/>
+            <rect x="26" y="58" width="150" height="5" class="grey"/>
+            <rect x="26" y="70" width="130" height="5" class="grey"/>
+            <rect x="26" y="82" width="140" height="5" class="grey"/>
+            <rect x="26" y="104" width="64" height="20" class="hot-fill"/>
+            <rect x="104" y="104" width="64" height="20" class="frame"/>
+          </g>
+          <path d="M490 223h18M499 214v18" class="hot-line"/>
+          <text x="512" y="212" class="note small">X 000 / Y 207</text>
+
+          <g class="notes">
+            <path d="M160 82v186M154 82h12M154 268h12" class="ink-line"/>
+            <text transform="translate(176 175) rotate(-90)" text-anchor="middle" class="note">One page / 100%</text>
+            <path d="M292 312h376M292 305v14M668 305v14" class="ink-line"/>
+            <text x="480" y="328" text-anchor="middle" class="note">Drawn 1:1 / Browser runtime</text>
+
+            <circle cx="242" cy="50" r="3" class="hot-fill"/>
+            <path d="M242 50q30 30 70 52" class="call" marker-end="url(#bp-arrow)"/>
+            <text x="200" y="40" class="note hot-text">C / Source</text>
+            <circle cx="668" cy="26" r="3" class="hot-fill"/>
+            <path d="M668 26q-8 32-36 46" class="call" marker-end="url(#bp-arrow)"/>
+            <text x="672" y="20" class="note hot-text">A / Page frame</text>
+            <circle cx="690" cy="262" r="3" class="hot-fill"/>
+            <path d="M690 262q-30-12-52-32" class="call" marker-end="url(#bp-arrow)"/>
+            <text x="696" y="278" class="note hot-text">B / Live state</text>
+            <circle cx="605" cy="200" r="3" class="hot-fill"/>
+            <path d="M605 200q80-12 152-48" class="call" marker-end="url(#bp-arrow)"/>
+            <text x="612" y="218" class="note hot-text">D / Detail A</text>
+
+            <path d="M20 312h18" class="hot-line"/><text x="44" y="315" class="note">Live path</text>
+            <path d="M20 326h18" class="ink-line"/><text x="44" y="329" class="note">Page geometry</text>
+            <text x="20" y="344" class="note">Scale / 1:1</text>
+            <path d="M340 336h10M345 331v10M800 330h10M805 325v10" class="grey-line"/>
+          </g>
+        </svg>
+
+        <p class="stamp">Live / Sheet 001</p>
+        <article class="card">
+          <p class="row cap"><span class="hot">Detail A</span><span>pages/Home.kreft</span></p>
+          <div class="card-body">
+            <p class="kicker">Page zero</p>
+            <h2>Hello, {name}.</h2>
+            <p class="muted">This is your first page.</p>
+            <button type="button" class="btn blue" @click={add}>Clicked {count} {count === 1 ? 'time' : 'times'}</button>
+            <p class="state">State / name = '{name}'</p>
+          </div>
+        </article>
+      </section>
+
+      <section class="assembly">
+        <p class="label"><span class="hot">Assembly</span><span>Three moves, <br>in order.</span></p>
+        <ol>
+          <li><span class="num">01</span><b>Open</b><p>Open the page that is already alive.</p><code>pages/Home.kreft</code></li>
+          <li><span class="num">02</span><b>Change</b><p>Swap one word. Keep the structure.</p><code>state name = 'world'</code></li>
+          <li><span class="num">03</span><b>Save</b><p>The browser answers without a restart.</p><code>kreft dev</code></li>
+        </ol>
+      </section>
+
+      <footer class="block">
+        <div><span>Project</span><b>{app}</b></div>
+        <div><span>Sheet</span><b>001 / 001</b><i class="bars"><i></i><i></i><i></i><i></i><i></i></i></div>
+        <div><span>Drawn by</span><b>Kreft / v{version}</b></div>
+        <div><span>Revision</span><b>First run / Live</b></div>
+      </footer>
+    </div>
+
+    <nav class="also" aria-label="More">
+      <span>See also</span>
+      <kreft-link to="/welcome">Tour</kreft-link>
+      <kreft-link to="/docs">Docs</kreft-link>
+      <kreft-link k-if="$store.auth.user" to="/dashboard">Dashboard</kreft-link>
+      <kreft-link k-if="!$store.auth.user" to="/login">Log in</kreft-link>
+      <kreft-link k-if="!$store.auth.user" to="/register">Sign up</kreft-link>
     </nav>
   </main>
 </view>
 
 <style scoped>
-.home { max-width: 640px; margin: 18vh auto 0; padding: 0 24px; }
-.home h1 { font-size: 2.2rem; margin: 0 0 8px; }
-.home nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px; }
-.pill-btn { display: inline-block; padding: 8px 16px; border: 1px solid var(--border, #ddd); border-radius: 999px; color: inherit; text-decoration: none; }
-.pill-btn.primary { background: var(--primary, #2f5bff); border-color: transparent; color: var(--primary-foreground, #fff); }
+/* the colours of the sheet: navy ink, orange for what is live, blue for what you change */
+.bp {
+  --paper: #f5f7f8; --sheet: #f8fafb; --ink: #17223b; --soft: #5b6678; --rule: #c9d1db; --grid: #e2e7ec;
+  --hot: #e0552b; --blue: #2f5bd3; --on-blue: #fff; --grey: #b7c1cc;
+  --wave-a: rgba(224, 85, 43, .4); --wave-b: rgba(47, 91, 211, .32);
+  --sans: Inter, 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  min-height: 100vh; padding: 18px; box-sizing: border-box; color: var(--ink); font-family: var(--sans);
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(113, 150, 255, .36); }
+}
+:root[data-theme="dark"] .bp, html.dark .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(113, 150, 255, .36); }
+
+.sheet { position: relative; max-width: 1180px; margin: 0 auto; background: var(--sheet); border: 1.5px solid var(--ink); }
+.corner { position: absolute; width: 9px; height: 9px; background: var(--sheet); border: 1.5px solid var(--ink); z-index: 2; }
+.corner.tl { top: -6px; left: -6px; } .corner.tr { top: -6px; right: -6px; } .corner.bl { bottom: -6px; left: -6px; } .corner.br { bottom: -6px; right: -6px; }
+
+/* every label on the sheet is small, mono and in capitals */
+.tag, .title, .meta, .fig, .cap, dt, dd, .note, .stamp, .kicker, .state, .label, .num, code, .block span, .also, .btn { font-family: var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.hot { color: var(--hot); }
+
+.head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1.5px solid var(--ink); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { border-radius: 4px; }
+.brand b { font-size: 18px; letter-spacing: -.02em; }
+.tag { font-size: 10px; color: var(--soft); }
+.title { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; color: var(--soft); text-align: center; }
+.title b { color: var(--ink); }
+.meta { display: flex; justify-content: flex-end; gap: 14px; font-size: 10px; color: var(--soft); }
+.meta b { color: var(--ink); margin-right: 4px; }
+
+.hero { display: grid; grid-template-columns: 1fr 330px; border-bottom: 1.5px solid var(--ink); }
+.lead { padding: 30px 20px 36px; }
+.fig { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 10px; color: var(--hot); }
+.sq { width: 7px; height: 7px; background: var(--hot); }
+.sq.line { background: none; border: 1px solid var(--hot); }
+h1 { margin: 0; font-size: clamp(32px, 4.7vw, 60px); line-height: 1; font-weight: 800; letter-spacing: -.05em; }
+h1 em { font-style: normal; color: var(--blue); }
+.sub { max-width: 600px; margin: 14px 0 0; color: var(--soft); font-size: 15px; line-height: 1.5; }
+.data { display: flex; flex-direction: column; padding: 14px 20px 20px; border-left: 1px solid var(--rule); }
+.row { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 10px; }
+.cap { color: var(--hot); border-bottom: 0; padding-top: 0; }
+.cap span:last-child { color: var(--soft); }
+dl { margin: 0 0 22px; }
+dt { color: var(--soft); }
+dd { margin: 0; text-transform: none; letter-spacing: .02em; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.btn { display: inline-flex; align-items: center; padding: 10px 14px; border: 1.5px solid var(--ink); background: var(--sheet); color: var(--ink); font-size: 11px; font-weight: 600; letter-spacing: .02em; text-transform: none; text-decoration: none; cursor: pointer; }
+.btn:hover { background: var(--grid); }
+.btn.go { background: var(--hot); border-color: var(--hot); color: #fff; }
+.btn.go:hover { filter: brightness(1.06); }
+.btn.blue { background: var(--blue); border-color: var(--blue); color: var(--on-blue); padding: 8px 12px; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* figure 2: the waves (canvas), the drawing (svg) and the live card on top */
+.field { position: relative; aspect-ratio: 960 / 350; overflow: hidden; border-bottom: 1.5px solid var(--ink); touch-action: pan-y; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawing { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fig2 { position: absolute; top: 14px; left: 20px; z-index: 1; }
+.fig2 span { margin-left: 14px; color: var(--soft); }
+.paper { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.4; }
+.slab { fill: var(--ink); opacity: .12; }
+.frame { fill: none; stroke: var(--soft); stroke-width: .8; }
+.ink { fill: var(--ink); } .blue { fill: var(--blue); } .grey { fill: var(--grey); } .hot-fill { fill: var(--hot); }
+.hot-line { stroke: var(--hot); stroke-width: 1.2; fill: none; }
+.ink-line { stroke: var(--ink); stroke-width: 1; fill: none; }
+.grey-line { stroke: var(--grey); stroke-width: 1; fill: none; }
+.call { stroke: var(--hot); stroke-width: 1; stroke-dasharray: 3 3; fill: none; }
+.note { font-family: var(--mono); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; fill: var(--soft); }
+.note.small { font-size: 7px; }
+.hot-text { fill: var(--hot); }
+.stamp { position: absolute; top: 4%; right: 2.4%; margin: 0; padding: 5px 10px; border: 1.5px solid var(--hot); color: var(--hot); font-size: 10px; font-weight: 700; transform: rotate(-3deg); background: var(--sheet); }
+.card { position: absolute; top: 13%; right: 2.4%; width: 19%; min-width: 200px; background: var(--sheet); border: 1.5px solid var(--ink); }
+.card .row { white-space: nowrap; padding: 7px 10px; border-bottom: 1px solid var(--rule); font-size: 8px; }
+.card-body { padding: 12px 10px 10px; }
+.kicker { margin: 0 0 6px; font-size: 8px; color: var(--blue); font-weight: 700; }
+.card h2 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -.04em; }
+.muted { margin: 4px 0 12px; font-size: 12px; color: var(--soft); }
+.state { margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 8px; color: var(--soft); }
+
+.assembly { display: grid; grid-template-columns: 160px 1fr; border-bottom: 1.5px solid var(--ink); }
+.label { display: flex; flex-direction: column; justify-content: space-between; margin: 0; padding: 16px 20px; font-size: 10px; color: var(--soft); border-right: 1px solid var(--rule); }
+.label .hot { font-weight: 700; }
+ol { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 0; list-style: none; }
+li { position: relative; padding: 14px 20px 18px 50px; border-right: 1px solid var(--rule); }
+li:last-child { border-right: 0; }
+.num { position: absolute; left: 20px; top: 15px; font-size: 10px; color: var(--hot); }
+li b { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+li p { margin: 8px 0 12px; font-size: 13px; color: var(--soft); }
+code { font-size: 10px; color: var(--blue); text-transform: none; letter-spacing: .02em; }
+
+.block { display: grid; grid-template-columns: repeat(4, 1fr); }
+.block > div { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 18px; border-right: 1px solid var(--rule); }
+.block > div:last-child { border-right: 0; }
+.block span { font-size: 9px; color: var(--soft); }
+.block b { font-size: 14px; overflow-wrap: anywhere; }
+.bars { display: flex; gap: 4px; }
+.bars i { width: 12px; height: 5px; border: 1px solid var(--ink); }
+.bars i:nth-child(odd) { background: var(--ink); }
+
+.also { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; max-width: 1180px; margin: 16px auto 0; font-size: 10px; color: var(--soft); }
+.also a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
+.also a:hover { color: var(--hot); border-color: var(--hot); }
+
+/* tablets: the data sits under the headline */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  .data { border-left: 0; border-top: 1px solid var(--rule); }
+  .head { grid-template-columns: 1fr auto; }
+  .title { display: none; }
+}
+/* phones: the drawing loses its notes, the card moves under it, everything stacks */
+@media (max-width: 680px) {
+  .bp { padding: 10px; }
+  .head, .lead, .data { padding-left: 16px; padding-right: 16px; }
+  .meta { gap: 8px; flex-wrap: wrap; }
+  .meta span:nth-child(3) { display: none; }
+  .field { aspect-ratio: auto; height: auto; padding-top: 250px; }
+  .drawing { height: 250px; }
+  .notes, .stamp, .fig2 span { display: none; }
+  .card { position: relative; top: auto; right: auto; width: auto; margin: 0 16px 16px; }
+  .assembly, ol { grid-template-columns: 1fr; }
+  .label { flex-direction: row; border-right: 0; border-bottom: 1px solid var(--rule); padding: 12px 16px; }
+  .label br { display: none; }
+  li { border-right: 0; border-bottom: 1px solid var(--rule); padding-left: 46px; }
+  li:last-child { border-bottom: 0; }
+  .num { left: 16px; }
+  .block { grid-template-columns: 1fr 1fr; }
+  .block > div { padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+  .block > div:nth-child(2n) { border-right: 0; }
+}
 </style>

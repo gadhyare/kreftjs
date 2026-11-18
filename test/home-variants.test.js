@@ -53,7 +53,13 @@ test('both: Home.kreft switches by platform and ?platform= overrides it', () => 
 test('a project without --mobile or --electron keeps the web home page and the tour at /welcome', () => {
   const f = make([]);
   assert.ok(!fs.existsSync(path.join(f, 'components', 'HomeMobile.kreft')));
-  assert.match(read(f, 'pages', 'Home.kreft'), /<main class="home">/);
+  const home = read(f, 'pages', 'Home.kreft');
+  assert.match(home, /<main class="bp">/); // the blueprint sheet
+  assert.match(home, /^state name = 'world'$/m); // it teaches the language: a state…
+  assert.match(home, /^action add\(\) \{ count\+\+ \}$/m); // …and an action, used by the live card
+  assert.match(home, /@click=\{add\}/);
+  assert.match(home, /prefers-reduced-motion: reduce/); // no wave animation for people who asked for less motion
+  assert.match(home, /Kreftjs\.version/); // the real version, not a number written into the page
   assert.match(read(f, 'pages', 'Welcome.kreft'), /welcome-container/);
 });
 
