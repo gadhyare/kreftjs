@@ -276,7 +276,7 @@ async function startDev(args, port) {
   const server = spawn(process.execPath, [kreftCli, 'dev', ...serverArgs], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, PORT: String(port), KREFT_ELECTRON: 'true', BROWSER: 'none' },
+    env: { ...process.env, PORT: String(port), KREFT_ELECTRON: 'true', KREFT_TARGET: 'electron', BROWSER: 'none' },
   });
 
   // 2. Launch Electron after small pause
@@ -367,7 +367,7 @@ async function build(args = []) {
   console.log('\n  Step 1: Building Kreft static bundle with relative base (./)…');
   const kreftCli = path.join(__dirname, 'kreftjs.js');
   const split = splitBuildArgs(r.rest);
-  const buildProc = spawn(process.execPath, [kreftCli, 'build', '--base', './', '--no-deploy', ...split.site], {
+  const buildProc = spawn(process.execPath, [kreftCli, 'build', '--base', './', '--no-deploy', ...split.site, '--target', 'electron'], {
     cwd: root,
     stdio: 'inherit',
   });

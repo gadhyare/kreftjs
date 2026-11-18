@@ -15,6 +15,9 @@
  *                                it is for development, kreft dev serves it at /docs; the app links to PUBLIC_DOCS_URL)
  *   kreft build --pwa            also write manifest.webmanifest + sw.js (installable, works offline)
  *   kreft build --no-htaccess    do not write dist/.htaccess (the Apache / Hostinger page-address rules)
+ *   kreft build --target electron   what the app is for: web (the default) | electron | tauri | desktop | mobile | harmony | tv.
+ *                                Anything but web starts only inside its own shell: opened in a web browser it shows a page
+ *                                that says so and does not mount (electron:build, tauri:build, mobile:build, harmony:build set it)
  *
  * What it does:
  *   1. Compiles every .kreft file ahead of time into app.js (no .kreft files are downloaded in production).
@@ -39,14 +42,23 @@ const isComp = (f) => /\.(?:kreftjs|kreft)$/i.test(f);
 const SERVER_DIRS = new Set();
 // Native app projects and release artifacts never belong to the website: in a flat layout they sit at the app root,
 // next to index.html, and must not be copied into dist (an android/ folder can hold the signing key and its password).
+// what a build is for (--target). Anything but web starts only inside its own shell (see "Where an app may run" in kreftjs.js).
+const TARGETS = ['web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv'];
+const TARGET_LINE = "const BUILD_TARGET = ''; // kreft build writes the build's target here: keep this line as it is";
+function stampTarget(src, target) {
+  const at = src.indexOf(TARGET_LINE);
+  if (at < 0 || src.indexOf(TARGET_LINE, at + 1) >= 0) fail('Internal error: kreftjs.js has no single BUILD_TARGET line, so the build cannot record its target.');
+  return src.slice(0, at) + `const BUILD_TARGET = ${JSON.stringify(target)}; // written by kreft build --target` + src.slice(at + TARGET_LINE.length);
+}
 const SKIP = new Set(['node_modules', 'dist', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
 
 module.exports = function build(args) {
-  let pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true, verbose = false;
+  let target = 'web', pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true, verbose = false;
   const include = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' || args[i] === '-o') out = args[++i];
     else if (args[i] === '--base') base = args[++i];
+    else if (args[i] === '--target' || args[i].startsWith('--target=')) target = String((args[i].includes('=') ? args[i].split('=')[1] : args[++i]) || '').toLowerCase();
     else if (args[i] === '--pwa') pwa = true; // manifest + service worker: installable and works offline
     else if (args[i] === '--no-htaccess') htaccess = false;
     else if (args[i] === '--no-minify') minify = false; // keep kreftjs.js readable (for debugging)
@@ -59,6 +71,9 @@ module.exports = function build(args) {
     else if (args[i] === '--urls') urlsFile = args[++i]; // a file with more addresses to prerender (pages from your data)
     else folder = args[i];
   }
+  if (!TARGETS.includes(target)) fail(`--target must be one of: ${TARGETS.join(', ')} (got "${target}").`);
+  // a desktop, phone or TV app is not a website: no search engine or visitor opens its pages in a browser
+  if (target !== 'web' && prerender) fail(`--prerender is for websites; a ${target} build does not start in a web browser. Leave out --prerender, or build with --target web.`);
   // a project with frontend/ and backend/: build frontend/ into dist/ at the top (backend/ is never built)
   const lay = require('./layout.js').layout(folder || '.');
   const root = folder ? path.resolve(folder) : lay.frontend;
@@ -231,15 +246,17 @@ ${indent(components.join('\n\n'))}
   }
   // the framework file is minified when esbuild is installed (about 40% smaller); without it, it is copied as it is
   const runtimeSrc = path.join(__dirname, '..', 'kreftjs.js'), runtimeOut = path.join(dist, 'kreftjs.js');
+  // the build's target goes into the framework file itself: the file that mounts the app is the file that checks where it runs
+  const runtime = stampTarget(fs.readFileSync(runtimeSrc, 'utf8'), target);
   const esb = minify ? deps.loadEsbuild(root) : null;
   let minified = false;
   if (esb) {
     try {
-      fs.writeFileSync(runtimeOut, esb.transformSync(fs.readFileSync(runtimeSrc, 'utf8'), { minify: true, target: 'es2018', legalComments: 'none' }).code);
+      fs.writeFileSync(runtimeOut, esb.transformSync(runtime, { minify: true, target: 'es2018', legalComments: 'none' }).code);
       minified = true;
     } catch (_) { /* fall back to the plain copy */ }
   }
-  if (!minified) fs.copyFileSync(runtimeSrc, runtimeOut);
+  if (!minified) fs.writeFileSync(runtimeOut, runtime);
   for (const dir of include) {
     const from = path.resolve(dir);
     if (!fs.existsSync(from)) fail(`--include: ${dir} does not exist.`);
@@ -323,7 +340,7 @@ ${indent(components.join('\n\n'))}
     const kb = (n) => (n / 1024).toFixed(1).padStart(7) + ' kB';
     if (brief) {
       const total = files.reduce((t, [, n]) => t + n, 0);
-      console.log(`  ✔ Built ${jobs.length} template${jobs.length === 1 ? '' : 's'} in ${Date.now() - started}ms → ${path.relative(process.cwd(), dist) || '.'}/ (${files.length} files, ${(total / 1024).toFixed(0)} kB)`);
+      console.log(`  ✔ Built ${jobs.length} template${jobs.length === 1 ? '' : 's'} in ${Date.now() - started}ms → ${path.relative(process.cwd(), dist) || '.'}/ (${files.length} files, ${(total / 1024).toFixed(0)} kB)${target === 'web' ? '' : `, for ${target}: does not start in a web browser`}`);
       return;
     }
     const lines = [
@@ -332,7 +349,8 @@ ${indent(components.join('\n\n'))}
       ...files.sort().map(([f, n]) => `  ${cyan(kb(n))}  ${toUrlPath(f)}`),
       '---',
       `  ${bold('Output:')}  ${dist}`,
-      `  ${bold('Preview:')} kreft dev ${path.relative(process.cwd(), dist) || '.'}`,
+      ...(target === 'web' ? [`  ${bold('Preview:')} kreft dev ${path.relative(process.cwd(), dist) || '.'}`]
+        : [`  ${bold('Target:')}  ${target} (starts only inside its app, not in a web browser)`]),
     ];
     console.log('\n' + renderBox(lines, { width: 66, borderColor: green }) + '\n');
   };

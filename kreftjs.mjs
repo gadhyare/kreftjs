@@ -3412,8 +3412,143 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   /* ================================================================
+   * Where an app may run
+   *   kreft build --target electron | tauri | desktop | mobile | harmony | tv   writes the target into the built kreftjs.js
+   *   (electron:build, tauri:build, mobile:build and harmony:build do it for you). Such an app starts only inside its own
+   *   shell; in a plain web browser it shows a page that says what it is for, and the app is not mounted.
+   *   A web build (the default) and kreftjs.js used without kreft build run anywhere, as before.
+   *   kreft dev for a shell (electron:dev, tauri:dev, mobile:dev, or kreft dev --target …) still runs in a browser,
+   *   under a notice: the developer can work in the browser, and only the built app is strict.
+   * ================================================================ */
+  const BUILD_TARGET = ''; // kreft build writes the build's target here: keep this line as it is
+  // the shells each target may run in
+  const TARGET_SHELLS = {
+    web: null,
+    electron: ['electron'],
+    tauri: ['tauri'],
+    desktop: ['electron', 'tauri'],
+    mobile: ['capacitor'],
+    harmony: ['harmony'],
+    tv: ['capacitor', 'webos', 'tizen'],
+  };
+  const TARGET_KIND = { electron: 'desktop', tauri: 'desktop', desktop: 'desktop', mobile: 'mobile', harmony: 'harmony', tv: 'tv' };
+  const TARGET_TEXT = {
+    en: {
+      desktop: ['This is a desktop app', 'It runs on macOS, Windows and Linux, not in a web browser. Open the app installed on your computer.'],
+      mobile: ['This is a phone app', 'It runs on iOS and Android, not in a web browser. Open the app on your phone.'],
+      harmony: ['This is a HarmonyOS app', 'It runs on HarmonyOS devices, not in a web browser. Open the app on your device.'],
+      tv: ['This is a TV app', 'It runs on a TV, not in a web browser. Open the app on your TV.'],
+      names: { desktop: 'the desktop', mobile: 'phones', harmony: 'HarmonyOS', tv: 'TV' },
+      dev: (kind) => `Development preview: this app is made for ${kind}. In a web browser it runs only in kreft dev; the built app will not start in a browser.`,
+      close: 'Close',
+    },
+    ar: {
+      desktop: ['هذا تطبيق لسطح المكتب', 'يعمل على macOS وWindows وLinux، ولا يعمل في متصفح الويب. افتح التطبيق المثبَّت على جهازك.'],
+      mobile: ['هذا تطبيق للهاتف', 'يعمل على iOS وAndroid، ولا يعمل في متصفح الويب. افتح التطبيق من هاتفك.'],
+      harmony: ['هذا تطبيق HarmonyOS', 'يعمل على أجهزة HarmonyOS، ولا يعمل في متصفح الويب. افتح التطبيق من جهازك.'],
+      tv: ['هذا تطبيق للتلفاز', 'يعمل على التلفاز، ولا يعمل في متصفح الويب. افتح التطبيق من التلفاز.'],
+      names: { desktop: 'سطح المكتب', mobile: 'الهاتف', harmony: 'HarmonyOS', tv: 'التلفاز' },
+      dev: (kind) => `معاينة أثناء التطوير: هذا التطبيق مصنوع لـ${kind}. يعمل في المتصفح مع kreft dev فقط، والنسخة المبنية لن تعمل في المتصفح.`,
+      close: 'إغلاق',
+    },
+  };
+  // the native shell this page runs in, or null in a plain browser
+  function detectShell() {
+    if (typeof window === 'undefined') return null;
+    const w = window;
+    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+    if (w.kreftDesktop || w.__KREFT_ELECTRON__ || (w.process && w.process.type === 'renderer') || /\bElectron\//.test(ua)) return 'electron';
+    if (w.__TAURI_INTERNALS__ || w.__TAURI__) return 'tauri';
+    try {
+      if (w.Capacitor && typeof w.Capacitor.isNativePlatform === 'function' && w.Capacitor.isNativePlatform()) return 'capacitor';
+    } catch (_) { /* not the native bridge */ }
+    // the HarmonyOS app loads the site from its own files: resource://rawfile/index.html, an address no browser opens
+    if (w.__KREFT_HARMONY__ || (w.location && w.location.protocol === 'resource:')) return 'harmony';
+    if (w.webOS || w.PalmSystem) return 'webos';
+    if (w.tizen) return 'tizen';
+    return null;
+  }
+  // the target of this app: written by kreft build, or (kreft dev only, unbuilt kreftjs.js) told by the dev server
+  function appTarget() {
+    if (BUILD_TARGET) return { target: hasOwn(TARGET_SHELLS, BUILD_TARGET) ? BUILD_TARGET : 'web', dev: false };
+    const told = typeof window !== 'undefined' && window.__KREFT_TARGET__;
+    const name = told && typeof told.target === 'string' && hasOwn(TARGET_SHELLS, told.target) ? told.target : 'web';
+    return { target: name, dev: name !== 'web' };
+  }
+  // null when the app may start here; otherwise { target, dev } (dev: kreft dev, where it starts under a notice)
+  function targetCheck() {
+    const { target, dev } = appTarget();
+    const shells = TARGET_SHELLS[target];
+    if (!shells) return null;
+    const shell = detectShell();
+    return shell && shells.includes(shell) ? null : { target, dev };
+  }
+  function targetText() {
+    const lang = String((typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || '').toLowerCase();
+    return lang.startsWith('ar') ? ['ar', TARGET_TEXT.ar] : ['en', TARGET_TEXT.en];
+  }
+  let targetPageShown = false, targetNoticeShown = false;
+  // the page a plain browser gets instead of the app
+  function showNotInBrowser(check) {
+    if (typeof document === 'undefined') return;
+    const draw = () => {
+      if (targetPageShown || !document.body) return;
+      targetPageShown = true;
+      const [lang, t] = targetText();
+      const [title, text] = t[TARGET_KIND[check.target]];
+      const page = document.createElement('main');
+      page.setAttribute('data-kreft-not-in-browser', check.target);
+      page.setAttribute('lang', lang);
+      page.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+      page.style.cssText = 'color-scheme:light dark;min-height:100vh;box-sizing:border-box;margin:0;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:Canvas;color:CanvasText';
+      const h = document.createElement('h1');
+      h.textContent = title;
+      h.style.cssText = 'margin:0;font-size:1.6rem';
+      const p = document.createElement('p');
+      p.textContent = text;
+      p.style.cssText = 'margin:0;max-width:34rem;opacity:.75';
+      page.appendChild(h);
+      page.appendChild(p);
+      while (document.body.firstChild) document.body.removeChild(document.body.firstChild);
+      document.body.style.margin = '0';
+      document.body.appendChild(page);
+    };
+    if (document.body) draw(); else document.addEventListener('DOMContentLoaded', draw);
+  }
+  // kreft dev for a shell, opened in a browser: the app runs, with a bar that says the built app will not
+  function showDevTargetNotice(check) {
+    if (targetNoticeShown || typeof document === 'undefined' || !document.body) return;
+    targetNoticeShown = true;
+    const [lang, t] = targetText();
+    const bar = document.createElement('div');
+    bar.setAttribute('data-kreft-dev-target', check.target);
+    bar.setAttribute('role', 'status');
+    bar.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;background:#3b2f00;color:#ffe9a8;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.25)';
+    const text = document.createElement('span');
+    text.textContent = t.dev(t.names[TARGET_KIND[check.target]]);
+    text.style.cssText = 'flex:1';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = '×';
+    close.setAttribute('aria-label', t.close);
+    close.style.cssText = 'border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px';
+    close.addEventListener('click', () => bar.remove());
+    bar.appendChild(text);
+    bar.appendChild(close);
+    document.body.appendChild(bar);
+  }
+  // a built app for another platform, opened in a browser, shows its page as soon as the document is there,
+  // even if its own code never reaches mount()
+  if (BUILD_TARGET && BUILD_TARGET !== 'web' && typeof document !== 'undefined') {
+    const early = () => { const c = targetCheck(); if (c && !c.dev) showNotInBrowser(c); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', early); else early();
+  }
+
+  /* ================================================================
    * Kreftjs.app — create an application
    * ================================================================ */
+  let renderingString = false; // Kreftjs.render draws into a loose element: no app is started
   function createApp(rootComponent = {}, rootProps) {
     const context = {
       components: Object.create(null),
@@ -3443,9 +3578,17 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         return app;
       },
       mount(target) {
+        // an app built for a desktop, phone or TV shell does not start in a plain browser (see "Where an app may run")
+        const check = renderingString ? null : targetCheck();
+        if (check && !check.dev) {
+          showNotInBrowser(check);
+          if (typeof console !== 'undefined') console.warn(`[Kreft] This app is built for "${check.target}" and does not start in a web browser.`);
+          return undefined;
+        }
         container = typeof target === 'string' ? document.querySelector(target) : target;
         if (!container) return warn(`Failed to mount app: "${target}" not found.`);
         if (rootInst) return warn('App has already been mounted.');
+        if (check) showDevTargetNotice(check);
         // copy with descriptors so getters stay getters (computed)
         let def = rootComponent; // a .kreft path like 'App.kreft', or an object
         let source = container.innerHTML;
@@ -5362,7 +5505,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     const app = createApp({ template, init: () => data });
     Object.entries(options.components || {}).forEach(([n, c]) => app.component(n, c));
     Object.entries(options.directives || {}).forEach(([n, c]) => app.directive(n, c));
-    app.mount(container);
+    renderingString = true;
+    try { app.mount(container); } finally { renderingString = false; }
     const html = container.innerHTML;
     app.unmount();
     return html;
@@ -6261,6 +6405,10 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     get desktop() {
       return (typeof window !== 'undefined' && window.kreftDesktop) || null;
     },
+    // what this app is built for: 'web' (runs anywhere), or 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv'
+    get target() { return appTarget().target; },
+    // the native shell the page runs in: 'electron' | 'tauri' | 'capacitor' | 'harmony' | 'webos' | 'tizen', or null in a browser
+    get shell() { return detectShell(); },
     abort: abortPage,
     // apps & components
     app: createApp, lazy, load, compile: compileKreft, render,

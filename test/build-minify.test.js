@@ -21,9 +21,10 @@ function build(...flags) {
   return { dir, file: path.join(out, 'kreftjs.js') };
 }
 
-test('build --no-minify copies kreftjs.js byte for byte', () => {
+test('build --no-minify copies kreftjs.js as it is, with only its target written in', () => {
   const { dir, file } = build('--no-minify');
-  try { assert.strictEqual(fs.readFileSync(file, 'utf8'), fs.readFileSync(RUNTIME, 'utf8')); }
+  const stamped = fs.readFileSync(RUNTIME, 'utf8').replace(/const BUILD_TARGET = '';[^\n]*/, 'const BUILD_TARGET = "web"; // written by kreft build --target');
+  try { assert.strictEqual(fs.readFileSync(file, 'utf8'), stamped); }
   finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

@@ -242,7 +242,7 @@ async function build(args = [], opts = {}) {
 
   console.log('\n  Step 1: Building the site (relative base)…');
   const kreftCli = path.join(__dirname, 'kreftjs.js');
-  const code = await run(process.execPath, [kreftCli, 'build', '--base', './', '--no-deploy', '--no-htaccess'], root);
+  const code = await run(process.execPath, [kreftCli, 'build', '--base', './', '--no-deploy', '--no-htaccess', '--target', 'mobile'], root);
   if (code) { console.error('  Build failed with code ' + code); process.exit(code); }
   // A phone app ships its files inside the app, so it needs no service worker (one would keep serving the old files after an update).
   // This sw.js is only for phones that still have the worker an older build registered: it clears its caches and removes itself.
@@ -434,7 +434,7 @@ async function dev(args = []) {
   else console.log(`  Dev server: http://${mode.host}:${port}  (${mode.host === '10.0.2.2' ? 'how the emulator reaches this computer' : 'the phone must be on the same Wi-Fi as this computer'}; the server is open to your network)`);
   // on the network the server must also answer the names the phone uses (10.0.2.2 is how the Android emulator names this computer)
   const allowed = [ip && ip.address, '10.0.2.2', process.env.KREFT_ALLOWED_HOSTS].filter(Boolean).join(',');
-  const server = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'dev', '--seed', ...mode.bind, '--port', port], { cwd: root, stdio: 'inherit', env: { ...process.env, PORT: port, ...(mode.kind === 'lan' ? { KREFT_ALLOWED_HOSTS: allowed } : {}) } });
+  const server = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'dev', '--seed', ...mode.bind, '--port', port], { cwd: root, stdio: 'inherit', env: { ...process.env, PORT: port, KREFT_TARGET: 'mobile', ...(mode.kind === 'lan' ? { KREFT_ALLOWED_HOSTS: allowed } : {}) } });
   // Capacitor's deploy can restart adb, which drops the USB tunnel: keep it open, and restart the app once if it had to be re-opened
   let keeper = null;
   let appPkg = null;

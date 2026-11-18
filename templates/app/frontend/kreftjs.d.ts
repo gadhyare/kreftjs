@@ -411,6 +411,10 @@ export interface KreftStatic {
   readonly isTauri: boolean
   /** Native desktop bridge methods (minimize, maximize, dialogs) when running in Electron */
   readonly desktop: DesktopBridge | null
+  /** What this app is built for (kreft build --target). Anything but 'web' starts only inside its own shell, not in a plain browser */
+  readonly target: 'web' | 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv'
+  /** The native shell this page runs in, or null in a plain web browser */
+  readonly shell: 'electron' | 'tauri' | 'capacitor' | 'harmony' | 'webos' | 'tizen' | null
   /** true when running with Vite (dev server or production build) */
   readonly isVite: boolean
   __makeDef(parts: any, values?: any): ComponentDef

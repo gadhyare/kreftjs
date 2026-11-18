@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: an app built for a desktop, phone or TV shell also ran when its files were opened in an ordinary web browser. Now only a web build runs in a browser. A build for Electron, Tauri, iOS / Android (Capacitor), HarmonyOS or TV starts only inside its shell; in a browser the app is not mounted and the page says it is a desktop, phone, HarmonyOS or TV app (in Arabic when `<html lang>` is Arabic). `electron:build`, `tauri:build`, `mobile:build` and `harmony:build` record the target themselves, and `kreft build --target web|electron|tauri|desktop|mobile|harmony|tv` says it by hand (`web` is the default, so websites are unchanged). The target is written into the built `kreftjs.js`, the file that mounts the app, so no build can leave the check out; `--prerender` is refused for these targets. New: `Kreftjs.target` and `Kreftjs.shell`.
+- During development the app still runs in a browser: `electron:dev`, `tauri:dev` and `mobile:dev` (or `kreft dev --target electron`) show it with a bar saying it is a development preview and the built app will not start in a browser. Inside the shell there is no bar.
+
 ## 0.0.54-beta
 
 - `watch … after` has a longest wait: `watch draft after 1 second, at most 5 seconds { save() }` runs one second after the changes stop, and never later than five seconds after the first change, so a value that keeps changing (someone typing a long text) is still saved on the way. `kreft check` shows how to write an unclear limit, and VS Code colours `at most`.

@@ -138,6 +138,7 @@ function help() {
         --vite              …with Vite.js bundling & instant HMR (vite.config.js, npm run vite)
     kreft dev [folder]      Start the dev server (default: this folder)
         --port <number>     Port to use (default: 8000, or the next free one)
+        --target <shell>    Preview an app made for electron, tauri, mobile, harmony or tv: it runs here under a notice
         --host <address>    Who may open it (default: 127.0.0.1, only this computer; 0.0.0.0: your network)
         --api <file.json>   Serve a REST API from a JSON file at /api (GET, POST, PUT, PATCH, DELETE)
         --delay <ms>        Wait this long before each API answer, to see loading states
@@ -245,6 +246,8 @@ function help() {
         --no-deploy         Only dist/ (with a backend, kreft build also writes deploy/: public/ + backend/ + package.json)
         --no-htaccess       Do not write dist/.htaccess (page-address rules for Apache and Hostinger)
         --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)
+        --target <name>     web (default) | electron | tauri | desktop | mobile | harmony | tv. Anything but web does
+                            not start in a web browser (electron:build, tauri:build, mobile:build, harmony:build set it)
     kreft add <packages...>     Install npm packages with strict security gatekeeper (alias: kreft install, kreft i)
         -D, --dev           Install as devDependency
         -y, --yes           Auto-confirm unverified community packages in CI/CD
@@ -765,6 +768,8 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i] === '--seed') seedNew = true;
     else if (args[i] === '--force') force = true;
     else if (args[i] === '--host') { host = args[++i]; hostGiven = true; }
+    // preview an app made for a shell: kreft dev --target electron (electron:dev, tauri:dev and mobile:dev say it themselves)
+    else if (args[i] === '--target') process.env.KREFT_TARGET = String(args[++i] || '').toLowerCase();
     else if (/^\d+$/.test(args[i])) { port = Number(args[i]); portGiven = true; }
     else folder = args[i];
   }
@@ -929,7 +934,11 @@ async function devServer(args, { production = false } = {}) {
       const langDirs = langHelper.findLangDirs(root);
       const langData = langHelper.scanLangDir(langDirs);
       const langTag = Object.keys(langData).length ? `<script>${langHelper.langScript(langData)}</script>` : '';
-      const tagsToInject = [envTag, langTag].filter(Boolean).join('\n');
+      // an app made for a desktop, phone or TV shell: the page knows it, and in a plain browser it runs under a notice
+      // (only here, in kreft dev: the built app does not start in a browser at all)
+      const devTarget = String(process.env.KREFT_TARGET || '').toLowerCase();
+      const targetTag = /^(electron|tauri|desktop|mobile|harmony|tv)$/.test(devTarget) ? `<script>window.__KREFT_TARGET__ = ${JSON.stringify({ target: devTarget, dev: true })};</script>` : '';
+      const tagsToInject = [envTag, langTag, targetTag].filter(Boolean).join('\n');
       html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + '\n' + tagsToInject) : tagsToInject + '\n' + html;
       // the import map, so `import dayjs from 'dayjs'` finds the package; merged into yours if the page has one
       const map = npmMap();

@@ -244,7 +244,7 @@ async function startDev(args, port) {
   const server = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'dev', ...serverArgs], {
     cwd: root,
     stdio: ['ignore', 'ignore', 'inherit'],
-    env: { ...process.env, PORT: String(port), KREFT_TAURI: 'true', BROWSER: 'none' },
+    env: { ...process.env, PORT: String(port), KREFT_TAURI: 'true', KREFT_TARGET: 'tauri', BROWSER: 'none' },
   });
 
   // The dev server is already ours, so Tauri has nothing to start; only the address is told to it. The setting goes in a small file:
@@ -291,7 +291,7 @@ async function build(args = []) {
   }
 
   console.log('\n  Step 1: Building Kreft static bundle with relative base (./)…');
-  const buildProc = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-deploy', ...forBuild], {
+  const buildProc = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-deploy', ...forBuild, '--target', 'tauri'], {
     cwd: root,
     stdio: 'inherit',
   });

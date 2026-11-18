@@ -68,5 +68,6 @@ In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.preve
 - A page = a file in `frontend/pages/` + a line in `frontend/routes/web.kreft`.
 - Never put a secret or a database query in `frontend/`: it is public. Call the API with `api.get/post/put/delete('/api/…')`.
 - Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.
+- A desktop, phone or TV build (`electron:build`, `tauri:build`, `mobile:build`, `harmony:build`, or `kreft build --target …`) does not start in a web browser: it shows a page saying what it is for. That is intended; open it in its shell, or preview with `npm run dev -- --target electron` (runs under a notice). Only a web build runs in a browser.
 - Change the database only with a new migration. Never delete `backend/database/*.db`, `backend/storage/` or `.env`.
 - The manual is `frontend/docs/README.md`. It is long: search it for what you need, do not read it whole.

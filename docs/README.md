@@ -2654,6 +2654,26 @@ Kreftjs.native.isDesktop()   // true in Electron and Tauri
 
 HarmonyOS apps run your pages in a web view, so they behave as the web there; use feature checks (`'share' in navigator`) for anything that depends on the device.
 
+### A desktop or phone app does not open in a web browser
+
+Only a web build runs in a web browser. A build for a desktop, phone or TV shell starts **only inside that shell**: open its `index.html` (or the folder it was built into) in Chrome, Safari or Firefox and the app is not mounted; the page says instead that this is a desktop app, a phone app, a HarmonyOS app or a TV app, in Arabic when the page's `<html lang>` is Arabic and in English otherwise.
+
+Every packaging command records what it builds for, so you do not have to:
+
+| Command | Builds for | Starts in |
+|---|---|---|
+| `kreft build` | `web` | any browser, and every shell |
+| `kreft electron:build` | `electron` | the Electron app |
+| `kreft tauri:build` | `tauri` | the Tauri app |
+| `kreft mobile:build`, `mobile:run`, `mobile:release` | `mobile` | the iOS or Android app (Capacitor) |
+| `kreft harmony:build` | `harmony` | the HarmonyOS app |
+
+You can say it yourself with `kreft build --target web|electron|tauri|desktop|mobile|harmony|tv` (`desktop` starts in Electron or Tauri). The target is written into the built `kreftjs.js`, the file that mounts the app, so no build for a shell leaves the check out; `--prerender` is refused for these targets, because no browser opens their pages. In the page, `Kreftjs.target` is what the app was built for and `Kreftjs.shell` is where it runs (`'electron'`, `'tauri'`, `'capacitor'`, `'harmony'`, or `null` in a browser).
+
+**During development** you still work in the browser. `kreft electron:dev`, `kreft tauri:dev` and `kreft mobile:dev` tell their dev server what the app is for: open that address in a browser and the app runs, with a bar at the bottom that says it is a development preview and the built app will not start in a browser. Inside the shell there is no bar. To preview an app for a shell with the plain dev server, run `kreft dev --target electron` (or `tauri`, `mobile`, `harmony`, `tv`). Only `kreft dev` does this; a built app never runs in a browser.
+
+This keeps a desktop or phone build from being used as a website by accident. It is not a lock: the app's files are still readable, so anything secret belongs on your server, never in the app.
+
 ### TV apps (coming soon)
 
 TV apps are **planned and not available yet**. Kreft has no TV packaging and no remote-control navigation today. What is planned:

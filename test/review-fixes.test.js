@@ -169,7 +169,7 @@ test('electron:build sends each option with its value to electron-builder, and o
   assert.deepEqual(splitBuildArgs(['--win', 'nsis', '--x64']), { builder: ['--win', 'nsis', '--x64'], site: [] }, 'a target and an arch flag');
   assert.deepEqual(splitBuildArgs(['--win', 'nsis', '--out', 'public']), { builder: ['--win', 'nsis'], site: ['--out', 'public'] }, 'a site option still stops the target list');
   const src = fs.readFileSync(path.join(root, 'bin', 'electron.js'), 'utf8');
-  assert.match(src, /\.\.\.split\.site\]/);
+  assert.match(src, /\.\.\.split\.site, '--target', 'electron'\]/);
   assert.match(src, /\.\.\.split\.builder\]/);
   assert.doesNotMatch(src, /builderFlags/, 'the old filter that lost the values is gone');
 });
