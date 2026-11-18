@@ -463,7 +463,13 @@ function compileFile(file, rel, root) {
     const local = /^\.{1,2}\//.test(spec);
     if (/\.css(?:[?#].*)?$/i.test(spec)) { cssImports.push({ spec: local ? target : spec, local }); continue; } // becomes a <link> in index.html
     if (deps.isBare(spec)) bare.push(spec);
-    values.push({ what, target, local });
+    // a module of the app is asked for with its content hash (docs/markdown.js?v=3f2a9c1b), like app.js: a host that keeps
+    // .js files for days (cache-control: max-age) would otherwise give returning visitors the old module with the new page
+    let version = '';
+    if (local) {
+      try { version = require('crypto').createHash('sha1').update(fs.readFileSync(path.resolve(path.dirname(file), spec))).digest('hex').slice(0, 8); } catch (_) { /* not found here: the browser reports it */ }
+    }
+    values.push({ what, target, local, version });
   }
 
   // styles: scoped ones get this component's attribute
@@ -500,9 +506,9 @@ function compileFile(file, rel, root) {
 
 // `import { a, b as c } from './x.js'` → loaded with import() when the component is first used
 function loadValuesSource(values) {
-  const lines = values.map(({ what, target, local }, i) => {
+  const lines = values.map(({ what, target, local, version }, i) => {
     // files in the app resolve from <base href>, like .kreft paths; URLs and package names stay as written
-    const url = local ? `new URL(${JSON.stringify(target)}, document.baseURI).href` : JSON.stringify(target);
+    const url = local ? `new URL(${JSON.stringify(target + (version ? '?v=' + version : ''))}, document.baseURI).href` : JSON.stringify(target);
     const picks = [];
     if (what) what.split(/,(?![^{]*\})/).map((s) => s.trim()).forEach((part) => {
       if (part.startsWith('* as ')) picks.push(`v[${JSON.stringify(part.slice(5).trim())}] = m${i};`);

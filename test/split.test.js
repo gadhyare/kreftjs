@@ -74,3 +74,18 @@ test('a page in its own file is loaded when needed, also when the server draws i
     assert.deepEqual(loaded, ['/pages/posts/[slug].js'], 'only the page that is shown was loaded');
   } finally { srv.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a .js module a page imports is asked for with its content hash, so a cached old copy is never used', () => {
+  const dir = app();
+  try {
+    w(path.join(dir, 'util.js'), 'export const twice = (n) => n * 2\n');
+    w(path.join(dir, 'pages', 'Calc.kreft'), "import { twice } from '../util.js'\n\n<view><p>{ twice(2) }</p></view>\n");
+    const dist = build(dir);
+    const hash = require('crypto').createHash('sha1').update(fs.readFileSync(path.join(dir, 'util.js'))).digest('hex').slice(0, 8);
+    assert.match(fs.readFileSync(path.join(dist, 'pages', 'Calc.js'), 'utf8'), new RegExp('"util\\.js\\?v=' + hash + '"'));
+    w(path.join(dir, 'util.js'), 'export const twice = (n) => n + n\n');
+    const again = build(dir);
+    assert.doesNotMatch(fs.readFileSync(path.join(again, 'pages', 'Calc.js'), 'utf8'), new RegExp('util\\.js\\?v=' + hash), 'a changed module gets a new address');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+

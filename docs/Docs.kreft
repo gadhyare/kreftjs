@@ -46,6 +46,7 @@ derive byId = new Map((doc.data ? doc.data.toc : []).map((t) => [t.id, t]))
 // the page of the open section: its chapters only (and, in Web, the parts they belong to)
 derive sectionHtml = (() => {
     if (!doc.data || !section) return ''
+    if (!doc.data.chunks) return doc.data.html // an older markdown.js (a cached copy): the whole manual rather than nothing
     const pieces = new Map(doc.data.chunks.map((c) => [c.kind + ':' + c.id, c]))
     const out = []
     if (!section.groups) {
@@ -64,7 +65,7 @@ function chapterOf(id) {
   const t = byId.get(id)
   if (t) return t.level === 3 ? t.parentId : t.id
   if (!doc.data) return null
-  const piece = doc.data.chunks.find((c) => c.kind === 'chapter' && c.html.indexOf('id="' + id + '"') !== -1)
+  const piece = (doc.data.chunks || []).find((c) => c.kind === 'chapter' && c.html.indexOf('id="' + id + '"') !== -1)
   return piece ? piece.id : null
 }
 // the section for an id: the open one when it has the chapter, else the chapter's own section
