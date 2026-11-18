@@ -52,7 +52,10 @@ test('new (and --auth) keeps the sign-in pages', () => {
     assert.ok(/\$store\.auth/.test(read(app, 'frontend/pages/Home.kreft')));
     const guest = read(app, 'frontend/layouts/guest.kreft');
     assert.match(guest, /class="passport"/, 'auth pages use the blueprint sheet');
-    assert.match(guest, /DeepSeek/, 'the DeepSeek design credit');
+    assert.doesNotMatch(guest, /DeepSeek/i, 'the DeepSeek credit is gone');
+    assert.match(guest, /class="auth-nav"/, 'the auth pages have the top navbar');
+    assert.match(guest, /theme\.toggle\(\)/, 'the dark/light toggle');
+    assert.doesNotMatch(read(app, 'frontend/pages/Home.kreft'), /DeepSeek/i, 'the home page has no DeepSeek credit');
     assert.match(read(app, 'frontend/pages/Home.kreft'), /https:\/\/kreftjs\.com/, 'docs point to the site');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.80-beta
+
+- Every new app now opens with a top navigation bar on the first page and on every sign-in page: the project name, Home, a **Docs** link to https://kreftjs.com/docs, Log in / Sign up (or Dashboard when signed in), and a square sun/moon button that switches dark and light mode.
+- The first page no longer carries a DeepSeek credit.
+- Release 0.0.80-beta.
+
 ## 0.0.56-beta
 
 - New projects no longer ship the welcome tour or a copy of the Kreft manual: `pages/Welcome.kreft`, `layouts/docs.kreft` and the `/welcome` and `/docs` routes are gone. Every Documentation link now opens **https://kreftjs.com/docs**, so the manual has one home and a new app stays small.

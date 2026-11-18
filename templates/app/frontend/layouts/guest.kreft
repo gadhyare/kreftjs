@@ -2,17 +2,21 @@
      the left and the form on the right. The routes in index.html ask for layout: 'guest'. -->
 state app = Kreftjs.env.PUBLIC_APP_NAME || 'My app'
 state version = Kreftjs.version
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')
 
 <view>
   <main class="auth">
+    <header class="auth-nav">
+      <a class="nav-brand" href="/"><img src="logo-mark.svg" alt="" width="22" height="22"><b>kreft</b><span>{app}</span></a>
+      <nav aria-label="Main"><kreft-link to="/">Home</kreft-link><a href={docs + '/docs'} target="_blank" rel="noopener">Docs</a></nav>
+      <button class="theme-toggle" @click="theme.toggle()" aria-label="Toggle dark and light mode" title={theme.dark ? 'Switch to light mode' : 'Switch to dark mode'}>
+        <svg k-if="theme.dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg k-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+    </header>
     <div class="passport">
       <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 
-      <header class="head">
-        <div class="brand"><img src="logo-mark.svg" alt="" width="25" height="25"><b>kreft</b><span>{app}</span></div>
-        <div class="title"><b>Project blueprint / Account access</b><span>One door into the drawing</span></div>
-        <div class="meta"><span><b>Scale</b> 1:1</span><span><b>Rev</b> {version}</span><span><b>Status</b> Secure</span></div>
-      </header>
 
       <div class="passport-body">
         <aside class="story">
@@ -25,6 +29,7 @@ state version = Kreftjs.version
             <path d="M0 276 C106 252 166 292 260 272 S420 247 620 274" />
           </svg>
           <div class="story-inner">
+            <p class="sheetline">Project blueprint / Account access <span>Sheet 001 · Rev {version}</span></p>
             <p class="fig"><i></i>Fig. 01 / First page</p>
             <p class="statement">Your first page is live. <em>Step inside.</em></p>
             <p class="sub">A route, a component, and live state are already on the board. Sign in to keep building, or start a new account.</p>
@@ -60,7 +65,7 @@ state version = Kreftjs.version
         <div><span>Project</span><b>{app}</b></div>
         <div><span>Sheet</span><b>001 / 001</b></div>
         <div><span>Drawn by</span><b>Kreft / v{version}</b></div>
-        <div class="deepseek"><span>Pair</span><b><i>DS</i> DeepSeek</b></div>
+        <div class="mode"><span>Mode</span><b>Auto / toggle</b></div>
       </footer>
     </div>
   </main>
@@ -81,18 +86,22 @@ state version = Kreftjs.version
   background-size: 40px 40px;
 }
 .auth *, .auth *::before, .auth *::after { border-radius: 0 !important; box-shadow: none !important; text-shadow: none !important; }
+.auth-nav { display: flex; align-items: center; gap: 14px; width: 100%; max-width: 1180px; min-height: 52px; margin: 0 auto 12px; padding: 0 12px; background: var(--sheet); border: 1.5px solid var(--ink); box-sizing: border-box; }
+.nav-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+.nav-brand img { width: 22px; height: 22px; border-radius: 0; }
+.nav-brand b { font-family: var(--font); font-size: 17px; letter-spacing: -.035em; }
+.nav-brand span { color: var(--soft); font-family: var(--mono); font-size: 7.5px; letter-spacing: .06em; text-transform: uppercase; }
+.auth-nav nav { display: flex; align-items: center; gap: 1px; margin-left: 10px; }
+.auth-nav nav a { padding: 7px 9px; border: 1px solid transparent; color: var(--soft); font-family: var(--mono); font-size: 8.5px; letter-spacing: .04em; text-decoration: none; text-transform: uppercase; white-space: nowrap; }
+.auth-nav nav a:hover { color: var(--ink); background: var(--grid); border-color: var(--rule); }
+.auth-nav .theme-toggle { display: inline-grid; place-items: center; flex: none; width: 33px; height: 33px; margin-left: auto; padding: 0; border: 1px solid var(--rule); background: transparent; color: var(--ink); cursor: pointer; }
+.auth-nav .theme-toggle:hover { background: var(--grid); border-color: var(--ink); }
 .passport { position: relative; max-width: 1180px; min-height: calc(100vh - 36px); margin: 0 auto; background: var(--sheet); border: 1.5px solid var(--ink); display: flex; flex-direction: column; }
 .corner { position: absolute; width: 9px; height: 9px; background: var(--sheet); border: 1.5px solid var(--ink); z-index: 3; }
 .corner.tl { top: -6px; left: -6px; } .corner.tr { top: -6px; right: -6px; } .corner.bl { bottom: -6px; left: -6px; } .corner.br { bottom: -6px; right: -6px; }
-.head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1.5px solid var(--ink); }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand img { border-radius: 0; }
-.brand b { font-size: 18px; letter-spacing: -.02em; }
-.brand span { color: var(--soft); font-family: var(--mono); font-size: 9px; letter-spacing: .07em; text-transform: uppercase; }
-.title { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--soft); font-family: var(--mono); font-size: 9px; letter-spacing: .06em; text-align: center; text-transform: uppercase; }
-.title b { color: var(--ink); font-weight: 500; }
-.meta { display: flex; justify-content: flex-end; gap: 14px; color: var(--soft); font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
-.meta b { color: var(--ink); margin-right: 4px; font-weight: 500; }
+.sheetline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); color: var(--soft); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.sheetline span { color: var(--soft); }
+
 .passport-body { display: grid; grid-template-columns: minmax(0, 1fr) 430px; flex: 1; min-height: 0; }
 .story { position: relative; overflow: hidden; padding: 34px 30px 28px; border-right: 1px solid var(--rule); background-color: var(--sheet); background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 38px 38px; }
 .story-waves { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 250px; opacity: .55; pointer-events: none; fill: none; stroke-width: 1; }
@@ -150,8 +159,6 @@ state version = Kreftjs.version
 .block div:last-child { border-right: 0; }
 .block span { display: block; color: var(--soft); font-family: var(--mono); font-size: 7px; letter-spacing: .08em; text-transform: uppercase; }
 .block b { display: block; margin-top: 5px; color: var(--ink); font-size: 11px; font-weight: 600; letter-spacing: -.01em; }
-.block .deepseek b { display: flex; align-items: center; gap: 6px; }
-.block .deepseek i { display: inline-grid; place-items: center; width: 17px; height: 17px; background: var(--blue); color: var(--on-blue); font-family: var(--mono); font-size: 7px; font-style: normal; font-weight: 600; letter-spacing: 0; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .auth { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --primary-hover: #8da9ff; }
   :root:not([data-theme="light"]) .auth .box .alert.danger { background: #2b1618; }
@@ -168,6 +175,10 @@ state version = Kreftjs.version
 }
 @media (max-width: 620px) {
   .auth { padding: 10px; }
+  .auth-nav { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
+  .nav-brand span { display: none; }
+  .auth-nav nav { order: 3; width: 100%; margin: 0; overflow-x: auto; }
+  .auth-nav nav a { padding: 7px 8px; }
   .passport { min-height: calc(100vh - 20px); }
   .head { grid-template-columns: 1fr auto; padding: 11px 12px; }
   .title, .meta { display: none; }
