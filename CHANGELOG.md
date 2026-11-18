@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.53-beta
 
 - Fixed: a visitor who had opened a built app before could get an empty page after an update (in the console, `Cannot read properties of undefined (reading 'map')`). A module a page imports (`import { x } from './markdown.js'`) had no content hash, so the browser kept its old copy beside the new page. `kreft build` now gives these modules a `?v=` hash too, so an update always reaches the browser. Seen on the kreftjs.com docs.
 - Clearing caches, as in Laravel: `kreft view:clear` clears the pages the server drew (every running server empties its page cache within a second, also another process), `kreft optimize:clear` clears the cache and those pages at once, and `config:clear`, `route:clear` and `event:clear` say there is nothing to clear (Kreft caches none of them), so a deploy script written for Laravel still runs. `kreft cache:clear` with the cache in files or Redis no longer needs a database, and with no database set it still empties `backend/storage/cache`.
