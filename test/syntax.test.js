@@ -136,3 +136,178 @@ test('shared: a variable named shared is still code, and "shared x" without a va
   await assert.rejects(() => K.compile(`shared settings\n<view></view>`, 'Bad.kreft'));
   await assert.rejects(() => K.compile(`shared settings =\n<view></view>`, 'Bad.kreft'), /"shared settings" needs a value, like: shared settings = \{ theme: 'dark' \}/);
 });
+
+test('shared: replacing the whole value (settings = { … }) in the component or in a receiver shows on both sides', needDom, async () => {
+  const { w, K, warns } = boot();
+  const files = {
+    'App.kreft': `import Child from './Child.kreft'\nshared settings = { theme: 'dark' }\n<view><p class="top">{settings.theme}</p><child></child><button class="swap" @click="settings = { theme: 'blue' }">swap</button></view>`,
+    'Child.kreft': `receive settings\n<view><i>{settings.theme}</i><button class="mine" @click="settings = { theme: 'green' }">mine</button></view>`,
+  };
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  await K.app('App.kreft').mount(root);
+  await new Promise((r) => setTimeout(r, 50));
+  const click = async (sel) => { root.querySelector(sel).click(); await new Promise((r) => setTimeout(r, 20)); };
+  await click('.swap');
+  assert.strictEqual(root.querySelector('.top').textContent, 'blue');
+  assert.strictEqual(root.querySelector('i').textContent, 'blue', 'the receiver follows a new value');
+  await click('.mine');
+  assert.strictEqual(root.querySelector('i').textContent, 'green');
+  assert.strictEqual(root.querySelector('.top').textContent, 'green', 'a receiver that replaces it changes it in the component');
+  assert.deepStrictEqual(warns, []);
+});
+
+/* ---- {if} blocks, every / after timers, watch … after: words that read like English ---- */
+async function mountFiles(files, setup) {
+  const { w, K, warns } = boot();
+  if (setup) setup(w);
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  const app = K.app('App.kreft');
+  await app.mount(root);
+  await new Promise((r) => setTimeout(r, 30));
+  return { w, K, warns, root, app };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('{if} / {elif} / {else} / {/if} show one branch and follow the state, also inside {for}', needDom, async () => {
+  const { root, warns } = await mountFiles({ 'App.kreft': `state role = 'guest'
+state items = [{ n: 1, on: true }, { n: 2, on: false }]
+<view>
+  {if role === 'admin'}<b>admin</b>{elif role === 'user'}<i>user</i>{else}<u>guest</u>{/if}
+  <ul>{for it in items key it.n}<li>{if it.on}on {it.n}{else}off {it.n}{/if}</li>{/for}</ul>
+  <button class="u" @click="role = 'user'">u</button><button class="a" @click="role = 'admin'">a</button>
+</view>` });
+  const tags = () => ['b', 'i', 'u'].filter((t) => root.querySelector(t)).join(',');
+  assert.equal(tags(), 'u');
+  root.querySelector('.u').click(); await sleep(10);
+  assert.equal(tags(), 'i');
+  root.querySelector('.a').click(); await sleep(10);
+  assert.equal(tags(), 'b');
+  assert.deepStrictEqual([...root.querySelectorAll('li')].map((l) => l.textContent.trim()), ['on 1', 'off 2']);
+  assert.deepStrictEqual(warns, []);
+});
+
+test('{if} mistakes say what is wrong and where', needDom, async () => {
+  const { prepareTemplate } = Kreftjs.__internal; // the step kreft build, kreft check and the browser run on a template
+  const bad = async (tpl, re) => assert.throws(() => prepareTemplate(tpl), re);
+  await bad('{if x}<p>a</p>', /A \{if\} block is missing its \{\/if\}/);
+  await bad('<p>a</p>{/if}', /\{\/if\} without an \{if\}/);
+  await bad('{else}', /\{else\} must be inside an \{if\}/);
+  await bad('{for i in list}{else}{/for}', /\{empty\} shows when the list is empty/);
+  await bad('{if a}1{else}2{elif b}3{/if}', /\{elif\} after \{else\}/);
+  await bad('{if a}{for i in l}{/if}{/for}', /add \{\/for\} first/);
+  await bad('{if}x{/if}', /Write a condition like \{if user\}/);
+});
+
+test('every / after run while the component is on the screen, and stop when it goes', needDom, async () => {
+  const { w, root, app, warns } = await mountFiles({ 'App.kreft': `state ticks = 0
+state note = 'shown'
+every 20ms { ticks++; window.__ticks = ticks }
+after 40ms { note = 'hidden' }
+<view><p class="t">{ticks}</p><p class="n">{note}</p></view>` });
+  await sleep(110);
+  assert.ok(Number(root.querySelector('.t').textContent) >= 3, 'every ran several times: ' + root.querySelector('.t').textContent);
+  assert.equal(root.querySelector('.n').textContent, 'hidden', 'after ran once');
+  app.unmount();
+  const at = w.__ticks;
+  await sleep(80);
+  assert.equal(w.__ticks, at, 'every stopped with the component');
+  assert.deepStrictEqual(warns, []);
+});
+
+test('every / after take seconds, minutes, a name or an expression; they never start while a page is drawn on the server', needDom, async () => {
+  const { K } = boot();
+  for (const head of ['every 30 seconds', 'every 1 minute', 'every 2h', 'after 500ms', 'after delay seconds', 'after (n * 2) s', 'every 1.5 s']) {
+    await K.compile(`state delay = 1\nstate n = 1\n${head} { n++ }\n<view></view>`, 'T.kreft');
+  }
+  await assert.rejects(() => K.compile('every 5 parsecs { }\n<view></view>', 'T.kreft'));
+  // plain code named every / after stays code
+  await K.compile('const after = 3\nconst list = [1]\nconst ok = list.every((x) => x > after)\n<view><p>{ok}</p></view>', 'T.kreft');
+  const { w } = await mountFiles({ 'App.kreft': 'state n = 0\nevery 10ms { window.__ran = true }\nafter 10ms { window.__ran = true }\n<view><p>{n}</p></view>' }, (win) => { win.__KREFT_SSR__ = true; });
+  await sleep(60);
+  assert.equal(w.__ran, undefined, 'no timer while drawing on the server');
+});
+
+test('watch … after: runs once the value has stopped changing, with the value from before the changes as old', needDom, async () => {
+  const { w, root, warns } = await mountFiles({ 'App.kreft': `state q = ''
+state calls = []
+watch q after 80ms { calls.push(old + '>' + value) }
+<view><input class="q" k-model="q"><p class="c">{calls.join(',')}</p></view>` });
+  const input = root.querySelector('.q');
+  for (const v of ['a', 'ab', 'abc']) { input.value = v; input.dispatchEvent(new w.Event('input')); await sleep(10); }
+  await sleep(20);
+  assert.equal(root.querySelector('.c').textContent, '', 'not yet: still inside the 80 ms');
+  await sleep(100);
+  assert.equal(root.querySelector('.c').textContent, '>abc', 'once, after the typing stopped');
+  input.value = 'x'; input.dispatchEvent(new w.Event('input'));
+  await sleep(140);
+  assert.equal(root.querySelector('.c').textContent, '>abc,abc>x');
+  assert.deepStrictEqual(warns, []);
+});
+
+test('{if} is only a block on one line with a condition: JavaScript in handlers and code samples stays as it is', () => {
+  const { prepareTemplate } = Kreftjs.__internal;
+  for (const js of [
+    '<button @click="() => { if (open) close() }">x</button>',
+    '<p @click={() => { if (open) close(); }}>x</p>',
+    '<pre>action pick(id) {\n  if (id === current) return\n}</pre>',
+    '<pre>function f() { if (a) { b() } else { c() } }</pre>',
+  ]) assert.ok(!/<template k-(if|else|elif)/.test(prepareTemplate(js)), js);
+  assert.match(prepareTemplate('{if (a || b)}<p>1</p>{/if}'), /<template k-if="\(a \|\| b\)"><p>1<\/p><\/template>/);
+  assert.match(prepareTemplate('{ if user }<p>1</p>{ else }<p>2</p>{ /if }'), /<template k-if="user"><p>1<\/p><\/template><template k-else><p>2<\/p><\/template>/);
+});
+
+test('durations read like English, and unclear ones say how to write them', async () => {
+  for (const ok of ['every second', 'every minute', 'after hour', 'every 300ms', 'after 1.5 seconds', 'every delay ms', 'after (n * 2) seconds', 'every 5m']) {
+    await Kreftjs.compile(`state n = 1\nstate delay = 5\n${ok} { n++ }\n<view></view>`, 'T.kreft');
+  }
+  for (const bad of ['every minutes', 'after delayms', 'every s', 'every 5 parsecs']) {
+    await assert.rejects(() => Kreftjs.compile(`state delayms = 1\n${bad} { }\n<view></view>`, 'T.kreft'), /Write it like: (every|after) /, bad);
+  }
+});
+
+test('a time that is not a number does not run, 0ms is held to 10ms, a too-long wait is capped, a slow every never overlaps', needDom, async () => {
+  let r = await mountFiles({ 'App.kreft': 'state n = 0\nstate none = undefined\nevery none seconds { n++ }\n<view><p>{n}</p></view>' });
+  await sleep(40);
+  assert.equal(r.root.querySelector('p').textContent, '0');
+  assert.ok(r.warns.some((x) => /"every" needs a time/.test(x)), r.warns.join('\n'));
+  r = await mountFiles({ 'App.kreft': 'state n = 0\nafter 1000 hours { n++ }\n<view><p>{n}</p></view>' });
+  await sleep(30);
+  assert.equal(r.root.querySelector('p').textContent, '0', 'not fired at once by an overflowing timer');
+  assert.ok(r.warns.some((x) => /longer than a browser timer can wait/.test(x)));
+  r.app.unmount();
+  r = await mountFiles({ 'App.kreft': 'state n = 0\nevery 0ms { n++ }\n<view><p>{n}</p></view>' });
+  await sleep(55);
+  assert.ok(Number(r.root.querySelector('p').textContent) <= 8, 'held to 10ms, not nonstop: ' + r.root.querySelector('p').textContent);
+  assert.ok(r.warns.some((x) => /would run without a pause/.test(x)));
+  r.app.unmount();
+  r = await mountFiles({ 'App.kreft': 'state starts = 0\nevery 20ms { starts++; await new Promise((ok) => setTimeout(ok, 70)) }\n<view><p>{starts}</p></view>' });
+  await sleep(150);
+  assert.ok(Number(r.root.querySelector('p').textContent) <= 3, 'a slow run is not started again on top of itself: ' + r.root.querySelector('p').textContent);
+  r.app.unmount();
+});
+
+test('a block inside a tag says what to write instead of breaking the HTML', () => {
+  const { prepareTemplate } = Kreftjs.__internal;
+  assert.throws(() => prepareTemplate('<p class="{if on}x{/if}">t</p>'), /\{if\} can't go inside a tag's attributes \(line 1\)\. Use an expression there/);
+  assert.throws(() => prepareTemplate('<div title={if a}>x</div>'), /\{if\} can't go inside a tag's attributes/);
+  assert.throws(() => prepareTemplate('<ul class="{for i in l}"></ul>'), /\{for\} can't go inside a tag's attributes.*Repeat the whole element/);
+  assert.throws(() => prepareTemplate('<p @click={() => go()} class="{if x}a{/if}">t</p>'), /can't go inside a tag's attributes/);
+  // what looks like a tag but is not one leaves blocks after it working
+  assert.match(prepareTemplate('<p>{count<max ? 1 : 2}</p>{if a}<b>y</b>{/if}'), /<template k-if="a">/);
+  assert.match(prepareTemplate('<p k-if="a > b">x</p>{if c}<i>z</i>{/if}'), /<template k-if="c">/);
+  assert.match(prepareTemplate('<p @click={() => go()}>a</p>{if q}<b>1</b>{/if}'), /<template k-if="q">/);
+});
+
+test('shared works for a plain value too: the component and a receiver change it, both see it', needDom, async () => {
+  const { root, warns } = await mountFiles({
+    'App.kreft': `import C from './C.kreft'\nshared count = 1\n<view><p class="p">{count}</p><c></c><button class="pp" @click="count++">+</button></view>`,
+    'C.kreft': `receive count\n<view><i>{count}</i><button class="cc" @click="count = count + 10">+10</button></view>`,
+  });
+  root.querySelector('.pp').click(); await sleep(10);
+  assert.equal(root.querySelector('.p').textContent + '/' + root.querySelector('i').textContent, '2/2');
+  root.querySelector('.cc').click(); await sleep(10);
+  assert.equal(root.querySelector('.p').textContent + '/' + root.querySelector('i').textContent, '12/12');
+  assert.deepStrictEqual(warns, []);
+});

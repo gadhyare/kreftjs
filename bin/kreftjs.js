@@ -44,6 +44,8 @@ const commands = {
   'unlink:storage': (a) => require('./artisan.js').commands['storage:unlink'](a),
   sitemap: (a) => require('./artisan.js').commands['sitemap'](a),
   'deploy:check': (a) => require('./production.js').deployCheck(a),
+  check: (a) => require('./check.js').check(a),
+  map: (a) => require('./map.js').map(a),
   electron: (a) => require('./electron.js').run(a),
   'electron:dev': (a) => require('./electron.js').dev(a),
   'electron:build': (a) => require('./electron.js').build(a),
@@ -155,6 +157,11 @@ function help() {
                             with every problem listed; GET /up answers { status, version, database }
     kreft deploy:check [folder]  What the server needs (settings, database driver, Node.js, storage),
                             for a project or its deploy/ folder, without starting it
+    kreft check [folder]    Find mistakes without building: every .kreft file, the expressions in the
+                            templates, route files and the backend's JavaScript, each with its line and a fix
+                            (--json: the same for AI agents and editors; exit code 1 on a problem)
+    kreft map [folder]      The whole project in one answer: pages, components, API routes, server actions,
+                            models, tables and columns, settings (names only). --json: compact, for AI agents
 
   Bundler & Dev Server (Vite.js):
     kreft vite              Start Vite dev server and proxy backend API (alias: kreft vite:dev)
@@ -368,6 +375,12 @@ async function createProject(args) {
   if (dbKind) addDatabase(target, dbKind, projectName);
   if (!auth) require('./no-auth.js').removeAuth(target);
   if (ts) toTypeScript(target, projectPkg);
+  if (ts) { // AGENTS.md: the backend is TypeScript (ES imports), which kreft check does not parse: npm run typecheck does
+    const agents = path.join(target, 'AGENTS.md');
+    if (fs.existsSync(agents)) fs.writeFileSync(agents, fs.readFileSync(agents, 'utf8')
+      .replace("- Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.", "- Backend code is TypeScript (`.ts`): `import { Route, Model } from 'kreftjs/server'`. Check it with `npm run typecheck`.")
+      .replace("the route files and the backend's\nJavaScript", "the route files and the backend's\nJavaScript (this backend is TypeScript: also run `npm run typecheck`)"));
+  }
   if (ui) addUiKit(target, ui);
   // backend/ and .env are for this user only (on macOS and Linux): other accounts on the computer can't read them
   if (process.platform !== 'win32') {

@@ -27,7 +27,7 @@ contexts:
       scope: punctuation.definition.comment.begin.html
       push: html-comment
     # everything else at the top level is the component's JavaScript
-    - match: '^\s*(layout|prop|state|saved|derive|action|load|watch|when|on|event|use|shared|share|receive)\b'
+    - match: '^\s*(layout|prop|state|saved|derive|action|load|every|after|watch|when|on|event|use|shared|share|receive)\b'
       captures:
         1: keyword.control.kreft storage.type.kreft
     - include: scope:source.js

@@ -96,21 +96,24 @@ test('the docs describe what mobile:dev really does, as checked on the emulator'
   assert.doesNotMatch(docs, /native plugins are checked in the Android emulator; iOS has not/, 'the old, narrower caveat is gone');
 });
 
-/* ---------------- the Arabic book: chapter 21 ---------------- */
+/* ---------------- the Arabic book: the mobile chapter ---------------- */
 
-const chapter = fs.readFileSync(path.join(root, 'book', 'ar', '21-mobile.md'), 'utf8');
+// found by its name (NN-mobile.md), so renumbering the book's chapters does not break these tests
+const chapterFile = fs.readdirSync(path.join(root, 'book', 'ar')).find((f) => /^\d+-mobile\.md$/.test(f));
+const chapter = chapterFile ? fs.readFileSync(path.join(root, 'book', 'ar', chapterFile), 'utf8') : '';
 
 test('the Arabic book has the mobile chapter, listed in its index, naming every mobile command', () => {
   const index = fs.readFileSync(path.join(root, 'book', 'ar', 'README.md'), 'utf8');
-  assert.match(index, /\]\(21-mobile\.md\)/, 'the index links to chapter 21');
-  assert.match(chapter, /^# الفصل الحادي والعشرون: /m);
+  assert.ok(chapterFile, 'book/ar has a NN-mobile.md chapter');
+  assert.ok(index.includes(`](${chapterFile})`), `the index links to ${chapterFile}`);
+  assert.match(chapter, /^# الفصل [^:\n]+: تطبيقات الموبايل/m, 'the chapter starts with its number and title');
   const names = [...cli.matchAll(/^\s+'(mobile:[a-z]+|make:home|make:mobile)':/gm)].map((m) => m[1]);
-  for (const n of names) assert.ok(chapter.includes('kreft ' + n) || chapter.includes('`' + n + '`') || chapter.includes('`kreft ' + n.replace('mobile:', 'mobile:')), n + ' is not in chapter 21');
-  for (const must of ['Kreftjs is not defined', 'kreft mobile:run', '10.0.2.2', 'edge.setTop', 'Kreftjs.native', 'edge-splash', 'org.gradle.java.home', 'Generate Signed App Bundle', '--api-url', 'mobile:setup']) assert.ok(chapter.includes(must), 'chapter 21 must mention ' + must);
+  for (const n of names) assert.ok(chapter.includes('kreft ' + n) || chapter.includes('`' + n + '`') || chapter.includes('`kreft ' + n.replace('mobile:', 'mobile:')), n + ' is not in the mobile chapter');
+  for (const must of ['Kreftjs is not defined', 'kreft mobile:run', '10.0.2.2', 'edge.setTop', 'Kreftjs.native', 'edge-splash', 'org.gradle.java.home', 'Generate Signed App Bundle', '--api-url', 'mobile:setup']) assert.ok(chapter.includes(must), 'the mobile chapter must mention ' + must);
   assert.match(chapter, /لم يُجرَّب/, 'it says plainly what was not tested');
 });
 
-test('the example in chapter 21 compiles and uses only parts that exist', () => {
+test('the example in the mobile chapter compiles and uses only parts that exist', () => {
   const m = /صفحة `pages\/Tasks\.kreft`[\s\S]*?```html\n([\s\S]*?)```/.exec(chapter);
   assert.ok(m, 'the example is in the chapter');
   const os = require('os');
@@ -138,7 +141,7 @@ test('the docs explain the white screen on an old phone, in English and in the A
   assert.match(chapter, /Android System WebView/);
 });
 
-test('the docs and chapter 21 tell people they can pass --app', () => {
+test('the docs and the mobile chapter tell people they can pass --app', () => {
   assert.match(docs, /takes `--app <folder>`/);
   assert.match(docs, /kreft mobile:dev --android --app/);
   assert.match(chapter, /--app/);

@@ -53,9 +53,11 @@
           }
         },
         {
-          "match": "\\b(when|watch)\\b",
+          "match": "^\\s*(every|after)\\b|\\b(when|watch)\\b|\\s(after)\\s+(?=[\\w(.]+\\s*[a-z]+\\s*\\{)",
           "captures": {
-            "1": { "name": "keyword.control.kreftjs" }
+            "1": { "name": "keyword.control.kreftjs" },
+            "2": { "name": "keyword.control.kreftjs" },
+            "3": { "name": "keyword.control.kreftjs" }
           }
         },
         {
@@ -128,7 +130,7 @@
       ]
     },
     "blocks": {
-      "match": "(\\{)\\s*(for|/for|empty)\\b([^}]*)(\\})",
+      "match": "(\\{)\\s*(for|/for|empty|if|elif|else|/if)\\b([^}]*)(\\})",
       "captures": {
         "1": { "name": "punctuation.section.embedded.begin.kreftjs" },
         "2": { "name": "keyword.control.loop.kreftjs" },

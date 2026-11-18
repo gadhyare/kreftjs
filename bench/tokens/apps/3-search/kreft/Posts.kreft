@@ -1,0 +1,21 @@
+state query = ''
+state search = ''
+load posts = api.get('/api/posts', { query: { q: search } })
+watch query after 300ms { search = query }
+
+<view>
+  <input type="search" k-model="query" placeholder="Search">
+  {if posts.loading}
+    <p>Loading…</p>
+  {elif posts.error}
+    <p>Failed: {posts.error.message} <button @click={posts.reload}>Retry</button></p>
+  {else}
+    <ul>
+      {for post in posts.data key post.id}
+        <li>{post.title}</li>
+      {empty}
+        <li>No posts</li>
+      {/for}
+    </ul>
+  {/if}
+</view>

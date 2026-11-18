@@ -25,7 +25,7 @@ action ping() { bus.send('ping', 'Hello from the page') }
 
   <section class="card">
     <h2>2. <code>shared</code> / <code>receive</code></h2>
-    <p>This page has <code>shared settings = &#123; theme: 'light' &#125;</code>: its own state, shared with everything inside it. The theme is <strong>{settings.theme}</strong>.</p>
+    <p>This page has <code>{ "shared settings = { theme: 'light' }" }</code>: its own state, shared with everything inside it. The theme is <strong>{settings.theme}</strong>.</p>
     <theme-box></theme-box>
   </section>
 

@@ -2822,22 +2822,88 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
   /* {for user in users key user.id} … {empty} … {/for}  →  <template k-each> … <template k-empty> */
   const escAttr = (v) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+  function isIfBlock(text) { // text: "{ … }"
+    if (!/^\{[ \t]*(?:\/if|if|elif|else)\b/.test(text)) return false;
+    const inner = text.slice(1, -1).trim();
+    if (/[\n;]/.test(inner)) return false;
+    if (inner === 'else' || inner === '/if' || inner === 'if' || inner === 'elif') return true;
+    const m = /^(?:if|elif)\b\s*([\s\S]*)$/.exec(inner);
+    if (!m) return false;
+    const cond = m[1];
+    if (cond[0] === '(') { // `if (a) b()` is a JavaScript statement; `{if (a || b)}` is a condition
+      try { if (matchBrace(cond, 0) < cond.length) return false; } catch (_) { return false; }
+    }
+    return true;
+  }
   function expandBlocks(html) {
-    if (!/\{\s*(?:for\b|\/for\s*\}|empty\s*\})/.test(html)) return html;
+    if (!/\{\s*(?:for\b|\/for\s*\}|empty\s*\}|if\b|elif\b|else\s*\}|\/if\s*\})/.test(html)) return html;
     let out = '', i = 0;
     const open = [];
     const line = (at) => html.slice(0, at).split('\n').length;
+    let inTag = false, quote = null; // inside <tag …>, and inside a quoted attribute value there
     while (i < html.length) {
       const c = html[i];
       if (c === '\\' && html[i + 1] === '{') { out += '\\{'; i += 2; continue; }
+      if (inTag) {
+        if (quote) { if (c === quote) quote = null; }
+        else if (c === '"' || c === "'") quote = c;
+        else if (c === '>') inTag = false;
+      } else if (c === '<' && /[A-Za-z]/.test(html[i + 1] || '')) inTag = true;
       if (c === '{') {
-        const head = /^\{\s*(\/for|empty|for)\b/.exec(html.slice(i, i + 16));
+        let head = /^\{\s*(\/for|empty|for|\/if|if|elif|else)\b/.exec(html.slice(i, i + 16));
         let end = -1;
         if (head) { try { end = matchBrace(html, i); } catch (_) { end = -1; } }
+        // {if …}, {elif …}, {else}, {/if}: on one line with only a condition inside, so JavaScript that happens to be in a
+        // template (a handler `{ if (a) b() }`, a code sample `{\n  if (x) …`) is never taken for a block
+        if (head && end > 0 && /if|else/.test(head[1]) && !isIfBlock(html.slice(i, end))) head = null;
+        // a block in an attribute would put a <template> inside the tag: say what to write instead
+        if (head && end > 0 && inTag) {
+          const w = head[1].replace('/', '');
+          throw new SyntaxError(`{${head[1]}} can't go inside a tag's attributes (line ${line(i)}). ${w === 'for' || w === 'empty'
+            ? 'Repeat the whole element instead: {for item in list}<li>…</li>{/for}'
+            : 'Use an expression there: class="{active ? \'on\' : \'\'}"'}`);
+        }
+        if (!head && !quote) { // `{…}` in text or as an unquoted attribute: step over it whole (`{a<b}`, `{() => go()}`)
+          let close = -1;
+          try { close = matchBrace(html, i); } catch (_) { close = -1; }
+          if (close > 0) { out += html.slice(i, close); i = close; continue; }
+        }
         if (head && end > 0) {
           const inner = html.slice(i + 1, end - 1).trim();
+          // {if cond} … {elif cond} … {else} … {/if}: the same as <template k-if> / k-elif / k-else, side by side
+          if (/^if[\s(]/.test(inner) || inner === 'if') {
+            const cond = inner.slice(2).trim();
+            if (!cond) throw new SyntaxError(`Write a condition like {if user} (line ${line(i)})`);
+            open.push({ type: 'if', hasElse: false });
+            out += `<template k-if="${escAttr(cond)}">`;
+            i = end;
+            continue;
+          }
+          if (/^elif[\s(]/.test(inner) || inner === 'elif' || inner === 'else') {
+            const top = open[open.length - 1];
+            const word = inner === 'else' ? 'else' : 'elif';
+            if (!top || top.type !== 'if') throw new SyntaxError(`{${word}} must be inside an {if} … {/if}${top && top.type === 'for' ? ' (in a {for}, {empty} shows when the list is empty)' : ''} (line ${line(i)})`);
+            if (top.hasElse) throw new SyntaxError(`{${word}} after {else}: {else} comes last (line ${line(i)})`);
+            if (word === 'else') { top.hasElse = true; out += '</template><template k-else>'; }
+            else {
+              const cond = inner.slice(4).trim();
+              if (!cond) throw new SyntaxError(`Write a condition like {elif user.admin} (line ${line(i)})`);
+              out += `</template><template k-elif="${escAttr(cond)}">`;
+            }
+            i = end;
+            continue;
+          }
+          if (inner === '/if') {
+            const top = open[open.length - 1];
+            if (!top || top.type !== 'if') throw new SyntaxError(top ? `{/if} where the {for} is not closed yet: add {/for} first (line ${line(i)})` : `{/if} without an {if} (line ${line(i)})`);
+            open.pop();
+            out += '</template>';
+            i = end;
+            continue;
+          }
           if (inner === '/for') {
             if (!open.length) throw new SyntaxError(`{/for} without a {for} (line ${line(i)})`);
+            if (open[open.length - 1].type === 'if') throw new SyntaxError(`{/for} where the {if} is not closed yet: add {/if} first (line ${line(i)})`);
             open.pop();
             out += '</template>';
             i = end;
@@ -2845,7 +2911,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           }
           if (inner === 'empty') {
             const top = open[open.length - 1];
-            if (!top || top.empty) throw new SyntaxError(`{empty} must be inside a {for} … {/for} (line ${line(i)})`);
+            if (!top || top.type !== 'for' || top.empty) throw new SyntaxError(`{empty} must be inside a {for} … {/for} (line ${line(i)})`);
             top.empty = true;
             out += '</template><template k-empty>';
             i = end;
@@ -2859,7 +2925,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
             const km = body.match(/^([\s\S]+?\s(?:in|of)\s[\s\S]+?)\s+key\s+([\s\S]+)$/);
             const loop = km ? km[1] : body;
             if (!forAliasRE.test(loop)) throw new SyntaxError(`Write a loop like {for user in users} (line ${line(i)})`);
-            open.push({ empty: false });
+            open.push({ type: 'for', empty: false });
             out += `<template k-each="${escAttr(loop)}"${km ? ` k-key="${escAttr(km[2])}"` : ''}${animAttr}>`;
             i = end;
             continue;
@@ -2869,7 +2935,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       out += c;
       i++;
     }
-    if (open.length) throw new SyntaxError('A {for} block is missing its {/for}');
+    if (open.length) { const t = open[open.length - 1].type; throw new SyntaxError(`A {${t}} block is missing its {/${t}}`); }
     return out;
   }
   const prepareTemplate = (src) => quoteBraceAttrs(expandBlocks(expandSelfClosing(src)));
@@ -4599,7 +4665,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (!type || !IDENT.test(name)) return;
       propTypes[name] = { type, required: !hasDefault && !/\?$/.test(raw) && !/(?:^|[|\s])(?:null|undefined|any|unknown)(?:[|\s]|$)/.test(type) };
     };
-    const kw = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|load|layout|title|middleware|interface|type)(?![\w$])/y;
+    const kw = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|load|every|after|layout|title|middleware|interface|type)(?![\w$])/y;
     let layout, pageTitle, pageMiddleware;
     // `saved` and `load` are keywords when followed by `name =` or `name: Type =`, so `load(…)` stays a normal call
     const declares = (at, word) => {
@@ -4633,6 +4699,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       let m = kw.exec(src);
       if (m && (m[1] === 'saved' || m[1] === 'load' || m[1] === 'shared') && !declares(i, m[1])) m = null;
       if (m && (m[1] === 'watch' || m[1] === 'when') && /^\w+\s*\(/.test(src.slice(i))) m = null;
+      // `every 30 seconds { … }` / `after 2 seconds { … }`: only like that, so `every(…)` or `after = …` stay code
+      // (a line that looks like one with a wrong time, `every 5 parsecs { … }`, is kept to say how to write it)
+      if (m && (m[1] === 'every' || m[1] === 'after') && !isDurationHead(src.slice(i, i + 200)) && !/^(?:every|after)[ \t]+[^\n{};=]*\{/.test(src.slice(i, i + 200))) m = null;
       if (m && m[1] === 'interface' && !/^interface\s+[A-Za-z_$][\w$]*/.test(src.slice(i, i + 120))) m = null;
       if (m && m[1] === 'type' && !/^type\s+[A-Za-z_$][\w$]*(?:\s*<[^>]*>)?\s*=(?!=)/.test(src.slice(i, i + 160))) m = null;
       // `layout admin` / `layout 'layouts/admin.kreft'` / `layout none`: only like that, so `layout = …` stays code
@@ -4745,8 +4814,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           const end = readExpr(src, j);
           const { name, value } = nameValue(j, end, word);
           if (value == null || !String(value).trim()) fail(j, `"shared ${name}" needs a value, like: shared ${name} = { theme: 'dark' }`);
-          out.push(`$h.state(${JSON.stringify(name)}, () => (${value}));`);
-          out.push(`$h.share(${JSON.stringify(name)}, () => (${name}));`);
+          out.push(`$h.shared(${JSON.stringify(name)}, () => (${value}));`);
           i = after(end); continue;
         }
         if (word === 'saved') {
@@ -4801,13 +4869,26 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           out.push(`$h.action(${JSON.stringify(actName)}, ${isAsync}function ${actName}${paramsCode} {${cleanBody}\n});`);
           i = end; continue;
         }
+        if (word === 'every' || word === 'after') {
+          const { head, body, end } = block(j);
+          const ms = durationMs(head);
+          if (ms == null) fail(j, `Write it like: ${word} ${word === 'every' ? '30 seconds' : '2 seconds'} { … } or ${word} ${word === 'every' ? 'minute' : 'second'} { … } (ms, seconds, minutes or hours)`);
+          const cleanBody = stripTypeScript(body);
+          const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
+          out.push(`$h.${word}(() => (${ms}), ${isAsync}function () {${cleanBody}\n});`);
+          i = end; continue;
+        }
         if (word === 'when' || word === 'watch') {
           const { head, body, end } = block(j);
           if (!head) fail(j, `"${word}" needs something to check, like: ${word} count > 5 { … }`);
-          const cleanHead = stripTypeScript(head);
+          // `watch query after 300ms { … }`: runs once the value has stopped changing for that long
+          const dm = word === 'watch' ? head.match(/^([\s\S]+?)\s+after\s+(\S[\s\S]*)$/) : null;
+          const delay = dm ? durationMs(dm[2]) : null;
+          if (dm && delay == null) fail(j, `Write it like: watch ${dm[1].trim()} after 300ms { … } (ms, seconds, minutes or hours)`);
+          const cleanHead = stripTypeScript(delay != null ? dm[1] : head);
           const cleanBody = stripTypeScript(body);
           const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
-          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n});`);
+          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n}${delay != null ? `, () => (${delay})` : ''});`);
           i = end; continue;
         }
         if (word === 'on') {
@@ -5035,25 +5116,89 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       },
       load: (k, f) => { raw[k] = resource(f); },
       share: (k, f) => share(k, f()),
+      // `shared k = …`: state, shared as a live reference to it (not the value it has now), so a receiver follows the
+      // state even when the whole value is replaced (`settings = { … }`), and a receiver that replaces it changes it here
+      shared: (k, f) => {
+        raw[k] = f();
+        share(k, computed({ get: () => st[k], set: (v) => { st[k] = v; } }));
+      },
       receive: (k, f, hasFallback) => { raw[k] = hasFallback ? receive(k, f()) : receive(k); },
       when: (cond, fn) => doWatch(() => !!cond(), (yes) => { if (yes) fn(); }, { immediate: true }),
-      watch: (source, fn) => {
+      watch: (source, fn, delay) => {
         // A watched object is followed all the way down. Changing it in place leaves the same object, so each run hands the
         // watcher a new wrapper: that is what tells it something changed (the callback still gets the object itself).
         let deep;
-        doWatch(() => { const v = source(); if (deep === undefined) deep = isObject(v); return deep ? { value: traverse(v) } : v; },
-          (value, old) => (deep ? fn(value.value, old && old.value) : fn(value, old)));
+        let run = (value, old) => (deep ? fn(value.value, old && old.value) : fn(value, old));
+        if (delay) { // `watch x after 300ms`: once x has stopped changing for 300 ms, with the value from before the changes as `old`
+          const now = run;
+          let t = null, first;
+          run = (value, old) => {
+            if (t == null) first = old; else clearTimeout(t);
+            const wait = timerWait(delay(), 'watch … after');
+            t = setTimeout(() => { t = null; now(value, first); }, wait == null ? 0 : wait);
+          };
+          if (inst && inst.hooks) inst.hooks.destroy.push(() => { if (t != null) { clearTimeout(t); t = null; } });
+        }
+        doWatch(() => { const v = source(); if (deep === undefined) deep = isObject(v); return deep ? { value: traverse(v) } : v; }, run);
       },
+      // `every 30 seconds { … }` / `after 2 seconds { … }`: start once the component is on the screen, stop when it goes
+      // (`every` also rests while a kept component is put away). Never while the page is drawn on the server.
+      every: (ms, fn) => timer(ms, fn, true),
+      after: (ms, fn) => timer(ms, fn, false),
       on: (name, fn) => {
         if (name === 'start') starts.push(fn);
         else if (inst && inst.hooks && hasOwn(inst.hooks, name) && name !== 'destroyed') inst.hooks[name].push(fn);
         else if (inst) warn(`Unknown "on ${name}". Use: on start, ready, update, show, hide or destroy.`);
       },
     };
+    // a time for setTimeout / setInterval: a number of milliseconds, at most what browsers keep (about 24.8 days)
+    function timerWait(v, what) {
+      const n = Number(v);
+      if (!(n >= 0)) { warn(`"${what}" needs a time, like 30 seconds, and got ${String(v)}: it does not run.`); return null; }
+      if (n > 2147483647) { warn(`"${what}": ${n}ms is longer than a browser timer can wait (about 24.8 days); it waits that long instead.`); return 2147483647; }
+      return n;
+    }
+    function timer(ms, fn, repeat) {
+      if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) return;
+      if (!inst || !inst.hooks) return warn(`"${repeat ? 'every' : 'after'}" works inside a component.`);
+      let id = null, done = false, busy = false;
+      const stop = () => { if (id != null) { (repeat ? clearInterval : clearTimeout)(id); id = null; } };
+      const tick = () => { // a slow run (a request that takes longer than the interval) is not started again on top of itself
+        if (busy) return;
+        const r = safeCall(fn);
+        if (r && typeof r.then === 'function') { busy = true; r.then(() => { busy = false; }, () => { busy = false; }); }
+      };
+      const start = () => {
+        if (id != null || done) return;
+        let wait = timerWait(ms(), repeat ? 'every' : 'after');
+        if (wait == null) return;
+        if (repeat && wait < 10) { warn(`"every ${wait}ms" would run without a pause: it runs every 10ms.`); wait = 10; }
+        id = repeat ? setInterval(tick, wait) : setTimeout(() => { id = null; done = true; safeCall(fn); }, wait);
+      };
+      inst.hooks.ready.push(start);
+      inst.hooks.destroy.push(stop);
+      if (repeat) { inst.hooks.hide.push(stop); inst.hooks.show.push(start); }
+    }
     run(scope, h);
     starts.forEach((fn) => waitFor(safeCall(fn))); // `on start` with await is waited for by <kreft-wait>
     return st;
   }
+
+  // `30 seconds`, `500ms`, `delay ms`, `(n * 2) minutes` → the JavaScript for that many milliseconds, or null
+  const DURATION_UNITS = { ms: 1, millisecond: 1, milliseconds: 1, s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
+    m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000, h: 3600000, hour: 3600000, hours: 3600000 };
+  // a number and its unit (`300ms`, `1.5 seconds`), a name or (expression) and its unit with a space between (`delay ms`,
+  // `(n * 2) seconds`), or one unit alone, as in English (`every second`, `every minute`, `every hour`)
+  const UNIT = '(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|h)';
+  const DURATION_RE = new RegExp(`^\\s*(?:(\\d+(?:\\.\\d+)?)\\s*${UNIT}|([A-Za-z_$][\\w$.]*|\\([^()]*\\))\\s+${UNIT}|(millisecond|second|minute|hour))\\s*$`);
+  function durationMs(text) {
+    const m = DURATION_RE.exec(String(text));
+    if (!m) return null;
+    if (m[1]) return String(Number(m[1]) * DURATION_UNITS[m[2]]);
+    if (m[3]) return `(${m[3]}) * ${DURATION_UNITS[m[4]]}`;
+    return String(DURATION_UNITS[m[5]]);
+  }
+  const isDurationHead = (text) => { const m = /^(?:every|after)[ \t]+([^\n{]*)\{/.exec(text); return !!m && durationMs(m[1]) != null; };
 
   // Pure text work, shared by the browser and `kreft build`: .kreft source → its parts
   function splitKreft(source, url = 'inline.kreft') {

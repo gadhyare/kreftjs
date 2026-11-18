@@ -417,8 +417,7 @@ function compileFile(file, rel, root) {
     const simple = ti && { string: 'String', number: 'Number', boolean: 'Boolean' }[ti.type.trim()];
     const typed = ti ? `, typeText: ${JSON.stringify(ti.type)}, check: Kreftjs.__typeCheck(${JSON.stringify(ti.type)})${ti.required ? ', required: true' : ''}` : '';
     if (expr == null) return `${JSON.stringify(p)}: { ${simple ? `type: ${simple}` : ''}${typed} }`.replace('{ , ', '{ ').replace('{  }', '{}');
-    let sample;
-    try { sample = new Function(`return (${expr})`)(); } catch (_) { /* uses something only known at runtime */ }
+    const sample = literalSample(expr); // never run: kreft build and kreft check may be looking at anyone's code
     if (typeof sample === 'function') return `${JSON.stringify(p)}: { type: Function, default: (${expr})${typed} }`;
     const type = propType(sample);
     return `${JSON.stringify(p)}: { ${type ? `type: ${type.name}, ` : ''}default: function () { return (${expr}); }${typed} }`;
@@ -501,7 +500,20 @@ const EVAL = (expr) => ['$s', `with($s){return(${expr})}`];
 const STMT = (expr) => ['$s,$event,$args', `with($s){${expr}}`];
 const ASSIGN = (expr) => ['$s,$v', `with($s){${expr}=$v}`];
 
-function addFn(fns, [params, code]) {
+// a prop default's kind, read from its text and never run (a number, true/false, a text, a function, or unknown):
+// `prop x = process.mainModule.require(…)…` must not run on the computer that builds or checks the app
+function literalSample(expr) {
+  const e = String(expr).trim();
+  if (/^[-+]?(?:\d[\d_]*(?:\.\d*)?(?:e[-+]?\d+)?|\.\d+|0x[\da-f]+|Infinity|NaN)$/i.test(e)) return 0;
+  if (e === 'true' || e === 'false') return true;
+  if (/^(?:'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\$]|\\.|\$(?!\{))*`)$/.test(e)) return '';
+  if (/^(?:async\s+)?function\b/.test(e) || /^(?:async\s+)?(?:\([^()]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(e)) return () => {};
+  return undefined;
+}
+
+// kreft check sets this to hear about every template expression that does not parse (the build leaves those to the runtime)
+let onInvalidExpr = null;
+function addFn(fns, [params, code], shown) {
   const key = params + '\u0000' + code;
   if (fns.has(key)) return;
   let src = `function (${params.split(',').join(', ')}) { ${code} }`;
@@ -510,16 +522,16 @@ function addFn(fns, [params, code]) {
   } catch (_) {
     const stripped = stripTypeScript(code);
     src = `function (${params.split(',').join(', ')}) { ${stripped} }`;
-    try { new Function('return ' + src); } catch (__) { return; } // invalid code: the runtime will report it as usual
+    try { new Function('return ' + src); } catch (err) { if (onInvalidExpr) onInvalidExpr(shown == null ? code : shown, err); return; } // invalid code: the runtime will report it as usual
   }
   fns.set(key, src);
 }
 function addHandler(fns, expr) {
   if (!expr || !expr.trim()) return;
-  if (simplePathRE.test(expr.trim()) || fnExpRE.test(expr)) addFn(fns, EVAL(expr));
-  else addFn(fns, STMT(expr));
+  if (simplePathRE.test(expr.trim()) || fnExpRE.test(expr)) addFn(fns, EVAL(expr), expr);
+  else addFn(fns, STMT(expr), expr);
 }
-function addEval(fns, expr) { if (expr != null && expr !== '') addFn(fns, EVAL(expr)); }
+function addEval(fns, expr) { if (expr != null && expr !== '') addFn(fns, EVAL(expr), expr); }
 
 function addRouterTemplates(fns) {
   ['href', 'classes'].forEach((e) => addEval(fns, e));
@@ -546,7 +558,7 @@ function collectExpressions(template, fns) {
           if (m) addEval(fns, m[3].trim());
           return;
         }
-        if (dir === 'model') { addEval(fns, v); addFn(fns, ASSIGN(v)); return; }
+        if (dir === 'model') { addEval(fns, v); addFn(fns, ASSIGN(v), v); return; }
         if (!STRUCTURAL.has(dir) && v) addEval(fns, v); // k-show, k-text, k-html, your own directives
         return;
       }
@@ -560,7 +572,7 @@ function collectExpressions(template, fns) {
       const parts = splitInterp(t);
       if (!parts.some((p) => p.expr != null)) return;
       const code = `with($s){return ${parts.map((p) => (p.expr != null ? `$d(${p.expr})` : JSON.stringify(p.text))).join('+')}}`;
-      addFn(fns, ['$s,$d', code]);
+      addFn(fns, ['$s,$d', code], parts.filter((p) => p.expr != null).map((p) => `{ ${p.expr.trim()} }`).join(' '));
     },
   });
 }
@@ -605,6 +617,7 @@ function scanHtml(html, on) {
       let j = i + 1;
       while (j < html.length && !/[\s/>]/.test(html[j])) j++;
       const tag = html.slice(i + 1, j).toLowerCase();
+      const attrs = [];
       // attributes
       while (j < html.length && html[j] !== '>') {
         if (/[\s/]/.test(html[j])) { j++; continue; }
@@ -628,10 +641,16 @@ function scanHtml(html, on) {
             k = e;
           }
         }
-        if (name) on.attr(name, decode(value), tag);
+        if (name) attrs.push([name, decode(value)]);
         j = Math.max(k, j + 1);
       }
       i = j + 1;
+      // k-skip: the element is left as it is, like the runtime does (code samples with { } in them)
+      if (attrs.some(([n]) => n === 'k-skip')) {
+        if (html[j - 1] !== '/') i = skipElement(html, tag, i);
+        continue;
+      }
+      for (const [n, v] of attrs) on.attr(n, v, tag);
       if (tag === 'script' || tag === 'style') { // raw text: not compiled by Kreft
         const e = html.toLowerCase().indexOf(`</${tag}`, i);
         i = e < 0 ? html.length : e;
@@ -643,6 +662,20 @@ function scanHtml(html, on) {
     text += html[i++];
   }
   flush();
+}
+
+// past the end tag of the <tag> whose content starts at i, counting nested ones of the same name
+function skipElement(html, tag, i) {
+  const lower = html.toLowerCase();
+  let depth = 1;
+  const re = new RegExp(`<(/?)${tag.replace(/[^a-z0-9-]/g, '')}(?=[\\s/>])`, 'g');
+  re.lastIndex = i;
+  let m;
+  while ((m = re.exec(lower))) {
+    depth += m[1] ? -1 : 1;
+    if (!depth) { const e = lower.indexOf('>', m.index); return e < 0 ? html.length : e + 1; }
+  }
+  return html.length;
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -699,3 +732,15 @@ function fail(msg) {
   console.error('\n  ' + msg + '\n');
   process.exit(1);
 }
+
+// kreft check: compile one .kreft file the way the build does, without writing anything.
+// Throws what the build would report; returns the template expressions that would only fail in the browser.
+module.exports.inspectKreft = function inspectKreft(file, rel, base) {
+  const invalid = [];
+  onInvalidExpr = (expr, err) => invalid.push({ expr, message: err.message });
+  try {
+    const out = compileFile(file, rel, base);
+    collectExpressions(out.template, new Map());
+  } finally { onInvalidExpr = null; }
+  return invalid;
+};

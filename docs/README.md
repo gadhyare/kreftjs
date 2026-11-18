@@ -322,7 +322,8 @@ A `.kreft` file has three parts:
 | `derive` | `derive double = count * 2` | A value calculated from other values. It updates by itself. |
 | `action` | `action add(n) { count += n }` | A function you call from the view or from other actions. |
 | `when` | `when count > 10 { … }` | Runs the block each time the condition becomes true. |
-| `watch` | `watch count { … }` | Runs each time the value changes. Inside, `value` is the new value and `old` the previous one. |
+| `watch` | `watch count { … }` | Runs each time the value changes. Inside, `value` is the new value and `old` the previous one. `watch query after 300ms { … }` waits until the value has stopped changing for that long. |
+| `every` / `after` | `every 30 seconds { … }` | Runs the block again and again / once after that time, while the component is on the screen. See [Timers](#timers-every-and-after). |
 | `on` | `on ready { … }` | Lifecycle: `on start`, `on ready`, `on update`, `on show`, `on hide`, `on destroy`. |
 | `prop` | `prop start = 0` | A value the parent passes in. The value after `=` is the default. |
 | `event` | `event save, remove` | Events this component sends to its parent with `send('save', data)`. |
@@ -385,6 +386,34 @@ when todos.length && remaining === 0 {
 | `on update` | After the view changed. |
 | `on show` / `on hide` | A [kept](#keep-and-wait) component comes back / is put away. |
 | `on destroy` | The component is being removed. Clean up here. |
+
+### Timers: `every` and `after`
+
+```html
+every 30 seconds { posts.reload() }
+after 3 seconds { message = '' }
+```
+
+`every` runs the block again and again, `after` runs it once. They start when the component is on the screen and stop by
+themselves when it goes, so there is no `setInterval` to clear and no timer left running on another page. A [kept](#keep-and-wait)
+component's `every` rests while it is put away. Neither runs while a page is drawn on the server.
+
+The time is a number or a name with a unit: `ms`, `seconds` (`s`, `sec`), `minutes` (`m`, `min`) or `hours` (`h`):
+`every 500ms`, `after 1.5 seconds`, `every refresh minutes` (a space between a name and its unit), `after (tries * 2) seconds`,
+or one unit alone, as you would say it: `every second`, `every minute`, `every hour`.
+
+An `every` whose block is still running (a slow request) skips that turn instead of starting again on top of itself. A time
+that is not a number does not run (with a warning), `every` waits at least 10 ms, and a wait longer than a browser timer
+allows (about 24.8 days) is capped.
+
+To wait until someone stops typing, put `after` on a `watch`:
+
+```html
+state query = ''
+watch query after 300ms { posts.reload() }
+```
+
+The block runs once the value has stopped changing for 300 ms; `old` is the value from before the changes.
 
 ## Templates and directives
 
@@ -456,6 +485,21 @@ Modifiers: `.prevent` `.stop` `.self` `.once` `.capture` `.passive`. Keys: `.ent
 - `{empty}` is optional and shows when the list is empty.
 - `{for (user, i) in users}` gives the index, `{for (value, key) in object}` walks an object, `{for n in 5}` counts 1 to 5.
 - `k-each` on an element does the same: `<li k-each="user in users" k-key="user.id">`.
+
+### Conditions: `{if}`
+
+```html
+{if user.admin}
+  <a href="/admin">Admin</a>
+{elif user}
+  <p>Welcome, {user.name}</p>
+{else}
+  <kreft-link to="/login">Log in</kreft-link>
+{/if}
+```
+
+The same as `k-if`, `k-elif` and `k-else`, written like `{for}`: one branch is shown, and it follows the state. `{elif}` and
+`{else}` are optional, `{else}` comes last, and every `{if}` needs its `{/if}`. `{if}` and `{for}` can be inside each other.
 
 ### Animations
 
@@ -806,7 +850,7 @@ state settings = { theme: 'dark', lang: 'so' }
 share settings = settings
 ```
 
-A change made anywhere, in the layout or in a component that received it, shows everywhere. `share` on its own gives a value as it is: `share theme = 'dark'` for a value that does not change; for one that changes, use `shared` (or share a `state`). `Kreftjs.app(…).share('key', value)` shares with the whole app.
+A change made anywhere, in the layout or in a component that received it, shows everywhere, also when the whole value is replaced (`settings = { theme: 'light' }`): receivers get a live reference to the state, not the object it held at the start. (With the long form, a receiver keeps the old object when the whole value is replaced; change its fields instead.) `share` on its own gives a value as it is: `share theme = 'dark'` for a value that does not change; for one that changes, use `shared` (or share a `state`). `Kreftjs.app(…).share('key', value)` shares with the whole app.
 
 ### Event bus
 
@@ -4171,6 +4215,69 @@ This version supports standalone npm projects with lockfile versions 2 and 3. Al
 
 Validation: `node --test test/package-rules.test.js` covers the allow and deny rules, the prompt answers, the command-line flags and the guarantee that an allowed package is still reviewed. `node --test test/package-gatekeeper.test.js` exercises policy decisions, malicious specifications, advisory and license blocking, missing evidence, graph mismatch, dry runs, exact pinning and project preservation on failure. Resolution uses npm's documented [lockfile behavior](https://docs.npmjs.com/cli/commands/npm-install/) and [npm ci semantics](https://docs.npmjs.com/cli/commands/npm-ci/).
 
+## Built for AI agents
+
+Kreft is made so an AI coding agent (Claude Code, Cursor, Copilot, Codex …) writes it right the first time, and finds its
+own mistakes without opening a browser.
+
+**`AGENTS.md` in every new app.** `kreft new` writes a one-page guide for agents at the top of the project: the commands,
+where each kind of file lives, the whole `.kreft` language with an example, and the rules that keep the user's data safe.
+Agents that read `AGENTS.md` pick it up by themselves; the `CLAUDE.md` next to it (`@AGENTS.md`) makes Claude Code load it.
+In a TypeScript app it says the backend is TypeScript and to run `npm run typecheck`.
+
+**`kreft check`** finds what a build or the browser would hit, without building, in well under a second:
+
+```bash
+kreft check           # every problem with file:line and a fix
+kreft check --json    # the same for agents and editors; exit code 1 when there is a problem
+```
+
+It compiles every `.kreft` file the way `kreft build` does (script, `{for}` blocks), checks every expression in the
+templates (`{ count + }` or `k-if="x >"`, which a build lets through and only the browser would report), the route files
+and the backend's JavaScript. Content inside `k-skip` is left alone.
+
+```json
+{
+  "ok": false,
+  "checked": { "kreft": 27, "backend": 13 },
+  "problems": [
+    {
+      "file": "frontend/pages/Cart.kreft",
+      "line": 4,
+      "kind": "template-expression",
+      "code": "count +",
+      "message": "`count +` is not a complete JavaScript expression",
+      "fix": "Write a complete JavaScript expression inside { } or the attribute …"
+    }
+  ]
+}
+```
+
+`kind` is `template-expression`, `kreft` (the language), `script`, `route-file` or `backend`. `fix` is `null` when the
+message already shows the fix (`"state" needs a name, like: state count = 0`).
+
+**`kreft map`** gives the whole project in one answer, so an agent does not open dozens of files to learn where things are
+(reading costs an agent more than writing):
+
+```bash
+kreft map           # a short summary
+kreft map --json    # one line of JSON for agents
+```
+
+It lists every page (path, file, name, title, middleware, layout: from `routes/*.kreft`, `index.html` and `pages/`), the
+components with their props and events, the layouts and error pages, every API route (method, path, handler, middleware and
+`file:line`, also the route files `api.js` loads), the server actions, the models and their tables, every table with its
+columns (from the migrations), the setting names of `.env.example`, and the commands. In a new app it is about 2,800 tokens
+instead of the 46,000 of its source files.
+
+Both commands read the project as text and run none of its code, so they are safe on a repository someone else wrote, and
+`kreft map` never reads `.env`.
+
+**Less code to write.** The same five small apps (a counter, a todo list, a search with loading and retry, a dashboard that
+refreshes itself, a theme shared with a button) take 561 code tokens in Kreft, against 848 in Vue, 851 in Svelte and 1,077 in
+React, each written the way its own documentation writes it, with no extra library. The apps and the counting script are in
+`bench/tokens/` of the repository: `node bench/tokens/count.js`.
+
 ## MCP for AI agents
 
 Kreft includes a Model Context Protocol server, so an AI coding agent can see your project's routes and schema, and query the database read-only.
@@ -4487,7 +4594,7 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 
 | Group | Names |
 |---|---|
-| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `prop` `event` `use` `shared` `share` `receive` `import` `saved` `load` `layout` |
+| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `every` `after` `prop` `event` `use` `shared` `share` `receive` `import` `saved` `load` `layout` |
 | In the script | `send` `props` `bus` `store` `$route` `$router` `tick` and every `Kreft` function |
 | In the view | `{expr}` `attr={expr}` `@event` `k-if` `k-elif` `k-else` `k-each` `k-key` `k-match` `k-case` `k-default` `k-model` `k-show` `k-text` `k-html` `k-ref` `k-skip` `k-once` `k-memo` `k-animate` `{for}` |
 | App | `Kreftjs.app(rootOrPath)` then `.component()` `.directive()` `.share()` `.use()` `.mount()` `.unmount()` |

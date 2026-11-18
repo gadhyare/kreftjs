@@ -1,0 +1,30 @@
+state todos = []
+state text = ''
+derive left = todos.filter((t) => !t.done).length
+
+action add() {
+  if (!text.trim()) return
+  todos.push({ id: Date.now(), text, done: false })
+  text = ''
+}
+
+action remove(todo) {
+  todos = todos.filter((t) => t !== todo)
+}
+
+<view>
+  <form @submit.prevent={add}>
+    <input k-model="text" placeholder="New todo">
+  </form>
+  <ul>
+    {for todo in todos key todo.id}
+      <li>
+        <input type="checkbox" k-model="todo.done"> {todo.text}
+        <button @click="remove(todo)">×</button>
+      </li>
+    {empty}
+      <li>Nothing yet</li>
+    {/for}
+  </ul>
+  <p>{left} left</p>
+</view>

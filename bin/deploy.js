@@ -234,6 +234,9 @@ backend/storage/cache/*
 backend/database/*.db
 backend/database/*.db-*
 backend/database/*.sqlite*
+**/*.db
+**/*.db-*
+**/*.sqlite*
 Dockerfile
 .dockerignore
 .kreft-deploy

@@ -1,0 +1,9 @@
+import ThemeButton from './ThemeButton.kreft'
+shared settings = { theme: 'light' }
+
+<view>
+  <main class={settings.theme}>
+    <theme-button></theme-button>
+    <slot></slot>
+  </main>
+</view>

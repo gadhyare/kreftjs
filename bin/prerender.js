@@ -133,6 +133,7 @@ function createRenderer({ jsdom, origin, basePath, maxWait = 10000, userAgent, e
       runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole: vc, ...loading,
       beforeParse(w) {
         w.__KREFT_DEV__ = true; // lets us find the app and its router
+        w.__KREFT_PRERENDER__ = true; // `every` / `after` timers do not start while the page is drawn
         w.scrollTo = () => { };
         w.fetch = (u, o) => {
           pending++;

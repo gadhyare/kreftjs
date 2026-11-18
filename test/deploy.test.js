@@ -305,6 +305,8 @@ test('Dockerfile, .dockerignore and the pm2 file run the web, the queue worker a
     assert.match(docker, /CMD \["node", "server\.js"\]/);
     assert.match(docker, /^USER node$/m);
     assert.match(fs.readFileSync(path.join(dep, '.dockerignore'), 'utf8'), /^\.env$/m);
+    // a build keeps SQLite files wherever DATABASE_URL put them in deploy/: none of them goes into the image
+    for (const re of [/^\*\*\/\*\.db$/m, /^\*\*\/\*\.db-\*$/m, /^\*\*\/\*\.sqlite\*$/m]) assert.match(fs.readFileSync(path.join(dep, '.dockerignore'), 'utf8'), re);
     const pm2 = require(path.join(dep, 'ecosystem.config.cjs'));
     const [web, queue, scheduler] = pm2.apps;
     assert.equal(web.script, 'server.js');

@@ -1,0 +1,12 @@
+load stats = api.get('/api/stats')
+state updated = new Date()
+
+every 30 seconds {
+  stats.reload()
+  updated = new Date()
+}
+
+<view>
+  <p>Visitors: {stats.data ? stats.data.visitors : '…'}</p>
+  <small>Updated {updated.toLocaleTimeString()}</small>
+</view>
