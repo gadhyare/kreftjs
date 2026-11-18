@@ -10,7 +10,7 @@ const HEADLINES = [
   'Components, backend and database in one small framework.',
   'A small framework for the whole stack.',
 ];
-const PAGES = ['templates/app/frontend/pages/Home.kreft', 'demo/pages/Start.kreft'];
+const PAGES = ['templates/app/frontend/pages/Welcome.kreft', 'demo/pages/Start.kreft'];
 
 for (const page of PAGES) {
   test(`${page}: four headlines, a flash animation and a reduced-motion rule`, () => {

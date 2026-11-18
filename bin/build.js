@@ -42,7 +42,7 @@ const SERVER_DIRS = new Set();
 const SKIP = new Set(['node_modules', 'dist', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
 
 module.exports = function build(args) {
-  let pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true;
+  let pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true, verbose = false;
   const include = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' || args[i] === '-o') out = args[++i];
@@ -52,6 +52,7 @@ module.exports = function build(args) {
     else if (args[i] === '--no-minify') minify = false; // keep kreftjs.js readable (for debugging)
     else if (args[i] === '--with-docs') withDocs = true; // keep the Kreft manual (docs/) in the output
     else if (args[i] === '--no-deploy') deploy = false;
+    else if (args[i] === '--verbose') verbose = true;
     else if (args[i] === '--no-split') split = false; // one app.js with every page  // only dist/, no deploy/ (the desktop and phone builds)
     else if (args[i] === '--include') include.push(args[++i]); // another folder to copy in, like the docs
     else if (args[i] === '--prerender') prerender = args[i + 1] && !args[i + 1].startsWith('-') && args[i + 1].includes('/') ? args[++i].split(',') : [];
@@ -109,9 +110,17 @@ module.exports = function build(args) {
     }
   }
   const { createProgressBar, renderBox, bold, cyan, green, dim } = require('./terminal.js');
-  console.log(`\n  ${bold('Kreft Build')} ${dim('— ' + (path.relative(process.cwd(), root) || '.') + ' → ' + (path.relative(process.cwd(), dist) || 'dist'))}\n`);
-  const templateBar = createProgressBar(jobs.length, { label: 'Compiling templates' });
+  // without a terminal (an AI agent, CI, a pipe) the build says what it did in one line: no progress bar, no table.
+  // Every line costs an agent tokens on each later turn. --verbose (or a terminal) shows it all.
+  const brief = !verbose && !process.stdout.isTTY;
+  if (!brief) console.log(`\n  ${bold('Kreft Build')} ${dim('— ' + (path.relative(process.cwd(), root) || '.') + ' → ' + (path.relative(process.cwd(), dist) || 'dist'))}\n`);
+  const templateBar = brief ? { tick() {}, complete() {} } : createProgressBar(jobs.length, { label: 'Compiling templates' });
+  // an expression in a template that is not complete JavaScript would only fail in the browser: say where, after the build
+  const brokenExprs = [];
+  let currentFile = null;
+  onInvalidExpr = (expr, err) => brokenExprs.push({ file: currentFile, expr, message: err.message });
   for (const [file, rel, base] of jobs) {
+    currentFile = file;
     templateBar.tick(rel);
     // routes/web.kreft and other route files: plain JavaScript with Route in scope, kept as a function
     if (/^routes\//.test(rel)) {
@@ -138,6 +147,16 @@ module.exports = function build(args) {
     }
   }
   templateBar.complete(`Compiled ${jobs.length} template${jobs.length === 1 ? '' : 's'}`);
+  onInvalidExpr = null;
+  if (brokenExprs.length) {
+    const { lineOf } = require('./check.js');
+    for (const b of brokenExprs) {
+      const code = String(b.expr).replace(/^\{\s*|\s*\}$/g, '');
+      let line = null;
+      try { line = lineOf(fs.readFileSync(b.file, 'utf8'), code); } catch (_) { /* the file is gone: no line */ }
+      console.log(`  ⚠ ${path.relative(process.cwd(), b.file).split(path.sep).join('/')}${line ? ':' + line : ''}  \`${code.trim()}\` is not a complete JavaScript expression: it would fail in the browser`);
+    }
+  }
   if (omitted.length) console.log(dim('  Left out docs/: the Kreft manual is for development (kreft dev serves it at /docs). Ship it with --with-docs.'))
   if (errors.length) fail('Could not build:\n' + errors.join('\n'));
 
@@ -302,6 +321,11 @@ ${indent(components.join('\n\n'))}
   const report = () => {
     const files = walk(dist, null).map((f) => [path.relative(dist, f), fs.statSync(f).size]);
     const kb = (n) => (n / 1024).toFixed(1).padStart(7) + ' kB';
+    if (brief) {
+      const total = files.reduce((t, [, n]) => t + n, 0);
+      console.log(`  ✔ Built ${jobs.length} template${jobs.length === 1 ? '' : 's'} in ${Date.now() - started}ms → ${path.relative(process.cwd(), dist) || '.'}/ (${files.length} files, ${(total / 1024).toFixed(0)} kB)`);
+      return;
+    }
     const lines = [
       `  ${bold('Build Complete')}  ${green('✔')}  ${dim(jobs.length + ' template' + (jobs.length === 1 ? '' : 's') + ' in ' + (Date.now() - started) + 'ms')}`,
       '---',

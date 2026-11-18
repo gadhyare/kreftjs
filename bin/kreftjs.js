@@ -379,7 +379,7 @@ async function createProject(args) {
     const agents = path.join(target, 'AGENTS.md');
     if (fs.existsSync(agents)) fs.writeFileSync(agents, fs.readFileSync(agents, 'utf8')
       .replace("- Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.", "- Backend code is TypeScript (`.ts`): `import { Route, Model } from 'kreftjs/server'`. Check it with `npm run typecheck`.")
-      .replace("the route files and the backend's\nJavaScript", "the route files and the backend's\nJavaScript (this backend is TypeScript: also run `npm run typecheck`)"));
+      .replace('Fix them all before you stop.', 'Fix them all before you stop. This backend is TypeScript: also run `npm run typecheck`.'));
   }
   if (ui) addUiKit(target, ui);
   // backend/ and .env are for this user only (on macOS and Linux): other accounts on the computer can't read them

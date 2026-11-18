@@ -90,7 +90,7 @@ test('new apps get AGENTS.md (the language, the commands, kreft check) and a CLA
   const app = newApp(t);
   const agents = fs.readFileSync(path.join(app, 'AGENTS.md'), 'utf8');
   for (const must of ['npx kreft check --json', 'state count = 0', 'shared settings', '{for item in list key item.id}', 'kreft-link',
-    'routes/web.kreft', 'routes/api.js           API routes', "require('kreftjs/server')", 'never edit it', 'never print, commit or upload it']) {
+    'routes/web.kreft', 'routes/api.js', "require('kreftjs/server')", 'never edit it', 'never print, commit or upload it']) {
     assert.ok(agents.includes(must), `AGENTS.md mentions ${must}`);
   }
   assert.equal(fs.readFileSync(path.join(app, 'CLAUDE.md'), 'utf8').trim(), '@AGENTS.md');
@@ -146,4 +146,18 @@ test('security: kreft check and kreft build never run code from a .kreft file (a
   assert.match(appJs, /"size": \{ type: String, default/);
   assert.match(appJs, /"count": \{ type: Number, default/);
   assert.match(appJs, /"on": \{ type: Function, default: \(\(\) => 1\)/);
+});
+
+test('kreft build without a terminal: one line, every broken expression with file:line; --verbose shows the table', (t) => {
+  const app = newApp(t);
+  w(path.join(app, 'frontend/pages/Broken.kreft'), 'state count = 0\n\n<view>\n  <p>{ count + }</p>\n  <p k-if="count >">x</p>\n</view>\n');
+  const r = run(['build'], app); // spawnSync: no terminal, like an AI agent or CI
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /⚠ frontend\/pages\/Broken\.kreft:4 {2}`count \+` is not a complete JavaScript expression/);
+  assert.match(r.stdout, /⚠ frontend\/pages\/Broken\.kreft:5 {2}`count >` is not a complete JavaScript expression/);
+  assert.match(r.stdout, /✔ Built \d+ templates in \d+ms → dist\/ \(\d+ files, \d+ kB\)/);
+  assert.doesNotMatch(r.stdout, /Build Complete|█|┌/, 'no progress bar and no table');
+  assert.ok(r.stdout.length < 900, 'short: ' + r.stdout.length + ' characters');
+  const v = run(['build', '--verbose'], app);
+  assert.match(v.stdout, /Build Complete/);
 });

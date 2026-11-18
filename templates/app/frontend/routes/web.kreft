@@ -3,7 +3,7 @@
 
 // Public Welcome & Showcase Page (shows first with links to Sign Up, Log In, Docs)
 Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Welcome')
-Route.view('/welcome', 'pages/Home.kreft').layout('none').name('welcome').title('Welcome')
+Route.view('/welcome', 'pages/Welcome.kreft').layout('none').name('welcome').title('Welcome')
 
 // Protected Dashboard & management pages (requires signed-in user)
 Route.middleware('auth').group(() => {

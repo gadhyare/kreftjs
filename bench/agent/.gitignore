@@ -1,0 +1,2 @@
+# the raw step-by-step events of --trace runs: whole agent transcripts with local paths; the summaries (*.json) are kept
+results/*/

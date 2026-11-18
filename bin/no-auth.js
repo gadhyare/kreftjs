@@ -63,7 +63,7 @@ const WEB = (todos) => `// Application Web Routes (this app was created without 
 
 // Welcome page
 Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Welcome')
-Route.view('/welcome', 'pages/Home.kreft').layout('none').name('welcome').title('Welcome')
+Route.view('/welcome', 'pages/Welcome.kreft').layout('none').name('welcome').title('Welcome')
 ${todos ? "\nRoute.view('/todos', 'pages/Todos.kreft').name('todos').title('Todos')\n" : ''}
 // Documentation (docs/) and test suite (tests/)
 Route.view('/docs', 'docs/Docs.kreft').name('docs').title('Documentation').layout('docs')   // its own slim bar
@@ -146,10 +146,11 @@ function removeAuth(target) {
   html = html.replace(/ *\.component\('StatCard'[^\n]*\n/, '');
   write('frontend/index.html', html);
 
-  // the welcome page loses its Log in / Sign up / Dashboard links
-  const home = read('frontend/pages/Home.kreft')
-    .replace(/[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n/g, '');
-  write('frontend/pages/Home.kreft', home);
+  // the home page and the tour lose their Log in / Sign up / Dashboard links
+  for (const page of ['frontend/pages/Home.kreft', 'frontend/pages/Welcome.kreft']) {
+    if (!fs.existsSync(path.join(target, page))) continue;
+    write(page, read(page).replace(/[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n/g, ''));
+  }
 
   // the docs bar went back to "the app" when signed in
   write('frontend/layouts/docs.kreft', read('frontend/layouts/docs.kreft')

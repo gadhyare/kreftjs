@@ -1,0 +1,152 @@
+{
+  "when": "2026-11-18T04:45:28.283Z",
+  "options": {
+    "frameworks": [
+      "kreft"
+    ],
+    "runs": 3,
+    "model": "claude-opus-5-5",
+    "effort": null,
+    "budget": "3",
+    "timeoutMin": 20,
+    "dry": false,
+    "keep": true,
+    "trace": true
+  },
+  "claude": "~/Library/Application Support/Claude/claude-code/2.1.325/485fdac4332e/claude.app/Contents/MacOS/claude",
+  "task": "Build a todo list as the home page of this app.\n\n1. A text box and an Add button add a todo. Empty text is not added.\n2. Each todo shows its text, a checkbox that marks it done, and a Delete button.\n3. Three filter buttons show All, Active (not done) or Done todos.\n4. A line says how many todos are not done, like \"2 left\".\n5. The todos are kept in the browser (localStorage), so they are still there after a reload.\n6. Give the elements these test ids: data-testid=\"new-todo\" on the text box, \"add\" on the Add button, \"todo\" on each\n   todo, \"toggle\" on its checkbox, \"delete\" on its Delete button, \"filter-all\", \"filter-active\" and \"filter-done\" on the\n   filter buttons, and \"left\" on the line that counts.\n\nIf the project has an AGENTS.md, read it first and follow it. Use only what the project already has: do not install\npackages. When it works, make sure the production build passes (npm run build), then stop. Do not add tests or other\nfeatures. Reply with one short line when you are done.",
+  "versions": {
+    "kreft": "0.0.50-beta"
+  },
+  "results": [
+    {
+      "framework": "kreft",
+      "run": 1,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 299186,
+        "input": 16,
+        "cacheWrite": 15416,
+        "cacheRead": 280939,
+        "output": 2815
+      },
+      "costUsd": 0.2358798,
+      "turns": 9,
+      "seconds": 36,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "steps": [
+        "Bash ls -la && cat AGENTS.md package.json 2>/dev/null; find . -path ./node_modules -prune -o -type f -print | grep -v .next | head -50",
+        "Bash cat CLAUDE.md; npx kreft map --json; cat frontend/routes/web.kreft frontend/pages/Home.kreft frontend/tests/components/Counter.kreft",
+        "Bash grep -n -i -E \"checkbox|saved |\\.push|filter\\(|class:|:class|:checked|checked=\" frontend/docs/README.md | head -60",
+        "Read <a file of the project>",
+        "Write <a file of the project>",
+        "Bash sed -i '' \"s|Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Welcome')|Route.view('/', 'pages/Home.kreft').layou",
+        "Bash npx kreft check --json",
+        "Bash npm run build 2>&1 | tail -30"
+      ],
+      "filesChanged": [
+        "frontend/pages/Home.kreft"
+      ],
+      "codeTokensWritten": 650,
+      "reply": "I built the todo list on the home page (`frontend/pages/Home.kreft`); `kreft check` reports no problems and `npm run build` passes, but I haven't tried it in a browser."
+    },
+    {
+      "framework": "kreft",
+      "run": 2,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 335133,
+        "input": 18,
+        "cacheWrite": 15343,
+        "cacheRead": 316785,
+        "output": 2987
+      },
+      "costUsd": 0.245913,
+      "turns": 10,
+      "seconds": 39,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "steps": [
+        "Bash ls -a && cat AGENTS.md package.json 2>/dev/null; find . -path ./node_modules -prune -o -type f -print | head -50",
+        "Bash cat CLAUDE.md; npx kreft map --json; cat frontend/routes/web.kreft frontend/pages/Home.kreft; grep -n \"k-model\\|type=\\\"checkbox\\\"\\|chec",
+        "Read <a file of the project>",
+        "Read <a file of the project>",
+        "Grep saved",
+        "Write <a file of the project>",
+        "Bash sed -i '' \"s|Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Welcome')|Route.view('/', 'pages/Home.kreft').layou",
+        "Bash npx kreft check --json",
+        "Bash npm run build 2>&1 | tail -15"
+      ],
+      "filesChanged": [
+        "frontend/pages/Home.kreft"
+      ],
+      "codeTokensWritten": 658,
+      "reply": "The todo list is now the home page, `kreft check` reports no problems and `npm run build` passes, but I haven't opened it in a browser to try it."
+    },
+    {
+      "framework": "kreft",
+      "run": 3,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 259662,
+        "input": 14,
+        "cacheWrite": 15869,
+        "cacheRead": 241187,
+        "output": 2592
+      },
+      "costUsd": 0.22708540000000002,
+      "turns": 8,
+      "seconds": 33,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "steps": [
+        "Bash ls -a && cat AGENTS.md package.json 2>/dev/null; find . -path ./node_modules -prune -o -type f -print | grep -v '^./.git/' | head -50",
+        "Bash cat CLAUDE.md; npx kreft map --json; cat frontend/routes/web.kreft frontend/pages/Home.kreft; grep -n -i \"saved\\|checkbox\\|k-model\" fro",
+        "Bash sed -n 350,385p frontend/docs/README.md",
+        "Write <a file of the project>",
+        "Bash npx kreft check --json",
+        "Bash npm run build 2>&1 | tail -15; ls node_modules | grep -i -E \"playwright|puppeteer|jsdom|happy\"",
+        "Bash head -c 3000 dist/pages/Home.js"
+      ],
+      "filesChanged": [
+        "frontend/pages/Home.kreft"
+      ],
+      "codeTokensWritten": 643,
+      "reply": "The todo list is now the home page in `frontend/pages/Home.kreft`, and `kreft check` and `npm run build` both pass, but I haven't clicked through it in a browser because the project has no browser tes"
+    }
+  ]
+}

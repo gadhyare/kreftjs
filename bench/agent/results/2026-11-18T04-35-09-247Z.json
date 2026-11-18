@@ -1,0 +1,354 @@
+{
+  "when": "2026-11-18T04:40:10.264Z",
+  "options": {
+    "frameworks": [
+      "kreft",
+      "react",
+      "vue"
+    ],
+    "runs": 3,
+    "model": "claude-opus-5-5",
+    "effort": null,
+    "budget": "3",
+    "timeoutMin": 20,
+    "dry": false,
+    "keep": true
+  },
+  "claude": "~/Library/Application Support/Claude/claude-code/2.1.325/485fdac4332e/claude.app/Contents/MacOS/claude",
+  "task": "Build a todo list as the home page of this app.\n\n1. A text box and an Add button add a todo. Empty text is not added.\n2. Each todo shows its text, a checkbox that marks it done, and a Delete button.\n3. Three filter buttons show All, Active (not done) or Done todos.\n4. A line says how many todos are not done, like \"2 left\".\n5. The todos are kept in the browser (localStorage), so they are still there after a reload.\n6. Give the elements these test ids: data-testid=\"new-todo\" on the text box, \"add\" on the Add button, \"todo\" on each\n   todo, \"toggle\" on its checkbox, \"delete\" on its Delete button, \"filter-all\", \"filter-active\" and \"filter-done\" on the\n   filter buttons, and \"left\" on the line that counts.\n\nIf the project has an AGENTS.md, read it first and follow it. Use only what the project already has: do not install\npackages. When it works, make sure the production build passes (npm run build), then stop. Do not add tests or other\nfeatures. Reply with one short line when you are done.",
+  "versions": {
+    "kreft": "0.0.50-beta",
+    "react": "^19.3.1",
+    "vue": "^3.5.44"
+  },
+  "results": [
+    {
+      "framework": "kreft",
+      "run": 1,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 301166,
+        "input": 16,
+        "cacheWrite": 17838,
+        "cacheRead": 280492,
+        "output": 2820
+      },
+      "costUsd": 0.2552664,
+      "turns": 9,
+      "seconds": 35,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "frontend/pages/Todos.kreft",
+        "frontend/routes/web.kreft"
+      ],
+      "codeTokensWritten": 794,
+      "reply": "The todo list is now the home page (`frontend/pages/Todos.kreft`); `kreft check` and `npm run build` both pass, but I haven't tried it in a browser."
+    },
+    {
+      "framework": "react",
+      "run": 1,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 203497,
+        "input": 12,
+        "cacheWrite": 10852,
+        "cacheRead": 189366,
+        "output": 3267
+      },
+      "costUsd": 0.1900772,
+      "turns": 8,
+      "seconds": 35,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.css",
+        "src/App.jsx"
+      ],
+      "codeTokensWritten": 900,
+      "reply": "The todo list is now the home page (`src/App.jsx`) and `npm run build` passes, but I haven't run it in a browser.",
+      "testIdsAsFirstReported": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "left"
+      ]
+    },
+    {
+      "framework": "vue",
+      "run": 1,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 126351,
+        "input": 8,
+        "cacheWrite": 7287,
+        "cacheRead": 117088,
+        "output": 1968
+      },
+      "costUsd": 0.1211056,
+      "turns": 5,
+      "seconds": 23,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.vue"
+      ],
+      "codeTokensWritten": 713,
+      "reply": "The todo list is now the home page in `src/App.vue`, and `npm run build` passes; I haven't tried it in a browser."
+    },
+    {
+      "framework": "kreft",
+      "run": 2,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 296178,
+        "input": 16,
+        "cacheWrite": 15207,
+        "cacheRead": 277916,
+        "output": 3039
+      },
+      "costUsd": 0.2380832,
+      "turns": 10,
+      "seconds": 38,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "frontend/pages/Todos.kreft",
+        "frontend/routes/web.kreft"
+      ],
+      "codeTokensWritten": 741,
+      "reply": "The todo list is now the home page at `/` (`frontend/pages/Todos.kreft`; the old welcome page is still at `/welcome`); `kreft check` and `npm run build` pass, but I didn't try it in a browser."
+    },
+    {
+      "framework": "react",
+      "run": 2,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 167262,
+        "input": 10,
+        "cacheWrite": 10133,
+        "cacheRead": 154399,
+        "output": 2720
+      },
+      "costUsd": 0.16638379999999997,
+      "turns": 7,
+      "seconds": 32,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.css",
+        "src/App.jsx"
+      ],
+      "codeTokensWritten": 973,
+      "reply": "The todo list is now the home page and `npm run build` passes, but I haven't opened it in a browser, and lint was blocked so it didn't run.",
+      "testIdsAsFirstReported": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "left"
+      ]
+    },
+    {
+      "framework": "vue",
+      "run": 2,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 126959,
+        "input": 8,
+        "cacheWrite": 7506,
+        "cacheRead": 117497,
+        "output": 1948
+      },
+      "costUsd": 0.12253940000000002,
+      "turns": 5,
+      "seconds": 24,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.vue"
+      ],
+      "codeTokensWritten": 718,
+      "reply": "The todo list is now the home page in `src/App.vue`, and `npm run build` passes; I didn't run it in a browser."
+    },
+    {
+      "framework": "kreft",
+      "run": 3,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 266817,
+        "input": 14,
+        "cacheWrite": 16897,
+        "cacheRead": 246730,
+        "output": 3176
+      },
+      "costUsd": 0.24809799999999999,
+      "turns": 9,
+      "seconds": 38,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "frontend/pages/Todos.kreft",
+        "frontend/routes/web.kreft"
+      ],
+      "codeTokensWritten": 928,
+      "reply": "The todo list is now the home page at `/` (`frontend/pages/Todos.kreft`, with the old welcome page still at `/welcome`); `kreft check` and `npm run build` pass, but I couldn't try it in a browser here"
+    },
+    {
+      "framework": "react",
+      "run": 3,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 167802,
+        "input": 10,
+        "cacheWrite": 10328,
+        "cacheRead": 154927,
+        "output": 2537
+      },
+      "costUsd": 0.16438940000000002,
+      "turns": 7,
+      "seconds": 28,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.css",
+        "src/App.jsx"
+      ],
+      "codeTokensWritten": 902,
+      "reply": "The todo list is now the home page and `npm run build` passes; I didn't open it in a browser or run the linter.",
+      "testIdsAsFirstReported": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "left"
+      ]
+    },
+    {
+      "framework": "vue",
+      "run": 3,
+      "ok": true,
+      "error": null,
+      "tokens": {
+        "total": 127399,
+        "input": 8,
+        "cacheWrite": 7747,
+        "cacheRead": 117414,
+        "output": 2230
+      },
+      "costUsd": 0.1300908,
+      "turns": 5,
+      "seconds": 25,
+      "buildPassed": true,
+      "testIds": [
+        "new-todo",
+        "add",
+        "todo",
+        "toggle",
+        "delete",
+        "filter-all",
+        "filter-active",
+        "filter-done",
+        "left"
+      ],
+      "filesChanged": [
+        "src/App.vue"
+      ],
+      "codeTokensWritten": 861,
+      "reply": "The todo list is now the home page (`src/App.vue`) and `npm run build` passes, but I didn't open it in a browser to try it."
+    }
+  ],
+  "note": "React test ids rechecked after the run: the first search missed ids built as a template (data-testid={`filter-${name}`}); all 9 are there in every run."
+}

@@ -50,10 +50,11 @@ test('both: Home.kreft switches by platform and ?platform= overrides it', () => 
   assert.match(h, /get\('platform'\)/);
 });
 
-test('a project without --mobile or --electron keeps the web welcome page', () => {
+test('a project without --mobile or --electron keeps the web home page and the tour at /welcome', () => {
   const f = make([]);
   assert.ok(!fs.existsSync(path.join(f, 'components', 'HomeMobile.kreft')));
-  assert.match(read(f, 'pages', 'Home.kreft'), /welcome-container/);
+  assert.match(read(f, 'pages', 'Home.kreft'), /<main class="home">/);
+  assert.match(read(f, 'pages', 'Welcome.kreft'), /welcome-container/);
 });
 
 test('no-auth projects get no links to pages that do not exist; with auth they get the dashboard', () => {
