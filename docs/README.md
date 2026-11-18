@@ -158,6 +158,8 @@ npm rm -g kreftjs
 
 Run `npm link` inside the Kreft folder. The `kreft` command then runs that folder's code, and every edit shows at once. Undo it with `npm unlink -g kreftjs`.
 
+The two books are made from Markdown: `npm run book` writes `book/kreft-book-ar.docx` from `book/ar/` (in the order of its index, `book/ar/README.md`) and `book/kreft-book-en.docx` from this manual, with the version of `package.json` on the cover. `npm run book -- ar` (or `en`) makes only one. A chapter file that the index does not list stops it.
+
 ### If something goes wrong
 
 | What you see | What to do |

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `npm run book` (for people working on Kreft) makes the two books from their Markdown: the Arabic one from `book/ar/` in the order of its index, the English one from the manual, with the version on the cover. A chapter left out of the index stops it. The Arabic book has a new chapter on AI agents, and both books have the new words (`{if}`, `every` / `after`, `watch … after`, `shared`).
+
 ## 0.0.51-beta
 
 - `bench/tokens/`: the same five apps in Kreft, React, Vue and Svelte, and a script that counts their code tokens. Kreft takes the fewest in every app: 561 in all, against 848 (Vue), 851 (Svelte) and 1,077 (React). A test keeps the Kreft versions working and the shortest.
