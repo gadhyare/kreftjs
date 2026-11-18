@@ -4887,14 +4887,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         if (word === 'when' || word === 'watch') {
           const { head, body, end } = block(j);
           if (!head) fail(j, `"${word}" needs something to check, like: ${word} count > 5 { … }`);
-          // `watch query after 300ms { … }`: runs once the value has stopped changing for that long
+          // `watch query after 300ms { … }`: runs once the value has stopped changing for that long;
+          // `watch draft after 1 second, at most 5 seconds { … }`: and at the latest that long after the first change
           const dm = word === 'watch' ? head.match(/^([\s\S]+?)\s+after\s+(\S[\s\S]*)$/) : null;
-          const delay = dm ? durationMs(dm[2]) : null;
+          const mm = dm ? dm[2].match(/^([\s\S]*?)\s*,\s*at\s+most\s+([\s\S]+)$/) : null;
+          const delay = dm ? durationMs(mm ? mm[1] : dm[2]) : null;
+          const most = mm ? durationMs(mm[2]) : null;
           if (dm && delay == null) fail(j, `Write it like: watch ${dm[1].trim()} after 300ms { … } (ms, seconds, minutes or hours)`);
+          if (mm && most == null) fail(j, `Write it like: watch ${dm[1].trim()} after 1 second, at most 5 seconds { … } (ms, seconds, minutes or hours)`);
           const cleanHead = stripTypeScript(delay != null ? dm[1] : head);
           const cleanBody = stripTypeScript(body);
           const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
-          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n}${delay != null ? `, () => (${delay})` : ''});`);
+          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n}${delay != null ? `, () => (${delay})` : ''}${most != null ? `, () => (${most})` : ''});`);
           i = end; continue;
         }
         if (word === 'on') {
@@ -5130,20 +5134,35 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       },
       receive: (k, f, hasFallback) => { raw[k] = hasFallback ? receive(k, f()) : receive(k); },
       when: (cond, fn) => doWatch(() => !!cond(), (yes) => { if (yes) fn(); }, { immediate: true }),
-      watch: (source, fn, delay) => {
+      watch: (source, fn, delay, most) => {
         // A watched object is followed all the way down. Changing it in place leaves the same object, so each run hands the
         // watcher a new wrapper: that is what tells it something changed (the callback still gets the object itself).
         let deep;
         let run = (value, old) => (deep ? fn(value.value, old && old.value) : fn(value, old));
-        if (delay) { // `watch x after 300ms`: once x has stopped changing for 300 ms, with the value from before the changes as `old`
+        if (delay) {
+          // `watch x after 300ms`: once x has stopped changing for 300 ms, with the value from before the changes as `old`.
+          // `…, at most 5 seconds`: never later than 5 seconds after the first of those changes, even if x keeps changing.
+          // A run still waiting when the component goes away runs then, so a change is never lost (a draft being saved),
+          // except while the page is drawn on the server, where nothing is sent.
           const now = run;
-          let t = null, first;
+          let t = null, first, latest, since = 0;
+          const fire = () => { clearTimeout(t); t = null; now(latest, first); };
           run = (value, old) => {
-            if (t == null) first = old; else clearTimeout(t);
-            const wait = timerWait(delay(), 'watch … after');
-            t = setTimeout(() => { t = null; now(value, first); }, wait == null ? 0 : wait);
+            if (t == null) { first = old; since = Date.now(); } else clearTimeout(t);
+            latest = value;
+            let wait = timerWait(delay(), 'watch … after');
+            wait = wait == null ? 0 : wait;
+            if (most) {
+              const cap = timerWait(most(), 'watch … at most');
+              if (cap != null) wait = Math.max(0, Math.min(wait, since + cap - Date.now()));
+            }
+            t = setTimeout(fire, wait);
           };
-          if (inst && inst.hooks) inst.hooks.destroy.push(() => { if (t != null) { clearTimeout(t); t = null; } });
+          if (inst && inst.hooks) inst.hooks.destroy.push(() => {
+            if (t == null) return;
+            if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) { clearTimeout(t); t = null; return; }
+            fire();
+          });
         }
         doWatch(() => { const v = source(); if (deep === undefined) deep = isObject(v); return deep ? { value: traverse(v) } : v; }, run);
       },

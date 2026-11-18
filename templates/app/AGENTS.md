@@ -28,6 +28,7 @@ prop title = ''                       from the parent;  event save  →  send('s
 shared settings = { theme: 'dark' }   state that components inside can `receive settings`
 import Card from '../components/Card.kreft'
 watch query after 300ms { … }   when total > 10 { … }   every 30 seconds { … }   on ready { … }
+watch draft after 1 second, at most 5 seconds { save() }   a run still waiting runs when the page is left
 ```
 
 A list kept after a reload, with a checkbox per row, a filter and a remove button:

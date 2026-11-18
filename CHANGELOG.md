@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `watch … after` has a longest wait: `watch draft after 1 second, at most 5 seconds { save() }` runs one second after the changes stop, and never later than five seconds after the first change, so a value that keeps changing (someone typing a long text) is still saved on the way. `kreft check` shows how to write an unclear limit, and VS Code colours `at most`.
+- Fixed: a `watch … after` still waiting when its component went away (the visitor opened another page) was dropped, so the last change of a draft saved that way was lost. It now runs at that moment. It still never runs while a page is drawn on the server.
+
 ## 0.0.53-beta
 
 - Fixed: a visitor who had opened a built app before could get an empty page after an update (in the console, `Cannot read properties of undefined (reading 'map')`). A module a page imports (`import { x } from './markdown.js'`) had no content hash, so the browser kept its old copy beside the new page. `kreft build` now gives these modules a `?v=` hash too, so an update always reaches the browser. Seen on the kreftjs.com docs.

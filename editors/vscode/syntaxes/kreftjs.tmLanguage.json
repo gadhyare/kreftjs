@@ -53,11 +53,12 @@
           }
         },
         {
-          "match": "^\\s*(every|after)\\b|\\b(when|watch)\\b|\\s(after)\\s+(?=[\\w(.]+\\s*[a-z]+\\s*\\{)",
+          "match": "^\\s*(every|after)\\b|\\b(when|watch)\\b|\\s(after)\\s+(?=[\\w(.]+\\s*[a-z]+\\s*(?:,\\s*at\\s+most\\s+[\\w(.]+\\s*[a-z]+\\s*)?\\{)|,\\s*(at\\s+most)\\s+(?=[\\w(.]+\\s*[a-z]+\\s*\\{)",
           "captures": {
             "1": { "name": "keyword.control.kreftjs" },
             "2": { "name": "keyword.control.kreftjs" },
-            "3": { "name": "keyword.control.kreftjs" }
+            "3": { "name": "keyword.control.kreftjs" },
+            "4": { "name": "keyword.control.kreftjs" }
           }
         },
         {

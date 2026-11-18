@@ -324,7 +324,7 @@ A `.kreft` file has three parts:
 | `derive` | `derive double = count * 2` | A value calculated from other values. It updates by itself. |
 | `action` | `action add(n) { count += n }` | A function you call from the view or from other actions. |
 | `when` | `when count > 10 { … }` | Runs the block each time the condition becomes true. |
-| `watch` | `watch count { … }` | Runs each time the value changes. Inside, `value` is the new value and `old` the previous one. `watch query after 300ms { … }` waits until the value has stopped changing for that long. |
+| `watch` | `watch count { … }` | Runs each time the value changes. Inside, `value` is the new value and `old` the previous one. `watch query after 300ms { … }` waits until the value has stopped changing for that long (`, at most 5 seconds` sets the longest wait). |
 | `every` / `after` | `every 30 seconds { … }` | Runs the block again and again / once after that time, while the component is on the screen. See [Timers](#timers-every-and-after). |
 | `on` | `on ready { … }` | Lifecycle: `on start`, `on ready`, `on update`, `on show`, `on hide`, `on destroy`. |
 | `prop` | `prop start = 0` | A value the parent passes in. The value after `=` is the default. |
@@ -416,6 +416,24 @@ watch query after 300ms { posts.reload() }
 ```
 
 The block runs once the value has stopped changing for 300 ms; `old` is the value from before the changes.
+
+For a value that may keep changing for a long time (a draft someone is writing), add the longest wait:
+
+```html
+state draft = ''
+watch draft after 1 second, at most 5 seconds { api.put('/api/draft', { text: draft }) }
+```
+
+The block runs one second after the typing stops, and never later than five seconds after the first change, even if the
+typing goes on; then the next change starts the wait again.
+
+A run still waiting when the component goes away (the visitor opens another page) runs at that moment, so the last change
+is not lost. It never runs while a page is drawn on the server. Closing the browser tab is not a component going away:
+nothing runs then, so keep the wait short for anything that saves.
+
+Use `watch … after` for search boxes, filters, checks while typing and saving drafts. For data the page needs when it opens
+use `load`, and for work that must happen days later use the server (`schedule:`), since a browser timer lives only while
+the page is open.
 
 ## Templates and directives
 

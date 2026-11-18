@@ -246,6 +246,55 @@ watch q after 80ms { calls.push(old + '>' + value) }
   assert.deepStrictEqual(warns, []);
 });
 
+test('watch … after …, at most …: a value that keeps changing still runs by the limit, then waits again', needDom, async () => {
+  const { w, root, warns } = await mountFiles({ 'App.kreft': `state q = ''
+state calls = []
+watch q after 60ms, at most 150ms { calls.push(old + '>' + value) }
+<view><input class="q" k-model="q"><p class="c">{calls.join(',')}</p></view>` });
+  const input = root.querySelector('.q');
+  const started = Date.now();
+  // typing that never stops for 60 ms: a change every 25 ms for about 260 ms
+  for (let i = 1; i <= 10; i++) { input.value = 'x'.repeat(i); input.dispatchEvent(new w.Event('input')); await sleep(25); }
+  const during = root.querySelector('.c').textContent;
+  assert.ok(Date.now() - started >= 240);
+  assert.match(during, /^>x{4,7}$/, 'one run by the 150 ms limit while the typing went on: ' + during);
+  await sleep(120);
+  const after = root.querySelector('.c').textContent.split(',');
+  assert.equal(after.length, 2, 'and one more once it stopped: ' + after.join(','));
+  assert.equal(after[1], during.slice(1) + '>' + 'x'.repeat(10), 'old is where the first run left off');
+  assert.deepStrictEqual(warns, []);
+});
+
+test('watch … after: a run still waiting when the component goes away runs then (a draft is not lost), never on the server', needDom, async () => {
+  const src = `state draft = ''
+watch draft after 5 seconds { window.__saved = (window.__saved || []).concat(value) }
+<view><input class="d" k-model="draft"></view>`;
+  let r = await mountFiles({ 'App.kreft': src });
+  let input = r.root.querySelector('.d');
+  input.value = 'last words'; input.dispatchEvent(new r.w.Event('input'));
+  await sleep(20);
+  assert.equal(r.w.__saved, undefined, 'still waiting');
+  r.app.unmount();
+  assert.equal(JSON.stringify(r.w.__saved), '["last words"]', 'run when the component went away');
+  await sleep(30);
+  assert.equal(JSON.stringify(r.w.__saved), '["last words"]', 'and only once');
+
+  r = await mountFiles({ 'App.kreft': src }, (win) => { win.__KREFT_SSR__ = true; });
+  input = r.root.querySelector('.d');
+  input.value = 'x'; input.dispatchEvent(new r.w.Event('input'));
+  await sleep(10);
+  r.app.unmount();
+  assert.equal(r.w.__saved, undefined, 'nothing runs while a page is drawn on the server');
+});
+
+test('watch … after …, at most …: unclear limits say how to write them', async () => {
+  await Kreftjs.compile('state q = 1\nstate cap = 5\nwatch q after 300ms, at most 2 seconds { }\nwatch q after 1 second, at most cap seconds { }\n<view></view>', 'T.kreft');
+  await assert.rejects(() => Kreftjs.compile('state q = 1\nwatch q after 300ms, at most soon { }\n<view></view>', 'T.kreft'),
+    /Write it like: watch q after 1 second, at most 5 seconds/);
+  await assert.rejects(() => Kreftjs.compile('state q = 1\nwatch q after 300 days { }\n<view></view>', 'T.kreft'),
+    /Write it like: watch q after 300ms/);
+});
+
 test('{if} is only a block on one line with a condition: JavaScript in handlers and code samples stays as it is', () => {
   const { prepareTemplate } = Kreftjs.__internal;
   for (const js of [
