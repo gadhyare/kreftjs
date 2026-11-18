@@ -82,7 +82,7 @@ action copyReport() {
   }
 }
 
-state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'http://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
 
 <view>
   <div class="kreft-inspector">

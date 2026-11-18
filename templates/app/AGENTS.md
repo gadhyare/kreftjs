@@ -70,4 +70,4 @@ In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.preve
 - Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.
 - A desktop, phone or TV build (`electron:build`, `tauri:build`, `mobile:build`, `harmony:build`, or `kreft build --target …`) does not start in a web browser: it shows a page saying what it is for. That is intended; open it in its shell, or preview with `npm run dev -- --target electron` (runs under a notice). Only a web build runs in a browser.
 - Change the database only with a new migration. Never delete `backend/database/*.db`, `backend/storage/` or `.env`.
-- The manual is `frontend/docs/README.md`. It is long: search it for what you need, do not read it whole.
+- The public manual is https://kreftjs.com/docs. It is not copied into the project; search the site for the chapter you need.

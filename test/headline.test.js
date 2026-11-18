@@ -10,7 +10,7 @@ const HEADLINES = [
   'Components, backend and database in one small framework.',
   'A small framework for the whole stack.',
 ];
-const PAGES = ['templates/app/frontend/pages/Welcome.kreft', 'demo/pages/Start.kreft'];
+const PAGES = ['demo/pages/Start.kreft'];
 
 // the start page of kreftjs.com (the "Field Manual" design): one headline whose words rise in, the other three sentences
 // run in the field-notes ticker, the sections below rise in when scrolled to, and the word KreftJS hugs a beating heart
@@ -42,16 +42,6 @@ test('demo/pages/Start.kreft: motion that plays once, never hides content from c
   for (const c of ['.hw > span', '.hug-heart', '.hug-arm-l', '.hug-float', '.glow-orb']) assert.ok(reduced.includes(c), `no motion for ${c}`);
 });
 
-for (const page of PAGES.filter((p) => p !== 'demo/pages/Start.kreft')) {
-  test(`${page}: four headlines, a flash animation and a reduced-motion rule`, () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', page), 'utf8');
-    for (const h of HEADLINES) assert.ok(src.includes(`'${h}'`), `${page} misses "${h}"`);
-    assert.match(src, /@keyframes rotator-flash/);
-    assert.match(src, /prefers-reduced-motion/);
-    assert.match(src, /clearInterval\(rotTimer\)/, 'the timer is stopped when the page goes away');
-    assert.ok(!/The Enterprise/.test(src), 'the old headline is gone');
-  });
-}
 
 // the welcome pages fit every screen: no sideways scroll, the code window and live card stack on small screens
 for (const page of PAGES) {

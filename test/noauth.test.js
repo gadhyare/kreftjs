@@ -24,10 +24,13 @@ test('new --no-auth: no sign-in pages, routes, models or users table', () => {
       assert.ok(!has(app, rel), rel + ' should be gone');
     }
     assert.ok(!fs.readdirSync(path.join(app, 'backend/database/migrations')).some((f) => /users/.test(f)));
-    for (const rel of ['frontend/index.html', 'frontend/routes/web.kreft', 'frontend/layouts/app.kreft', 'frontend/layouts/docs.kreft', 'frontend/pages/Home.kreft', 'backend/routes/api.js']) {
+    for (const rel of ['frontend/index.html', 'frontend/routes/web.kreft', 'frontend/layouts/app.kreft', 'frontend/pages/Home.kreft', 'backend/routes/api.js']) {
       assert.ok(!/\$store\.auth|auth\.user|require\('\.\/auth'\)|middleware\('auth'/.test(read(app, rel)), rel + ' still mentions auth');
     }
-    assert.ok(has(app, 'frontend/pages/Home.kreft') && has(app, 'frontend/docs/Docs.kreft'));
+    assert.ok(has(app, 'frontend/pages/Home.kreft'));
+    assert.ok(!has(app, 'frontend/docs/Docs.kreft'), 'the manual is not copied into new projects');
+    assert.ok(!has(app, 'frontend/pages/Welcome.kreft'), 'there is no welcome tour');
+    assert.ok(!/\/docs|\/welcome/.test(read(app, 'frontend/routes/web.kreft')), 'no internal docs/welcome routes');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -47,5 +50,9 @@ test('new (and --auth) keeps the sign-in pages', () => {
   try {
     for (const rel of ['frontend/pages/auth/Login.kreft', 'backend/routes/auth.js', 'backend/app/Models/User.js']) assert.ok(has(app, rel), rel);
     assert.ok(/\$store\.auth/.test(read(app, 'frontend/pages/Home.kreft')));
+    const guest = read(app, 'frontend/layouts/guest.kreft');
+    assert.match(guest, /class="passport"/, 'auth pages use the blueprint sheet');
+    assert.match(guest, /DeepSeek/, 'the DeepSeek design credit');
+    assert.match(read(app, 'frontend/pages/Home.kreft'), /https:\/\/kreftjs\.com/, 'docs point to the site');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

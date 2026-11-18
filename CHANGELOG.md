@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.56-beta
+
+- New projects no longer ship the welcome tour or a copy of the Kreft manual: `pages/Welcome.kreft`, `layouts/docs.kreft` and the `/welcome` and `/docs` routes are gone. Every Documentation link now opens **https://kreftjs.com/docs**, so the manual has one home and a new app stays small.
+- The sign-in pages use the same blueprint sheet as a new project's first page: the project title block, a Detail A card showing `Hello, world.`, the component/route/state/runtime table, grid paper with wave contours, and the same flat square controls. Login, register, password reset, email verification and confirmation all share it, on phones too.
+- DeepSeek pair mark: the first page and the auth title block carry a small `DS` credit, and the live waves use DeepSeek blue.
+
 ## 0.0.55-beta
 
 - Fixed: an app built for a desktop, phone or TV shell also ran when its files were opened in an ordinary web browser. Now only a web build runs in a browser. A build for Electron, Tauri, iOS / Android (Capacitor), HarmonyOS or TV starts only inside its shell; in a browser the app is not mounted and the page says it is a desktop, phone, HarmonyOS or TV app (in Arabic when `<html lang>` is Arabic). `electron:build`, `tauri:build`, `mobile:build` and `harmony:build` record the target themselves, and `kreft build --target web|electron|tauri|desktop|mobile|harmony|tv` says it by hand (`web` is the default, so websites are unchanged). The target is written into the built `kreftjs.js`, the file that mounts the app, so no build can leave the check out; `--prerender` is refused for these targets. New: `Kreftjs.target` and `Kreftjs.shell`.

@@ -1,7 +1,6 @@
 <!-- The home page, drawn as a blueprint sheet. This file is all of it: make it yours.
      The three lines below are the whole idea of Kreft: a value that can change (state) and something the page can do (action).
-     Change 'world' to your name and save: the card in the drawing answers without a restart.
-     A tour of what Kreft can do is at /welcome (pages/Welcome.kreft). -->
+     Change 'world' to your name and save: the card in the drawing answers without a restart. -->
 
 state name = 'world'
 state count = 0
@@ -9,6 +8,7 @@ action add() { count++ }
 
 state app = Kreftjs.env.PUBLIC_APP_NAME || 'my-kreft-app'
 state version = Kreftjs.version
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')
 state ms = 0            // how long this page took to appear
 state field = null      // k-ref="field": the drawing, where the waves are painted
 const born = performance.now()
@@ -107,7 +107,7 @@ function waves(box) {
             <div class="row"><dt>Runtime</dt><dd><span class="hot">live</span> / {ms} ms</dd></div>
           </dl>
           <div class="actions">
-            <kreft-link to="/docs#your-first-app" class="btn go">Start editing →</kreft-link>
+            <a href={docs + '/docs#your-first-app'} class="btn go" target="_blank" rel="noopener">Start editing →</a>
             <button type="button" class="btn" @click={readDrawing}>Read the drawing</button>
           </div>
         </aside>
@@ -195,11 +195,11 @@ function waves(box) {
 
     <nav class="also" aria-label="More">
       <span>See also</span>
-      <kreft-link to="/welcome">Tour</kreft-link>
-      <kreft-link to="/docs">Docs</kreft-link>
+      <a href={docs + '/docs'} target="_blank" rel="noopener">Docs</a>
       <kreft-link k-if="$store.auth.user" to="/dashboard">Dashboard</kreft-link>
       <kreft-link k-if="!$store.auth.user" to="/login">Log in</kreft-link>
       <kreft-link k-if="!$store.auth.user" to="/register">Sign up</kreft-link>
+      <span class="pair"><i>DS</i> with DeepSeek</span>
     </nav>
   </main>
 </view>
@@ -209,7 +209,7 @@ function waves(box) {
 .bp {
   --paper: #f5f7f8; --sheet: #f8fafb; --ink: #17223b; --soft: #5b6678; --rule: #c9d1db; --grid: #e2e7ec;
   --hot: #e0552b; --blue: #2f5bd3; --on-blue: #fff; --grey: #b7c1cc;
-  --wave-a: rgba(224, 85, 43, .4); --wave-b: rgba(47, 91, 211, .32);
+  --wave-a: rgba(224, 85, 43, .4); --wave-b: rgba(77, 107, 254, .36);
   --sans: Inter, 'Helvetica Neue', Arial, system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   min-height: 100vh; padding: 18px; box-sizing: border-box; color: var(--ink); font-family: var(--sans);
@@ -218,9 +218,9 @@ function waves(box) {
   background-size: 40px 40px;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(113, 150, 255, .36); }
+  :root:not([data-theme="light"]) .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(139, 160, 255, .4); }
 }
-:root[data-theme="dark"] .bp, html.dark .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(113, 150, 255, .36); }
+:root[data-theme="dark"] .bp, html.dark .bp { --paper: #0b1120; --sheet: #0f1729; --ink: #e4e9f2; --soft: #95a1b5; --rule: #2a3550; --grid: #162038; --hot: #f26a40; --blue: #7196ff; --on-blue: #0b1120; --grey: #3a4762; --wave-a: rgba(242, 106, 64, .42); --wave-b: rgba(139, 160, 255, .4); }
 
 .sheet { position: relative; max-width: 1180px; margin: 0 auto; background: var(--sheet); border: 1.5px solid var(--ink); }
 .corner { position: absolute; width: 9px; height: 9px; background: var(--sheet); border: 1.5px solid var(--ink); z-index: 2; }
@@ -232,7 +232,7 @@ function waves(box) {
 
 .head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1.5px solid var(--ink); }
 .brand { display: flex; align-items: center; gap: 10px; }
-.brand img { border-radius: 4px; }
+.brand img { border-radius: 0; }
 .brand b { font-size: 18px; letter-spacing: -.02em; }
 .tag { font-size: 10px; color: var(--soft); }
 .title { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10px; color: var(--soft); text-align: center; }
@@ -312,6 +312,8 @@ code { font-size: 10px; color: var(--blue); text-transform: none; letter-spacing
 .also { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; max-width: 1180px; margin: 16px auto 0; font-size: 10px; color: var(--soft); }
 .also a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--rule); }
 .also a:hover { color: var(--hot); border-color: var(--hot); }
+.also .pair { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; color: var(--soft); }
+.also .pair i { display: inline-grid; place-items: center; width: 15px; height: 15px; background: var(--blue); color: #fff; font-family: var(--mono); font-size: 8px; font-style: normal; font-weight: 600; letter-spacing: 0; }
 
 /* tablets: the data sits under the headline */
 @media (max-width: 900px) {

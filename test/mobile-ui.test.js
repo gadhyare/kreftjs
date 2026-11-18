@@ -90,7 +90,7 @@ test('kreft new --mobile: kit, layout, gallery, native plugins; every template c
 test('with auth the bottom bar gets the dashboard, users and profile', () => {
   const layout = read(app(['--mobile', '--auth']), 'frontend', 'layouts', 'mobile.kreft');
   for (const to of ['/dashboard', '/users', '/profile']) assert.ok(layout.includes(`to: '${to}'`), to);
-  assert.strictEqual((layout.match(/to: '\//g) || []).length >= 5, true);
+  assert.strictEqual((layout.match(/to: '\//g) || []).length >= 4, true);
 });
 
 test('--mobile with --electron keeps the dashboard layout; the phone home page draws its own bars', () => {

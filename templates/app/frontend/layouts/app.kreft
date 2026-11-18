@@ -11,7 +11,7 @@ state remainingMinutes = 5
 state inactivityTimer = null
 
 // SVG vector icon paths (24x24)
-state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'http://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
 state icons = {
   dashboard: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   users: 'M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M21 19v-1a4 4 0 0 0-3-3.87M15.5 3.13a3.5 3.5 0 0 1 0 6.75',
@@ -32,7 +32,6 @@ state navGroups = [
     { to: 'profile', label: 'Profile Settings', icon: 'profile' },
   ] },
   { label: 'Platform', links: [
-    { to: 'welcome', label: 'Showcase', icon: 'showcase' },
     { to: 'error-monitor', label: 'Error Monitor', icon: 'panel' },
     { docs: '/docs', label: 'Documentation', icon: 'docs' },
     { to: 'tests.index', label: 'Test Suite', icon: 'tests' },

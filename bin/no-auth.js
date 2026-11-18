@@ -2,7 +2,7 @@
  * kreft new my-app --no-auth
  *
  * A new app comes with login, registration, password reset, email verification, a profile and an admin area. This takes
- * all of that out again, so the app starts as a plain site: the welcome page, the docs, the error monitor and the tests
+ * all of that out again, so the app starts as a plain site: the home page, the error monitor and the tests
  * (and the Todos example when --db is used), without a users table, sessions or sign-in pages.
  * It runs on a freshly copied template, before the TypeScript step, so every file is still plain .js.
  */
@@ -61,12 +61,10 @@ module.exports = DatabaseSeeder
 
 const WEB = (todos) => `// Application Web Routes (this app was created without sign-in: --no-auth).
 
-// Welcome page
-Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Welcome')
-Route.view('/welcome', 'pages/Welcome.kreft').layout('none').name('welcome').title('Welcome')
-${todos ? "\nRoute.view('/todos', 'pages/Todos.kreft').name('todos').title('Todos')\n" : ''}
-// Documentation (docs/) and test suite (tests/)
-Route.view('/docs', 'docs/Docs.kreft').name('docs').title('Documentation').layout('docs')   // its own slim bar
+// Home page
+Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Home')
+${todos ? "Route.view('/todos', 'pages/Todos.kreft').name('todos').title('Todos')" : ''}
+// Error monitor and test suite (tests/)
 Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
 Route.prefix('/tests').name('tests.').group(() => {
   Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')
@@ -75,7 +73,7 @@ Route.prefix('/tests').name('tests.').group(() => {
 `;
 
 const LAYOUT = (todos) => `<!-- The default layout: a slim bar and the page. Every route without .layout(…) uses it (see index.html). -->
-state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'http://kreftjs.com').replace(/\\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
 
 <view>
   <header>
@@ -146,16 +144,11 @@ function removeAuth(target) {
   html = html.replace(/ *\.component\('StatCard'[^\n]*\n/, '');
   write('frontend/index.html', html);
 
-  // the home page and the tour lose their Log in / Sign up / Dashboard links
-  for (const page of ['frontend/pages/Home.kreft', 'frontend/pages/Welcome.kreft']) {
-    if (!fs.existsSync(path.join(target, page))) continue;
-    write(page, read(page).replace(/[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n/g, ''));
+  // the home page loses its Log in / Sign up / Dashboard links
+  const home = 'frontend/pages/Home.kreft';
+  if (fs.existsSync(path.join(target, home))) {
+    write(home, read(home).replace(/[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n/g, ''));
   }
-
-  // the docs bar went back to "the app" when signed in
-  write('frontend/layouts/docs.kreft', read('frontend/layouts/docs.kreft')
-    .replace(/<kreft-link to=\{\$store\.auth\.user \? '\/dashboard' : '\/'\} class="back">← \{\$store\.auth\.user \? 'Back to the app' : 'Home'\}<\/kreft-link>/,
-      '<kreft-link to="/" class="back">← Home</kreft-link>'));
 
   const readme = read('README.md');
   write('README.md', readme.replace(/\n\n/, '\n\n> Created with `--no-auth`: there is no login, registration, profile or users table.\n\n'));

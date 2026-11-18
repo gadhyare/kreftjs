@@ -92,6 +92,7 @@ action addPlus() {
   edge.setBottom({ items })
 }
 action themeBottom() { edge.setBottom({ bg: '', color: '', activeColor: '', indicatorColor: '', borderColor: '' }) }
+action pick(it) { if (it.id === 'docs') window.open('https://kreftjs.com/docs', '_blank', 'noopener') }   // the manual lives on kreftjs.com
 action plain() {
   topLook('plain')
   labels = 'always'
@@ -297,7 +298,7 @@ on ready {
       <p class="note">{log}</p>
     </section>
 
-    <edge-side-nav k-model="drawer" title="Amina Yusuf" subtitle="amina@example.com" avatar="AY" items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Components', icon: 'grid', to: '/edge', badge: 42 }, { label: 'Docs', icon: 'book', to: '/docs' }, { section: 'Account' }, { label: 'Settings', icon: 'settings', id: 'settings', subtitle: 'Language, theme' }, { label: 'Help', icon: 'help', id: 'help' }, { divider: true }, { label: 'Sign out', icon: 'logout', id: 'out', danger: true }]}>
+    <edge-side-nav k-model="drawer" @select={pick} title="Amina Yusuf" subtitle="amina@example.com" avatar="AY" items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Components', icon: 'grid', to: '/edge', badge: 42 }, { label: 'Docs', icon: 'book', id: 'docs', subtitle: 'kreftjs.com' }, { section: 'Account' }, { label: 'Settings', icon: 'settings', id: 'settings', subtitle: 'Language, theme' }, { label: 'Help', icon: 'help', id: 'help' }, { divider: true }, { label: 'Sign out', icon: 'logout', id: 'out', danger: true }]}>
       <template k-slot:footer><edge-text size="xs" muted>Kreft phone kit</edge-text></template>
     </edge-side-nav>
   </div>

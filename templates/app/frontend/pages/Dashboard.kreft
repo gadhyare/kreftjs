@@ -5,7 +5,7 @@
 load stats = api.get('/api/admin/stats')
 load board = api.get('/api/dashboard')
 
-state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'http://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
 
 <view>
   <div class="dashboard-page">
@@ -131,7 +131,6 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'http://kreftjs.com').replace(/\/+$
         <div class="quick-nav-group">
           <kreft-link to="/profile" class="btn secondary sm w-full">Edit Profile Settings</kreft-link>
           <a href={docs + '/docs'} class="btn ghost sm w-full" target="_blank" rel="noopener">API Documentation</a>
-          <kreft-link to="/welcome" class="btn ghost sm w-full">Landing Page Showcase</kreft-link>
         </div>
       </section>
     </div>

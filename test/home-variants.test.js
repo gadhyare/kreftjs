@@ -50,7 +50,7 @@ test('both: Home.kreft switches by platform and ?platform= overrides it', () => 
   assert.match(h, /get\('platform'\)/);
 });
 
-test('a project without --mobile or --electron keeps the web home page and the tour at /welcome', () => {
+test('a project without --mobile or --electron keeps the web home page', () => {
   const f = make([]);
   assert.ok(!fs.existsSync(path.join(f, 'components', 'HomeMobile.kreft')));
   const home = read(f, 'pages', 'Home.kreft');
@@ -60,7 +60,9 @@ test('a project without --mobile or --electron keeps the web home page and the t
   assert.match(home, /@click=\{add\}/);
   assert.match(home, /prefers-reduced-motion: reduce/); // no wave animation for people who asked for less motion
   assert.match(home, /Kreftjs\.version/); // the real version, not a number written into the page
-  assert.match(read(f, 'pages', 'Welcome.kreft'), /welcome-container/);
+  assert.ok(!fs.existsSync(path.join(f, 'pages', 'Welcome.kreft')), 'the welcome tour is removed');
+  assert.ok(!fs.existsSync(path.join(f, 'docs', 'Docs.kreft')), 'the manual is not copied into new projects');
+  assert.match(home, /https:\/\/kreftjs\.com/); // documentation points out to the site
 });
 
 test('no-auth projects get no links to pages that do not exist; with auth they get the dashboard', () => {

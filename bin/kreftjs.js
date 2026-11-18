@@ -241,8 +241,7 @@ function help() {
         --out <folder>      Where to write it (default: dist)
         --base <path>       Change the <base href> (for example /)
         --prerender [paths] Also save every page as ready HTML (needs: npm i -D jsdom)
-        --include <folder>  Also copy this folder into the output (for example docs)
-        --with-docs         Keep docs/, the Kreft manual (left out by default: it is for development)
+        --include <folder>  Also copy this folder into the output
         --no-deploy         Only dist/ (with a backend, kreft build also writes deploy/: public/ + backend/ + package.json)
         --no-htaccess       Do not write dist/.htaccess (page-address rules for Apache and Hostinger)
         --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)
@@ -344,8 +343,6 @@ async function createProject(args) {
   fs.copyFileSync(path.join(__dirname, '..', 'kreftjs.js'), path.join(front, 'kreftjs.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'kreftjs.d.ts'), path.join(front, 'kreftjs.d.ts')); // editor hints
   fs.copyFileSync(path.join(__dirname, '..', 'server.d.ts'), path.join(target, 'backend', 'server.d.ts')); // hints for require('kreftjs/server')
-  // the documentation pages, in their own folder: docs/Docs.kreft, its Markdown reader and the README.md manual
-  copyFolder(path.join(__dirname, '..', 'docs'), path.join(front, 'docs'));
 
   const projectName = path.basename(target).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
   // A Node.js host that builds the project itself (Hostinger "Node.js app", Vercel-like importers) runs npm install,

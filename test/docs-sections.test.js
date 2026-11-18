@@ -50,8 +50,11 @@ test('the TV section is honest: marked as coming soon, and no TV command is inve
   assert.doesNotMatch(tv, /kreft tv:|kreft add tv|--tv\b/);
 });
 
-test('the site and new apps route the sections to the same page', () => {
+test('the site routes the sections; new apps link out to kreftjs.com instead of shipping the manual', () => {
   const site = fs.readFileSync(path.join(ROOT, 'demo', 'index.html'), 'utf8');
   for (const s of ['web', 'desktop', 'mobile', 'tv']) assert.match(site, new RegExp(`path: '/docs/${s}', component: '\\.\\./docs/Docs\\.kreft'`));
-  assert.match(fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'routes', 'web.kreft'), 'utf8'), /Route\.view\('\/docs\/:section', 'docs\/Docs\.kreft'\)/);
+  const routes = fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'routes', 'web.kreft'), 'utf8');
+  assert.doesNotMatch(routes, /docs\/Docs\.kreft|Route\.view\('\/docs/);
+  const layout = fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'layouts', 'app.kreft'), 'utf8');
+  assert.match(layout, /https:\/\/kreftjs\.com/);
 });

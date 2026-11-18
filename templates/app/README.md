@@ -30,7 +30,6 @@ Your project cleanly isolates client-side UI (`frontend/`) from server-side busi
 │   ├── pages/                 # Route views (Home, Dashboard, Users, Profile, auth/*)
 │   ├── components/            # Reusable widgets (Field.kreft, StatCard.kreft, profile/*)
 │   ├── errors/                # Custom HTTP error views (404.kreft, 500.kreft, ErrorMonitor.kreft)
-│   ├── docs/                  # Built-in copy of the documentation (at /docs); the pages link to PUBLIC_DOCS_URL, http://kreftjs.com
 │   └── ui.css                 # Design system tokens & component styles
 │
 ├── backend/                   # Private server engine (never exposed or built into dist/)

@@ -12,7 +12,7 @@ APP_URL=http://localhost:8000
 # Never put a password or a secret key in a PUBLIC_ value.
 PUBLIC_APP_NAME="${APP_NAME}"
 # Where the "Documentation" links of the pages go
-PUBLIC_DOCS_URL="http://kreftjs.com"
+PUBLIC_DOCS_URL="https://kreftjs.com"
 
 # The database: sqlite:file.db, mysql://user:password@host:3306/name or postgres://user:password@host:5432/name
 DATABASE_URL=sqlite:backend/database/app.db
