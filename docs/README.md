@@ -2115,6 +2115,9 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `queue:` | `work`, `start`, `stop`, `pause`, `resume`, `restart`, `status`, `failed`, `retry`, `flush`, `clear`, `table` |
 | `schedule:` | `run`, `work`, `list` |
 | Others | `route:list`, `cache:clear`, `storage:link`, `key:generate`, `event:list`, `log:clear` |
+| Clearing caches | `cache:clear`, `view:clear`, `optimize:clear` (and `config:clear`, `route:clear`, `event:clear`) |
+
+**Clearing caches, as in Laravel.** `kreft cache:clear` empties the app's cache (`CACHE_STORE`: the cache table, `backend/storage/cache`, or Redis; it needs the database only when the cache is kept there). `kreft view:clear` clears the pages the server drew ([Pages drawn on the server](#pages-drawn-on-the-server)): every running `kreft serve` and `kreft dev` empties its page cache within a second, also on another process or terminal. `kreft optimize:clear` does both at once and lists what it cleared. Kreft does not cache the config, the routes or the events (it reads them at every start), so `config:clear`, `route:clear` and `event:clear` say there is nothing to clear: a deploy script written for Laravel still runs. Browsers need no clearing: `kreft build` gives every changed file a new address (`?v=…`), also the modules a page imports.
 
 `kreft dev --seed` seeds a brand-new database the first time. `kreft key:generate` writes a 256-bit `APP_KEY` into `.env` (`--show` prints it instead).
 
@@ -2457,7 +2460,7 @@ How it works:
   revalidatePage('/posts/' + post.slug)   // one page;  revalidatePage('/posts/*') a group;  revalidatePage('*') all
   ```
 
-  It acts on the server process it runs in (with several processes, each one's copy expires after `KREFT_SSR_TTL`).
+  It acts on the server process it runs in (with several processes, each one's copy expires after `KREFT_SSR_TTL`). To clear every page in every process at once, run `kreft view:clear`.
 - **Limits.** `KREFT_SSR_CONCURRENCY` pages are drawn at once (8 with the built-in engine, 2 with jsdom); the others wait up to 15 seconds. A page that takes longer than 15 seconds, fails, or is not a page of the app gets the normal page, and is not tried again for 30 seconds. While drawing, nothing is requested from other sites, WebSockets and timers don't run, and the page sees `window.__KREFT_SSR__ = true`.
 - If the app shows its `errors/404.kreft` page, the answer has status 404. A page that `kreft build --prerender` already drew is sent as it is. Responses carry `Vary: User-Agent, Cookie, Authorization` and the same security headers as every other page.
 

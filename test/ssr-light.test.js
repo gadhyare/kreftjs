@@ -137,6 +137,71 @@ test('signed-in pages are drawn for that visitor alone; guest pages are shared f
   }
 });
 
+test('kreft view:clear (another process) empties the page cache of a running server within a second', async () => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const { server, origin } = await appServer();
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-viewclear-'));
+  fs.mkdirSync(path.join(app, 'backend'));
+  fs.mkdirSync(path.join(app, 'frontend')); // a project as kreft new makes it
+  fs.writeFileSync(path.join(app, 'frontend', 'index.html'), '<div id="app"></div>');
+  fs.writeFileSync(path.join(app, 'package.json'), '{"name":"t","private":true}');
+  const signal = path.join(app, 'backend', 'storage', 'framework', 'views-cleared');
+  const prev = process.env.KREFT_SSR;
+  process.env.KREFT_SSR = 'all';
+  const logged = [];
+  try {
+    const ssr = require('../bin/ssr.js').create({ root: ROOT, origin: () => origin, cached: true, signal, log: (l) => logged.push(l) });
+    const g1 = await ssr.render('/', '', { headers: {} });
+    assert.equal(await ssr.render('/', '', { headers: {} }), g1, 'cached');
+    const r = spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), 'view:clear'], { cwd: app, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /DONE/);
+    assert.ok(fs.existsSync(signal), 'the signal file is written');
+    await new Promise((ok) => setTimeout(ok, 1100)); // a server looks at the signal at most once a second
+    const g2 = await ssr.render('/', '', { headers: {} });
+    assert.notEqual(g2, g1, 'drawn again');
+    assert.ok(logged.some((l) => /Pages cleared \(kreft view:clear\): 1 cached page/.test(l)), logged.join('\n'));
+    assert.equal(await ssr.render('/', '', { headers: {} }), g2, 'and cached again: one clear, not a cache that never fills');
+  } finally {
+    if (prev === undefined) delete process.env.KREFT_SSR; else process.env.KREFT_SSR = prev;
+    server.close();
+    fs.rmSync(app, { recursive: true, force: true });
+  }
+});
+
+test('kreft optimize:clear clears everything Kreft keeps; config:clear, route:clear and event:clear say there is nothing', () => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const app = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-optclear-'));
+  try {
+    fs.mkdirSync(path.join(app, 'backend', 'storage', 'cache'), { recursive: true });
+    fs.mkdirSync(path.join(app, 'frontend'));
+    fs.writeFileSync(path.join(app, 'frontend', 'index.html'), '<div id="app"></div>');
+    fs.writeFileSync(path.join(app, 'backend', 'storage', 'cache', 'old.json'), '{}');
+    fs.writeFileSync(path.join(app, 'package.json'), '{"name":"t","private":true}');
+    const run = (cmd) => spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), cmd], { cwd: app, encoding: 'utf8', env: { ...process.env, CACHE_STORE: 'file' } });
+    for (const cmd of ['config:clear', 'route:clear', 'event:clear']) {
+      const r = run(cmd);
+      assert.equal(r.status, 0, cmd + ': ' + r.stdout + r.stderr);
+      assert.match(r.stdout, /Nothing to clear/, cmd);
+    }
+    const r = run('optimize:clear');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /views \(server-drawn pages\) \.* DONE/);
+    assert.match(r.stdout, /config \.* nothing cached/);
+    assert.ok(fs.existsSync(path.join(app, 'backend', 'storage', 'framework', 'views-cleared')), 'the pages are cleared');
+    assert.ok(!fs.existsSync(path.join(app, 'backend', 'storage', 'cache', 'old.json')), 'the file cache is emptied');
+    fs.mkdirSync(path.join(app, 'backend', 'storage', 'cache'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'backend', 'storage', 'cache', 'old.json'), '{}');
+    const env = { ...process.env }; delete env.CACHE_STORE; delete env.DATABASE_URL;
+    const c = spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), 'cache:clear'], { cwd: app, encoding: 'utf8', env });
+    assert.equal(c.status, 0, 'cache:clear with no database set: ' + c.stdout + c.stderr);
+    assert.match(c.stdout, /DONE.*no database set/);
+    assert.ok(!fs.existsSync(path.join(app, 'backend', 'storage', 'cache', 'old.json')));
+  } finally { fs.rmSync(app, { recursive: true, force: true }); }
+});
+
 test('the browser uses the data the server loaded instead of asking again (once per address)', async () => {
   const doc = parseDocument('<html><body><div id="app"></div><script type="application/json" id="kreft-data">{"/api/me":{"status":200,"body":{"name":"Ayaan"}}}</script></body></html>', 'http://localhost/');
   let calls = 0;

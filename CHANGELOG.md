@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a visitor who had opened a built app before could get an empty page after an update (in the console, `Cannot read properties of undefined (reading 'map')`). A module a page imports (`import { x } from './markdown.js'`) had no content hash, so the browser kept its old copy beside the new page. `kreft build` now gives these modules a `?v=` hash too, so an update always reaches the browser. Seen on the kreftjs.com docs.
+- Clearing caches, as in Laravel: `kreft view:clear` clears the pages the server drew (every running server empties its page cache within a second, also another process), `kreft optimize:clear` clears the cache and those pages at once, and `config:clear`, `route:clear` and `event:clear` say there is nothing to clear (Kreft caches none of them), so a deploy script written for Laravel still runs. `kreft cache:clear` with the cache in files or Redis no longer needs a database, and with no database set it still empties `backend/storage/cache`.
+
 ## 0.0.52-beta
 
 - Fixed: what a component shares (`shared` / `share`) did not reach what is put in its `<slot>`, so a page inside its layout could not `receive` the layout's settings (it showed the raw `{ … }` and warned "Nothing was shared"). Slot content now sees what the component with the `<slot>` shares, as in Vue, while keeping its own scope. Found by building a demo app.

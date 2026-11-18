@@ -25,6 +25,7 @@
  * the server never draws them again, and lets them through the HTTPS redirect.
  */
 const crypto = require('crypto');
+const fs = require('fs');
 
 const BOT = /bot\b|crawl|spider|slurp|facebookexternalhit|facebot|embedly|whatsapp|telegram|twitterbot|linkedinbot|pinterest|discord|slack|skype|vkshare|w3c_validator|lighthouse|bingpreview|google-inspectiontool|duckduckgo|yandex|baidu|applebot|petalbot|semrush|ahrefs|mj12/i;
 const ENGINE = () => (String(process.env.KREFT_SSR_ENGINE || 'light').toLowerCase() === 'jsdom' ? 'jsdom' : 'light');
@@ -55,7 +56,7 @@ const encodePath = (p) => p.split('/').map((s) => encodeURIComponent(s)).join('/
 const decode = (p) => { try { return decodeURIComponent(p); } catch (_) { return p; } };
 const trimSlash = (p) => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
-function create({ root, origin, log = () => { }, cached = true }) {
+function create({ root, origin, log = () => { }, cached = true, signal = null }) {
   const mode = String(process.env.KREFT_SSR || 'bots').toLowerCase();
   const ttl = cached ? (Number(process.env.KREFT_SSR_TTL) || 300) * 1000 : 0; // kreftjs dev: always the latest files
   const userAgent = 'kreft-ssr/' + crypto.randomBytes(16).toString('hex');
@@ -127,8 +128,20 @@ function create({ root, origin, log = () => { }, cached = true }) {
   }
 
   // { html, status, personal } for a page address, or null (send the normal page)
+  // `kreft view:clear` (or optimize:clear) touches the signal file: the next request, in every server process, starts with an
+  // empty page cache. Looked at once a second at most, so a busy site does not read the disk on every request.
+  const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch (_) { return 0; } };
+  let signalSeen = signal ? mtimeOf(signal) : 0, signalCheckedAt = 0;
+  function followSignal() {
+    if (!signal || Date.now() - signalCheckedAt < 1000) return;
+    signalCheckedAt = Date.now();
+    const m = mtimeOf(signal);
+    if (m !== signalSeen) { signalSeen = m; if (cache.size || failed.size) log(`  Pages cleared (kreft view:clear): ${cache.size} cached page${cache.size === 1 ? '' : 's'}`); cache.clear(); failed.clear(); }
+  }
+
   async function render(urlPath, search = '', req = null) {
     if (!load()) return null;
+    followSignal();
     const h = (req && req.headers) || {};
     // a signed-in visitor: drawn for them alone, never from or into the shared cache
     if (engine === 'light' && signedIn(h)) {

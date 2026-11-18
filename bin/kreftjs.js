@@ -210,6 +210,9 @@ function help() {
     kreft sitemap           Generate public/sitemap.xml and robots.txt
     kreft log               Tail recent log entries from storage/logs/kreft.log (--lines 50, --level error)
     kreft log:clear         Clear the log file
+    kreft cache:clear       Empty the app's cache store (database, file or Redis)
+    kreft view:clear        Clear the pages the server drew (KREFT_SSR): running servers draw them again
+    kreft optimize:clear    Every cache at once, like Laravel's (config:clear, route:clear, event:clear: Kreft caches none)
     kreft make:model Post     app/Models/Post.js (-m -f -s -c -p -r, --route=file, --auth, --all)
     kreft make:controller PostController (--api, --model Post, -r, --route=file, --auth)
     kreft make:request StorePostRequest    app/Http/Requests/StorePostRequest.js (--model Post)
@@ -1086,6 +1089,7 @@ async function devServer(args, { production = false } = {}) {
   const ssr = require('./ssr.js').create({
     root,
     cached: production,
+    signal: path.join(backendDir, 'storage', 'framework', 'views-cleared'), // kreft view:clear writes it (the same folder)
     log: console.log,
     origin: () => { // where this server can be reached from itself
       const a = server.address();

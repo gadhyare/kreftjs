@@ -16,6 +16,7 @@
  *   kreft channel:list
  *   kreft schedule:work / schedule:run / schedule:list
  *   kreft cache:clear / cache:table
+ *   kreft view:clear / optimize:clear     server-drawn pages / every cache at once (config:clear, route:clear, event:clear: nothing cached)
  *   kreft notifications:table
  *   kreft event:list
  *   kreft make:job, make:event [--broadcast], make:listener, make:channel, make:mail, make:notification, make:policy, make:request,
@@ -629,13 +630,66 @@ commands['log:clear'] = async function (args) {
 };
 
 /* ------------------------------------------------------------------ cache, events, database */
+// Empty the app's cache. The database is opened only when the cache is kept there (CACHE_STORE=database, the default);
+// with no database set, the files in storage/cache are still emptied. Returns what was emptied, or throws.
+async function flushCache(o, ctx) {
+  const name = (process.env.CACHE_STORE || process.env.CACHE_DRIVER || 'database').toLowerCase();
+  const files = path.join(ctx.base, 'storage', 'cache');
+  const hasDb = Boolean(o.db || process.env.DATABASE_URL || require('./kreftjs-config.js').readConfig(ctx.base).db);
+  if (name === 'database' && !hasDb) { fs.rmSync(files, { recursive: true, force: true }); return 'storage/cache (no database set)'; }
+  let failed = null;
+  const flush = async () => { await require('./backend/cache.js').Cache.flush(); fs.rmSync(files, { recursive: true, force: true }); };
+  if (name === 'database') {
+    const before = process.exitCode;
+    await withApp(o, ctx, flush); // withDb prints its own error and sets exitCode
+    if (process.exitCode && process.exitCode !== before) failed = new Error('the database could not be reached');
+  } else {
+    require('./backend/index.js').installAlias();
+    require('./backend/app.js').boot(ctx.base);
+    await flush();
+  }
+  if (failed) throw failed;
+  return name === 'database' ? 'the cache table' : name === 'file' ? 'storage/cache' : name;
+}
 commands['cache:clear'] = async function (args) {
   const o = options(args), ctx = context(o);
-  await withApp(o, ctx, async () => {
-    await require('./backend/cache.js').Cache.flush();
-    fs.rmSync(path.join(ctx.base, 'storage', 'cache'), { recursive: true, force: true });
-    console.log(`  ${green('DONE')}  The cache is empty.`);
-  });
+  try { const what = await flushCache(o, ctx); console.log(`  ${green('DONE')}  The cache is empty (${what}).`); }
+  catch (e) { console.error(`  The cache was not cleared: ${e.message}`); process.exitCode = 1; }
+};
+// kreft view:clear: the pages the server drew and keeps (KREFT_SSR). They live in each running server's memory, so this
+// touches storage/framework/views-cleared and every server empties its page cache on its next request (within a second)
+const viewsSignal = (ctx) => path.join(ctx.base, 'storage', 'framework', 'views-cleared');
+function clearViews(ctx) {
+  const f = viewsSignal(ctx);
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, new Date().toISOString() + '\n');
+  return path.relative(ctx.project, f);
+}
+commands['view:clear'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  clearViews(ctx);
+  console.log(`  ${green('DONE')}  Server-drawn pages are cleared: running servers draw them again on the next visit.`);
+};
+// Laravel's config:clear, route:clear and event:clear: Kreft keeps none of these, so a deploy script written for Laravel still runs
+const NOT_CACHED = {
+  'config:clear': 'Kreft does not cache the config: it reads config/ and .env at every start.',
+  'route:clear': 'Kreft does not cache the routes: it reads routes/ at every start.',
+  'event:clear': 'Kreft does not cache the events: it finds app/Listeners at every start.',
+};
+for (const [name, says] of Object.entries(NOT_CACHED)) commands[name] = async function () { console.log(`  ${says} Nothing to clear.`); };
+// kreft optimize:clear: every cache at once, the way Laravel's does
+commands['optimize:clear'] = async function (args) {
+  const o = options(args), ctx = context(o);
+  const row = (what, result) => console.log(`  ${what.padEnd(28, '.')} ${result}`);
+  console.log(`\n  Clearing what Kreft keeps.\n`);
+  try { row('cache ', `${green('DONE')} ${dim(await flushCache(o, ctx))}`); }
+  catch (e) { row('cache ', `not cleared: ${e.message}`); process.exitCode = 1; }
+  clearViews(ctx);
+  row('views (server-drawn pages) ', green('DONE'));
+  row('config ', dim('nothing cached'));
+  row('routes ', dim('nothing cached'));
+  row('events ', dim('nothing cached'));
+  console.log(dim(`\n  Browsers: a new kreft build gives every changed file a new address (?v=…), so visitors get it at once.\n`));
 };
 commands['event:list'] = async function (args) {
   const o = options(args), ctx = context(o);
