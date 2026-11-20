@@ -150,8 +150,16 @@ editors/                  editor plugins for .kreft files, with Emmet: vscode (a
                           sublime, zed, jetbrains, vim. Install one with `kreft editor <name>`
 demo/                     the interactive demo
 docs/                     the manual (README.md) and its viewer (Docs.kreft)
-test/                     security regression tests: npm test
+test/                     the tests: npm test
 ```
+
+A fuller map for contributors is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Contributing
+
+Kreft is written to be read and improved by any JavaScript developer, with or without AI tools. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [code standards](CODE_STANDARDS.md). Issues and ideas are welcome in any
+language.
 
 ## Security
 
