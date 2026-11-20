@@ -23,10 +23,13 @@ Route.layout('guest').group(() => {
   Route.view('/confirm-password', 'pages/auth/ConfirmPassword.kreft').name('password.confirm').title('Confirm Password').middleware('auth')
 })
 
-// Error monitor and test suite (tests/)
-Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
-Route.prefix('/tests').name('tests.').group(() => {
-  Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')
-  Route.view('/about', 'tests/pages/About.kreft').name('about').title('About · Tests')
+// Error monitor and test suite (tests/): for you while developing. kreft dev shows them;
+// a built app leaves them out, so your visitors can never open them.
+Route.dev(() => {
+  Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
+  Route.prefix('/tests').name('tests.').group(() => {
+    Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')
+    Route.view('/about', 'tests/pages/About.kreft').name('about').title('About · Tests')
+  })
 })
 

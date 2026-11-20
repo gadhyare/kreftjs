@@ -262,6 +262,7 @@ export interface Route {
   /** set while an error page shows (an unknown address, or abort()) */
   readonly error: { status: number; message: string } | null
 }
+/** with no path and no name, { query } or { hash } stays on the current page: $router.replace({ query: { q } }) */
 export type RouteTarget = string | { path?: string; name?: string; params?: Record<string, any>; query?: Record<string, any>; hash?: string }
 export type Guard = (to: Route, from: Route) => boolean | void | RouteTarget | Promise<boolean | void | RouteTarget>
 export interface Router {
@@ -282,6 +283,8 @@ export interface Router {
   middleware(name: string, fn: RouteMiddleware): Router
   after(fn: (to: Route, from: Route) => void): Stop
   ready(): Promise<void>
+  /** is there a route with this name? router.has('tests.index') (Route.dev pages are missing from a built app) */
+  has(name: string): boolean
   install(app: App): void
 }
 /** routes/web.kreft: `Route` is there without an import */
@@ -322,6 +325,8 @@ export interface RouteFile {
   title(title: string): RouteGroup
   description(description: string): RouteGroup
   seo(options: SeoOptions | string): RouteGroup
+  /** pages for the developer only (the error monitor, tests/): kreft dev shows them, a built app leaves them out */
+  dev(fn: (route: RouteFile) => void): RouteFile
 }
 /** a middleware for routes: true (or nothing) goes on, false stays, an address goes there instead */
 export type RouteMiddleware = (to: Route, from: Route, ...args: string[]) => boolean | string | object | void | Promise<boolean | string | object | void>

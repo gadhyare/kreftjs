@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.81-beta
+
+- Fixed: `$router.replace({ query: { … } })`, `$router.push({ query })` and `<kreft-link :to="{ query }">` with no `path` and no `name` went to the home page `/`. They now stay on the current page and change only the query (or the hash), as in Vue Router, so a search box or a filter no longer has to pass `path: $route.path`.
+- Security: the error monitor and the `tests/` pages of a new app are only for the developer now. They sit inside the new `Route.dev(() => { … })` group, so `kreft dev` shows them and a built app leaves them out (visitors get a 404 for `/error-monitor` and `/tests`). The side menu hides their links with the new `$router.has(name)`. In an existing app, wrap those routes in `routes/web.kreft` in `Route.dev(() => { … })`.
+- Security: in production every page now carries a `Content-Security-Policy`. The default, `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`, breaks no app. Set `CONTENT_SECURITY_POLICY` in `.env` for a stricter one.
+- New: `kreft serve --share` and `kreft dev --share` open the app to phones and computers on the same Wi-Fi. The terminal lists this computer's network addresses and draws a QR code to scan. A production server lets those addresses through over `http://` (there is no certificate for them); the real domain is still sent to `https://`. The banner's Network line now shows the real address instead of `http://0.0.0.0`.
+- Fixed: an option `kreft dev` or `kreft serve` does not know (a typo, or one from a newer Kreft) was taken for the folder to serve ("Nothing to serve in …/--share"). It is now named as an unknown option and ignored.
+- Security: `kreft dev` and `kreft serve` started in folders that are not a site: the home folder (its hidden `.kreft` settings folder was taken for a `.kreft` page), any folder below a `kreftjs.config.json`, a project's `backend/` (`kreft dev backend`), or any folder when `DATABASE_URL` was set. Now only what is in the folder itself counts (an `index.html`, `.kreft` pages, its own `kreftjs.config.json`), or a project made by `kreft new`, or `--db` / `--api` / `--server` / `--backend`. A folder inside a project says which project to start instead. `--force` still serves any folder.
+- Release 0.0.81-beta.
+
 ## 0.0.80-beta
 
 - Every new app now opens with a top navigation bar on the first page and on every sign-in page: the project name, Home, a **Docs** link to https://kreftjs.com/docs, Log in / Sign up (or Dashboard when signed in), and a square sun/moon button that switches dark and light mode.

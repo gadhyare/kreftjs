@@ -64,11 +64,14 @@ const WEB = (todos) => `// Application Web Routes (this app was created without 
 // Home page
 Route.view('/', 'pages/Home.kreft').layout('none').name('home').title('Home')
 ${todos ? "Route.view('/todos', 'pages/Todos.kreft').name('todos').title('Todos')" : ''}
-// Error monitor and test suite (tests/)
-Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
-Route.prefix('/tests').name('tests.').group(() => {
-  Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')
-  Route.view('/about', 'tests/pages/About.kreft').name('about').title('About · Tests')
+// Error monitor and test suite (tests/): for you while developing. kreft dev shows them;
+// a built app leaves them out, so your visitors can never open them.
+Route.dev(() => {
+  Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor').title('Error Monitor')
+  Route.prefix('/tests').name('tests.').group(() => {
+    Route.view('/', 'tests/pages/Test.kreft').name('index').title('Test Suite')
+    Route.view('/about', 'tests/pages/About.kreft').name('about').title('About · Tests')
+  })
 })
 `;
 
@@ -81,8 +84,8 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\\/
     <nav>
       <kreft-link to="/" exact-class="here">Home</kreft-link>${todos ? `
       <kreft-link to="/todos" exact-class="here">Todos</kreft-link>` : ''}
-      <kreft-link to="/error-monitor" exact-class="here">Error monitor</kreft-link>
-      <kreft-link to="/tests" exact-class="here">Tests</kreft-link>
+      <kreft-link k-if="$router.has('error-monitor')" to="/error-monitor" exact-class="here">Error monitor</kreft-link>
+      <kreft-link k-if="$router.has('tests.index')" to="/tests" exact-class="here">Tests</kreft-link>
       <a href={docs + '/docs'} target="_blank" rel="noopener">Docs</a>
       <button type="button" class="theme" @click="theme.toggle()" aria-label="Toggle theme" title="Toggle theme">
         <span k-if="theme.dark">☀</span><span k-else>🌙</span>

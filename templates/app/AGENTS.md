@@ -69,5 +69,7 @@ In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.preve
 - Never put a secret or a database query in `frontend/`: it is public. Call the API with `api.get/post/put/delete('/api/…')`.
 - Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.
 - A desktop, phone or TV build (`electron:build`, `tauri:build`, `mobile:build`, `harmony:build`, or `kreft build --target …`) does not start in a web browser: it shows a page saying what it is for. That is intended; open it in its shell, or preview with `npm run dev -- --target electron` (runs under a notice). Only a web build runs in a browser.
+- A field that holds a link (website, map, social profile) is validated with `nullable|url`: it accepts only http(s) addresses, never `javascript:`.
+- Pages only for the developer (the error monitor, `tests/`) go inside `Route.dev(() => { … })` in `routes/web.kreft`: a built app leaves them out.
 - Change the database only with a new migration. Never delete `backend/database/*.db`, `backend/storage/` or `.env`.
 - The public manual is https://kreftjs.com/docs. It is not copied into the project; search the site for the chapter you need.

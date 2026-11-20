@@ -1,7 +1,7 @@
 // kreftjs.mjs: generated from kreftjs.js by bin/esm.js. Do not edit; edit kreftjs.js and run: node bin/esm.js
 if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 /*!
- * Kreft v0.0.80-beta — reactive by nature
+ * Kreft v0.0.81-beta — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -5685,6 +5685,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       title: (t) => pending().title(t),
       description: (d) => pending().description(d),
       seo: (s) => pending().seo(s),
+      // Route.dev(() => { … }): pages for the developer only, such as the error monitor and tests/.
+      // kreft dev shows them; a built app (kreft build) leaves them out, so visitors can never open them.
+      dev(fn) {
+        const isBuiltApp = Boolean(BUILD_TARGET);
+        if (!isBuiltApp) fn(Route);
+        return Route;
+      },
     };
     return { Route, list: top };
   }
@@ -5801,6 +5808,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           const rec = records.find((r) => r.name === to.name);
           if (!rec) { warn(`No route named "${to.name}".`); path = '/'; }
           else path = rec.path.replace(/:(\w+)\??/g, (_, k) => encodeURIComponent((to.params || {})[k] == null ? '' : (to.params || {})[k])).replace(/\/+$/, '') || '/';
+        } else if (to.path == null) {
+          path = route.path || '/'; // { query } or { hash } alone keeps the current page, as in Vue Router
         } else {
           path = to.path || '/';
         }
@@ -5928,6 +5937,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       middleware(name, fn) { middlewares[name] = fn; return router; },
       after: (fn) => { afterHooks.push(fn); return () => afterHooks.splice(afterHooks.indexOf(fn), 1); },
       ready: () => ready,
+      // router.has('tests.index'): is there a route with this name? (A Route.dev page is missing from a built app.)
+      has: (name) => records.some((r) => r.name === name),
       routes: records,
       __levels: levels,
       __layout: layout,
@@ -6381,7 +6392,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     stores, storeLog, busLog,
   };
 
-  const VERSION = '0.0.80-beta';
+  const VERSION = '0.0.81-beta';
   const Kreftjs = {
     version: VERSION,
     // PUBLIC_ values from .env (kreft dev and kreft build put them here); never secrets

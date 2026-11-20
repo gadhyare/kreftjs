@@ -129,6 +129,15 @@ function renderBox(lines, { title = '', width = 64, borderColor = c.cyan } = {})
   return [topBorder, ...renderedLines, bottomBorder].join('\n');
 }
 
+// The address other devices use. A server listening on every network card (0.0.0.0 or ::) is shown with this
+// computer's real network address, since http://0.0.0.0 does not open on a phone.
+function networkUrl(host, port, start) {
+  if (host === '127.0.0.1' || host === 'localhost' || host === '::1') return null;
+  const listensEverywhere = host === '0.0.0.0' || host === '::';
+  const address = listensEverywhere ? require('./share.js').lanAddresses()[0] : host;
+  return address ? `http://${address}:${port}/${start}` : null;
+}
+
 // Awesome dev server banner
 function renderDevBanner({
   version = require('../package.json').version,
@@ -146,7 +155,7 @@ function renderDevBanner({
   readyMs = null,
 } = {}) {
   const localUrl = `http://localhost:${port}/${start}`;
-  const netUrl = host !== '127.0.0.1' && host !== 'localhost' ? `http://${host}:${port}/${start}` : null;
+  const netUrl = networkUrl(host, port, start);
 
   const lines = [
     `  ${c.bold(c.white('KREFT'))} ${c.dim('v' + version)}  ${production ? badge('PRODUCTION', c.bgGreen, c.black) : badge('DEV SERVER', c.bgCyan, c.black)}${readyMs != null ? '  ' + c.dim('⚡ Ready in ' + readyMs + 'ms') : ''}`,

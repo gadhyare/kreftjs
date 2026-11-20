@@ -101,7 +101,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.80-beta
+kreft --version     # for example 0.0.81-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -1007,7 +1007,14 @@ Route.prefix('/account').name('account.').middleware('auth').group(() => {
 
 Route.redirect('/home', '/')
 Route.fallback('pages/NotFound.kreft')
+
+// pages for you while developing: kreft dev shows them, a built app leaves them out
+Route.dev(() => {
+  Route.view('/error-monitor', 'pages/ErrorMonitor.kreft').name('error-monitor')
+})
 ```
+
+A new app puts its error monitor and `tests/` pages inside `Route.dev`, so visitors to the built app get a 404 for them. `$router.has('error-monitor')` says whether a route with that name exists. Use it to hide a link to a dev-only page: `<kreft-link k-if="$router.has('error-monitor')" to="/error-monitor">`.
 
 | On a route | What it does |
 |---|---|
@@ -2104,7 +2111,7 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `kreft new my-app` | Makes a project (`--js`, `--ts`, `--db sqlite`, `--ui tailwind`, `--no-auth`, `--mobile` for iOS and Android, `--electron` or `--tauri` for a desktop app, `--harmony` for HarmonyOS, `--vite`, `--redis`). |
 | `kreft dev` | Development server with hot reload (`--port`, `--host`, `--db`, `--api`, `--server`, `--backend`, `--seed`, `--no-hot`, `--gc`). |
 | `kreft build` | Compiles the app into plain files in `dist/` (`--out`, `--base`, `--prerender`). |
-| `kreft serve [dist]` | Runs a built app for real users. Answers everyone, serves only the tables you list. |
+| `kreft serve [dist]` | Runs a built app for real users. Answers everyone, serves only the tables you list. `--share`: phones on this Wi-Fi too, with a QR code. |
 | `kreft update` | Updates npm packages and refreshes `kreftjs.js` (`--core`, `--npm`, `--latest`, `--check`). |
 | `kreft add <package>` | A safer `npm install`. See [Packages](#packages). |
 | `kreft about`, `kreft env`, `kreft log`, `kreft tinker` | Versions and folders, environment, logs, a console with your models (`await User.count()`). |
@@ -2142,7 +2149,19 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 ### Development server safety
 
 - `kreft dev` answers only this computer (`127.0.0.1`) and only requests whose `Host` is a local name (`localhost`, `127.0.0.1`, `::1`, `*.localhost`). This stops DNS-rebinding attacks, where a web page tries to reach your dev server through its own domain name.
-- To reach it through a tunnel or another name, set `KREFT_ALLOWED_HOSTS=my-tunnel.example`. To share it on your network, use `--host 0.0.0.0`.
+- To reach it through a tunnel or another name, set `KREFT_ALLOWED_HOSTS=my-tunnel.example`. To share it on your network, use `--share` (below).
+
+### Open the app on a phone (same Wi-Fi)
+
+`kreft dev --share` and `kreft serve --share` open the app to the phones, tablets and computers on the same network. The terminal lists this computer's network addresses (like `http://192.168.1.20:8000/`) and draws a QR code of the first one: point the phone's camera at it.
+
+```bash
+kreft serve --share
+```
+
+- With `kreft serve`, a production server sends plain `http://` visitors to `https://`. A phone on the same Wi-Fi has no certificate for this computer's address, so `--share` lets requests to those addresses through over `http://`. A request to your real domain is still sent to `https://`.
+- Signing in needs `https://` in production (the login cookie is `Secure`), so on these addresses visitors see the pages but cannot log in. To try logins on a phone, use `kreft dev --share`.
+- If the phone cannot open it, allow Node.js through this computer's firewall. Anyone on the network can open the app while the server runs: stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd> when you are done.
 - Requests that change data in `--api` or `--db` mode are refused when they come from another web site (a browser `Origin` that is not local).
 - **Moving or deleting the project folder.** The operating system cannot refuse a delete, so the server says so after it happens: if the project folder is deleted or moved to the Trash while `kreft dev` or `kreft serve` runs, it stops at once with a message. Any `kreftjs` command started from a deleted folder or one in the Trash refuses to run. Stop the server with <kbd>Ctrl</kbd>+<kbd>C</kbd> before you move or delete a project.
 
@@ -2393,7 +2412,7 @@ Then upload what is *inside* `dist/kreftjs-com` (not the folder itself, and incl
 
 ```bash
 npm test                       # the regression tests must pass
-npm version 0.0.80-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
+npm version 0.0.81-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
 npm pack --dry-run             # review the package contents
 npm publish --tag beta --access public  # runs tests first; needs npm authentication
 npm run build                  # then upload dist/kreftjs-com as above
@@ -2407,7 +2426,7 @@ Check that people get it with `npm view kreftjs version` and a fresh `npm instal
 npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
 npm install -g kreftjs@mobile-test                  # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.0.80-beta beta           # when it is good: the tag everyone uses moves
+npm dist-tag add kreftjs@0.0.81-beta beta           # when it is good: the tag everyone uses moves
 ```
 
 `package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
@@ -4506,6 +4525,8 @@ cleanHtml(userHtml)                          // keep a small set of tags and att
 - Accounts lock after repeated wrong passwords or two-factor codes, whatever the address. See [Authentication](#authentication).
 - Request bodies are limited (`MAX_BODY_KB`), and JSON bodies cannot carry `__proto__` or `constructor` keys.
 - Every API answer carries `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`; in production also `Strict-Transport-Security`.
+- In production every page carries `X-Frame-Options`, `Referrer-Policy`, `Strict-Transport-Security` and a `Content-Security-Policy`. The default policy is `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`. It breaks no app: it stops other sites framing the page, a planted `<base>` tag, and plugins. For a stricter one (which scripts, styles and images may load), write the whole policy in `CONTENT_SECURITY_POLICY` in `.env`.
+- The `url` validation rule accepts only `http://` and `https://` addresses, so `javascript:` and `data:` links are refused. Give every field that holds a link (a website, a map, social profiles) `nullable|url`, not just `string`.
 
 #### Plain HTTP
 

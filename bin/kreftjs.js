@@ -20,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 
 const pkg = require('../package.json');
+const lanShare = require('./share.js'); // kreft dev --share / kreft serve --share
 
 // Auto-enable V8 exposed GC if --gc is requested or AUTO_GC=1
 if (require.main === module && (process.argv.includes('--gc') || process.env.AUTO_GC === '1') && typeof global.gc !== 'function') {
@@ -140,6 +141,7 @@ function help() {
         --port <number>     Port to use (default: 8000, or the next free one)
         --target <shell>    Preview an app made for electron, tauri, mobile, harmony or tv: it runs here under a notice
         --host <address>    Who may open it (default: 127.0.0.1, only this computer; 0.0.0.0: your network)
+        --share             Open it on phones and computers on this Wi-Fi: prints the addresses and a QR code
         --api <file.json>   Serve a REST API from a JSON file at /api (GET, POST, PUT, PATCH, DELETE)
         --delay <ms>        Wait this long before each API answer, to see loading states
         --no-save           Keep API changes in memory only (by default they are written to the file)
@@ -154,6 +156,7 @@ function help() {
                               postgres://user:pass@localhost:5432/shop  (kreft add pg)
     kreft serve [folder]    Run a built app for real users (folder: dist). Same --port and --db;
                             only the tables listed in kreftjs.config.json are served
+                            --share: for phones and computers on this Wi-Fi too (addresses and a QR code)
                             Checks .env first (APP_KEY, APP_URL, DATABASE_URL and its driver) and stops
                             with every problem listed; GET /up answers { status, version, database }
     kreft deploy:check [folder]  What the server needs (settings, database driver, Node.js, storage),
@@ -744,6 +747,24 @@ function installVscode() {
 }
 
 /* ------------------------------------------------------------------ kreft dev */
+
+// The Content-Security-Policy of a page in production.
+// The default stops what no app needs, so it breaks nothing: other sites framing the page,
+// a planted <base> tag that moves every link, and plugins (<object>, <embed>).
+// For a stricter policy (which scripts, styles and images may load), set CONTENT_SECURITY_POLICY in .env.
+// (A function, not a constant: the commands at the top of this file start before a constant down here exists.)
+function contentSecurityPolicy() {
+  const basePolicy = "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
+  const fromEnv = String(process.env.CONTENT_SECURITY_POLICY || '').trim();
+  return fromEnv || basePolicy;
+}
+
+// `kreft serve --shar` or an option from a newer Kreft: a clear note instead of "Nothing to serve in …/--shar"
+function warnUnknownOption(option, command) {
+  console.log(`  ${option} is not an option of kreft ${command} in Kreft ${pkg.version}, so it is ignored.`);
+  console.log(`  See the options with: kreft help. A newer Kreft may have it: npm install -g kreftjs@beta\n`);
+}
+
 async function devServer(args, { production = false } = {}) {
   const startedAt = Date.now();
   const isProd = Boolean(production || process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production');
@@ -752,6 +773,7 @@ async function devServer(args, { production = false } = {}) {
   // kreft serve answers everyone (HOST in the environment can narrow it).
   let host = production ? process.env.HOST || '0.0.0.0' : '127.0.0.1';
   let portGiven = false, hostGiven = false;
+  let share = false; // --share: phones and computers on this network may open it (bin/share.js)
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port' || args[i] === '-p') { port = Number(args[++i]) || port; portGiven = true; }
     else if (args[i] === '--api') apiFile = args[++i];
@@ -765,9 +787,12 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i] === '--seed') seedNew = true;
     else if (args[i] === '--force') force = true;
     else if (args[i] === '--host') { host = args[++i]; hostGiven = true; }
+    else if (args[i] === '--share') { host = '0.0.0.0'; hostGiven = true; share = true; }
     // preview an app made for a shell: kreft dev --target electron (electron:dev, tauri:dev and mobile:dev say it themselves)
     else if (args[i] === '--target') process.env.KREFT_TARGET = String(args[++i] || '').toLowerCase();
     else if (/^\d+$/.test(args[i])) { port = Number(args[i]); portGiven = true; }
+    // an option this version does not know is not a folder name: say so and go on without it
+    else if (args[i].startsWith('-')) warnUnknownOption(args[i], production ? 'serve' : 'dev');
     else folder = args[i];
   }
   // frontend/ and backend/ (new projects): only frontend/ is served, backend/ can't be reached from a browser
@@ -789,20 +814,26 @@ async function devServer(args, { production = false } = {}) {
 
   // ----- a database: its tables become /api/<table>
   const config = readConfig(root);
+  const dbGiven = Boolean(dbUrl); // --db on the command line (not a DATABASE_URL found in some .env)
   dbUrl = dbUrl || process.env.DATABASE_URL || config.db || null;
   // the backend: routes/api.js, app/, database/ (in the project, or --backend <folder>)
   const backendDir = backendFolder || (lay.split ? lay.backend : envDir);
   const apiRoutesFile = require('./backend/typescript.js').findFile(path.join(backendDir, 'routes', 'api')); // api.js or api.ts
   const hasBackend = Boolean(apiRoutesFile);
-  // Not a Kreft project and nothing to show: do not start a server on whatever folder this happens to be (an empty
-  // one, or your home folder). --force serves it anyway.
-  if (!force && !dbUrl && !apiFile && !serverFolder && !hasBackend && !lay.split) {
-    const names = (() => { try { return fs.readdirSync(root); } catch (_) { return []; } })();
-    const isSite = names.includes('index.html') || names.some((n) => /\.kreft$/.test(n)) || fs.existsSync(path.join(root, 'demo', 'index.html')) || fs.existsSync(path.join(config.dir || root, 'kreftjs.config.json'));
-    if (!isSite) {
-      console.error(`  ${path.resolve(root)} is not a Kreft project: there is no index.html, no frontend/ folder and no .kreft pages.\n\n  Make one:                  kreft new my-app   (then: cd my-app, kreft dev)\n  Or go into your project:   cd path/to/your-app\n  To serve this folder anyway: kreft ${production ? 'serve' : 'dev'} ${folder === '.' ? '' : folder + ' '}--force`);
-      process.exit(1);
-    }
+  // Not a Kreft project: do not start a server on whatever folder this happens to be (an empty one, your home folder,
+  // a system folder, or a folder inside a project). bin/project-check.js says what counts; --force serves it anyway.
+  const projectCheck = require('./project-check.js');
+  const servable = force || projectCheck.canServe({
+    root,
+    isProject: lay.split && path.resolve(root) === path.resolve(lay.frontend), // the project's frontend/, not its backend/
+    configDir: config.file ? config.dir : null, // only where a kreftjs.config.json was really found
+    backendDir: lay.split ? null : backendDir, // an older project keeps routes/api.js in the served folder; a new one never does
+    hasBackend,
+    explicit: dbGiven || Boolean(apiFile || serverFolder || backendFolder),
+  });
+  if (!servable) {
+    console.error(projectCheck.notAProjectMessage({ root, command: production ? 'serve' : 'dev', folderArg: folder === '.' ? '' : folder }));
+    process.exit(1);
   }
   // kreftjs serve: the backend must not sit inside the folder that is served, or its files could be downloaded
   if (production && hasBackend && (backendDir === root || backendDir.startsWith(root + path.sep))) {
@@ -900,7 +931,12 @@ async function devServer(args, { production = false } = {}) {
   };
   const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch (_) { return false; } };
 
-  const prodHeaders = isProd ? { 'Referrer-Policy': 'same-origin', 'X-Frame-Options': 'SAMEORIGIN', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload' } : {};
+  const prodHeaders = isProd ? {
+    'Referrer-Policy': 'same-origin',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+    'Content-Security-Policy': contentSecurityPolicy(),
+  } : {};
   function send(res, file, opts = {}) { // opts.seo: tags for <head> (pages from seo.js), opts.status: 404 for a page that does not exist
     // a TypeScript module for the browser: its JavaScript (kreft build writes it as .js)
     if (!production && /\.(m|c)?ts$/i.test(file) && !file.endsWith('.d.ts')) {
@@ -1271,7 +1307,9 @@ async function devServer(args, { production = false } = {}) {
           warnedProxy = true;
           console.log(`  X-Forwarded-Proto: https came from ${(req.socket && req.socket.remoteAddress) || 'an unknown address'}, which is not a trusted proxy, so the request is treated as plain HTTP.\n  Behind a proxy that ends TLS, put its address in TRUSTED_PROXIES (.env), or * for any.`);
         }
-        const isPlainHttp = !ssr.isInternal(req) && (believed ? believed === 'http' : (!isEncrypted && forceHttps));
+        // --share: a phone on this Wi-Fi opens the computer's network address, for which there is no certificate
+        const isSharedOnLan = share && lanShare.isLanRequest(req, lanShare.lanAddresses());
+        const isPlainHttp = !ssr.isInternal(req) && !isSharedOnLan && (believed ? believed === 'http' : (!isEncrypted && forceHttps));
         if (isPlainHttp) {
           const target = require('./backend/http.js').httpsRedirectTarget(req);
           if (!target) { res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Bad request'); }
@@ -1419,6 +1457,7 @@ async function devServer(args, { production = false } = {}) {
       production: isProd,
       readyMs: Date.now() - startedAt,
     }));
+    if (share) console.log(lanShare.shareMessage({ port: p, start, production: isProd }));
   });
 }
 

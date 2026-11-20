@@ -247,6 +247,8 @@ test('server (kreftjs serve, behind an HTTPS proxy): crawlers get the drawn page
     assert.match(one.body, /<h1>About<\/h1>/);
     assert.match(String(one.headers['x-frame-options']), /SAMEORIGIN/);
     assert.match(String(one.headers['strict-transport-security']), /max-age/);
+    // a page in production has a Content-Security-Policy that breaks no app (CONTENT_SECURITY_POLICY in .env makes it stricter)
+    assert.equal(one.headers['content-security-policy'], "frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
 
     // more crawlers than pages drawn at the same time: they wait for their turn, none gets the empty page
     const many = await Promise.all(['/about', '/plain', '/about', '/', '/plain', '/about'].map((u) => get(u, BOT)));

@@ -46,6 +46,9 @@ APP_DEBUG=true
 # FORCE_HTTPS=true
 # The login cookie is Secure in production and on an https:// APP_URL by itself. Do not set this to false in production:
 # SESSION_SECURE_COOKIE=true
+# Pages in production are sent with Content-Security-Policy: frame-ancestors 'self'; base-uri 'self'; object-src 'none'
+# (it breaks nothing). For a stricter policy, write the whole of it here, for example:
+# CONTENT_SECURITY_POLICY=default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'; base-uri 'self'; object-src 'none'
 
 # Security & Sessions
 # A login token nobody used for this many days stops working

@@ -38,6 +38,9 @@ state navGroups = [
   ] },
 ]
 
+// a built app has no Route.dev pages (the error monitor, the tests), so it shows no links to them
+action linkWorks(link) { return !link.to || $router.has(link.to) }
+derive shownGroups = navGroups.map((group) => ({ ...group, links: group.links.filter(linkWorks) })).filter((group) => group.links.length > 0)
 derive user = $store.auth.user || {}
 derive initials = (user.name || 'Admin').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('')
 
@@ -124,7 +127,7 @@ action extendSession() {
       </div>
 
       <nav class="sidebar-nav">
-        {for group in navGroups}
+        {for group in shownGroups}
           <div class="nav-group">
             <p class="group-heading">{group.label}</p>
             <ul class="nav-list">
