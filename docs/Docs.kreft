@@ -17,6 +17,9 @@ state searchOpen = false
 state query = ''
 state picked = 0
 state article = null
+state body = null      // the article's text, drawn a few chapters at a time (see paint below)
+// a page drawn on the server or at build time gets the whole section at once, for search engines
+state drawing = typeof window !== 'undefined' && !!(window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)
 state searchInput = null
 
 // Load and read the manual
@@ -44,9 +47,9 @@ derive parts = sectionGroups(section, doc.data).map((g) => ({ id: g.title, title
 derive chapters = parts.flatMap((g) => g.items)
 derive byId = new Map((doc.data ? doc.data.toc : []).map((t) => [t.id, t]))
 // the page of the open section: its chapters only (and, in Web, the parts they belong to)
-derive sectionHtml = (() => {
-    if (!doc.data || !section) return ''
-    if (!doc.data.chunks) return doc.data.html // an older markdown.js (a cached copy): the whole manual rather than nothing
+derive sectionPieces = (() => {
+    if (!doc.data || !section) return []
+    if (!doc.data.chunks) return [doc.data.html] // an older markdown.js (a cached copy): the whole manual rather than nothing
     const pieces = new Map(doc.data.chunks.map((c) => [c.kind + ':' + c.id, c]))
     const out = []
     if (!section.groups) {
@@ -58,8 +61,9 @@ derive sectionHtml = (() => {
     } else {
       for (const c of chapters) { const piece = pieces.get('chapter:' + c.id); if (piece) out.push(piece.html) }
     }
-    return out.join('\n')
+    return out
   })()
+derive sectionHtml = sectionPieces.join('\n')
 // the chapter an id is in (a chapter, a section of it, or any heading deeper down)
 function chapterOf(id) {
   const t = byId.get(id)
@@ -136,8 +140,46 @@ function target(id) {
   return article && article.querySelector('[id="' + id.replace(/["\\]/g, '\\$&') + '"]')
 }
 
+// Draw the section into the article: the first chapters at once, the rest a few at a time while the browser is idle.
+// A section is up to 45 chapters (a quarter of a megabyte of HTML); drawn in one go it held the page for a long moment
+// right after it opened. A link to a chapter further down (#id), a jump from the menu or search, and the server
+// drawing get every chapter at once.
+let painting = 0, rest = []
+const idle = (f) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(f, { timeout: 300 }) : setTimeout(f, 16))
+function paint() {
+  const el = body, pieces = sectionPieces
+  if (!el || el.__painted === pieces) return
+  el.__painted = pieces
+  const run = ++painting
+  const first = []
+  let size = 0, i = 0
+  const all = !!(wanted || window.location.hash.length > 1)
+  while (i < pieces.length && (all || size < 30000)) { size += pieces[i].length; first.push(pieces[i++]) }
+  el.innerHTML = Kreftjs.cleanHtml(first.join('\n'))
+  rest = pieces.slice(i)
+  const step = () => {
+    if (run !== painting || !el.isConnected) return
+    const until = performance.now() + 12
+    while (rest.length && performance.now() < until) el.insertAdjacentHTML('beforeend', '\n' + Kreftjs.cleanHtml(rest.shift()))
+    if (rest.length) idle(step)
+    else syncScroll()
+  }
+  if (rest.length) idle(step)
+}
+// the chapters not drawn yet, now (before a jump to one of them)
+function paintAll() {
+  if (!rest.length || !body) return
+  painting++
+  body.insertAdjacentHTML('beforeend', '\n' + Kreftjs.cleanHtml(rest.join('\n')))
+  rest = []
+}
+// once the view has drawn the article (the element may be new), and before the browser shows a frame: an empty
+// article for one frame would let its Previous / Next links show up and then be pushed down (a layout shift)
+watch sectionPieces { queueMicrotask(paint) }
+
 // Go to a chapter or section. One that is in another section opens that section at it.
 action go(id, instant) {
+  if (!target(id)) paintAll()
   const el = target(id)
   if (!el) {
     const sec = sectionFor(id)
@@ -278,6 +320,7 @@ action openOldLink() {
 watch doc.data { openOldLink() }
 
 on ready {
+  paint()
   openOldLink()
   let frame = 0
   const onScroll = () => {
@@ -471,7 +514,7 @@ on ready {
               </div>
             {/for}
           </nav>
-          <div class="dv-side-other">
+          <div class="dv-side-other" k-if="doc.data">
             <p class="dv-part-title">Other sections</p>
             {for s in sections key s.id}
               <kreft-link k-if="s.id !== sectionId" to={'/docs/' + s.id}><span class="dv-icon"><SectionIcon name={s.id} size="16"></SectionIcon></span>{s.title}<em k-if="s.soon">Soon</em></kreft-link>
@@ -504,7 +547,8 @@ on ready {
               <p class="callout-title">Could not load the documentation</p>
               <p>{doc.error.message}</p>
             </aside>
-            <div k-else class="dv-body" k-html="sectionHtml"></div>
+            <div k-elif="drawing" class="dv-body" k-html="sectionHtml"></div>
+            <div k-else class="dv-body" k-ref="body"></div>
 
             <footer class="dv-pager" k-if="doc.data">
               <a k-if="prevChapter" href={'#' + prevChapter.id} class="prev" @click.prevent="go(prevChapter.id)">
@@ -534,7 +578,7 @@ on ready {
               {/for}
             </ul>
             <p k-else class="dv-toc-empty">No sections in this chapter.</p>
-            <div class="dv-toc-tools">
+            <div class="dv-toc-tools" k-if="doc.data">
               <button type="button" @click="copyLink">{copied ? 'Link copied' : 'Copy link to this section'}</button>
               <button type="button" @click="goTop">Back to top</button>
             </div>
@@ -592,6 +636,9 @@ on ready {
   color: var(--dv-text);
   font-family: var(--font, system-ui, sans-serif);
   position: relative;
+  /* at least one screen tall: when the app takes the page over, the manual is read again (the short skeleton shows
+     meanwhile), and the footer below must stay under the fold instead of jumping up and down (a layout shift) */
+  min-height: 100vh;
 }
 .dv *, .dv *::before, .dv *::after { box-sizing: border-box; border-radius: 0; }
 .dv a, .dv button, .dv input { outline-color: var(--dv-accent); }

@@ -59,6 +59,9 @@ main {
   margin: 0 auto;
   padding: 0 var(--container-pad) 56px;
   box-sizing: border-box;
+  /* a screen tall even while the page inside is still loading (when the app takes a prerendered page over), so the
+     footer never shows up at the top for a moment and then jumps away (a layout shift) */
+  min-height: 100vh;
 }
 /* Small-screen index, opened from the side by the bar button. */
 .drawer-backdrop { display: none; }
