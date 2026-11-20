@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.82-beta
+
+- Fewer tokens for AI agents:
+  - `kreft map --json` is about 40% smaller: one line of text per entry (`GET /api/posts PostController@index mw=auth L12`), file paths from `frontend/` or `backend/`, API routes grouped by their route file. In a 58-page app with 148 API routes it went from 14,500 tokens to 8,500. Page titles and API route names are left out; `kreft map --json=full` gives the old map, an object per entry, for scripts.
+  - `kreft map api` (or `pages`, `components`, `layouts`, `errors`, `actions`, `models`, `tables`, `settings`, `commands`, several at once) gives only those parts: the API alone is 2,800 tokens. A folder named like a part is `./api`.
+  - A `.ignore` file leaves Kreft's own files (`frontend/kreftjs.js`, `frontend/kreftjs.d.ts`, `backend/server.d.ts`, about 115,000 tokens) out of searches. ripgrep and the AI agents that search with it read it; the browser, the build and git do not. In a real app a search for `route` gave 8,000 tokens of results, 6,000 of them from `kreftjs.js`. `kreft new` writes it; `kreft update` adds it to older apps, keeping lines already there.
+  - `kreft update` keeps its backups in `.kreft/backup/` instead of `frontend/kreftjs.js.bak` (another 80,000 tokens in every search, and a file the browser could be sent). A `.bak` left by an older update is moved there as `.older`.
+  - New apps' AGENTS.md says how to ask for one part of the map, and that `kreftjs.js` is the framework.
+
 ## 0.0.81-beta
 
 - Fixed: `$router.replace({ query: { … } })`, `$router.push({ query })` and `<kreft-link :to="{ query }">` with no `path` and no `name` went to the home page `/`. They now stay on the current page and change only the query (or the hash), as in Vue Router, so a search box or a filter no longer has to pass `path: $route.path`.

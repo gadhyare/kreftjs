@@ -4,7 +4,8 @@ A Kreft app (npm package `kreftjs`): pages are `.kreft` files in a small languag
 
 ## Work like this
 
-- Start with `npx kreft map --json`: every page, component, API route, model and table in one line. Read it instead of opening files one by one.
+- Start with `npx kreft map --json`: every page, component, API route (`L12` is its line in the route file), model and table, one line each. Read it instead of opening files one by one. For one part only: `npx kreft map --json api` (or `pages`, `components`, `models`, `tables`).
+- `frontend/kreftjs.js` and the `.d.ts` files are Kreft itself: `.ignore` leaves them out of searches. Open them only to look up how Kreft does something.
 - To check your work, run `npm run build`: it stops on a mistake, and prints a `⚠ file:line` for each expression that would fail in the browser. Fix them all before you stop. (`npx kreft check --json` runs the same checks without building.)
 - `npm run dev` serves http://localhost:8000. Generators: `npx kreft make:model Post --all`, `make:page`, `make:controller`, `make:migration` (`npx kreft help`).
 

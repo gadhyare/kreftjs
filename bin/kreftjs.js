@@ -166,6 +166,7 @@ function help() {
                             (--json: the same for AI agents and editors; exit code 1 on a problem)
     kreft map [folder]      The whole project in one answer: pages, components, API routes, server actions,
                             models, tables and columns, settings (names only). --json: compact, for AI agents
+                            (--json=full: an object per entry). kreft map api tables: only those parts
 
   Bundler & Dev Server (Vite.js):
     kreft vite              Start Vite dev server and proxy backend API (alias: kreft vite:dev)
@@ -346,6 +347,8 @@ async function createProject(args) {
   fs.copyFileSync(path.join(__dirname, '..', 'kreftjs.js'), path.join(front, 'kreftjs.js'));
   fs.copyFileSync(path.join(__dirname, '..', 'kreftjs.d.ts'), path.join(front, 'kreftjs.d.ts')); // editor hints
   fs.copyFileSync(path.join(__dirname, '..', 'server.d.ts'), path.join(target, 'backend', 'server.d.ts')); // hints for require('kreftjs/server')
+  // Kreft's own files out of searches, so an AI agent's search finds the app's code (bin/agent-ignore.js)
+  require('./agent-ignore.js').ensureIgnore(target, [path.join(front, 'kreftjs.js'), path.join(front, 'kreftjs.d.ts'), path.join(target, 'backend', 'server.d.ts')]);
 
   const projectName = path.basename(target).toLowerCase().replace(/[^a-z0-9-]+/g, '-');
   // A Node.js host that builds the project itself (Hostinger "Node.js app", Vercel-like importers) runs npm install,

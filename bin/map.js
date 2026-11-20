@@ -5,8 +5,13 @@
  *
  *   kreft map              a short summary for people
  *   kreft map --json       compact JSON for agents: pages, components, layouts, API routes, server actions, models,
- *                          tables and their columns, settings (names only), commands
- *   kreft map [folder]     another project than the current one
+ *                          tables and their columns, settings (names only), commands. One line of text per entry
+ *                          ("GET /api/posts PostController@index mw=auth at=routes/api.js:12"), file paths from the
+ *                          frontend/ or backend/ folder: about half the tokens of the same map as objects
+ *   kreft map --json=full  the same map with an object per entry and full paths (for scripts)
+ *   kreft map api tables   only those parts (pages, components, layouts, errors, api, actions, models, tables,
+ *                          settings, commands): an agent changing a page needs no table of the database
+ *   kreft map [folder]     another project than the current one (./api for a folder named like a part)
  *
  * Nothing of the project is run: route files, models and migrations are read as text (a map of a repository someone else
  * wrote must not run their code), and .env is never read: only the names in .env.example.
@@ -306,9 +311,53 @@ function build(project) {
   return map;
 }
 
+/* ---------------- compact: one line of text per entry, for agents ---------------- */
+
+// the parts of the map, as `kreft map <part>` names them
+const PARTS = { pages: ['pages'], components: ['components'], layouts: ['layouts'], errors: ['errorPages'], api: ['api'], actions: ['actions'], models: ['models'], tables: ['tables'], settings: ['settings'], commands: ['commands'] };
+
+// "GET /api/posts PostController@index mw=auth L12": the words first, then key=value. Paths start from frontend/ or
+// backend/ (named once at the top of the map); API routes are grouped by their route file, with the line (L12).
+// Left out (they are in --json=full and in the files): page titles, API route names.
+function compact(m) {
+  const under = (dir) => (f) => (f && dir && dir !== '.' && f.startsWith(dir + '/') ? f.slice(dir.length + 1) : f);
+  const front = under(m.frontend), back = under(m.backend);
+  const kv = (k, v) => (v == null || v === '' || (Array.isArray(v) && !v.length) ? '' : `${k}=${[].concat(v).join(',')}`);
+  const line = (...parts) => parts.filter(Boolean).join(' ');
+  const out = { kreft: m.kreft, frontend: m.frontend, backend: m.backend };
+  if (m.pages) out.pages = m.pages.map((p) => line(p.path, p.redirect ? '-> ' + p.redirect : front(p.file), kv('name', p.name), kv('layout', p.layout), kv('mw', p.middleware)));
+  if (m.components) out.components = m.components.map((c) => line(front(c.file), kv('props', c.props), kv('events', c.events)));
+  if (m.layouts) out.layouts = m.layouts.map(front);
+  if (m.errorPages) out.errorPages = m.errorPages.map(front);
+  if (m.api) {
+    out.api = {};
+    for (const r of m.api) {
+      const [file, ln] = String(back(r.at) || '').split(':');
+      (out.api[file] || (out.api[file] = [])).push(line(r.method, r.path, r.handler, kv('only', r.actions), kv('mw', r.middleware), ln ? 'L' + ln : ''));
+    }
+  }
+  if (m.actions) out.actions = m.actions;
+  if (m.models) out.models = m.models.map((x) => line(x.name, x.table, x.file === `${m.backend}/app/Models/${x.name}.js` ? '' : kv('file', back(x.file)), kv('fill', x.fillable)));
+  if (m.tables) out.tables = Object.fromEntries(Object.entries(m.tables).map(([t, cols]) => [t, cols.join(',')]));
+  if (m.settings) out.settings = m.settings.join(',');
+  if (m.commands) out.commands = m.commands;
+  return out;
+}
+
+// keep only the parts asked for (and where the project's folders are)
+function only(m, parts) {
+  if (!parts.length) return m;
+  const keep = new Set(['kreft', 'frontend', 'backend', ...parts.flatMap((p) => PARTS[p])]);
+  return Object.fromEntries(Object.entries(m).filter(([k]) => keep.has(k)));
+}
+
 function map(args = []) {
-  const json = args.includes('--json');
-  const project = path.resolve(args.find((a) => !a.startsWith('-')) || '.');
+  const jsonArg = args.find((a) => a === '--json' || a.startsWith('--json='));
+  const json = !!jsonArg;
+  const full = jsonArg === '--json=full';
+  const words = args.filter((a) => !a.startsWith('-'));
+  const parts = words.filter((w) => PARTS[w]);
+  const project = path.resolve(words.find((w) => !PARTS[w]) || '.');
   const lay = require('./layout.js').layout(project);
   if (!fs.existsSync(path.join(lay.frontend, 'index.html'))) {
     const msg = `No Kreft app in ${project}: kreft map needs a folder with index.html (or frontend/index.html).`;
@@ -316,21 +365,23 @@ function map(args = []) {
     process.exitCode = 1;
     return null;
   }
-  const m = build(project);
-  if (json) { console.log(JSON.stringify(m)); return m; }
+  const all = build(project);
+  if (json) { const out = only(full ? all : compact(all), parts); console.log(JSON.stringify(out)); return out; }
+  const m = only(all, parts);
   const { bold, dim } = require('./terminal.js');
   const line = (label, items) => console.log(`  ${bold(label.padEnd(12))}${items}`);
   console.log(`\n  ${bold('Kreft map')} ${dim('— ' + project)}\n`);
-  line('Pages', m.pages.length ? '\n' + m.pages.map((p) => `    ${p.path.padEnd(28)} ${p.redirect ? '→ ' + p.redirect : p.file}${p.middleware ? dim('  [' + p.middleware.join(', ') + ']') : ''}`).join('\n') : 'none');
-  line('Components', m.components.length ? m.components.map((c) => path.basename(c.file, '.kreft')).join(', ') : 'none');
-  line('Layouts', m.layouts.map((f) => path.basename(f, '.kreft')).join(', ') || 'none');
-  if (m.api) {
-    line('API', m.api.length ? '\n' + m.api.map((r) => `    ${r.method.padEnd(9)}${r.path.padEnd(28)} ${r.handler || ''}${r.middleware ? dim('  [' + r.middleware.join(', ') + ']') : ''}`).join('\n') : 'none');
-    if (m.actions.length) line('Actions', m.actions.join(', '));
-    line('Models', m.models.map((x) => `${x.name} (${x.table})`).join(', ') || 'none');
-    line('Tables', '\n' + Object.entries(m.tables).map(([t, cols]) => `    ${t}: ${cols.map((c) => c.split(':')[0]).join(', ')}`).join('\n'));
-  }
-  console.log(`\n  ${dim('AI agents: kreft map --json (compact JSON)')}\n`);
+  if (m.pages) line('Pages', m.pages.length ? '\n' + m.pages.map((p) => `    ${p.path.padEnd(28)} ${p.redirect ? '→ ' + p.redirect : p.file}${p.middleware ? dim('  [' + p.middleware.join(', ') + ']') : ''}`).join('\n') : 'none');
+  if (m.components) line('Components', m.components.length ? m.components.map((c) => path.basename(c.file, '.kreft')).join(', ') : 'none');
+  if (m.layouts) line('Layouts', m.layouts.map((f) => path.basename(f, '.kreft')).join(', ') || 'none');
+  if (m.errorPages && parts.length) line('Errors', m.errorPages.map((f) => path.basename(f, '.kreft')).join(', ') || 'none');
+  if (m.api) line('API', m.api.length ? '\n' + m.api.map((r) => `    ${r.method.padEnd(9)}${r.path.padEnd(28)} ${r.handler || ''}${r.middleware ? dim('  [' + r.middleware.join(', ') + ']') : ''}`).join('\n') : 'none');
+  if (m.actions && m.actions.length) line('Actions', m.actions.join(', '));
+  if (m.models) line('Models', m.models.map((x) => `${x.name} (${x.table})`).join(', ') || 'none');
+  if (m.tables) line('Tables', '\n' + Object.entries(m.tables).map(([t, cols]) => `    ${t}: ${cols.map((c) => c.split(':')[0]).join(', ')}`).join('\n'));
+  if (m.settings && parts.length) line('Settings', m.settings.join(', ') || 'none');
+  if (m.commands && parts.length) line('Commands', Object.keys(m.commands).join(', ') || 'none');
+  console.log(`\n  ${dim('AI agents: kreft map --json (compact), kreft map --json api (one part)')}\n`);
   return m;
 }
 

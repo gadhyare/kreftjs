@@ -108,8 +108,17 @@ function updateRuntimeFiles(lay, project) {
 
   if (targets.length) {
     console.log(`  ${cyan('Runtime files:')}`);
+    // backups go to .kreft/backup/, not next to the file: a frontend/kreftjs.js.bak is 80,000 more tokens in every
+    // search an AI agent makes (ripgrep skips hidden folders), and a copy the browser could be sent
+    const backupDir = path.join(project, '.kreft', 'backup');
+    const backupOf = (t) => path.join(backupDir, path.relative(project, t.dest));
     for (const t of targets) {
       try {
+        const legacy = t.dest + '.bak'; // left by an older kreft update: moved, not deleted
+        if (fs.existsSync(legacy)) {
+          fs.mkdirSync(path.dirname(backupOf(t)), { recursive: true });
+          fs.renameSync(legacy, backupOf(t) + '.older');
+        }
         if (fs.existsSync(t.dest)) {
           const srcContent = fs.readFileSync(t.src);
           const destContent = fs.readFileSync(t.dest);
@@ -118,16 +127,23 @@ function updateRuntimeFiles(lay, project) {
             continue;
           }
           // Back up existing file to prevent user custom code loss
-          const backupPath = t.dest + '.bak';
-          fs.copyFileSync(t.dest, backupPath);
+          fs.mkdirSync(path.dirname(backupOf(t)), { recursive: true });
+          fs.copyFileSync(t.dest, backupOf(t));
         }
         fs.copyFileSync(t.src, t.dest);
-        console.log(`    ${green('DONE')}  ${t.label} ${dim('(updated to v' + pkg.version + ', backup saved)')}`);
+        console.log(`    ${green('DONE')}  ${t.label} ${dim('(updated to v' + pkg.version + ', backup in ' + path.relative(project, backupOf(t)).split(path.sep).join('/') + ')')}`);
       } catch (err) {
         console.error(`    ${red('FAIL')}  ${t.label}: ${err.message}`);
       }
     }
     console.log('');
+    // Kreft's own files out of searches (bin/agent-ignore.js): also for projects made before .ignore existed
+    try {
+      const added = require('./agent-ignore.js').ensureIgnore(project, targets.map((t) => t.dest).filter((f) => /\.(js|d\.ts)$/.test(f) && !/[\\/]tools[\\/]/.test(f)));
+      if (added.length) console.log(`    ${green('DONE')}  .ignore ${dim('(Kreft\'s own files left out of searches: ' + added.join(', ') + ')')}\n`);
+    } catch (err) {
+      console.error(`    ${red('FAIL')}  .ignore: ${err.message}\n`);
+    }
   }
 
   upgradeAppLayout(lay);
