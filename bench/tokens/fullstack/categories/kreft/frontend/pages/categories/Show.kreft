@@ -1,0 +1,42 @@
+<!-- /categories/:id: one category, its parent and its subcategories -->
+load category = api.get('/api/categories/' + $route.params.id)
+
+action remove() {
+  if (!confirm(`Delete ${category.data.name}?`)) return
+  await api.delete('/api/categories/' + $route.params.id)
+  $router.replace('/categories')
+}
+
+<view>
+  {if category.loading}
+    <p>Loading…</p>
+  {elif category.error}
+    <p>{category.error.message}</p>
+  {else}
+    <h1>{category.data.name}</h1>
+    <dl>
+      <dt>Slug</dt><dd>{category.data.slug}</dd>
+      <dt>Status</dt><dd>{category.data.status}</dd>
+      <dt>Parent</dt>
+      <dd>
+        {if category.data.parent}
+          <kreft-link to={'/categories/' + category.data.parent.id}>{category.data.parent.name}</kreft-link>
+        {else}
+          None
+        {/if}
+      </dd>
+      <dt>Description</dt><dd>{category.data.description || '—'}</dd>
+      <dt>Created</dt><dd>{new Date(category.data.created_at).toLocaleDateString()}</dd>
+    </dl>
+    <h2>Subcategories</h2>
+    <ul>
+      {for child in category.data.children key child.id}
+        <li><kreft-link to={'/categories/' + child.id}>{child.name}</kreft-link></li>
+      {empty}
+        <li>None</li>
+      {/for}
+    </ul>
+    <kreft-link to={'/categories/' + category.data.id + '/edit'}>Edit</kreft-link>
+    <button @click={remove}>Delete</button>
+  {/if}
+</view>

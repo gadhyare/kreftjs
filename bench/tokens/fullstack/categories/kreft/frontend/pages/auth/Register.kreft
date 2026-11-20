@@ -1,0 +1,24 @@
+<!-- POST /api/register comes with kreft new: it checks the fields, hashes the password and signs the user in -->
+state f = form({ name: '', email: '', password: '', password_confirmation: '' })
+
+action submit() {
+  const res = await f.$submit((values) => api.post('/api/register', values))
+  if (!res) return
+  $store.auth.signIn(res)
+  $router.replace('/dashboard')
+}
+
+<view>
+  <h1>Register</h1>
+  <form @submit.prevent={submit}>
+    <label>Name <input k-model="f.name"></label>
+    <small>{f.$error('name')}</small>
+    <label>Email <input type="email" k-model="f.email"></label>
+    <small>{f.$error('email')}</small>
+    <label>Password <input type="password" k-model="f.password"></label>
+    <small>{f.$error('password')}</small>
+    <label>Confirm password <input type="password" k-model="f.password_confirmation"></label>
+    <button disabled={f.$busy}>{f.$busy ? 'Creating…' : 'Register'}</button>
+  </form>
+  <p>Have an account? <kreft-link to="/login">Log in</kreft-link></p>
+</view>

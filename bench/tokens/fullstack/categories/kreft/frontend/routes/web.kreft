@@ -1,0 +1,16 @@
+// The routes this app adds to routes/web.kreft
+// part: auth
+Route.view('/login', 'pages/auth/Login.kreft')
+Route.view('/register', 'pages/auth/Register.kreft')
+
+// only for signed-in users: the others go to /login
+Route.middleware('auth').group(() => {
+  Route.view('/dashboard', 'pages/Dashboard.kreft')
+  // /part
+  Route.view('/categories', 'pages/categories/Index.kreft')
+  Route.view('/categories/new', 'pages/categories/Form.kreft')
+  Route.view('/categories/:id', 'pages/categories/Show.kreft')
+  Route.view('/categories/:id/edit', 'pages/categories/Form.kreft')
+  // part: auth
+})
+// /part

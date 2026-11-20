@@ -1,0 +1,5 @@
+<!-- only for signed-in users: routes/web.kreft puts it under middleware('auth') -->
+<view>
+  <h1>Dashboard</h1>
+  <p>Hello, {$store.auth.user.name}. You are signed in.</p>
+</view>

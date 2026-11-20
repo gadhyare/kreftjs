@@ -1,0 +1,83 @@
+<!-- /categories: the list, its filters in the address (?q=&status=&parent_id=&sort=&page=) -->
+load list = api.get('/api/categories', { query: $route.query })
+// part: filters
+load parents = api.get('/api/categories/options')
+state q = $route.query.q || ''
+watch q after 300ms { filter('q', q) }
+
+action filter(key, value) {
+  $router.replace({ path: $route.path, query: { ...$route.query, [key]: value || undefined, page: undefined } })
+}
+action go(page) {
+  $router.replace({ path: $route.path, query: { ...$route.query, page } })
+}
+// /part
+
+action remove(category) {
+  if (!confirm(`Delete ${category.name}?`)) return
+  await api.delete('/api/categories/' + category.id)
+  list.reload()
+}
+
+<view>
+  <h1>Categories</h1>
+  <kreft-link to="/categories/new">New category</kreft-link>
+
+  <!-- part: filters -->
+  <p>
+    <input type="search" k-model="q" placeholder="Search by name">
+    <select value={$route.query.status || ''} @change="filter('status', $event.target.value)">
+      <option value="">Any status</option>
+      <option value="active">Active</option>
+      <option value="hidden">Hidden</option>
+    </select>
+    <select value={$route.query.parent_id || ''} @change="filter('parent_id', $event.target.value)">
+      <option value="">Any parent</option>
+      <option value="none">No parent</option>
+      {for p in parents.data || [] key p.id}
+        <option value={p.id}>{p.name}</option>
+      {/for}
+    </select>
+    <select value={$route.query.sort || 'newest'} @change="filter('sort', $event.target.value)">
+      <option value="newest">Newest</option>
+      <option value="oldest">Oldest</option>
+      <option value="name">Name A–Z</option>
+      <option value="-name">Name Z–A</option>
+    </select>
+  </p>
+  <!-- /part -->
+
+  {if list.loading && !list.data}
+    <p>Loading…</p>
+  {elif list.error}
+    <p>{list.error.message} <button @click={list.reload}>Retry</button></p>
+  {else}
+    <table>
+      <thead>
+        <tr><th>Name</th><th>Parent</th><th>Status</th><th></th></tr>
+      </thead>
+      <tbody>
+        {for category in list.data.data key category.id}
+          <tr>
+            <td><kreft-link to={'/categories/' + category.id}>{category.name}</kreft-link></td>
+            <td>{category.parent ? category.parent.name : '—'}</td>
+            <td>{category.status}</td>
+            <td>
+              <kreft-link to={'/categories/' + category.id + '/edit'}>Edit</kreft-link>
+              <button @click="remove(category)">Delete</button>
+            </td>
+          </tr>
+        {empty}
+          <tr><td colspan="4">No categories match.</td></tr>
+        {/for}
+      </tbody>
+    </table>
+    <!-- part: filters -->
+    <p>
+      <button disabled={list.data.current_page <= 1} @click="go(list.data.current_page - 1)">Previous</button>
+      Page {list.data.current_page} of {list.data.last_page} ({list.data.total} categories)
+      <button disabled={list.data.current_page >= list.data.last_page} @click="go(list.data.current_page + 1)">Next</button>
+    </p>
+    <!-- /part -->
+  {/if}
+</view>

@@ -1,0 +1,24 @@
+<!-- every page sits in here: the menu, with who is signed in -->
+// part: auth
+action logout() {
+  await $store.auth.logout()
+  $router.replace('/login')
+}
+// /part
+
+<view>
+  <nav>
+    <kreft-link to="/dashboard">Dashboard</kreft-link>
+    <kreft-link to="/categories">Categories</kreft-link>
+    <!-- part: auth -->
+    {if $store.auth.user}
+      <span>{$store.auth.user.name}</span>
+      <button @click={logout}>Log out</button>
+    {else}
+      <kreft-link to="/login">Log in</kreft-link>
+      <kreft-link to="/register">Register</kreft-link>
+    {/if}
+    <!-- /part -->
+  </nav>
+  <main><slot></slot></main>
+</view>

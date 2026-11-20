@@ -1,0 +1,21 @@
+<!-- POST /api/login comes with kreft new; a wrong password is a 422 on the email field -->
+state f = form({ email: '', password: '' })
+
+action submit() {
+  const res = await f.$submit((values) => api.post('/api/login', values))
+  if (!res) return
+  $store.auth.signIn(res)
+  $router.replace('/dashboard')
+}
+
+<view>
+  <h1>Log in</h1>
+  <form @submit.prevent={submit}>
+    <label>Email <input type="email" k-model="f.email"></label>
+    <small>{f.$error('email')}</small>
+    <label>Password <input type="password" k-model="f.password"></label>
+    <small>{f.$error('password')}</small>
+    <button disabled={f.$busy}>{f.$busy ? 'Logging in…' : 'Log in'}</button>
+  </form>
+  <p>No account? <kreft-link to="/register">Register</kreft-link></p>
+</view>

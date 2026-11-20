@@ -1,0 +1,52 @@
+{
+  "parts": ["auth", "migration", "seeder", "factory", "model", "api", "pages", "filters"],
+  "note": "Each file belongs to the part of the longest path below that starts it. Inside a file, a comment `part: <name>` starts a piece of another part and `/part` ends it (// …, <!-- … -->, {/* … */}). Every file must have a part: count.js stops on one that has none.",
+  "kreft": {
+    "backend/database/migrations/": "migration",
+    "backend/database/seeders/": "seeder",
+    "backend/database/factories/": "factory",
+    "backend/app/Models/": "model",
+    "backend/app/Http/Controllers/": "api",
+    "backend/routes/": "api",
+    "frontend/routes/": "pages",
+    "frontend/layouts/": "pages",
+    "frontend/pages/auth/": "auth",
+    "frontend/pages/Dashboard.kreft": "auth",
+    "frontend/pages/categories/": "pages"
+  },
+  "next": {
+    "prisma/schema.prisma": "model",
+    "prisma/seed.js": "seeder",
+    "prisma/factories/": "factory",
+    "lib/prisma.js": "model",
+    "lib/categories.js": "api",
+    "auth.js": "auth",
+    "middleware.js": "auth",
+    "app/(auth)/": "auth",
+    "app/api/auth/": "auth",
+    "app/dashboard/": "auth",
+    "app/api/categories/": "api",
+    "app/layout.jsx": "pages",
+    "app/categories/": "pages",
+    "app/categories/filters.jsx": "filters"
+  },
+  "nuxt": {
+    "nuxt.config.js": "auth",
+    "prisma/schema.prisma": "model",
+    "prisma/seed.js": "seeder",
+    "prisma/factories/": "factory",
+    "server/utils/prisma.js": "model",
+    "server/utils/categories.js": "api",
+    "server/middleware/auth.js": "auth",
+    "server/api/auth/": "auth",
+    "server/api/categories/": "api",
+    "app/middleware/auth.js": "auth",
+    "app/pages/login.vue": "auth",
+    "app/pages/register.vue": "auth",
+    "app/pages/dashboard.vue": "auth",
+    "app/app.vue": "pages",
+    "app/layouts/": "pages",
+    "app/components/": "pages",
+    "app/pages/categories/": "pages"
+  }
+}

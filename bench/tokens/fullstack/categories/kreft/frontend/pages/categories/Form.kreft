@@ -1,0 +1,45 @@
+<!-- /categories/new and /categories/:id/edit: the server checks the fields; a 422 shows each message under its field -->
+state id = $route.params.id
+state f = form({ name: '', slug: '', status: 'active', parent_id: '', description: '' })
+load parents = api.get('/api/categories/options')
+
+on start {
+  if (!id) return
+  const c = await api.get('/api/categories/' + id)
+  f.$reset({ name: c.name, slug: c.slug, status: c.status, parent_id: c.parent_id || '', description: c.description || '' })
+}
+
+action save() {
+  const saved = await f.$submit((values) => (id ? api.put('/api/categories/' + id, values) : api.post('/api/categories', values)))
+  if (saved) $router.push('/categories/' + saved.id)
+}
+
+<view>
+  <h1>{id ? 'Edit category' : 'New category'}</h1>
+  <form @submit.prevent={save}>
+    <label>Name <input k-model="f.name"></label>
+    <small>{f.$error('name')}</small>
+    <label>Slug <input k-model="f.slug" placeholder="Made from the name when empty"></label>
+    <small>{f.$error('slug')}</small>
+    <label>Parent
+      <select k-model="f.parent_id">
+        <option value="">None</option>
+        {for p in (parents.data || []).filter((p) => p.id != id) key p.id}
+          <option value={p.id}>{p.name}</option>
+        {/for}
+      </select>
+    </label>
+    <small>{f.$error('parent_id')}</small>
+    <label>Status
+      <select k-model="f.status">
+        <option value="active">Active</option>
+        <option value="hidden">Hidden</option>
+      </select>
+    </label>
+    <small>{f.$error('status')}</small>
+    <label>Description <textarea k-model="f.description"></textarea></label>
+    <small>{f.$error('description')}</small>
+    <button disabled={f.$busy}>{f.$busy ? 'Saving…' : 'Save'}</button>
+    <kreft-link to={id ? '/categories/' + id : '/categories'}>Cancel</kreft-link>
+  </form>
+</view>
