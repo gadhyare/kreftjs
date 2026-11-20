@@ -8,6 +8,7 @@
   - A `.ignore` file leaves Kreft's own files (`frontend/kreftjs.js`, `frontend/kreftjs.d.ts`, `backend/server.d.ts`, about 115,000 tokens) out of searches. ripgrep and the AI agents that search with it read it; the browser, the build and git do not. In a real app a search for `route` gave 8,000 tokens of results, 6,000 of them from `kreftjs.js`. `kreft new` writes it; `kreft update` adds it to older apps, keeping lines already there.
   - `kreft update` keeps its backups in `.kreft/backup/` instead of `frontend/kreftjs.js.bak` (another 80,000 tokens in every search, and a file the browser could be sent). A `.bak` left by an older update is moved there as `.older`.
   - New apps' AGENTS.md says how to ask for one part of the map, and that `kreftjs.js` is the framework.
+- Release 0.0.82-beta.
 
 ## 0.0.81-beta
 
