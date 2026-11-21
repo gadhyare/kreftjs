@@ -1,7 +1,7 @@
 // kreftjs.mjs: generated from kreftjs.js by bin/esm.js. Do not edit; edit kreftjs.js and run: node bin/esm.js
 if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 /*!
- * Kreft v0.0.82-beta — reactive by nature
+ * Kreft v0.0.83-beta — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -3457,8 +3457,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (typeof window === 'undefined') return null;
     const w = window;
     const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-    if (w.kreftDesktop || w.__KREFT_ELECTRON__ || (w.process && w.process.type === 'renderer') || /\bElectron\//.test(ua)) return 'electron';
+    // Tauri first: a Tauri window has window.kreftDesktop too (the same functions as in Electron)
     if (w.__TAURI_INTERNALS__ || w.__TAURI__) return 'tauri';
+    if (w.kreftDesktop || w.__KREFT_ELECTRON__ || (w.process && w.process.type === 'renderer') || /\bElectron\//.test(ua)) return 'electron';
     try {
       if (w.Capacitor && typeof w.Capacitor.isNativePlatform === 'function' && w.Capacitor.isNativePlatform()) return 'capacitor';
     } catch (_) { /* not the native bridge */ }
@@ -3929,7 +3930,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     };
     return api;
   }
-  const api = createApi();
+  // in an installed Tauri app, backend.url of config/tauri.config.js (set before the page starts) is where /api/… goes
+  const api = createApi(typeof window !== 'undefined' && typeof window.__KREFT_API_BASE__ === 'string' ? { base: window.__KREFT_API_BASE__ } : {});
 
   /* ================================================================
    * Real-time — events from the server as they happen (WebSocket, with Server-Sent Events as fallback)
@@ -6392,7 +6394,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     stores, storeLog, busLog,
   };
 
-  const VERSION = '0.0.82-beta';
+  const VERSION = '0.0.83-beta';
   const Kreftjs = {
     version: VERSION,
     // PUBLIC_ values from .env (kreft dev and kreft build put them here); never secrets
@@ -6406,13 +6408,14 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     },
     get isElectron() {
       return Boolean(
-        typeof window !== 'undefined' && (
+        typeof window !== 'undefined' && !(window.__TAURI__ || window.__TAURI_INTERNALS__) && (
           window.kreftDesktop ||
           (window.process && window.process.type === 'renderer') ||
           (typeof navigator !== 'undefined' && /electron/i.test(navigator.userAgent))
         )
       );
     },
+    // window.kreftDesktop: the same functions in Electron and Tauri (dialogs, notify, window, menu, tray, updates, Rust commands)
     get desktop() {
       return (typeof window !== 'undefined' && window.kreftDesktop) || null;
     },
