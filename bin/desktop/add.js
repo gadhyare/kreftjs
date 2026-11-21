@@ -58,7 +58,9 @@ function checkTree(root, runtimes) {
     const own = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     fs.writeFileSync(path.join(tmp, 'package.json'), JSON.stringify(manifestFor(own, runtimes)));
     for (const f of ['package-lock.json', '.npmrc']) if (fs.existsSync(path.join(root, f))) fs.copyFileSync(path.join(root, f), path.join(tmp, f));
-    const r = runSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--fund=false', '--audit=false'], { cwd: tmp, encoding: 'utf8', timeout: 180000 });
+    // npm_config_dry_run: a parent "npm publish --dry-run" must not turn the check into a dry run (no lockfile is written)
+    const env = { ...process.env, npm_config_dry_run: 'false' };
+    const r = runSync('npm', ['install', '--package-lock-only', '--ignore-scripts', '--fund=false', '--audit=false'], { cwd: tmp, encoding: 'utf8', timeout: 180000, env });
     if (r.error || r.status) return { problems: [`could not check the packages (npm said: ${String(r.stderr || r.error && r.error.message || 'failed').split('\n').find((l) => /ERR|error/i.test(l)) || 'failed'}). Check your internet connection and try again.`] };
     // npm can finish with status 0 and still write no lockfile (an old or misconfigured npm): say so instead of crashing
     if (!fs.existsSync(path.join(tmp, 'package-lock.json'))) return { problems: ['could not check the packages (npm finished without writing a lockfile). Check your npm version and internet connection, then try again.'] };
@@ -114,7 +116,7 @@ async function addRuntimes(runtimes, { dir = '.', force = false, install = true,
     }
     fs.writeFileSync(path.join(root, 'package-lock.json'), checked.lock);
     console.log('  Installing the checked packages (npm ci)…\n');
-    const r = runSync('npm', ['ci'], { cwd: root, stdio: 'inherit' });
+    const r = runSync('npm', ['ci'], { cwd: root, stdio: 'inherit', env: { ...process.env, npm_config_dry_run: 'false' } });
     if (r.error || r.status) console.error('\n  npm ci failed. Run it yourself in ' + root + ' and then:  kreft ' + runtimes[0] + ':dev\n');
     else if (runtimes.includes('electron') && require('../electron.js').approveElectronScript(root)) console.log('  Allowed the install script of the installed Electron in package.json (allowScripts), so npm keeps downloading the app.');
   }

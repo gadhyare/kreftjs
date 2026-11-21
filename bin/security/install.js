@@ -178,6 +178,7 @@ function insideProject(project, target) {
 function runScripts(project, n, injected = {}) {
   const env = { ...process.env };
   delete env.npm_config_ignore_scripts;
+  delete env.npm_config_dry_run; // a parent "npm publish --dry-run" must not turn this install into a dry run
   return (injected.run || runSync)('npm', ['rebuild', '--foreground-scripts', n.name], { cwd: project, encoding: 'utf8', timeout: 600000, env });
 }
 async function install(targets, options = {}, injected = {}) {
@@ -226,7 +227,7 @@ async function install(targets, options = {}, injected = {}) {
   const lockPath = path.join(project, 'package-lock.json');
   const previousLock = fs.existsSync(lockPath) ? fs.readFileSync(lockPath) : null;
   const npm = (args, tolerate = false) => {
-    const r = (injected.run || runSync)('npm', [args[0], '--ignore-scripts', '--fund=false', '--fetch-retries=2', '--fetch-timeout=20000', ...args.slice(1)], { cwd: stage, encoding: 'utf8', timeout: 180000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_package_lock: 'true' } });
+    const r = (injected.run || runSync)('npm', [args[0], '--ignore-scripts', '--fund=false', '--fetch-retries=2', '--fetch-timeout=20000', ...args.slice(1)], { cwd: stage, encoding: 'utf8', timeout: 180000, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, npm_config_ignore_scripts: 'true', npm_config_audit: 'false', npm_config_package_lock: 'true', npm_config_dry_run: 'false' } });
     if (r.error || r.signal || r.status !== 0 && !tolerate) throw Error(`npm ${args[0]} failed: ${r.error?.message || r.stderr || 'nonzero exit'}`);
     return r;
   };
