@@ -2,6 +2,9 @@
 
 The site's content is in SQLite: `demo/database/demo.db`. `npm run dev` migrates and serves it.
 
+`demo/downloads/` (the installers the download links point to) is not in git: it is hundreds of
+megabytes. Put the files there, or upload them with the site; without them a download link answers 404.
+
 | Table | What it holds |
 | --- | --- |
 | `products` | one row per product: name, slug, version, image, description, tags, **`built_with`**, `download_count` |
