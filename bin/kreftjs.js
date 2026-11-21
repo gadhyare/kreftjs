@@ -61,6 +61,8 @@ const commands = {
   'tauri:help': () => require('./tauri.js').help(),
   'tauri:sync': (a) => require('./tauri.js').sync(a),
   'tauri:config': (a) => require('./tauri.js').config(a),
+  'tauri:keys': (a) => require('./tauri.js').keys(a),
+  'tauri:ci': (a) => require('./tauri.js').ci(a),
   'make:tauri': (a) => require('./tauri.js').init(a),
   'harmony:init': (a) => require('./harmony.js').init(a),
   'harmony:build': (a) => require('./harmony.js').build(a),
@@ -193,6 +195,8 @@ function help() {
     kreft tauri:init        Add Tauri support to an existing project (alias: kreft make:tauri)
     kreft tauri:config      Check config/tauri.config.js and print the final settings
     kreft tauri:sync        Write src-tauri/ from config/tauri.config.js (dev and build do it)
+    kreft tauri:keys        Make the update signing keys (private key outside the project)
+    kreft tauri:ci          Write a GitHub Actions workflow that builds for macOS, Windows and Linux
     kreft add tauri         Add Tauri: config/tauri.config.js, src-tauri/, scripts, packages (kreft add electron tauri: both)
     kreft tauri:help        Prerequisites, files and options
 

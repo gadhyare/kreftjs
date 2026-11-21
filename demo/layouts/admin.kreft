@@ -1,0 +1,69 @@
+<!-- The administrator area: a quiet bar with no public menu, and the page inside it. -->
+
+action signOut() {
+  try { await api.post('/api/admin/logout') } catch (e) { /* the session is already gone */ }
+  $router.replace('/kreft/administrator/login')
+}
+
+<view>
+  <header class="admin-bar">
+    <kreft-link to="/kreft/administrator" class="brand">
+      <span class="mark">K</span>
+      <span class="brand-text"><b>Kreft</b><em>Administrator</em></span>
+    </kreft-link>
+    <nav class="end" aria-label="Administrator">
+      <kreft-link to="/" class="quiet">View site</kreft-link>
+      <button class="signout" k-if="$route.path === '/kreft/administrator'" @click={signOut}>Sign out</button>
+    </nav>
+  </header>
+  <main><slot></slot></main>
+  <footer><span>Private area</span> <kreft-link to="/">kreftjs.com</kreft-link></footer>
+</view>
+
+<style scoped>
+.admin-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 0 max(16px, calc((100vw - 1120px) / 2 + 28px));
+  min-height: 64px;
+  background: var(--shell);
+  color: var(--shell-fg);
+  border-bottom: 1px solid var(--border);
+  box-sizing: border-box;
+}
+.brand { display: inline-flex; align-items: center; gap: 11px; color: var(--shell-fg); text-decoration: none; }
+.brand:hover { background: transparent; color: var(--shell-fg); }
+.mark { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border); color: var(--primary); font-family: var(--serif); font-size: 17px; font-weight: 600; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-text b { font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: -.03em; }
+.brand-text em { color: var(--muted); font-family: var(--mono); font-size: 7.5px; font-style: normal; letter-spacing: .12em; text-transform: uppercase; }
+.end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.quiet { color: var(--shell-muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-decoration: none; text-transform: uppercase; padding: 8px 10px; border: 1px solid transparent; }
+.quiet:hover { color: var(--shell-fg); border-color: var(--border); background: transparent; }
+.signout { padding: 8px 11px; background: transparent; border: 1px solid var(--border); color: var(--shell-fg); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+.signout:hover { background: var(--accent); color: var(--foreground); }
+main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 34px 28px 64px; box-sizing: border-box; }
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 20px max(16px, calc((100vw - 1120px) / 2 + 28px)) 28px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+footer a { color: var(--foreground); text-decoration: none; }
+footer a:hover { color: var(--primary); background: transparent; }
+@media (max-width: 640px) {
+  .admin-bar { padding: 0 16px; }
+  main { padding: 24px 16px 48px; }
+  footer { padding: 16px 16px 24px; }
+}
+</style>

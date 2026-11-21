@@ -227,7 +227,30 @@ function crossCheck(runtime, c) {
       if (runtime === 'tauri') e('updates.url', 'must start with https:// (Tauri refuses plain http for updates).');
       else w('updates.url', 'starts with http://. Updates should come over https://.');
     }
-    if (runtime === 'tauri' && !c.updates.pubkey) e('updates.pubkey', 'Tauri checks the signature of every update. Make a key with "npx tauri signer generate -w ~/.tauri/myapp.key" and put the public key here.');
+    if (runtime === 'tauri' && !c.updates.pubkey) e('updates.pubkey', 'Tauri checks the signature of every update, and there is no public key. Run "kreft tauri:keys": it makes the key pair, keeps the private key out of the project and writes the public one to src-tauri/kreft-updater.pub, which is used when pubkey is null.');
+  }
+
+  if (runtime === 'electron' && c.security.csp === 'auto') e('security.csp', '"auto" is a Tauri value. In Electron, write the policy itself, like "default-src \'self\'", or null.');
+  if (runtime === 'tauri') {
+    const plugins = c.plugins || [];
+    if (plugins.includes('updater') && !c.updates.enabled) e('plugins', '"updater" needs its settings: use updates.enabled, updates.url and updates.pubkey instead of listing it.');
+    if (!c.security.globalTauri) w('security.globalTauri', 'is false, so window.__TAURI__ is not on the page and kreftDesktop cannot reach Tauri: only its menu, tray and Rust-command names stay. Keep it true unless you call Tauri another way.');
+    const keys = new Set(), sids = new Set();
+    (c.shortcuts || []).forEach((s, i) => {
+      const p = `shortcuts[${i}]`;
+      if (!s.accelerator) e(p, 'needs an accelerator, like "CmdOrCtrl+Shift+K".');
+      if (!s.id) e(p, 'needs an id: the name the page is told (kreftDesktop.onShortcut).');
+      const k = String(s.accelerator || '').toLowerCase().replace(/cmdorctrl|commandorcontrol/g, 'cmdorctrl');
+      if (s.accelerator && keys.has(k)) e(p, `the keys "${s.accelerator}" are used twice.`); else keys.add(k);
+      if (s.id && sids.has(s.id)) e(p, `the id "${s.id}" is used twice.`); else if (s.id) sids.add(s.id);
+      if (s.accelerator && !/\+/.test(s.accelerator)) w(p, `"${s.accelerator}" has no modifier (Ctrl, Alt, Shift, Cmd): a global shortcut without one takes the key away from every other app.`);
+    });
+    for (const [i, scheme] of (c.deepLinks.schemes || []).entries()) {
+      if (['http', 'https', 'file', 'tauri', 'asset', 'ipc', 'mailto', 'tel', 'about', 'data', 'javascript'].includes(scheme)) e(`deepLinks.schemes[${i}]`, `"${scheme}" belongs to the system or the browser. Use a name of your own, like "${(c.app.name || 'myapp').toLowerCase().replace(/[^a-z0-9]/g, '') || 'myapp'}".`);
+    }
+    const t = c.packaging.tauri;
+    if (t.windowsCertificateThumbprint && t.windowsSignCommand) e('packaging.tauri.windowsSignCommand', 'set either windowsCertificateThumbprint or windowsSignCommand, not both.');
+    if (c.backend.url && /^http:\/\//i.test(c.backend.url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(c.backend.url)) w('backend.url', 'starts with http://. The installed app would send its data unencrypted: use https://.');
   }
 
   if (c.packaging.tauri && c.packaging.tauri.targets && c.packaging.tauri.targets.length === 0) e('packaging.tauri.targets', 'is empty. List at least one installer, or use null for all.');

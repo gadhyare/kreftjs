@@ -140,7 +140,7 @@ on hide { timer.stop() }    <!-- وُضع جانبًا -->
 | من الأب إلى الابن | `prop` |
 | من الابن إلى الأب | `event` + `send()` أو `k-model` |
 | مكوّنات كثيرة في أي مكان | المخازن: `Kreftjs.store()` + `use` |
-| أب إلى كل ما بداخله | `share` / `receive` |
+| أب إلى كل ما بداخله | `shared` (أو `share`) / `receive` |
 | رسائل "حدث شيء ما" | `bus.send()` / `bus.on()` |
 
 ### المخازن (Stores)
@@ -191,12 +191,11 @@ use mouse = trackMouse()
 <view><p>{mouse.x}, {mouse.y}</p></view>
 ```
 
-### share و receive
+### shared و receive
 
 ```html
 <!-- Layout.kreft -->
-state settings = { theme: 'dark', lang: 'ar' }
-share settings = settings
+shared settings = { theme: 'dark', lang: 'ar' }
 
 <!-- أي مكوّن بداخله مهما كان عمقه -->
 receive settings
@@ -204,7 +203,16 @@ receive settings
 <view><p>السمة: {settings.theme}</p></view>
 ```
 
-شارك كائن `state` فيتحدث كل المستقبِلين حين يتغير. و`Kreftjs.app(…).share('key', value)` يشارك مع التطبيق كله.
+`shared settings = { … }` حالة يستعملها المكوّن مثل أي `state`، ويشاركها مع كل ما بداخله. وهي اختصار لسطرين:
+
+```html
+state settings = { theme: 'dark', lang: 'ar' }
+share settings = settings
+```
+
+أي تغيير في أي مكان، في القالب أو في مكوّن استقبلها، يظهر في كل مكان، **حتى لو استُبدلت القيمة كلها** (`settings = { theme: 'light' }`)، لأن المستقبِلين يأخذون مرجعًا حيًّا إلى الحالة لا الكائن الذي كانت عليه في البداية. أما مع الصيغة الطويلة، فإذا استُبدلت القيمة كلها بقي المستقبِل على الكائن القديم، فغيّر حقوله بدل استبداله.
+
+و`share` وحدها تعطي القيمة كما هي: `share theme = 'dark'` لقيمة لا تتغير. أما القيمة التي تتغير فاستعمل لها `shared`. و`Kreftjs.app(…).share('key', value)` يشارك مع التطبيق كله.
 
 ### ناقل الأحداث (Event bus)
 

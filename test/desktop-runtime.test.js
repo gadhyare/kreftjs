@@ -201,6 +201,23 @@ test('tauri: window settings, menu, tray, notifications and updates are in effec
   assert.deepStrictEqual(caps.permissions, ['core:default', 'notification:default', 'updater:default']);
 });
 
+test('tauri: window.kreftDesktop works in the real web view, the built Kreft page draws under the strict policy, backend.url is the API base', { skip: tauriSkip, timeout: 1200000 }, () => {
+  const s = tauriState({ backend: { url: 'https://api.example.com' } });
+  const p = s.page;
+  assert.ok(p, 'the page answered the self-test');
+  assert.strictEqual(p.bridge, 'object');
+  assert.strictEqual(p.runtime, 'tauri');
+  assert.strictEqual(p.greet, 'Hello, Kreft! This came from Rust.', 'the greet command of main.rs, registered by Kreft, arguments in order');
+  assert.strictEqual(p.greetObject, 'Hello, Obj! This came from Rust.', 'and as one object');
+  assert.match(p.unknown.error, /not a Rust command of this app/);
+  assert.match(p.missingPlugin.error, /add 'dialog' to plugins/);
+  assert.strictEqual(p.evalBlocked, 'blocked', 'security.csp "auto" blocks eval');
+  assert.deepStrictEqual(p.blocked, [], 'and nothing the page needs (Google Fonts of a new app included)');
+  assert.ok(p.text.length > 20, 'the page was drawn: ' + p.text);
+  assert.strictEqual(p.apiBase, 'https://api.example.com');
+  assert.deepStrictEqual([p.info.name, p.info.isPackaged, p.info.runtime], ['Rtapp', true, 'tauri']);
+});
+
 test('tauri: the command line and environment win over the file (checked in the generated window)', { skip: tauriSkip, timeout: 1200000 }, () => {
   const s = tauriState({ window: { width: 1000 } }, ['--set', 'window.width=930']);
   assert.strictEqual(s.width, 930);

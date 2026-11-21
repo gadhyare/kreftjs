@@ -50,6 +50,19 @@
       find(id) { return this.list.find((u) => u.id == id) },
     })
 
+    // The administrator area is not linked from the public pages. Its routes are guarded here, and
+    // every /api/admin address checks the signed-in cookie on the server as well.
+    const adminSignedIn = async () => {
+      try {
+        await Kreftjs.api.get('/api/admin/me')
+        return true
+      } catch (e) {
+        return false
+      }
+    }
+    const adminOnly = async () => (await adminSignedIn()) ? true : '/kreft/administrator/login'
+    const guestOnly = async () => (await adminSignedIn()) ? '/kreft/administrator' : true
+
     // 2) Routes — each page is a .kreft file, shown inside a layout (layouts/*.kreft)
     const router = Kreftjs.router({
       layout: 'main',       // every page: layouts/main.kreft (menu on the left)…
@@ -59,6 +72,8 @@
         { path: '/', component: 'pages/Start.kreft', meta: { title: 'Kreft · components in plain words' } },
         // …unless a route names another one (Start.kreft says `layout plain` itself)
         { path: '/platforms', component: 'pages/Platforms.kreft', layout: 'plain', meta: { title: 'Platforms · Kreft' } },
+        { path: '/products', component: 'pages/Products.kreft', layout: 'plain', meta: { title: 'Products · Kreft', description: 'macOS and Windows builds of tools made with Kreft: Kudo, KreftDB and DevStore, with download counts.' } },
+        { path: '/news', component: 'pages/News.kreft', layout: 'plain', meta: { title: 'News · Kreft', description: 'Release notes and product news from the Kreft workshop.' } },
         { path: '/docs', component: '../docs/Docs.kreft', layout: 'plain', meta: { title: 'Documentation · Kreft' } },
         { path: '/docs/web', component: '../docs/Docs.kreft', layout: 'plain', meta: { title: 'Web docs · Kreft' } },
         { path: '/docs/desktop', component: '../docs/Docs.kreft', layout: 'plain', meta: { title: 'Desktop docs · Kreft' } },
@@ -105,6 +120,21 @@
         { path: '/render', component: 'pages/Render.kreft', layout: 'plain', meta: { title: 'Template engine · Kreft' } },
         { path: '/playground', component: 'pages/Playground.kreft', layout: 'plain', meta: { title: 'Playground · Kreft' } },
         { path: '/tools', component: 'pages/Tools.kreft', meta: { title: 'Dev tools · Kreft' } },
+        // Administrator pages: hidden from every public menu, guarded by the server session, and never
+        // drawn by kreft build --prerender (that page is for visitors and search engines).
+        ...(window.__KREFT_PRERENDER__ ? [] : [
+          { path: '/kreft/administrator/login', component: 'pages/admin/Login.kreft', layout: 'admin', meta: { seo: { robots: 'noindex, nofollow' }, title: 'Administrator sign-in · Kreft' }, guard: guestOnly },
+          { path: '/kreft/administrator/forgot-password', component: 'pages/admin/ForgotPassword.kreft', layout: 'admin', meta: { seo: { robots: 'noindex, nofollow' }, title: 'Reset the administrator password · Kreft' }, guard: guestOnly },
+          { path: '/kreft/administrator/reset-password', component: 'pages/admin/ResetPassword.kreft', layout: 'admin', meta: { seo: { robots: 'noindex, nofollow' }, title: 'Choose a new administrator password · Kreft' }, guard: guestOnly },
+          // the same pages under the names the owner may bookmark first
+          { path: '/kreft/administrator/admin-login', redirect: '/kreft/administrator/login' },
+          { path: '/kreft/administrator/admin-forgetpassword', redirect: '/kreft/administrator/forgot-password' },
+          { path: '/kreft/administrator/admin-forgot-password', redirect: '/kreft/administrator/forgot-password' },
+          { path: '/kreft/administrator/admin-resetpassword', redirect: '/kreft/administrator/reset-password' },
+          { path: '/kreft/administrator/admin-reset-password', redirect: '/kreft/administrator/reset-password' },
+          { path: '/kreft/administrator/dashboard', redirect: '/kreft/administrator' },
+          { path: '/kreft/administrator', component: 'pages/admin/Dashboard.kreft', layout: 'admin', meta: { title: 'Administrator · Kreft', seo: { robots: 'noindex, nofollow' } }, guard: adminOnly },
+        ]),
       ],
     })
 

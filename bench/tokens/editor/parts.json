@@ -1,0 +1,22 @@
+{
+  "parts": ["page", "styles", "config"],
+  "note": "The same small code editor in Kreft, Next.js and Nuxt: edit code, line numbers, language, localStorage save, download, reset and a dark/light toggle. Every file is mapped to one part.",
+  "kreft": {
+    "frontend/pages/": "page",
+    "frontend/App.kreft": "page",
+    "frontend/routes/": "config",
+    "frontend/index.html": "config",
+    "frontend/ui.css": "styles"
+  },
+  "next": {
+    "app/page.jsx": "page",
+    "app/layout.jsx": "page",
+    "app/editor.module.css": "styles",
+    "app/globals.css": "styles"
+  },
+  "nuxt": {
+    "app/app.vue": "page",
+    "app/assets/css/": "styles",
+    "nuxt.config.js": "config"
+  }
+}

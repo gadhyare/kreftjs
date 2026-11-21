@@ -36,6 +36,8 @@ on destroy {
     <kreft-link to="/animations">Animations</kreft-link>
     <kreft-link to="/render">Template engine</kreft-link>
     <p class="drawer-group">More</p>
+    <kreft-link to="/products">Products</kreft-link>
+    <kreft-link to="/news">News</kreft-link>
     <kreft-link to="/shop">Shop</kreft-link>
     <kreft-link to="/tools">Dev tools</kreft-link>
     <p class="drawer-note">Kreft field manual · {Kreftjs.version}</p>
@@ -46,6 +48,8 @@ on destroy {
   <footer>
     <span>Kreft {Kreftjs.version}</span>
     <kreft-link to="/basics">Examples</kreft-link>
+    <kreft-link to="/products">Products</kreft-link>
+    <kreft-link to="/news">News</kreft-link>
     <kreft-link to="/playground">Playground</kreft-link>
     <kreft-link to="/docs">Docs</kreft-link>
     <span class="credit">Created by <a href="https://github.com/gadhyare" target="_blank" rel="noopener">Mohamoud Hussen Abdi</a> with Claude AI</span>

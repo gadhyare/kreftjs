@@ -45,7 +45,8 @@ function groupRows(g, trail) {
 function generate() {
   const out = [START, ''];
   for (const [name, g] of Object.entries(SCHEMA.fields)) {
-    out.push(`#### \`${name}\``, '', g.doc, '', '| Option | Runtime | Default | What it does |', '|---|---|---|---|', ...groupRows(g, [name]), '');
+    // a top-level list (plugins, shortcuts) is one option, not a group of them
+    out.push(`#### \`${name}\``, '', g.kind === 'group' ? g.doc : g.doc.split('. ')[0] + '.', '', '| Option | Runtime | Default | What it does |', '|---|---|---|---|', ...(g.kind === 'group' ? groupRows(g, [name]) : [row([name], g)]), '');
   }
   out.push(END);
   return out.join('\n');

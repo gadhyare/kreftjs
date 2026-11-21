@@ -149,7 +149,7 @@ export interface ElectronConfig {
   };
   /** What the page may do. The defaults are the safe ones. */
   security?: {
-    /** The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. */
+    /** The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. "auto" (Tauri): a strict policy made for Kreft builds (scripts only from the app, no eval), with backend.url, webview.allowedNavigation and the outside stylesheets and scripts of index.html allowed. */
     csp?: string | null;
     /** Pages cannot open new windows. Default: `true`. */
     blockNewWindows?: boolean;
@@ -266,6 +266,14 @@ export interface TauriTrayMenuEntry {
   type?: "separator" | null;
 }
 
+/** One global keyboard shortcut. */
+export interface TauriShortcutsEntry {
+  /** The keys, like "CmdOrCtrl+Shift+K". */
+  accelerator?: string | null;
+  /** The name the page is told when the keys are pressed (kreftDesktop.onShortcut). */
+  id?: string | null;
+}
+
 /** The settings of an Tauri app (config/tauri.config.js). Every option is optional: what you leave out keeps its default. */
 export interface TauriConfig {
   /** Name, id and version of the app. */
@@ -284,6 +292,8 @@ export interface TauriConfig {
     homepage?: string | null;
     /** The copyright line shown in the installer and the About box. */
     copyright?: string | null;
+    /** Only one copy of the app runs. Opening it again brings the window forward, and the page hears it with kreftDesktop.onSecondInstance (Tauri adds its single-instance plugin). Default: `false`. */
+    singleInstance?: boolean;
   };
   /** How the main window looks and behaves. */
   window?: {
@@ -325,6 +335,8 @@ export interface TauriConfig {
     theme?: "system" | "light" | "dark";
     /** Keep the window out of the taskbar or dock. Default: `false`. */
     skipTaskbar?: boolean;
+    /** The window opens where, and as large as, it was when the app was closed (Tauri adds its window-state plugin). Default: `false`. */
+    rememberState?: boolean;
   };
   /** The native application menu. */
   menu?: {
@@ -364,7 +376,7 @@ export interface TauriConfig {
   };
   /** What the page may do. The defaults are the safe ones. */
   security?: {
-    /** The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. */
+    /** The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. "auto" (Tauri): a strict policy made for Kreft builds (scripts only from the app, no eval), with backend.url, webview.allowedNavigation and the outside stylesheets and scripts of index.html allowed. Default: `"auto"`. */
     csp?: string | null;
     /** Pages cannot open new windows. Default: `true`. */
     blockNewWindows?: boolean;
@@ -403,7 +415,7 @@ export interface TauriConfig {
     channel?: string;
     /** Look for an update each time the app starts (installed app only). Default: `true`. */
     checkOnStart?: boolean;
-    /** The public key that update files are signed with (made by "npx tauri signer generate"). */
+    /** The public key that update files are signed with. null: the one in src-tauri/kreft-updater.pub, written by "kreft tauri:keys". */
     pubkey?: string | null;
   };
   /** How the installers are made. */
@@ -422,7 +434,33 @@ export interface TauriConfig {
       macMinimumSystemVersion?: string;
       /** How the installer gets WebView2 on Windows. Default: `"downloadBootstrapper"`. */
       windowsWebviewInstall?: "skip" | "downloadBootstrapper" | "embedBootstrapper" | "offlineInstaller";
+      /** "size": the smallest release program (link-time optimization, one code unit, no unwinding, symbols stripped; often 30–50 % smaller). "speed": the same with the fastest code. "none": Cargo's defaults. Default: `"size"`. */
+      optimize?: "size" | "speed" | "none";
+      /** Leave out of the program the plugin commands no capability allows (Tauri 2.4 and later): smaller, and less to attack. Default: `true`. */
+      removeUnusedCommands?: boolean;
+      /** The certificate macOS apps are signed with, like "Developer ID Application: Acme (TEAMID)", or "-" to sign without one. null: APPLE_SIGNING_IDENTITY from the environment, or unsigned. */
+      macSigningIdentity?: string | null;
+      /** The thumbprint of the code-signing certificate in the Windows certificate store. null: not signed (or windowsSignCommand). */
+      windowsCertificateThumbprint?: string | null;
+      /** A command that signs a file instead, like "trusted-signing-cli -e https://… %1" (%1 is the file). For cloud signing. */
+      windowsSignCommand?: string | null;
+      /** The timestamp server for Windows signatures, like "http://timestamp.digicert.com". null: none. */
+      windowsTimestampUrl?: string | null;
     };
+  };
+  /** Official Tauri plugins to add by name. Kreft writes the crate, the .plugin(…) line and the permission, and removes them when the name goes. Some come by themselves from a setting (notifications, updates, singleInstance, rememberState, deepLinks, shortcuts, openExternalLinksInBrowser). */
+  plugins?: Array<"dialog" | "notification" | "opener" | "clipboard" | "fs" | "store" | "sql" | "window-state" | "single-instance" | "deep-link" | "global-shortcut" | "autostart" | "os" | "process" | "log" | "updater">;
+  /** Keyboard shortcuts that work even when the app is in the background. The page hears them with kreftDesktop.onShortcut((id) => …). */
+  shortcuts?: Array<TauriShortcutsEntry>;
+  /** Links that open the app. */
+  deepLinks?: {
+    /** The link schemes that open the app, like "acme" for acme://open/42. The page hears them with kreftDesktop.onDeepLink((urls) => …). */
+    schemes?: Array<string>;
+  };
+  /** Where the API is once the app is installed (the Node backend is not inside a desktop app). */
+  backend?: {
+    /** The server the installed app talks to, like "https://api.acme.com": api.get('/api/posts') goes there. kreft tauri:dev keeps using the dev server. null: the app has no server. */
+    url?: string | null;
   };
   /** A way out for options this file does not know. Values here are merged into the generated native configuration last. */
   advanced?: {
@@ -439,3 +477,63 @@ export function defineTauriConfig(config: TauriConfigExport): TauriConfigExport;
 
 /** The "desktop" key of kreftjs.config.json: settings for both runtimes. An option one runtime lacks is ignored there. */
 export type SharedDesktopConfig = ElectronConfig & TauriConfig;
+
+/** Electron's dialog options, which Tauri's dialogs also take. */
+export interface KreftFileFilter { name: string; extensions: string[] }
+export interface KreftOpenDialogOptions { title?: string; defaultPath?: string; filters?: KreftFileFilter[]; properties?: Array<'openFile' | 'openDirectory' | 'multiSelections'> }
+export interface KreftSaveDialogOptions { title?: string; defaultPath?: string; filters?: KreftFileFilter[] }
+export interface KreftMessageBoxOptions { type?: 'none' | 'info' | 'error' | 'question' | 'warning'; title?: string; message: string; detail?: string; buttons?: string[] }
+export interface KreftUpdateEvent { event: 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error' | string; info: unknown }
+export interface KreftAppInfo { name: string; version: string; platform: string; arch?: string | null; isPackaged: boolean; runtime?: 'tauri'; tauri?: string }
+
+/**
+ * window.kreftDesktop (Kreftjs.desktop): the same functions in an Electron and a Tauri window. null in a browser.
+ * A function returns a function that stops listening when its name starts with "on".
+ */
+export interface KreftDesktopBridge<Commands = Record<string, (...args: any[]) => Promise<any>>> {
+  readonly isElectron: boolean;
+  readonly isTauri?: boolean;
+  readonly runtime?: 'tauri';
+  /** Tauri: your #[tauri::command] functions, arguments in order: await kreftDesktop.commands.greet('Ada') */
+  readonly commands: Commands;
+  /** Electron: a handler of electron/custom.js ("app:name"). Tauri: a Rust command ("name"; "app:name" works too). */
+  invoke(name: string, ...args: unknown[]): Promise<any>;
+  on(event: string, callback: (payload: any) => void): () => void;
+  emit?(event: string, payload?: unknown): Promise<void>;
+  getInfo(): Promise<KreftAppInfo>;
+  minimize(): Promise<void>;
+  /** Maximizes the window, or puts it back when it is maximized. */
+  maximize(): Promise<void>;
+  close(): Promise<void>;
+  setTitle?(title: string): Promise<void>;
+  setFullscreen?(on?: boolean): Promise<void>;
+  setAlwaysOnTop?(on?: boolean): Promise<void>;
+  /** Move the window with the mouse, for a window without a frame (or use the data-tauri-drag-region attribute). */
+  startDragging?(): Promise<void>;
+  getMenu(): Promise<string>;
+  setMenu(mode: 'visible' | 'hidden' | 'auto'): Promise<string | void>;
+  openDevTools(mode?: string): Promise<void>;
+  closeDevTools(): Promise<void>;
+  toggleDevTools(): Promise<void>;
+  notify(title: string, body?: string): Promise<boolean | void>;
+  showMessageBox(options: KreftMessageBoxOptions): Promise<{ response: number; checkboxChecked: boolean }>;
+  showOpenDialog(options?: KreftOpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }>;
+  showSaveDialog(options?: KreftSaveDialogOptions): Promise<{ canceled: boolean; filePath?: string }>;
+  openExternal?(url: string): Promise<void>;
+  copyText?(text: string): Promise<void>;
+  readText?(): Promise<string>;
+  /** The id of a menu entry (menu.template) that was clicked. */
+  onMenu(callback: (id: string) => void): () => void;
+  /** The id of a tray entry with action "emit". */
+  onTray(callback: (id: string) => void): () => void;
+  /** Tauri: the id of a global shortcut (shortcuts). */
+  onShortcut?(callback: (id: string) => void): () => void;
+  /** Tauri: the addresses of a deep link (deepLinks.schemes), also the one that started the app. */
+  onDeepLink?(callback: (urls: string[]) => void): () => void;
+  /** Tauri: the app was opened again (app.singleInstance), with its arguments. */
+  onSecondInstance?(callback: (args: string[]) => void): () => void;
+  onUpdate(callback: (event: KreftUpdateEvent) => void): () => void;
+  checkForUpdates(): Promise<unknown>;
+  /** Downloads and installs the update (Tauri: then restarts the app). */
+  installUpdate(): Promise<unknown>;
+}

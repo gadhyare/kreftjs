@@ -308,13 +308,16 @@ function build(project) {
   // settings: the names only, from .env.example (never .env, which holds the secrets)
   map.settings = read(path.join(base, '.env.example')).split('\n').map((l) => (/^\s*([A-Z][A-Z0-9_]*)\s*=/.exec(l) || [])[1]).filter(Boolean);
   map.commands = pkg.scripts || {};
+  // desktop: Tauri and Electron (read from the files Kreft wrote and the Rust code, nothing run)
+  const desk = require('./desktop/inspect.js').desktopMap(base);
+  if (desk) map.desktop = desk;
   return map;
 }
 
 /* ---------------- compact: one line of text per entry, for agents ---------------- */
 
 // the parts of the map, as `kreft map <part>` names them
-const PARTS = { pages: ['pages'], components: ['components'], layouts: ['layouts'], errors: ['errorPages'], api: ['api'], actions: ['actions'], models: ['models'], tables: ['tables'], settings: ['settings'], commands: ['commands'] };
+const PARTS = { pages: ['pages'], components: ['components'], layouts: ['layouts'], errors: ['errorPages'], api: ['api'], actions: ['actions'], models: ['models'], tables: ['tables'], settings: ['settings'], commands: ['commands'], desktop: ['desktop'] };
 
 // "GET /api/posts PostController@index mw=auth L12": the words first, then key=value. Paths start from frontend/ or
 // backend/ (named once at the top of the map); API routes are grouped by their route file, with the line (L12).
@@ -341,6 +344,18 @@ function compact(m) {
   if (m.tables) out.tables = Object.fromEntries(Object.entries(m.tables).map(([t, cols]) => [t, cols.join(',')]));
   if (m.settings) out.settings = m.settings.join(',');
   if (m.commands) out.commands = m.commands;
+  if (m.desktop) {
+    const d = m.desktop;
+    out.desktop = { runtimes: d.runtimes.join(','), config: (d.config || []).join(',') || null };
+    if (d.tauri) {
+      const t = d.tauri;
+      const ev = t.events;
+      out.desktop.tauri = line(kv('window', t.window), kv('plugins', t.plugins), kv('csp', t.csp), kv('backend', t.backend), kv('optimize', t.optimize), kv('perms', t.permissions.length ? t.permissions.length : null));
+      out.desktop.commands = t.commands.map((c) => `${c.name}(${c.args.join(', ')}) -> ${c.returns} ${c.at.replace(/^src-tauri\/src\//, '')}`);
+      out.desktop.events = line(kv('menu', ev.menu), kv('tray', ev.tray), kv('shortcut', ev.shortcuts), kv('deeplink', ev.deepLinks)) || null;
+      if (t.problems) out.desktop.problems = t.problems;
+    }
+  }
   return out;
 }
 
@@ -381,6 +396,11 @@ function map(args = []) {
   if (m.tables) line('Tables', '\n' + Object.entries(m.tables).map(([t, cols]) => `    ${t}: ${cols.map((c) => c.split(':')[0]).join(', ')}`).join('\n'));
   if (m.settings && parts.length) line('Settings', m.settings.join(', ') || 'none');
   if (m.commands && parts.length) line('Commands', Object.keys(m.commands).join(', ') || 'none');
+  if (m.desktop) {
+    const t = m.desktop.tauri;
+    line('Desktop', m.desktop.runtimes.join(', ') + (t ? dim(`  plugins: ${t.plugins.join(', ') || 'none'}`) : ''));
+    if (t && t.commands.length) line('Rust', '\n' + t.commands.map((c) => `    ${c.name}(${c.args.join(', ')}) → ${c.returns}  ${dim(c.at)}`).join('\n'));
+  }
   console.log(`\n  ${dim('AI agents: kreft map --json (compact), kreft map --json api (one part)')}\n`);
   return m;
 }

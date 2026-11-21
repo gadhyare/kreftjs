@@ -1,0 +1,1 @@
+Route.view('/', 'pages/Editor.kreft').layout('none').name('editor').title('Code editor')

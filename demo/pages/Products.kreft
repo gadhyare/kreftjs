@@ -1,0 +1,140 @@
+<!-- Products: the builds stored in demo/database/demo.db (products + product_downloads), with their download counts. -->
+layout plain
+
+load products = api.get('/api/products')
+
+derive count = (products.data || []).length
+derive countText = products.data ? String(count).padStart(2, '0') : '…'
+derive totalDownloads = (products.data || []).reduce((sum, p) => sum + Number(p.download_count || 0), 0)
+
+// A download link still opens when this request fails; the count is only a statistic.
+action track(download) {
+  api.post('/api/downloads/' + download.id + '/count').then((answer) => {
+    download.download_count = answer.download_count
+    const product = (products.data || []).find((p) => p.id === download.product_id)
+    if (product) product.download_count = answer.product_download_count
+  }).catch(() => { /* offline or the API is stopped: the file itself still downloads */ })
+}
+
+<view>
+  <main class="products">
+    <section class="prod-hero">
+      <p class="kicker">Products / installers</p>
+      <h1>Tools built with <span class="grad-text">Kreft.</span></h1>
+      <p class="lead">The macOS and Windows builds that are actually ready. Apple Silicon for the Mac; Windows x64 where a build exists. No Linux, no source archives, no generated placeholders.</p>
+      <div class="facts"><span>{countText} products</span><span>{totalDownloads.toLocaleString()} downloads</span><span>macOS + Windows</span><span>Unsigned builds</span></div>
+    </section>
+
+    <p class="state" k-if="products.loading && !products.loaded">Loading the products…</p>
+    <p class="state bad" k-elif="products.error && !window.__KREFT_PRERENDER__ && !window.__KREFT_SSR__">Could not load the products: {products.error.message}. Start the site with <code>npm run dev</code>, which starts the API and the SQLite database too.</p>
+    <p class="state" k-elif="products.error">The product list is stored in the site's SQLite database and loads in your browser.</p>
+
+    <section class="grid" aria-label="Products" k-else>
+      {for p in products.data || [] key p.id}
+        <article class="product">
+          <div class="shot">
+            <img k-if="p.image" src={p.image} alt={p.name + ' screenshot'} loading="eager">
+            <div k-else class="shot-empty"><span>{p.name}</span></div>
+            <span class="no">{String(p.sort_order || 0).padStart(2, '0')}</span>
+          </div>
+          <div class="body">
+            <div class="title"><h2>{p.name}</h2><span class="code">{p.code}</span><span class="version" k-if="p.version">v{p.version}</span></div>
+            <p>{p.body}</p>
+
+            <div class="built" k-if="(p.built_with || []).length">
+              <span class="built-label">Built with</span>
+              <ul class="tools">{for tool in p.built_with key tool}<li>{tool}</li>{/for}</ul>
+            </div>
+
+            <ul class="tags">{for tag in p.tags || [] key tag}<li>{tag}</li>{/for}</ul>
+            <div class="downloads">
+              {for d in p.downloads || [] key d.id}
+                <a class="download" href={d.file} download @click="track(d)">{d.os} <span>{d.size}</span></a>
+              {/for}
+            </div>
+            <p class="downloads-count"><b>{Number(p.download_count || 0).toLocaleString()}</b> downloads</p>
+            <p class="note" k-if="p.note">{p.note}</p>
+            <span class="kind">{p.kind}</span>
+          </div>
+        </article>
+      {empty}
+        <p class="state">No products are published yet. Add one from the administrator dashboard.</p>
+      {/for}
+    </section>
+
+    <section class="install">
+      <div class="install-copy">
+        <p class="kicker">Install / two platforms</p>
+        <h2>Open. Drag. Run.</h2>
+        <p><b>macOS:</b> open the DMG and drag the app into Applications. These are Apple Silicon builds and are not notarized, so use right-click → Open the first time. <b>Windows:</b> run the setup EXE; SmartScreen may warn because the build is unsigned.</p>
+        <a class="checks" href="downloads/SHA256SUMS.txt">SHA-256 checksums <span>↗</span></a>
+      </div>
+      <div class="platforms">
+        <div><b>macOS</b><span>Apple Silicon · DMG</span><em>All three products</em></div>
+        <div><b>Windows</b><span>x64 · Setup EXE</span><em>DevStore only</em></div>
+        <div><b>Linux</b><span>Not published</span><em>Not in this drop</em></div>
+      </div>
+    </section>
+
+    <p class="lab"><span>In the workshop</span> More Kreft-built tools are on the bench. Only packaged macOS and Windows builds are listed here. <kreft-link to="/news">What changed lately →</kreft-link></p>
+  </main>
+</view>
+
+<style scoped>
+.products { max-width: calc(var(--container) + var(--container-pad) * 2); margin: 0 auto; padding: 48px var(--container-pad, 28px) 72px; box-sizing: border-box; }
+.prod-hero { max-width: 800px; padding: 22px 0 38px; border-bottom: 1px solid var(--border); }
+.kicker { margin: 0 0 12px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+h1 { margin: 0 0 18px; font-family: var(--serif); font-size: clamp(44px, 6vw, 72px); font-weight: 600; line-height: .98; letter-spacing: -.04em; }
+.lead { max-width: 680px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.facts span + span { border-left: 1px solid var(--border); padding-left: 18px; }
+.state { padding: 34px 0; color: var(--muted); font-family: var(--mono); font-size: 10px; line-height: 1.7; text-transform: uppercase; }
+.state.bad { color: var(--destructive); }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 34px 0; }
+.product { min-width: 0; border: 1px solid var(--border); background: var(--card); }
+.shot { position: relative; border-bottom: 1px solid var(--border); background: var(--accent); }
+.shot img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; object-position: top center; }
+.shot-empty { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; background: var(--accent); color: var(--muted); font-family: var(--serif); font-size: 30px; letter-spacing: -.03em; }
+.no { position: absolute; top: 10px; right: 10px; padding: 5px 7px; background: var(--card); border: 1px solid var(--border); color: var(--primary); font-family: var(--mono); font-size: 8px; font-weight: 600; }
+.body { display: flex; flex-direction: column; min-height: 290px; padding: 20px; }
+.title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+h2 { margin: 0; font-family: var(--serif); font-size: 30px; font-weight: 600; letter-spacing: -.03em; }
+.code { color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .05em; text-transform: uppercase; }
+.version { margin-left: auto; color: var(--primary); font-family: var(--mono); font-size: 8px; }
+.body > p { margin: 10px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.built { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
+.built-label { color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .05em; text-transform: uppercase; }
+.tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.tools li { padding: 3px 6px; border: 1px solid var(--primary); color: var(--primary); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
+.tags li { padding: 4px 6px; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.downloads { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+.download { display: inline-flex; align-items: center; gap: 9px; padding: 9px 11px; background: var(--primary); border: 1px solid var(--border); color: var(--primary-foreground); font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: .04em; text-decoration: none; text-transform: uppercase; }
+.download span { padding-left: 8px; border-left: 1px solid color-mix(in srgb, var(--primary-foreground) 35%, transparent); opacity: .8; }
+.download:hover { background: var(--primary-hover); }
+.downloads-count { margin: 8px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; letter-spacing: .04em; text-transform: uppercase; }
+.downloads-count b { color: var(--foreground); font-weight: 600; }
+.note { margin: 9px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; text-transform: uppercase; }
+.kind { display: block; margin-top: 12px; color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.install { display: grid; grid-template-columns: 1fr 1.1fr; gap: 38px; margin-top: 16px; padding: 30px 0 36px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.install h2 { margin: 0 0 12px; font-family: var(--serif); font-size: 36px; font-weight: 600; letter-spacing: -.035em; }
+.install-copy p { max-width: 500px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.install-copy b { color: var(--foreground); }
+.checks { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--primary); font-family: var(--mono); font-size: 8px; text-decoration: none; text-transform: uppercase; }
+.platforms { display: grid; border: 1px solid var(--border); background: var(--card); }
+.platforms div { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: baseline; padding: 12px; border-bottom: 1px solid var(--border); }
+.platforms div:last-child { border-bottom: 0; }
+.platforms b { font-size: 12px; }
+.platforms span { color: var(--muted); font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.platforms em { color: var(--primary); font-family: var(--mono); font-size: 8px; font-style: normal; text-transform: uppercase; }
+.lab { margin: 22px 0 0; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.7; text-transform: uppercase; }
+.lab span { color: var(--primary); margin-right: 8px; }
+.lab a { color: var(--primary); text-decoration: none; }
+@media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .products { padding-top: 30px; }
+  .grid { grid-template-columns: 1fr; }
+  .install { grid-template-columns: 1fr; gap: 20px; }
+  .facts span + span { padding-left: 0; border-left: 0; }
+}
+</style>

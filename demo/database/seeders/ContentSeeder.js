@@ -1,0 +1,125 @@
+// The sample products and news. Safe to run again: rows are matched by their slug.
+const { Seeder } = require('kreftjs/server')
+const Product = require('../../app/Models/Product')
+const ProductDownload = require('../../app/Models/ProductDownload')
+const News = require('../../app/Models/News')
+
+const products = [
+  {
+    slug: 'kudo',
+    data: {
+      name: 'Kudo',
+      slug: 'kudo',
+      code: 'KODE',
+      kind: 'Modal code editor',
+      version: '0.1.4',
+      image: 'assets/products/kudo.png',
+      body: 'A Vim-first desktop editor with real modal keys, autocomplete, snippets, search, a file tree and 19 languages. The desktop shell is Tauri.',
+      note: 'Windows build is not published yet.',
+      tags: ['Vim engine', '19 languages', 'Autocomplete', 'Tauri'],
+      built_with: ['Kreft 0.0.82-beta', 'Claude'],
+      sort_order: 1,
+      published: true,
+    },
+    downloads: [
+      { os: 'macOS', file: 'downloads/kudo-0.1.4-macos-arm64.dmg', size: '3.9 MB' },
+    ],
+  },
+  {
+    slug: 'kreftdb',
+    data: {
+      name: 'KreftDB',
+      slug: 'kreftdb',
+      code: 'Database workstation',
+      kind: 'Desktop database client',
+      version: '0.1.0',
+      image: 'assets/products/kreftdb.png',
+      body: 'A keyboard-first MySQL, MariaDB and SQLite workspace: connection manager, schema explorer, read-only data viewer, SQL workspace, history and AI context you review first.',
+      note: 'Windows build is not published yet.',
+      tags: ['MySQL', 'MariaDB', 'SQLite', 'Electron'],
+      built_with: ['Kreft 0.0.82-beta', 'DeepSeek'],
+      sort_order: 2,
+      published: true,
+    },
+    downloads: [
+      { os: 'macOS', file: 'downloads/kreftdb-0.1.0-macos-arm64.dmg', size: '118 MB' },
+    ],
+  },
+  {
+    slug: 'devstore',
+    data: {
+      name: 'DevStore',
+      slug: 'devstore',
+      code: 'Package manager',
+      kind: 'Multi-ecosystem desktop app',
+      version: '0.1.0',
+      image: 'assets/products/devstore.png',
+      body: 'One place to find packages across JavaScript, PHP, Python, Rust, Go, Ruby, Java, .NET and containers, then hand installation to the package manager each ecosystem already uses.',
+      note: '',
+      tags: ['12 ecosystems', 'Package search', 'Local projects', 'Electron'],
+      built_with: ['Kreft 0.0.82-beta', 'Codex'],
+      sort_order: 3,
+      published: true,
+    },
+    downloads: [
+      { os: 'macOS', file: 'downloads/devstore-0.1.0-macos-arm64.dmg', size: '120 MB' },
+      { os: 'Windows', file: 'downloads/devstore-0.1.0-windows-setup.exe', size: '113 MB' },
+    ],
+  },
+]
+
+const news = [
+  {
+    slug: 'kreft-0-0-82-beta',
+    data: {
+      title: 'Kreft 0.0.82-beta is out',
+      slug: 'kreft-0-0-82-beta',
+      tag: 'Release',
+      published_at: '2026-11-20T10:00:00.000Z',
+      published: true,
+      body: 'A smaller map for AI agents, a Search that knows the framework files, and a new example chapter on agents. The manual and both books are in step with the release.',
+    },
+  },
+  {
+    slug: 'devstore-windows-build',
+    data: {
+      title: 'DevStore 0.1.0 adds a Windows build',
+      slug: 'devstore-windows-build',
+      tag: 'Product',
+      published_at: '2026-11-21T09:00:00.000Z',
+      published: true,
+      body: 'DevStore now ships an x64 setup for Windows beside the Apple Silicon DMG. Both installers are unsigned, so SmartScreen may ask before it opens.',
+    },
+  },
+  {
+    slug: 'kudo-0-1-4',
+    data: {
+      title: 'Kudo 0.1.4: 19 languages and a faster file tree',
+      slug: 'kudo-0-1-4',
+      tag: 'Product',
+      published_at: '2026-11-18T15:00:00.000Z',
+      published: true,
+      body: 'The editor learns five more languages, opens large folders without a pause, and keeps the current search while the tree reloads.',
+    },
+  },
+]
+
+class ContentSeeder extends Seeder {
+  async run() {
+    for (const item of products) {
+      const product = await Product.updateOrCreate({ slug: item.slug }, item.data)
+      for (const download of item.downloads) {
+        await ProductDownload.updateOrCreate(
+          { product_id: product.id, os: download.os },
+          { file: download.file, size: download.size },
+        )
+      }
+    }
+
+    for (const item of news) {
+      await News.updateOrCreate({ slug: item.slug }, item.data)
+    }
+  }
+}
+
+module.exports = ContentSeeder

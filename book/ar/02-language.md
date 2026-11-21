@@ -14,11 +14,13 @@
 | `derive` | `derive double = count * 2` | قيمة تُحسب من قيم أخرى وتتحدث وحدها. |
 | `action` | `action add(n) { count += n }` | دالة تستدعيها من الصفحة أو من أفعال أخرى. |
 | `when` | `when count > 10 { … }` | ينفّذ الكتلة كلما صار الشرط صحيحًا. |
-| `watch` | `watch count { … }` | ينفّذ الكتلة كلما تغيّرت القيمة. داخلها `value` الجديدة و`old` السابقة. |
+| `watch` | `watch count { … }` | ينفّذ الكتلة كلما تغيّرت القيمة. داخلها `value` الجديدة و`old` السابقة. و`watch query after 300ms { … }` ينتظر حتى تتوقف القيمة عن التغيّر. |
+| `every` / `after` | `every 30 seconds { … }` | مؤقّت يتكرر / يعمل مرة واحدة بعد المدة، ما دام المكوّن على الشاشة. |
 | `on` | `on ready { … }` | دورة الحياة: `start` و`ready` و`update` و`show` و`hide` و`destroy`. |
 | `prop` | `prop start = 0` | قيمة يمررها الأب. ما بعد `=` هو الافتراضي. |
 | `event` | `event save, remove` | أحداث يرسلها المكوّن لأبيه بـ `send('save', data)`. |
 | `use` | `use cart` | يستعمل مخزنًا مشتركًا (store) أو منطقًا مشتركًا من ملف `.js`. |
+| `shared` | `shared settings = { theme: 'dark' }` | كـ `state`، ومشتركة مع كل ما بداخل المكوّن (اختصار `state` ثم `share`). |
 | `share` / `receive` | `share theme = 'dark'` | يعطي قيمة لكل ما بداخل المكوّن / يأخذ قيمة شاركها أب. |
 | `import` | `import Card from './Card.kreft'` | يستعمل مكوّنًا آخر أو وحدة JavaScript. |
 | `saved` | `saved todos = []` | كـ `state` لكن محفوظة في المتصفح (localStorage). |
@@ -102,6 +104,30 @@ on destroy { console.log('سيُزال المكوّن: نظّف هنا') }
 - **`watch`** لتنفيذ عمل جانبي عند التغيّر: حفظ، أو استدعاء API، أو كتابة في `document.title`.
 - **`when`** عندما يهمك لحظة تحوّل الشرط إلى صحيح.
 - **`action`** دالة تستدعيها أنت بنفسك.
+
+## المؤقّتات: every و after
+
+```html
+every 30 seconds { posts.reload() }
+after 3 seconds { message = '' }
+every minute { now = new Date() }
+```
+
+`every` ينفّذ الكتلة مرة بعد مرة، و`after` ينفّذها مرة واحدة بعد المدة. يبدأ المؤقّت حين يظهر المكوّن على الشاشة، **ويتوقف وحده** حين يُزال، فلا تحتاج إلى `setInterval` ولا إلى `clearInterval`، ولا يبقى مؤقّت يعمل في صفحة غادرها المستخدم.
+
+- **الوحدات:** `ms`، و`seconds` (أو `s`)، و`minutes` (أو `m`)، و`hours` (أو `h`). والمدة رقم، أو اسم، أو تعبير بين قوسين: `every 500ms`، و`after 1.5 seconds`، و`every refresh minutes` (مسافة بين الاسم ووحدته)، و`after (tries * 2) seconds`. وتُقال الوحدة وحدها كما في الإنجليزية: `every second` و`every minute` و`every hour`.
+- **لا تتراكم:** إذا كان `every` ما زال ينفّذ عملًا بطيئًا (طلبًا إلى الخادم مثلًا)، يتخطى الدورة بدل أن يبدأ مرة ثانية فوق الأولى.
+- **لا تعمل على الخادم:** لا يبدأ أي مؤقّت أثناء رسم الصفحة على الخادم أو تصييرها مسبقًا.
+- **مكوّن محفوظ (`<kreft-keep>`):** يستريح `every` حين يُخفى المكوّن، ويعود حين يظهر.
+
+### الانتظار حتى يتوقف المستخدم عن الكتابة: watch … after
+
+```html
+state query = ''
+watch query after 300ms { posts.reload() }
+```
+
+تنفَّذ الكتلة مرة واحدة بعد أن تبقى القيمة دون تغيير 300 ميلي ثانية، فلا يُرسل طلب مع كل حرف في خانة البحث. وداخلها `old` هي القيمة قبل أن يبدأ التغيّر.
 
 ## مثال كامل
 
@@ -222,6 +248,23 @@ when todos.length && remaining === 0 {
 - `{empty}` اختياري ويظهر عند فراغ القائمة.
 - `{for (user, i) in users}` يعطي الفهرس، و`{for (value, key) in object}` يمر على كائن، و`{for n in 5}` يعدّ من 1 إلى 5.
 - `k-each` على عنصر يفعل الشيء نفسه: `<li k-each="user in users" k-key="user.id">`.
+
+### الشروط: {if}
+
+```html
+{if user.admin}
+  <a href="/admin">لوحة الإدارة</a>
+{elif user}
+  <p>أهلًا، {user.name}</p>
+{else}
+  <kreft-link to="/login">تسجيل الدخول</kreft-link>
+{/if}
+```
+
+مثل `k-if` و`k-elif` و`k-else` تمامًا، لكنها مكتوبة بأسلوب `{for}`: يظهر فرع واحد، ويتبع الحالة. `{elif}` و`{else}` اختياريان، و`{else}` يأتي أخيرًا، وكل `{if}` يحتاج `{/if}`. ويمكن وضع `{if}` داخل `{for}` والعكس.
+
+- اكتب `{if}` في سطر واحد، وفيه شرط فقط. لذلك لا يُفهم كود JavaScript داخل القالب (مثل `{ if (open) close() }` في معالج حدث) على أنه كتلة.
+- لا تضع `{if}` أو `{for}` داخل خاصية وسم، مثل `class="{if on}x{/if}"`: سيتوقف البناء برسالة توضّح البديل، وهو التعبير `class="{on ? 'x' : ''}"`.
 
 ### الحركات (Animations)
 

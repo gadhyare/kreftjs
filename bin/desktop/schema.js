@@ -10,6 +10,7 @@
  *   values    for enums: an array, or { electron: […], tauri: […] }
  */
 const RUNTIMES = ['electron', 'tauri'];
+const PLUGIN_NAMES = require('./tauri-plugins.js').NAMES;
 
 const node = (kind, def, doc, extra = {}) => ({ kind, default: def, doc, ...extra });
 const bool = (d, doc, x) => node('bool', d, doc, x);
@@ -61,6 +62,7 @@ const SCHEMA = group({
     author: str(null, 'Who makes the app. Default: the "author" in package.json.', { nullable: true }),
     homepage: str(null, 'The web address of the app. Default: the "homepage" in package.json.', { nullable: true }),
     copyright: str(null, 'The copyright line shown in the installer and the About box.', { nullable: true }),
+    singleInstance: bool(false, 'Only one copy of the app runs. Opening it again brings the window forward, and the page hears it with kreftDesktop.onSecondInstance (Tauri adds its single-instance plugin).', only('tauri', 'In Electron, call app.requestSingleInstanceLock() in electron/custom.js.')),
   }, 'Name, id and version of the app.'),
 
   window: group({
@@ -84,6 +86,7 @@ const SCHEMA = group({
     theme: en('system', ['system', 'light', 'dark'], 'The look of the window frame and the system dialogs.'),
     skipTaskbar: bool(false, 'Keep the window out of the taskbar or dock.'),
     showOnReady: bool(true, 'Show the window only when the page is ready, so it never opens as a white flash.', only('electron', 'Tauri shows its window as soon as it is created.')),
+    rememberState: bool(false, 'The window opens where, and as large as, it was when the app was closed (Tauri adds its window-state plugin).', only('tauri', 'In Electron, save the bounds in electron/custom.js.')),
   }, 'How the main window looks and behaves.'),
 
   menu: group({
@@ -117,7 +120,7 @@ const SCHEMA = group({
   }, 'The web page inside the window.'),
 
   security: group({
-    csp: str(null, 'The Content-Security-Policy of the pages, for example "default-src \'self\'". null: none is added.', { nullable: true }),
+    csp: str({ electron: null, tauri: 'auto' }, 'The Content-Security-Policy of the pages, for example "default-src \'self\'". null: none is added. "auto" (Tauri): a strict policy made for Kreft builds (scripts only from the app, no eval), with backend.url, webview.allowedNavigation and the outside stylesheets and scripts of index.html allowed.', { nullable: true }),
     blockNewWindows: bool(true, 'Pages cannot open new windows.'),
     contextIsolation: bool(true, 'Keep the page and the preload script in separate JavaScript worlds.', only('electron', 'Tauri always separates them.')),
     sandbox: bool(true, 'Run the page in the operating system sandbox.', only('electron', 'Tauri pages run in the system web view, which is sandboxed.')),
@@ -154,7 +157,7 @@ const SCHEMA = group({
     channel: str('latest', 'The release channel, like "latest" or "beta".', { pattern: /^[A-Za-z0-9._-]+$/ }),
     checkOnStart: bool(true, 'Look for an update each time the app starts (installed app only).'),
     autoDownload: bool(false, 'Download an update without asking.', only('electron', 'In Tauri the page decides when to download, with the updater plugin.')),
-    pubkey: str(null, 'The public key that update files are signed with (made by "npx tauri signer generate").', { nullable: true, ...only('tauri', 'Electron checks the signature of the installer with your code-signing certificate.') }),
+    pubkey: str(null, 'The public key that update files are signed with. null: the one in src-tauri/kreft-updater.pub, written by "kreft tauri:keys".', { nullable: true, ...only('tauri', 'Electron checks the signature of the installer with your code-signing certificate.') }),
   }, 'Updates.'),
 
   packaging: group({
@@ -175,8 +178,33 @@ const SCHEMA = group({
       resources: list({ kind: 'string' }, [], 'Extra files that go into the app, relative to src-tauri/.'),
       macMinimumSystemVersion: str('10.15', 'The oldest macOS the app runs on.', { pattern: /^\d+(\.\d+){0,2}$/ }),
       windowsWebviewInstall: en('downloadBootstrapper', ['skip', 'downloadBootstrapper', 'embedBootstrapper', 'offlineInstaller'], 'How the installer gets WebView2 on Windows.'),
+      optimize: en('size', ['size', 'speed', 'none'], '"size": the smallest release program (link-time optimization, one code unit, no unwinding, symbols stripped; often 30–50 % smaller). "speed": the same with the fastest code. "none": Cargo\'s defaults.'),
+      removeUnusedCommands: bool(true, 'Leave out of the program the plugin commands no capability allows (Tauri 2.4 and later): smaller, and less to attack.'),
+      macSigningIdentity: str(null, 'The certificate macOS apps are signed with, like "Developer ID Application: Acme (TEAMID)", or "-" to sign without one. null: APPLE_SIGNING_IDENTITY from the environment, or unsigned.', { nullable: true }),
+      windowsCertificateThumbprint: str(null, 'The thumbprint of the code-signing certificate in the Windows certificate store. null: not signed (or windowsSignCommand).', { nullable: true, pattern: /^[0-9A-Fa-f]{40}$/ }),
+      windowsSignCommand: str(null, 'A command that signs a file instead, like "trusted-signing-cli -e https://… %1" (%1 is the file). For cloud signing.', { nullable: true }),
+      windowsTimestampUrl: str(null, 'The timestamp server for Windows signatures, like "http://timestamp.digicert.com". null: none.', { nullable: true, pattern: /^https?:\/\/\S+$/ }),
     }, 'Tauri installers.', only('tauri', 'This section is for Tauri. Electron options are in packaging.electron.')),
   }, 'How the installers are made.'),
+
+  plugins: list({ kind: 'enum', values: PLUGIN_NAMES }, [], 'Official Tauri plugins to add by name. Kreft writes the crate, the .plugin(…) line and the permission, and removes them when the name goes. Some come by themselves from a setting (notifications, updates, singleInstance, rememberState, deepLinks, shortcuts, openExternalLinksInBrowser).', only('tauri', 'Electron has these built in; call them from electron/custom.js.')),
+
+  shortcuts: list({
+    kind: 'group',
+    doc: 'One global keyboard shortcut.',
+    fields: {
+      accelerator: str(null, 'The keys, like "CmdOrCtrl+Shift+K".', { nullable: true, pattern: /^[A-Za-z0-9+]+$/ }),
+      id: str(null, 'The name the page is told when the keys are pressed (kreftDesktop.onShortcut).', { nullable: true, pattern: /^[A-Za-z0-9_.:-]+$/ }),
+    },
+  }, [], 'Keyboard shortcuts that work even when the app is in the background. The page hears them with kreftDesktop.onShortcut((id) => …).', only('tauri', 'In Electron, use globalShortcut in electron/custom.js.')),
+
+  deepLinks: group({
+    schemes: list({ kind: 'string' }, [], 'The link schemes that open the app, like "acme" for acme://open/42. The page hears them with kreftDesktop.onDeepLink((urls) => …).', { itemPattern: /^[a-z][a-z0-9+.-]*$/, itemHint: 'a scheme in lowercase without "://", like acme', ...only('tauri', 'In Electron, use app.setAsDefaultProtocolClient in electron/custom.js.') }),
+  }, 'Links that open the app.', only('tauri', 'In Electron, use app.setAsDefaultProtocolClient in electron/custom.js.')),
+
+  backend: group({
+    url: str(null, 'The server the installed app talks to, like "https://api.acme.com": api.get(\'/api/posts\') goes there. kreft tauri:dev keeps using the dev server. null: the app has no server.', { nullable: true, pattern: /^https?:\/\/[^\s/]+(\/\S*)?$/, ...only('tauri', 'In Electron, set the base of the API client in the page: Kreftjs.api.setup({ base }).') }),
+  }, 'Where the API is once the app is installed (the Node backend is not inside a desktop app).', only('tauri', 'In Electron, set the base of the API client in the page: Kreftjs.api.setup({ base }).')),
 
   advanced: group({
     builder: map('Merged into the electron-builder configuration. Use it for options this file does not have.', only('electron', 'Use advanced.tauriConf for Tauri.')),

@@ -124,3 +124,9 @@ Kreft `load` against `category.name`). Kreft saves the most in auth and in the A
 
 The reading an agent does to find its way around a project (for that, see `kreft map --json`), and how often each version
 is right the first time. A test with real agents building the same feature in each framework would measure the whole cost.
+
+## A small code editor: Kreft, Next.js and Nuxt
+
+`editor/` has the same small code editor in the three frameworks (textarea with line numbers, language, save to
+localStorage, download, reset and a theme toggle). Run `node bench/tokens/editor/count.js`. Kreft and Next.js tie at
+1,563 code tokens; Nuxt uses 1,506. See `editor/README.md` for the full table and what was checked.

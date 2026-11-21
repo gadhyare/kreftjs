@@ -33,8 +33,8 @@
   const platform = () => {
     const c = cap();
     if (c && c.isNativePlatform && c.isNativePlatform()) return c.getPlatform();
+    if (global.__TAURI__ || global.__TAURI_INTERNALS__) return 'tauri'; // first: a Tauri window has kreftDesktop too
     if (global.kreftDesktop || global.__KREFT_ELECTRON__) return 'electron';
-    if (global.__TAURI__ || global.__TAURI_INTERNALS__) return 'tauri';
     return 'web';
   };
   const isNative = () => { const p = platform(); return p === 'android' || p === 'ios'; };

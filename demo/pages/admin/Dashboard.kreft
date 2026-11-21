@@ -1,0 +1,342 @@
+<!-- /kreft/administrator: the dashboard. Products, installers and news are rows in SQLite. -->
+layout admin
+
+load me = api.get('/api/admin/me')
+load stats = api.get('/api/admin/stats')
+load products = api.get('/api/admin/products')
+load news = api.get('/api/admin/news')
+
+state productDraft = {
+  name: '', code: '', kind: '', version: '', image: '', body: '', note: '',
+  tags: '', built_with: '', sort_order: 1, published: true,
+}
+state newsDraft = { title: '', tag: 'Release', body: '', published_at: '', published: true }
+state downloadFor = null
+state downloadDraft = { os: 'macOS', file: '', size: '' }
+state busy = false
+state error = ''
+state notice = ''
+
+function textList(value) {
+  return String(value || '').split(',').map((part) => part.trim()).filter(Boolean)
+}
+
+function messageOf(e) {
+  if (e && e.errors) {
+    const first = Object.values(e.errors)[0]
+    if (Array.isArray(first) && first.length) return first[0]
+  }
+  return (e && e.message) || 'Something went wrong. Try again.'
+}
+
+function emptyProduct() {
+  return {
+    name: '', code: '', kind: '', version: '', image: '', body: '', note: '',
+    tags: '', built_with: '', sort_order: (products.data || []).length + 1, published: true,
+  }
+}
+
+action addProduct() {
+  error = ''
+  notice = ''
+  busy = true
+  try {
+    const created = await api.post('/api/admin/products', {
+      ...productDraft,
+      sort_order: Number(productDraft.sort_order) || 0,
+      tags: textList(productDraft.tags),
+      built_with: textList(productDraft.built_with),
+    })
+    products.data = [created, ...(products.data || [])]
+    productDraft = emptyProduct()
+    stats.reload()
+    notice = 'Product saved.'
+  } catch (e) {
+    error = messageOf(e)
+  } finally {
+    busy = false
+  }
+}
+
+action removeProduct(product) {
+  if (!confirm('Delete ' + product.name + ' and its download links?')) return
+  error = ''
+  try {
+    await api.delete('/api/admin/products/' + product.id)
+    products.data = (products.data || []).filter((p) => p.id !== product.id)
+    stats.reload()
+    notice = 'Product deleted.'
+  } catch (e) {
+    error = messageOf(e)
+  }
+}
+
+action startDownload(product) {
+  downloadFor = product.id
+  downloadDraft = { os: 'macOS', file: '', size: '' }
+  error = ''
+}
+
+action addDownload(product) {
+  error = ''
+  busy = true
+  try {
+    const created = await api.post('/api/admin/products/' + product.id + '/downloads', downloadDraft)
+    product.downloads = [...(product.downloads || []), created]
+    downloadFor = null
+    stats.reload()
+    notice = 'Download link saved.'
+  } catch (e) {
+    error = messageOf(e)
+  } finally {
+    busy = false
+  }
+}
+
+action removeDownload(product, download) {
+  error = ''
+  try {
+    await api.delete('/api/admin/downloads/' + download.id)
+    product.downloads = (product.downloads || []).filter((d) => d.id !== download.id)
+    stats.reload()
+    notice = 'Download link removed.'
+  } catch (e) {
+    error = messageOf(e)
+  }
+}
+
+action addNews() {
+  error = ''
+  notice = ''
+  busy = true
+  try {
+    const created = await api.post('/api/admin/news', newsDraft)
+    news.data = [created, ...(news.data || [])]
+    newsDraft = { title: '', tag: 'Release', body: '', published_at: '', published: true }
+    stats.reload()
+    notice = 'News saved.'
+  } catch (e) {
+    error = messageOf(e)
+  } finally {
+    busy = false
+  }
+}
+
+action removeNews(item) {
+  if (!confirm('Delete the news item "' + item.title + '"?')) return
+  error = ''
+  try {
+    await api.delete('/api/admin/news/' + item.id)
+    news.data = (news.data || []).filter((n) => n.id !== item.id)
+    stats.reload()
+    notice = 'News deleted.'
+  } catch (e) {
+    error = messageOf(e)
+  }
+}
+
+<view>
+  <header class="head">
+    <div>
+      <p class="kicker">Administrator / Dashboard</p>
+      <h1>Good to see you, <span class="grad-text">{me.data ? me.data.user.name : 'administrator'}.</span></h1>
+      <p class="lead">Add a product, its installers and its news here. The public pages read the same SQLite tables.</p>
+    </div>
+    <div class="head-meta">
+      <span>Signed in</span>
+      <b>{me.data ? me.data.user.email : '…'}</b>
+    </div>
+  </header>
+
+  <p class="flash" k-if="error">{error}</p>
+  <p class="flash ok" k-if="notice">{notice}</p>
+
+  <section class="stats" aria-label="Counts">
+    <div class="stat"><span>Products</span><b>{stats.data ? stats.data.products : '…'}</b><em>{stats.data ? stats.data.published_products + ' published' : ''}</em></div>
+    <div class="stat"><span>News</span><b>{stats.data ? stats.data.news : '…'}</b><em>all entries</em></div>
+    <div class="stat"><span>Download links</span><b>{stats.data ? stats.data.downloads : '…'}</b><em>macOS + Windows</em></div>
+    <div class="stat"><span>Downloads</span><b>{stats.data ? Number(stats.data.total_downloads || 0).toLocaleString() : '…'}</b><em>counted on click</em></div>
+  </section>
+  <p class="bad" k-if="stats.error">Could not count the rows: {stats.error.message}</p>
+
+  <div class="columns">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Products</h2>
+        <span>{products.data ? products.data.length : '…'}</span>
+      </div>
+
+      <details class="new">
+        <summary>Add a product</summary>
+        <form @submit.prevent={addProduct}>
+          <div class="grid2">
+            <label class="field"><span>Name</span><input k-model="productDraft.name" placeholder="Kudo" required></label>
+            <label class="field"><span>Version</span><input k-model="productDraft.version" placeholder="0.1.4"></label>
+            <label class="field"><span>Code / label</span><input k-model="productDraft.code" placeholder="KODE"></label>
+            <label class="field"><span>Kind</span><input k-model="productDraft.kind" placeholder="Modal code editor"></label>
+          </div>
+          <label class="field"><span>Image</span><input k-model="productDraft.image" placeholder="assets/products/kudo.png"></label>
+          <label class="field"><span>Description</span><textarea k-model="productDraft.body" rows="3" placeholder="What the app does."></textarea></label>
+          <div class="grid2">
+            <label class="field"><span>Tags (comma separated)</span><input k-model="productDraft.tags" placeholder="Vim engine, Tauri"></label>
+            <label class="field"><span>Built with (comma separated)</span><input k-model="productDraft.built_with" placeholder="Kreft, Claude, DeepSeek, Codex"></label>
+          </div>
+          <div class="grid3">
+            <label class="field"><span>Order</span><input type="number" k-model="productDraft.sort_order" min="0"></label>
+            <label class="field"><span>Note</span><input k-model="productDraft.note" placeholder="Windows build coming soon."></label>
+            <label class="check"><input type="checkbox" k-model="productDraft.published"> Published</label>
+          </div>
+          <button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</button>
+        </form>
+      </details>
+
+      <p class="bad" k-if="products.error">Could not load the products: {products.error.message}</p>
+      <div class="rows">
+        {for p in products.data || [] key p.id}
+          <article class="row">
+            <div class="row-main">
+              <h3>{p.name} <span class="version">v{p.version}</span> <span class="pill" k-if="!p.published">Draft</span></h3>
+              <p class="sub">{p.code}{p.kind ? ' · ' + p.kind : ''}</p>
+              <div class="chips" k-if="(p.built_with || []).length">
+                <span class="chips-label">Built with</span>
+                {for tool in p.built_with key tool}<span class="chip">{tool}</span>{/for}
+              </div>
+              <div class="downloads">
+                {for d in p.downloads || [] key d.id}
+                  <span class="download">
+                    <b>{d.os}</b> {d.size}
+                    <em>{Number(d.download_count || 0).toLocaleString()} downloads</em>
+                    <button class="link" @click="removeDownload(p, d)">Remove</button>
+                  </span>
+                {empty}
+                  <span class="sub">No installers yet.</span>
+                {/for}
+              </div>
+              <p class="total"><b>{Number(p.download_count || 0).toLocaleString()}</b> downloads in total</p>
+            </div>
+            <div class="row-actions">
+              <button @click="startDownload(p)">Add download</button>
+              <button class="ghost" @click="removeProduct(p)">Delete</button>
+            </div>
+
+            <form class="download-form" k-if="downloadFor === p.id" @submit.prevent="addDownload(p)">
+              <label class="field"><span>System</span><input k-model="downloadDraft.os" placeholder="macOS"></label>
+              <label class="field"><span>File</span><input k-model="downloadDraft.file" placeholder="downloads/kudo-0.1.4-macos-arm64.dmg"></label>
+              <label class="field"><span>Size</span><input k-model="downloadDraft.size" placeholder="3.9 MB"></label>
+              <div class="form-actions">
+                <button class="primary" disabled={busy}>Save</button>
+                <button type="button" class="ghost" @click="downloadFor = null">Cancel</button>
+              </div>
+            </form>
+          </article>
+        {empty}
+          <p class="sub">No products yet. Use “Add a product” above.</p>
+        {/for}
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>News</h2>
+        <span>{news.data ? news.data.length : '…'}</span>
+      </div>
+
+      <details class="new">
+        <summary>Add a news entry</summary>
+        <form @submit.prevent={addNews}>
+          <label class="field"><span>Title</span><input k-model="newsDraft.title" placeholder="Kreft 0.0.83 is out" required></label>
+          <div class="grid2">
+            <label class="field"><span>Tag</span><input k-model="newsDraft.tag" placeholder="Release"></label>
+            <label class="field"><span>Date</span><input type="date" k-model="newsDraft.published_at"></label>
+          </div>
+          <label class="field"><span>Text</span><textarea k-model="newsDraft.body" rows="4" placeholder="What changed, and why it matters." required></textarea></label>
+          <label class="check"><input type="checkbox" k-model="newsDraft.published"> Published</label>
+          <button class="primary" disabled={busy}>{busy ? 'Saving…' : 'Save news'}</button>
+        </form>
+      </details>
+
+      <p class="bad" k-if="news.error">Could not load the news: {news.error.message}</p>
+      <div class="rows">
+        {for item in news.data || [] key item.id}
+          <article class="row news-row">
+            <div class="row-main">
+              <h3>{item.title} <span class="pill" k-if="!item.published">Draft</span></h3>
+              <p class="sub">{item.tag} · {item.published_at | date}</p>
+              <p class="body">{item.body}</p>
+            </div>
+            <div class="row-actions">
+              <button class="ghost" @click="removeNews(item)">Delete</button>
+            </div>
+          </article>
+        {empty}
+          <p class="sub">No news yet. Use “Add a news entry” above.</p>
+        {/for}
+      </div>
+    </section>
+  </div>
+</view>
+
+<style scoped>
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: 8px 0 26px; border-bottom: 1px solid var(--border); }
+.kicker { margin: 0 0 12px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+h1 { margin: 0 0 10px; font-family: var(--serif); font-size: clamp(34px, 4.5vw, 50px); font-weight: 600; line-height: 1.02; letter-spacing: -.04em; }
+.lead { max-width: 650px; margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+.head-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 8px; font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.head-meta span { color: var(--muted); letter-spacing: .06em; }
+.head-meta b { color: var(--foreground); font-size: 9px; font-weight: 500; }
+.flash { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--destructive); background: var(--destructive-bg); color: var(--destructive); font-size: 13px; }
+.flash.ok { border-color: var(--border); background: var(--accent); color: var(--foreground); }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 24px 0 10px; }
+.stat { padding: 14px; border: 1px solid var(--border); background: var(--card); }
+.stat span { display: block; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .05em; text-transform: uppercase; }
+.stat b { display: block; margin-top: 6px; color: var(--foreground); font-family: var(--serif); font-size: 30px; font-weight: 600; line-height: 1; }
+.stat em { display: block; margin-top: 5px; color: var(--primary); font-family: var(--mono); font-size: 7px; font-style: normal; text-transform: uppercase; }
+.columns { display: grid; grid-template-columns: 1.25fr .75fr; gap: 18px; align-items: start; margin-top: 18px; }
+.panel { border: 1px solid var(--border); background: var(--card); }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); }
+.panel-head h2 { margin: 0; font-family: var(--serif); font-size: 25px; font-weight: 600; letter-spacing: -.03em; }
+.panel-head span { color: var(--primary); font-family: var(--mono); font-size: 9px; }
+.new { border-bottom: 1px solid var(--border); padding: 0 18px; }
+.new summary { padding: 12px 0; color: var(--primary); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; cursor: pointer; }
+.new form { display: grid; gap: 10px; padding: 0 0 18px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid3 { display: grid; grid-template-columns: 100px 1fr auto; gap: 10px; align-items: end; }
+.field { display: block; }
+.field > span { display: block; margin-bottom: 4px; color: var(--muted); font-family: var(--mono); font-size: 7.5px; letter-spacing: .05em; text-transform: uppercase; }
+.field input, .field textarea { width: 100%; box-sizing: border-box; padding: 8px 9px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: inherit; font-size: 13px; }
+.field textarea { resize: vertical; }
+.check { display: flex; align-items: center; gap: 7px; color: var(--muted); font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.rows { display: grid; }
+.row { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.row:last-child { border-bottom: 0; }
+.row-main h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.version { color: var(--primary); font-family: var(--mono); font-size: 8px; font-weight: 400; }
+.sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; }
+.chips-label { margin-right: 3px; color: var(--muted); font-family: var(--mono); font-size: 7px; text-transform: uppercase; }
+.chip { padding: 2px 5px; border: 1px solid var(--primary); color: var(--primary); font-family: var(--mono); font-size: 7px; text-transform: uppercase; }
+.downloads { display: grid; gap: 4px; margin-top: 9px; }
+.download { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px; color: var(--muted); font-family: var(--mono); font-size: 8px; }
+.download b { color: var(--foreground); font-weight: 600; }
+.download em { color: var(--primary); font-style: normal; }
+.download .link { font-size: 7px; }
+.total { margin: 7px 0 0; color: var(--muted); font-family: var(--mono); font-size: 7.5px; text-transform: uppercase; }
+.total b { color: var(--foreground); }
+.row-actions { display: flex; gap: 6px; margin-top: 10px; }
+.row-actions button { padding: 5px 8px; font-size: 10px; }
+.download-form { display: grid; grid-template-columns: 100px 1fr 90px auto; gap: 8px; align-items: end; margin-top: 12px; padding: 10px; border: 1px solid var(--border); background: var(--accent); }
+.form-actions { display: flex; gap: 5px; }
+.form-actions button { padding: 7px 9px; font-size: 10px; }
+.pill { margin-left: 5px; padding: 2px 5px; border: 1px solid var(--destructive); color: var(--destructive); font-family: var(--mono); font-size: 7px; font-weight: 400; text-transform: uppercase; }
+.news-row .body { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; white-space: pre-line; }
+button.link { background: none; border: 0; padding: 0; color: var(--destructive); font-family: var(--mono); font-size: 7px; text-transform: uppercase; cursor: pointer; }
+button.link:hover { text-decoration: underline; }
+.bad { margin: 12px 18px; color: var(--destructive); font-size: 12px; }
+@media (max-width: 1000px) { .columns { grid-template-columns: 1fr; } .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .head { flex-direction: column; gap: 12px; }
+  .head-meta { align-items: flex-start; }
+  .grid2, .grid3 { grid-template-columns: 1fr; }
+  .download-form { grid-template-columns: 1fr; }
+}
+</style>

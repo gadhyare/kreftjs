@@ -3,8 +3,10 @@
  *
  *   src-tauri/tauri.conf.json              generated: window, security, bundle, plugins
  *   src-tauri/capabilities/default.json    generated: the permissions of the window
- *   src-tauri/src/kreft_generated.rs       generated: menu, DevTools, context menu, tray, notifications, updates
- *   src-tauri/Cargo.toml                   the part between the kreft markers is generated (features and plugin crates)
+ *   src-tauri/src/kreft_generated.rs       generated: menu, DevTools, context menu, tray, plugins, shortcuts, deep links,
+ *                                          window.kreftDesktop (tauri-bridge.js) and the registration of your Rust commands
+ *   src-tauri/kreft-desktop.d.ts           generated: the types of window.kreftDesktop with your commands
+ *   src-tauri/Cargo.toml                   the parts between the kreft markers are generated (features, plugin crates, release profile)
  *   src-tauri/src/main.rs                  yours: written once, it calls kreft_generated::apply
  *
  * Tauri and Electron do not offer the same things, so this file is not a copy of electron-adapter.js: for example Tauri
@@ -14,9 +16,14 @@
 const fs = require('fs');
 const path = require('path');
 const { deepMerge } = require('./validate.js');
+const plugins = require('./tauri-plugins.js');
+const rustCommands = require('./rust-commands.js');
+const { bridgeScript } = require('./tauri-bridge.js');
 
 const BEGIN = '# >>> kreft-generated: dependencies (change config/tauri.config.js, not these lines)';
 const END = '# <<< kreft-generated';
+const PBEGIN = '# >>> kreft-profile: release build (change packaging.tauri.optimize, not these lines)';
+const PEND = '# <<< kreft-profile';
 
 const crateName = (s) => String(s || 'app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app';
 const rust = (s) => JSON.stringify(String(s)); // a Rust string literal (the escapes JSON uses are valid in Rust)
@@ -31,10 +38,16 @@ function features(c) {
 
 function dependencyBlock(c) {
   const lines = [BEGIN, `tauri = { version = "2", features = [${features(c).map((x) => `"${x}"`).join(', ')}] }`];
-  if (c.notifications.enabled) lines.push('tauri-plugin-notification = "2"');
-  if (c.updates.enabled) lines.push('tauri-plugin-updater = "2"');
+  lines.push(...plugins.crateLines(c));
   lines.push('serde = { version = "1", features = ["derive"] }', 'serde_json = "1"', END);
   return lines.join('\n');
+}
+
+// packaging.tauri.optimize: the release profile the Tauri docs recommend for small programs ("App size")
+function profileBlock(c) {
+  const o = (c.packaging.tauri && c.packaging.tauri.optimize) || 'size';
+  if (o === 'none') return [PBEGIN, PEND].join('\n');
+  return [PBEGIN, '[profile.release]', 'codegen-units = 1', 'lto = true', `opt-level = ${o === 'speed' ? '3' : '"s"'}`, 'panic = "abort"', 'strip = true', PEND].join('\n');
 }
 
 function cargoToml(c) {
@@ -49,6 +62,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 ${dependencyBlock(c)}
+
+${profileBlock(c)}
 `;
 }
 
@@ -65,13 +80,78 @@ function writeCargo(root, c, notes) {
   } else if (OLD_DEPS.test(text)) {
     text = text.replace(OLD_DEPS, block);
   } else {
-    notes.push(`src-tauri/Cargo.toml has no kreft markers, so its dependencies were not touched. Features needed now: tauri = [${features(c).join(', ')}]${c.notifications.enabled ? ', tauri-plugin-notification = "2"' : ''}${c.updates.enabled ? ', tauri-plugin-updater = "2"' : ''}. Add them, or move the file aside and run "kreft tauri:sync".`);
+    notes.push(`src-tauri/Cargo.toml has no kreft markers, so its dependencies were not touched. Needed now: tauri = [${features(c).join(', ')}]${plugins.crateLines(c).map((l) => ', ' + l).join('')}. Add them, or move the file aside and run "kreft tauri:sync".`);
     return;
+  }
+  // the release profile: its own marked block at the end (a table of its own, so it cannot sit among the dependencies)
+  const profile = profileBlock(c);
+  if (text.includes(PBEGIN) && text.includes(PEND)) {
+    text = text.slice(0, text.indexOf(PBEGIN)) + profile + text.slice(text.indexOf(PEND) + PEND.length);
+  } else if (/^\s*\[profile\.release\]/m.test(text)) {
+    if (c.packaging.tauri.optimize !== 'none') notes.push('src-tauri/Cargo.toml has its own [profile.release], so packaging.tauri.optimize is not applied. Remove that section to let Kreft write it.');
+  } else {
+    text = text.replace(/\s*$/, '\n\n') + profile + '\n';
   }
   fs.writeFileSync(file, text);
 }
 
-function tauriConf(c) {
+// ---- the Content-Security-Policy ------------------------------------------------------------------------------------------
+
+// security.csp "auto": what a Kreft build needs and nothing more. kreft build turns every expression into a function and
+// moves inline scripts into files, so no 'unsafe-eval' and no inline scripts (Tauri adds the hashes of its own).
+// Styles: Kreft sets style attributes and adds <style> for scoped CSS, so they stay allowed.
+// `page`: the https origins of the stylesheets and scripts the app's index.html links (pageOrigins), like Google Fonts
+function csp(c, page = { styles: [], scripts: [] }) {
+  const v = c.security.csp;
+  if (v !== 'auto') return v;
+  const extra = [...new Set([c.backend && c.backend.url ? new URL(c.backend.url).origin : null, ...(c.webview.allowedNavigation || [])].filter(Boolean))];
+  const connect = ["'self'", 'ipc:', 'http://ipc.localhost', ...extra].join(' ');
+  const fonts = page.styles.includes('https://fonts.googleapis.com') ? ['https://fonts.gstatic.com'] : [];
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...page.scripts].join(' '),
+    ["style-src 'self' 'unsafe-inline'", ...page.styles].join(' '),
+    "img-src 'self' asset: http://asset.localhost data: blob:",
+    "media-src 'self' asset: http://asset.localhost blob:",
+    ["font-src 'self' data:", ...fonts].join(' '),
+    `connect-src ${connect}`,
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+  ].join('; ');
+}
+
+// The https origins of <link rel="stylesheet" href> and <script src> in the app's index.html: the page needs them to look
+// and work as it does in a browser (a new Kreft app links Google Fonts), so "auto" allows them.
+function pageOrigins(root) {
+  const out = { styles: [], scripts: [] };
+  let html = '';
+  try {
+    const front = require('../layout.js').layout(root).frontend || root;
+    html = fs.readFileSync(path.join(front, 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  } catch (_) { return out; }
+  const origin = (u) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.origin : null; } catch (_) { return null; } };
+  for (const m of html.matchAll(/<link\b[^>]*>/gi)) {
+    if (!/\brel\s*=\s*["']?[^"'>]*\bstylesheet\b/i.test(m[0])) continue;
+    const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(m[0]);
+    const o = href && origin(href[1]);
+    if (o && !out.styles.includes(o)) out.styles.push(o);
+  }
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi)) {
+    const o = origin(m[1]);
+    if (o && !out.scripts.includes(o)) out.scripts.push(o);
+  }
+  return out;
+}
+
+// updates.url: the update JSON itself (…/latest.json, or an address with {{target}}), or the folder that holds it
+function updateEndpoint(url) {
+  if (!url) return url;
+  return /\{\{|\.json(\?|$)/.test(url) ? url : url.replace(/\/+$/, '') + '/latest.json';
+}
+
+function tauriConf(c, page) {
   const w = c.window;
   const win = {
     label: 'main',
@@ -107,6 +187,11 @@ function tauriConf(c) {
     macOS: { minimumSystemVersion: t.macMinimumSystemVersion },
     windows: { webviewInstallMode: { type: t.windowsWebviewInstall } },
   };
+  // signing: the identity can also come from APPLE_SIGNING_IDENTITY, which Tauri reads itself
+  if (t.macSigningIdentity) bundle.macOS.signingIdentity = t.macSigningIdentity;
+  if (t.windowsCertificateThumbprint) Object.assign(bundle.windows, { certificateThumbprint: t.windowsCertificateThumbprint, digestAlgorithm: 'sha256' });
+  if (t.windowsSignCommand) bundle.windows.signCommand = t.windowsSignCommand;
+  if (t.windowsTimestampUrl) bundle.windows.timestampUrl = t.windowsTimestampUrl;
   if (c.packaging.category) bundle.category = c.packaging.category;
   if (t.resources.length) bundle.resources = t.resources;
   if (c.updates.enabled) bundle.createUpdaterArtifacts = true;
@@ -120,16 +205,25 @@ function tauriConf(c) {
     app: {
       withGlobalTauri: c.security.globalTauri,
       windows: [win],
-      security: { csp: c.security.csp },
+      // devCsp null: kreft tauri:dev serves .kreft files that are compiled in the page, which a strict policy would stop
+      security: { csp: csp(c, page), devCsp: null },
     },
     bundle,
   };
-  if (c.updates.enabled) conf.plugins = { updater: { pubkey: c.updates.pubkey, endpoints: [c.updates.url] } };
+  if (t.removeUnusedCommands) conf.build.removeUnusedCommands = true;
+  const pl = {};
+  if (c.updates.enabled) pl.updater = { pubkey: c.updates.pubkey, endpoints: [updateEndpoint(c.updates.url)] };
+  if (c.deepLinks && c.deepLinks.schemes.length) pl['deep-link'] = { desktop: { schemes: c.deepLinks.schemes } };
+  if (Object.keys(pl).length) conf.plugins = pl;
   return deepMerge(conf, c.advanced.tauriConf || {});
 }
 
+// what kreftDesktop.minimize(), maximize(), close(), setTitle()… need: the main window may change itself, nothing else
+const WINDOW_SELF = ['minimize', 'unminimize', 'maximize', 'unmaximize', 'toggle-maximize', 'close', 'show', 'hide', 'set-focus', 'set-title', 'set-fullscreen', 'set-always-on-top', 'start-dragging']
+  .map((x) => 'core:window:allow-' + x);
+
 function capabilities(c) {
-  const permissions = ['core:default', ...(c.notifications.enabled ? ['notification:default'] : []), ...(c.updates.enabled ? ['updater:default'] : []), ...c.security.capabilities];
+  const permissions = ['core:default', ...WINDOW_SELF, ...plugins.permissions(c), ...c.security.capabilities];
   return {
     $schema: '../gen/schemas/desktop-schema.json',
     identifier: 'default',
@@ -240,33 +334,100 @@ ${icon}
 `;
 }
 
-function initScript(c) {
+function initScript(c, commands = []) {
   const parts = [];
   if (!c.contextMenu.enabled) parts.push("document.addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);");
   if (c.devtools.shortcut) {
     parts.push("window.addEventListener('keydown', function (e) { var k = (e.key || '').toLowerCase(); if (k === 'f12' || (k === 'i' && e.shiftKey && (e.ctrlKey || (e.metaKey && e.altKey)))) { e.preventDefault(); window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'kreft:toggle-devtools', payload: null }); } }, true);");
   }
-  return `(function () {\n  ${parts.join('\n  ')}\n})();`;
+  return `(function () {\n  ${parts.join('\n  ')}\n})();\n` + bridgeScript(c, commands);
 }
 
-function generatedRust(c) {
+// global shortcuts (shortcuts): registered in Rust, so they need no permission; a press tells the page the id
+function shortcutCode(c) {
+  if (!c.shortcuts || !c.shortcuts.length) return '';
+  return `
+    // ---- global shortcuts (shortcuts): the page hears them with kreftDesktop.onShortcut
+    {
+        use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+        const SHORTCUTS: &[(&str, &str)] = &[${c.shortcuts.map((x) => `(${rust(x.accelerator)}, ${rust(x.id)})`).join(', ')}];
+        let mut parsed: Vec<(Shortcut, &'static str)> = Vec::new();
+        for (keys, id) in SHORTCUTS {
+            match keys.parse::<Shortcut>() {
+                Ok(s) => parsed.push((s, *id)),
+                Err(e) => eprintln!("kreft: shortcuts: \\"{}\\" is not a shortcut Tauri understands ({})", keys, e),
+            }
+        }
+        let table = parsed.clone();
+        app.handle().plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        if let Some((_, id)) = table.iter().find(|(s, _)| s == shortcut) {
+                            let _ = app.emit("kreft:shortcut", *id);
+                        }
+                    }
+                })
+                .build(),
+        )?;
+        for (s, id) in parsed {
+            if let Err(e) = app.global_shortcut().register(s) {
+                eprintln!("kreft: the shortcut \\"{}\\" could not be registered (another app may use it): {}", id, e);
+            }
+        }
+    }
+`;
+}
+
+// deep links (deepLinks.schemes): myapp://… opens the app and the page hears the address
+function deepLinkCode(c) {
+  if (!c.deepLinks || !c.deepLinks.schemes.length) return '';
+  return `
+    // ---- deep links (deepLinks.schemes): the page hears them with kreftDesktop.onDeepLink
+    {
+        use tauri_plugin_deep_link::DeepLinkExt;
+        // Windows and Linux learn the schemes from the installer; while you work, the app registers them itself
+        #[cfg(any(windows, target_os = "linux"))]
+        {
+            let _ = app.deep_link().register_all();
+        }
+        let h = app.handle().clone();
+        app.deep_link().on_open_url(move |event| {
+            let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
+            let _ = h.emit("kreft:deep-link", urls);
+        });
+    }
+`;
+}
+
+function generatedRust(c, commands = []) {
   const prod = c.devtools.production;
   const devtoolsFns = prod
     ? `fn toggle_devtools(w: &tauri::WebviewWindow) { if w.is_devtools_open() { w.close_devtools(); } else { w.open_devtools(); } }
-fn open_devtools(w: &tauri::WebviewWindow) { w.open_devtools(); }`
+fn open_devtools(w: &tauri::WebviewWindow) { w.open_devtools(); }
+fn close_devtools(w: &tauri::WebviewWindow) { w.close_devtools(); }`
     : `// devtools.production is false: a release build has no DevTools at all (the "devtools" feature is off), so these do nothing there.
 #[cfg(debug_assertions)]
 fn toggle_devtools(w: &tauri::WebviewWindow) { if w.is_devtools_open() { w.close_devtools(); } else { w.open_devtools(); } }
 #[cfg(debug_assertions)]
 fn open_devtools(w: &tauri::WebviewWindow) { w.open_devtools(); }
+#[cfg(debug_assertions)]
+fn close_devtools(w: &tauri::WebviewWindow) { w.close_devtools(); }
 #[cfg(not(debug_assertions))]
 fn toggle_devtools(_w: &tauri::WebviewWindow) {}
 #[cfg(not(debug_assertions))]
-fn open_devtools(_w: &tauri::WebviewWindow) {}`;
+fn open_devtools(_w: &tauri::WebviewWindow) {}
+#[cfg(not(debug_assertions))]
+fn close_devtools(_w: &tauri::WebviewWindow) {}`;
 
-  const plugins = [
-    c.notifications.enabled ? '        .plugin(tauri_plugin_notification::init())' : '',
-    c.updates.enabled ? '        .plugin(tauri_plugin_updater::Builder::new().build())' : '',
+  const on = plugins.enabled(c);
+  const pluginLines = [
+    on.includes('single-instance') ? `        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // app.singleInstance: the app was opened again. Its window comes forward and the page hears the arguments.
+            ${SHOW}
+            let _ = app.emit("kreft:second-instance", args);
+        }))` : '',
+    ...on.filter((n) => plugins.PLUGINS[n].init).map((n) => `        .plugin(${plugins.PLUGINS[n].init})`),
     c.tray.enabled && c.tray.closeToTray ? `        .on_window_event(|window, event| {
             // tray.closeToTray: closing the window hides it. "Quit" in the tray menu leaves the app.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -275,6 +436,16 @@ fn open_devtools(_w: &tauri::WebviewWindow) {}`;
             }
         })` : '',
   ].filter(Boolean).join('\n');
+  const handlers = ['kreft_devtools', 'kreft_menu', ...commands.map((x) => x.path)];
+  const opener = on.includes('opener') && c.webview.openExternalLinksInBrowser;
+  const summary = {
+    plugins: on, commands: commands.map((x) => x.name),
+    menu: [], tray: c.tray.enabled ? c.tray.menu.filter((x) => x.action === 'emit' && x.id).map((x) => x.id) : [],
+    shortcuts: (c.shortcuts || []).map((x) => `${x.id}=${x.accelerator}`), deepLinks: c.deepLinks ? c.deepLinks.schemes : [],
+    window: `${c.window.width}x${c.window.height}`, csp: c.security.csp === 'auto' ? 'auto' : c.security.csp ? 'own' : 'none',
+    backend: c.backend ? c.backend.url : null, optimize: c.packaging.tauri.optimize,
+  };
+  (function ids(items) { for (const it of items || []) { if (it.id && !it.role && !Array.isArray(it.submenu)) summary.menu.push(it.id); if (Array.isArray(it.submenu)) ids(it.submenu); } })(c.menu.template);
 
   const update = c.updates.enabled && c.updates.checkOnStart ? `
     // ---- look for an update (updates.*), in the installed app only
@@ -285,7 +456,8 @@ fn open_devtools(_w: &tauri::WebviewWindow) {}`;
         tauri::async_runtime::spawn(async move {
             if let Ok(updater) = handle.updater() {
                 if let Ok(Some(update)) = updater.check().await {
-                    let _ = handle.emit("kreft:update-available", update.version.clone());
+                    // the page hears it with kreftDesktop.onUpdate; kreftDesktop.installUpdate() downloads, installs and restarts
+                    let _ = handle.emit("kreft:update", serde_json::json!({ "event": "update-available", "info": { "version": update.version.clone() } }));
                 }
             }
         });
@@ -295,6 +467,8 @@ fn open_devtools(_w: &tauri::WebviewWindow) {}`;
   return `// Generated by \`kreft tauri:sync\` (it runs by itself in \`kreft tauri:dev\` and \`kreft tauri:build\`). DO NOT EDIT.
 // Change config/tauri.config.js instead; this file is written again from it every time.
 // Your own Rust code goes in src/main.rs: it calls apply() below, or setup() from your own setup function.
+// Every #[tauri::command] in src/ is registered below by itself: do not call .invoke_handler(…) in main.rs.
+// kreft-summary: ${JSON.stringify(summary)}
 #![allow(unused_imports, unused_mut, unused_variables, dead_code)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{Emitter, Listener, Manager};
@@ -312,13 +486,47 @@ fn navigation_allowed(origins: &[String], url: &tauri::Url) -> bool {
     origins.iter().any(|o| o.trim_end_matches('/') == origin)
 }
 
-const INIT_SCRIPT: &str = ${rust(initScript(c))};
+// the right-click and DevTools keys, and window.kreftDesktop (bin/desktop/tauri-bridge.js)
+const INIT_SCRIPT: &str = ${rust(initScript(c, commands))};
+#[cfg(debug_assertions)]
+const SELFTEST_PAGE: &str = ${rust(SELFTEST_PAGE)};
+#[cfg(debug_assertions)]
+const SELFTEST_INIT: &str = "window.__KREFT_CSP__ = []; document.addEventListener('securitypolicyviolation', function (e) { window.__KREFT_CSP__.push(e.violatedDirective + ' ' + (e.blockedURI || '')); });";
 
 ${menuFunction(c)}
 
 ${devtoolsFns}
 
-/// Adds the menu, the plugins and the setup of the configuration to the builder.
+/// kreftDesktop.openDevTools(), closeDevTools(), toggleDevTools()
+#[tauri::command]
+fn kreft_devtools(window: tauri::WebviewWindow, action: String) {
+    match action.as_str() {
+        "open" => open_devtools(&window),
+        "close" => close_devtools(&window),
+        _ => toggle_devtools(&window),
+    }
+}
+
+/// kreftDesktop.getMenu() and setMenu('visible' | 'hidden'). macOS always has its menu bar.
+#[tauri::command]
+fn kreft_menu(window: tauri::WebviewWindow, mode: Option<String>) -> String {
+    #[cfg(not(target_os = "macos"))]
+    {
+        match mode.as_deref() {
+            Some("hidden") => { let _ = window.hide_menu(); }
+            Some(_) => { let _ = window.show_menu(); }
+            None => {}
+        }
+        if window.is_menu_visible().unwrap_or(false) { "visible".into() } else { "hidden".into() }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = (window, mode);
+        "visible".into()
+    }
+}
+
+/// Adds the menu, the plugins, your commands and the setup of the configuration to the builder.
 pub fn apply(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder
         .menu(|handle| build_menu(handle))
@@ -327,7 +535,9 @@ pub fn apply(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> 
             let id = event.id().0.clone();
             if !id.starts_with("kreft-tray:") { let _ = app.emit("kreft:menu", id); }
         })
-${plugins ? plugins + '\n' : ''}        .setup(setup)
+${pluginLines ? pluginLines + '\n' : ''}        // the #[tauri::command] functions of src/ (found by Kreft) and Kreft's own
+        .invoke_handler(tauri::generate_handler![${handlers.join(', ')}])
+        .setup(setup)
 }
 
 /// Creates the main window from tauri.conf.json and applies everything else. Call it from your own setup if you have one.
@@ -338,10 +548,22 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(debug_assertions)]
     if let Some(dev) = app.config().build.dev_url.as_ref() { app_origins.push(dev.origin().ascii_serialization()); }
     let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("tauri.conf.json has no window with the label \\"main\\"")?;
-    let window = tauri::WebviewWindowBuilder::from_config(&handle, &config)?
+    let mut window_builder = tauri::WebviewWindowBuilder::from_config(&handle, &config)?
         .initialization_script(INIT_SCRIPT)
-        .on_navigation(move |url| navigation_allowed(&app_origins, url))
-        .build()?;
+        .on_navigation(move |url| {
+            if navigation_allowed(&app_origins, url) { return true; }${opener ? `
+            // webview.openExternalLinksInBrowser: another site opens in the system browser, the window stays
+            if matches!(url.scheme(), "http" | "https" | "mailto" | "tel") {
+                #[cfg(debug_assertions)]
+                if std::env::var_os("KREFT_DESKTOP_SELFTEST").is_some() { return false; } // the self-test opens no browser
+                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
+            }` : ''}
+            false
+        });
+    // the self-test (debug builds only) also records what the Content-Security-Policy blocked
+    #[cfg(debug_assertions)]
+    if std::env::var_os("KREFT_DESKTOP_SELFTEST").is_some() { window_builder = window_builder.initialization_script(SELFTEST_INIT); }
+    let window = window_builder.build()?;
 ${c.menu.visibility === 'hidden' ? `
     // ---- menu.visibility is "hidden": no menu bar on Windows and Linux
     #[cfg(not(target_os = "macos"))]
@@ -355,11 +577,32 @@ ${c.menu.visibility === 'hidden' ? `
         app.listen("kreft:toggle-devtools", move |_| toggle_devtools(&w));
     }
 ${c.devtools.openOnStart ? `    ${c.devtools.production ? '' : '#[cfg(debug_assertions)]\n    '}open_devtools(&window);
-` : ''}${trayCode(c)}${update}${selfTest(c)}
+` : ''}${trayCode(c)}${shortcutCode(c)}${deepLinkCode(c)}${update}${selfTest(c)}
     Ok(())
 }
 `;
 }
+
+// What the self-test runs in the page: window.kreftDesktop, a Rust command, the menu command, the policy, the API base
+const SELFTEST_PAGE = `(async function () {
+  var r = { bridge: typeof window.kreftDesktop, apiBase: window.__KREFT_API_BASE__ || null, text: ((document.body && document.body.innerText) || '').trim().replace(/\\s+/g, ' ').slice(0, 120) };
+  var step = async function (name, fn) {
+    try { r[name] = await Promise.race([fn(), new Promise(function (_, no) { setTimeout(function () { no(new Error('no answer in 1 s')); }, 1000); })]); }
+    catch (e) { r[name] = { error: String(e && e.message || e) }; }
+  };
+  if (window.kreftDesktop) {
+    r.runtime = kreftDesktop.runtime;
+    await step('info', function () { return kreftDesktop.getInfo(); });
+    await step('greet', function () { return kreftDesktop.commands.greet('Kreft'); });
+    await step('greetObject', function () { return kreftDesktop.invoke('greet', { name: 'Obj' }); });
+    await step('unknown', function () { return kreftDesktop.commands.nope(1); });
+    await step('menu', function () { return kreftDesktop.getMenu(); });
+    if (!window.__TAURI__.dialog) await step('missingPlugin', function () { return kreftDesktop.showOpenDialog(); }); // with the plugin it would open a real dialog
+    await step('evalBlocked', function () { try { return new Function('return 1')() === 1 ? 'allowed' : '?'; } catch (e) { return 'blocked'; } });
+  }
+  r.blocked = (window.__KREFT_CSP__ || []).filter(function (v) { return !/eval/.test(v); }); // the eval step above is blocked on purpose
+  window.__TAURI__.event.emit('kreft:selftest', r);
+})();`;
 
 // A test hook, in debug builds only: KREFT_DESKTOP_SELFTEST=<file> writes the real state of the window to the file and quits.
 function selfTest(c) {
@@ -374,6 +617,13 @@ function selfTest(c) {
             let scale = w.scale_factor().unwrap_or(1.0);
             let size = w.inner_size().map(|s| s.to_logical::<f64>(scale)).ok();
             let opened_at_start = w.is_devtools_open();
+            // window.kreftDesktop in the real web view: the page reports what it can do through an event
+            let page = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+            let seen = page.clone();
+            handle.listen("kreft:selftest", move |e| { *seen.lock().unwrap() = Some(e.payload().to_string()); });
+            let _ = w.eval(SELFTEST_PAGE);
+            std::thread::sleep(std::time::Duration::from_millis(2500));
+            let page_state: serde_json::Value = page.lock().unwrap().as_deref().and_then(|t| serde_json::from_str(t).ok()).unwrap_or(serde_json::Value::Null);
             // try to leave the app, as a link or a script of the page would: the window must stay where it is
             let before = w.url().ok().map(|u| u.to_string());
             let _ = w.eval("window.location.href = 'https://example.com/'");
@@ -399,6 +649,7 @@ function selfTest(c) {
                 "devToolsOpenAtStart": opened_at_start,
                 "devToolsOpenAfterToggle": w.is_devtools_open(),
                 "tray": ${c.tray.enabled ? 'handle.tray_by_id("kreft-tray").is_some()' : 'false'},
+                "page": page_state,
             });
             let _ = std::fs::write(path, serde_json::to_string_pretty(&state).unwrap_or_default());
             handle.exit(0);
@@ -407,14 +658,23 @@ function selfTest(c) {
 `;
 }
 
-const MAIN_RS = `// Your Rust code. Everything the configuration controls (menu, DevTools, tray, notifications, updates) is in
-// kreft_generated.rs, which is written from config/tauri.config.js: edit that file's settings, not this call.
+const MAIN_RS = `// Your Rust code. Everything the configuration controls (menu, DevTools, tray, plugins, shortcuts, updates) is in
+// kreft_generated.rs, which is written from config/tauri.config.js: change the settings, not that file.
 mod kreft_generated;
+
+// A command the page can call. Kreft finds every #[tauri::command] in src/ and registers it by itself, so there is no
+// generate_handler! to keep up to date. In a .kreft file:
+//     const text = await kreftDesktop.commands.greet('Ada')
+// Commands in another file (src/commands.rs) need \`mod commands;\` here and \`pub fn\`.
+#[tauri::command]
+fn greet(name: String) -> String {
+    format!("Hello, {}! This came from Rust.", name)
+}
 
 fn main() {
     let builder = kreft_generated::apply(tauri::Builder::default());
-    // Add your own commands and plugins here. Note: calling .setup(…) or .invoke_handler(…) on the builder replaces
-    // what was set before; for a setup of your own, call kreft_generated::setup(app)? inside it.
+    // Add your own plugins here. Do not call .invoke_handler(…) (it would replace the commands Kreft registered) or
+    // .setup(…) (it would replace Kreft's); for a setup of your own, call kreft_generated::setup(app)? inside it.
     builder
         .run(tauri::generate_context!())
         .expect("error while running the Tauri application");
@@ -434,19 +694,24 @@ function writeIfChanged(file, content) {
 function sync(root, c) {
   const dir = path.join(root, 'src-tauri');
   const notes = [];
-  writeIfChanged(path.join(dir, 'tauri.conf.json'), JSON.stringify(tauriConf(c), null, 2) + '\n');
-  writeIfChanged(path.join(dir, 'capabilities', 'default.json'), JSON.stringify(capabilities(c), null, 2) + '\n');
-  writeIfChanged(path.join(dir, 'src', 'kreft_generated.rs'), generatedRust(c));
-  writeIfChanged(path.join(dir, 'build.rs'), 'fn main() {\n    tauri_build::build()\n}\n');
-  writeCargo(root, c, notes);
-
+  // main.rs first: it is yours, written once, and the commands are read from it
   const main = path.join(dir, 'src', 'main.rs');
   if (!fs.existsSync(main)) writeIfChanged(main, MAIN_RS);
   else {
     const old = fs.readFileSync(main, 'utf8');
     if (OLD_MAIN.test(old) && !old.includes('kreft_generated')) fs.writeFileSync(main, MAIN_RS);
     else if (!old.includes('kreft_generated')) notes.push('src-tauri/src/main.rs does not call kreft_generated::apply, so config/tauri.config.js has no effect on the menu, DevTools, tray or plugins. Add: mod kreft_generated; and kreft_generated::apply(tauri::Builder::default()). See the docs.');
+    else if (/\.invoke_handler\s*\(/.test(rustCommands.stripRust(old))) notes.push('src-tauri/src/main.rs calls .invoke_handler(…), which replaces the commands Kreft registers (yours and kreftDesktop\'s). Remove it: every #[tauri::command] in src/ is registered by itself now.');
   }
+  const scanned = rustCommands.scan(root);
+  for (const p of scanned.problems) notes.push(`${p.file}:${p.line}: ${p.message}${p.fix ? ' ' + p.fix : ''}`);
+  writeIfChanged(path.join(dir, 'tauri.conf.json'), JSON.stringify(tauriConf(c, pageOrigins(root)), null, 2) + '\n');
+  writeIfChanged(path.join(dir, 'capabilities', 'default.json'), JSON.stringify(capabilities(c), null, 2) + '\n');
+  writeIfChanged(path.join(dir, 'src', 'kreft_generated.rs'), generatedRust(c, scanned.commands));
+  writeIfChanged(path.join(dir, 'kreft-desktop.d.ts'), rustCommands.dts(scanned.commands));
+  writeIfChanged(path.join(dir, 'build.rs'), 'fn main() {\n    tauri_build::build()\n}\n');
+  writeCargo(root, c, notes);
+
   if (!fs.existsSync(path.join(dir, '.gitignore'))) fs.writeFileSync(path.join(dir, '.gitignore'), '/target/\n/gen/\n');
 
   if (c.tray.enabled && c.tray.icon) {
@@ -459,4 +724,4 @@ function sync(root, c) {
   return notes;
 }
 
-module.exports = { sync, tauriConf, capabilities, generatedRust, cargoToml, dependencyBlock, features, menuFunction, MAIN_RS, BEGIN, END };
+module.exports = { sync, tauriConf, capabilities, generatedRust, cargoToml, dependencyBlock, profileBlock, features, menuFunction, csp, pageOrigins, updateEndpoint, initScript, MAIN_RS, BEGIN, END, PBEGIN, PEND };

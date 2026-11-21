@@ -7,3 +7,18 @@ scratch/
 
 # written by npm run build (scripts/playground-runtime.js): a copy of kreftjs.js for the playground
 demo/playground-runtime.js
+
+# the demo app writes logs and caches here
+demo/storage/
+
+# AI agent worktrees and notes (Claude Code keeps copies of the repo here)
+.claude/
+
+# local only: the security report of `kreft audit` and the backups `kreft update` keeps
+.kreft/
+
+# the demo's installers (354 MB): uploaded with the site, never in git
+demo/downloads/
+
+# an old runtime backup left in the root (kreft update keeps its backups in .kreft/backup/)
+/*.bak

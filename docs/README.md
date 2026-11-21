@@ -133,10 +133,10 @@ kreft editor vim          # Vim and Neovim
 npm install -g kreftjs@latest      # the command (or: npm install -D kreftjs@latest inside a project)
 cd my-app
 kreft update --check       # what would change
-kreft update --core        # refresh this app's kreftjs.js and type files (a backup is saved)
+kreft update --core        # refresh this app's kreftjs.js and type files (backup in .kreft/backup/)
 ```
 
-Every app has its own copy of the browser runtime, `frontend/kreftjs.js`. Updating the command does not touch it, so an existing app keeps its old version until you run `kreft update --core` inside it.
+Every app has its own copy of the browser runtime, `frontend/kreftjs.js`. Updating the command does not touch it, so an existing app keeps its old version until you run `kreft update --core` inside it. Backups are written to `.kreft/backup/` (for example `.kreft/backup/frontend/kreftjs.js`), never to `frontend/`; a `.bak` left by an older update is moved there as `.older`, not deleted, and the update message says where the backup is.
 
 ### With a bundler (ES module)
 
@@ -206,7 +206,7 @@ kreft new phone --harmony               # HarmonyOS app (Huawei, needs DevEco St
 > [!NOTE]
 > Write the option values exactly: `bootstrap` (not `bootstap`), `tailwind`, `bulma` or `pico`. Any other value stops with a message that lists the allowed ones.
 
-A new app comes with login, registration, password reset, email verification, a profile and an admin area. It asks whether you want them; pass `--auth` or `--no-auth` to skip the question. `--no-auth` starts a plain site: the welcome page, the docs, the error monitor and the tests (and the Todos example with `--db`), with no users table, sessions or sign-in pages.
+A new app opens on its **first page**: a blueprint sheet with a live "Hello, world." card and a top navbar (Home, Docs, Log in / Sign up, and a dark/light toggle). The sign-in pages use the same blueprint: login, registration, password reset, email verification, a profile and an admin area. `kreft new` asks whether you want authentication; pass `--auth` or `--no-auth` to skip the question. `--no-auth` starts a plain site with the first page, the error monitor and the tests (and the Todos example with `--db`), with no users table, sessions or sign-in pages. A new app does **not** include a welcome tour or a copy of this manual; every Documentation link opens https://kreftjs.com/docs.
 
 Open the address the terminal shows (normally `http://localhost:8000`). If that port is busy, the next free one is used.
 
@@ -1664,7 +1664,7 @@ await User.factory().count(10).has(Post.factory().count(3), 'posts').create()
 
 ## Authentication
 
-New projects come with every sign-in screen and the backend behind it:
+New projects come with every sign-in screen and the backend behind it. `layouts/guest.kreft` puts them on the same blueprint sheet as the first page: the top navbar (Home, Docs, dark/light toggle), the Detail A card, the component/route/state/runtime table and the title block. The Docs link is external (https://kreftjs.com/docs); no welcome page or manual is copied into the project.
 
 | Page | Address | What it does |
 |---|---|---|
@@ -2128,7 +2128,7 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `kreft build --pwa` | Also writes a manifest and a service worker (an installable site that works offline). |
 | `kreft build --no-split` | Keeps every page in `app.js`. Without it, each page of `pages/` is its own file (`pages/Users.js?v=…`), loaded the first time it is visited, and `app.js` keeps only the shell, layouts and shared components (about half the size in a new app). Pages drawn on the server load their file the same way. |
 | `kreft build --no-deploy` | Writes `dist/` only. Without it, a project with a backend also gets `deploy/`: the whole app ready to upload ([Deploying the backend](#deploying-the-backend)). |
-| `kreft build --with-docs` | Keeps `docs/`, the Kreft manual that `kreft new` puts in an app. Without it the build leaves the manual out (it is for development; `kreft dev` serves it at `/docs`) and the built app has no `/docs` route. |
+| `kreft build --with-docs` | Keeps a `docs/` folder you added to the app. New projects do not include the manual; the Documentation links open https://kreftjs.com/docs. Without this flag a `docs/` folder is left out of the build (it is for development). |
 
 ### Generators and database
 
@@ -2656,13 +2656,11 @@ Build a desktop installer **on the system it is for**: a macOS installer needs a
 
 - **The backend does not run inside an app.** A desktop or phone app holds your built pages. Point the API client at a server you host (for phones, build with `--api-url https://…`). See [Desktop apps with Electron](#desktop-apps-with-electron) and [Mobile apps](#mobile-apps-ios-and-android).
 - **The address style.** A packaged app loads its pages from files, so the router uses `mode: 'hash'` there; `harmony:init` sets that up so the website keeps its normal addresses.
-- **The native bridge differs.** Electron gives pages `window.kreftDesktop`; Tauri gives `window.__TAURI__`; the phone apps give `Kreftjs.native` (camera, files, share, haptics…). Write the page once and ask which one it is running in:
+- **The native bridge.** Electron and Tauri both give pages `window.kreftDesktop` (also `Kreftjs.desktop`), with the same function names; the phone apps give `Kreftjs.native` (camera, files, share, haptics…). Write the page once and ask which one it is running in:
 
 ```js
-if (Kreftjs.isElectron) {            // an Electron window
+if (Kreftjs.desktop) {               // an Electron or a Tauri window
   kreftDesktop.notify('Saved', 'Your note was saved.')
-} else if (Kreftjs.isTauri) {        // a Tauri window
-  window.__TAURI__.event.emit('saved')
 } else if (Kreftjs.native.isNative()) {  // an iOS or Android app
   Kreftjs.native.system.share({ text: 'Hello' })
 }
@@ -3005,17 +3003,128 @@ For a project you already have, run `kreft add tauri` (it also runs `npm install
 | `src-tauri/Cargo.toml` | Rust dependencies. Kreft rewrites only the lines between its two `kreft-generated` comments; add your own crates anywhere else. |
 | `build/icon.png` | The app icon: a square PNG, 1024x1024 is best. Kreft writes a default one if you have none. `kreft tauri` makes every size from it into `src-tauri/icons/` with `tauri icon` whenever one is missing. To use your own, replace the file and run `npx tauri icon build/icon.png`. |
 
-### In the page
+### In the page: `kreftDesktop`
 
-`window.__TAURI__` exists only inside the Tauri window, so you can tell it from a browser:
+Inside the Tauri window, pages get `window.kreftDesktop` (also `Kreftjs.desktop`), with the same names as in an Electron window. A page written for one runs in the other. In a browser it is `null`.
 
 ```js
-if (window.__TAURI__) {
-  const name = await window.__TAURI__.core.invoke('greet', { name: 'Ada' })
+if (Kreftjs.desktop) {
+  const info = await kreftDesktop.getInfo()              // { name, version, platform, arch, isPackaged, tauri }
+  const { canceled, filePaths } = await kreftDesktop.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Notes', extensions: ['md'] }] })
+  await kreftDesktop.notify('Saved', 'Your note was saved.')
+  kreftDesktop.onMenu((id) => { if (id === 'file-new') newNote() })
 }
 ```
 
-`invoke` calls a Rust command that you write in `main.rs` and register with `.invoke_handler(tauri::generate_handler![greet])`.
+| Function | What it does | Needs |
+|---|---|---|
+| `getInfo()` | Name, version, system, processor, packaged or not | |
+| `minimize()`, `maximize()`, `close()` | The window (`maximize` puts a maximized window back) | |
+| `setTitle(text)`, `setFullscreen(on)`, `setAlwaysOnTop(on)`, `startDragging()` | The window; `startDragging` moves a window without a frame (or give an element `data-tauri-drag-region`) | |
+| `getMenu()`, `setMenu('visible' \| 'hidden')` | The menu bar (Windows and Linux) | |
+| `openDevTools()`, `closeDevTools()`, `toggleDevTools()` | DevTools, where `devtools.*` allows them | |
+| `notify(title, body)` | A system notification (asks for permission once) | `notifications.enabled` |
+| `showOpenDialog(o)`, `showSaveDialog(o)`, `showMessageBox(o)` | System dialogs, with Electron's options and answers | `plugins: ['dialog']` |
+| `openExternal(url)` | Opens a link in the browser | on by default (`webview.openExternalLinksInBrowser`) |
+| `copyText(text)`, `readText()` | The clipboard (the plugin skips the browser's permission prompt) | `plugins: ['clipboard']`, or the browser's clipboard |
+| `onMenu(cb)`, `onTray(cb)` | A menu or tray entry with an `id` was clicked | `menu.template`, `tray.menu` |
+| `onShortcut(cb)` | A global shortcut was pressed, even with the app in the background | `shortcuts` |
+| `onDeepLink(cb)` | A link like `notes://open/42` opened the app (also the one that started it) | `deepLinks.schemes` |
+| `onSecondInstance(cb)` | Someone opened the app again; its window has come forward | `app.singleInstance` |
+| `onUpdate(cb)`, `checkForUpdates()`, `installUpdate()` | Updates: `installUpdate` downloads, installs and restarts | `updates.*` |
+| `commands.<name>(…)`, `invoke(name, args)` | Your Rust commands (below) | |
+
+Every `on…` function returns a function that stops listening. A function whose plugin is missing does not fail with "undefined is not a function". It says which word to add to `config/tauri.config.js`, and `kreft check` finds the call before you run the app.
+
+### Your Rust code: commands with nothing to wire
+
+Write a `#[tauri::command]` function in `src-tauri/src/`. Kreft finds it and registers it. There is no `generate_handler![…]` to keep up to date, and pages call it by name, with the arguments in order:
+
+```rust
+// src-tauri/src/main.rs
+#[tauri::command]
+fn word_count(text: String, ignore_numbers: bool) -> usize {
+    text.split_whitespace().filter(|w| !ignore_numbers || w.parse::<f64>().is_err()).count()
+}
+```
+
+```js
+const n = await kreftDesktop.commands.word_count(note.body, true)
+// or, as Tauri names the arguments (camelCase):
+const m = await kreftDesktop.invoke('word_count', { text: note.body, ignoreNumbers: true })
+```
+
+- Commands in another file need `mod commands;` in `main.rs` and `pub fn`. Kreft says so when one is missing.
+- Arguments Tauri fills in itself (`State`, `AppHandle`, `Window`, `WebviewWindow`) are left out of the page's call.
+- `src-tauri/kreft-desktop.d.ts` is written with the types of every command (`word_count(text: string, ignoreNumbers: boolean): Promise<number>`), so the editor completes them.
+- `kreft check` reports a call to a command that does not exist, too many arguments, and a snake_case name in an object (`{ ignore_numbers: true }`, which Tauri would not see). `kreft map desktop` lists the commands with their types for an AI agent.
+- Do not call `.invoke_handler(…)` in `main.rs`: it would replace what Kreft registered. While it is still there, `kreft tauri:dev` and `kreft tauri:build` stop before compiling and show the file, the line and the fix.
+- While `kreft tauri:dev` runs, a new command, a changed menu or a new plugin in the settings is written into `src-tauri/` at once, and Tauri rebuilds the program.
+
+### Plugins by name
+
+The official Tauri plugins take one word each in `config/tauri.config.js`. Kreft writes the crate into `Cargo.toml`, the `.plugin(…)` line into `kreft_generated.rs` and the permission into the capabilities. Take the word out and all three go.
+
+```js
+// example: tauri
+module.exports = {
+  plugins: ['dialog', 'store', 'clipboard'],
+  app: { singleInstance: true },                                    // one copy of the app
+  window: { rememberState: true },                                  // opens where it was left
+  shortcuts: [{ accelerator: 'CmdOrCtrl+Shift+N', id: 'quick-note' }], // works in the background
+  deepLinks: { schemes: ['notes'] },                                // notes://open/42 opens the app
+}
+```
+
+| Word | What it gives the app |
+|---|---|
+| `dialog` | Open, save and message dialogs (`kreftDesktop.showOpenDialog`, `showSaveDialog`, `showMessageBox`). |
+| `notification` | System notifications (`kreftDesktop.notify`). The same as `notifications.enabled`. |
+| `opener` | Links open in the browser, files in their app (`kreftDesktop.openExternal`). On by default with `webview.openExternalLinksInBrowser`. |
+| `clipboard` | Read and write the clipboard without the browser asking (`kreftDesktop.copyText`, `readText`). |
+| `fs` | Files in the app's own folders (`window.__TAURI__.fs`). Wider access needs a scope in `security.capabilities`. |
+| `store` | A small key-value file that survives updates (`window.__TAURI__.store`). |
+| `sql` | A local SQLite database inside the app (`window.__TAURI__.sql`), for apps that work without a server. |
+| `window-state` | The window opens where, and as large as, it was left. The same as `window.rememberState`. |
+| `single-instance` | Only one copy runs; opening it again brings the window forward (`kreftDesktop.onSecondInstance`). The same as `app.singleInstance`. |
+| `deep-link` | Links like `notes://open/42` open the app (`kreftDesktop.onDeepLink`). Added by `deepLinks.schemes`. |
+| `global-shortcut` | Keyboard shortcuts that work in the background (`kreftDesktop.onShortcut`). Added by `shortcuts`; list the word too if the page registers its own. |
+| `autostart` | Start the app when the user logs in (`window.__TAURI__.autostart.enable()`). |
+| `os` | The system, its version and the processor (`window.__TAURI__.os`). |
+| `process` | Restart or quit from the page. Added by `updates.enabled`. |
+| `log` | A log file in the app's log folder, and the terminal (`window.__TAURI__.log`). |
+| `updater` | Updates. Set them up with `updates.*` instead of listing the word. |
+
+Plugins that come from a setting appear in `kreft tauri:config` and in `kreft map desktop`. `single-instance` is always registered first, as Tauri requires, and gets its `deep-link` feature when both are on, so a link reaches the copy that is already running on Windows and Linux.
+
+### Talking to your server: `backend.url`
+
+The Node backend of a Kreft app is not inside a desktop app. Set `backend.url` to where it runs, and the installed app's `api.get('/api/posts')` goes to `https://api.acme.com/api/posts`. `kreft tauri:dev` keeps using the dev server and its own backend, so nothing changes while you work. The address is also added to the Content-Security-Policy. Use a token for login (cookies from another site are not sent to the app).
+
+### Small, fast and safe by default
+
+| What | Default | Why |
+|---|---|---|
+| `packaging.tauri.optimize` | `'size'` | The release profile the Tauri docs recommend: link-time optimization, one code unit, no unwinding, symbols stripped. The program is often 30–50 % smaller. `'speed'` keeps the rest with the fastest code; `'none'` is Cargo's default. Written in its own marked block of `Cargo.toml`; a `[profile.release]` of your own is kept. |
+| `packaging.tauri.removeUnusedCommands` | `true` | Tauri (2.4 and later) leaves out the plugin commands no permission allows: smaller, and less to attack. |
+| `security.csp` | `'auto'` | A strict policy made for Kreft builds: scripts only from the app, no `eval` (a Kreft build does not need it), no frames, no plugins, with `backend.url`, `webview.allowedNavigation`, and the outside stylesheets and scripts your `index.html` links (Google Fonts in a new app) allowed. `kreft tauri:dev` runs without it (`devCsp: null`), because the dev server compiles `.kreft` files in the page. |
+| `webview.openExternalLinksInBrowser` | `true` | A link to another site opens in the system browser; the app window never leaves the app. |
+
+After `kreft tauri:build`, the size of the program and of every installer is printed, so you see at once when a change makes the app larger.
+
+### Releases: update keys, signing, `latest.json`, every system
+
+**Update keys.** Updates must be signed. `kreft tauri:keys` makes the key pair. The private key goes to `~/.tauri/<app id>.key`, outside the project. The public key goes to `src-tauri/kreft-updater.pub`, which `updates.pubkey: null` uses. `--no-password` makes a key without a password; `--force` replaces the pair, but only do that if the old one is lost, because installed apps accept updates signed with their own key only.
+
+**Building.** With `updates.enabled`, `kreft tauri:build` stops before compiling when there is no private key (instead of failing at the end). It signs with `~/.tauri/<app id>.key` by itself, or with `TAURI_SIGNING_PRIVATE_KEY`. Then it writes `latest.json` next to the installers, with the signature and address (under `updates.url`) of this system's update file. Upload both. `updates.url` is the folder (`https://dl.acme.com/notes`, the app reads `…/latest.json`) or the address of the JSON itself.
+
+**Signing.** macOS: `packaging.tauri.macSigningIdentity` (or `APPLE_SIGNING_IDENTITY`); `'-'` signs ad hoc, which is enough for your own Macs. For notarization, set `APPLE_ID`, `APPLE_PASSWORD` and `APPLE_TEAM_ID` (or `APPLE_API_ISSUER`, `APPLE_API_KEY` and `APPLE_API_KEY_PATH`). Windows: `packaging.tauri.windowsCertificateThumbprint` (with `windowsTimestampUrl`), or `windowsSignCommand` for cloud signing. Before a release build, Kreft says what will be signed and what will not.
+
+**Every system.** Tauri makes the installers of a system only on that system. `kreft tauri:ci` writes `.github/workflows/tauri-release.yml`. Push a tag like `v1.2.0` and GitHub builds for macOS (Apple Silicon and Intel), Windows and Linux (with the Visual Studio C++ tools on PATH, so `link.exe` is found), and puts the installers on a draft release, with `latest.json` when updates are on. The update secrets go in the repository's settings. The Apple ones are in the file as comments, to switch on when you have them.
+
+### For AI agents
+
+`kreft map desktop --json` gives the desktop side in one line: the runtimes, the window, the plugins, the permissions, the CSP, `backend.url`, every Rust command with its typed arguments and its file and line, and the events the page can hear (menu, tray, shortcut and deep-link ids). `kreft check --json` reports the mistakes that would only show in the window: a call to a command that does not exist, wrong arguments, and a `kreftDesktop` function whose plugin the app does not have, each with the fix. Both read files; neither runs the project's code.
 
 ### Electron or Tauri?
 
@@ -3024,9 +3133,8 @@ if (window.__TAURI__) {
 | Installer size | About 100 MB | A few MB |
 | Needs | Node.js only | Node.js and Rust |
 | Web view | Its own Chromium, the same everywhere | The system's, so small differences between systems |
-| Your own system code | JavaScript (`window.kreftDesktop` bridge) | Rust commands |
-
-`window.kreftDesktop` and the other Electron-only helpers do not exist in a Tauri window.
+| Your own system code | JavaScript (`electron/custom.js`) | Rust commands, registered by Kreft |
+| The page's API | `window.kreftDesktop` | `window.kreftDesktop`, with the same names |
 
 ### The app icon
 
@@ -3046,7 +3154,7 @@ npx tauri icon build/icon.png
 
 ### What has been tested
 
-`tauri:init`, `kreft new --tauri`, `tauri:dev` (the window opens on a free port and closes together with the dev server) and `tauri:build --debug --bundles app` (a macOS `.app`) were run with Rust 1.99 on macOS. Release installers, Windows and Linux were not tested.
+`tauri:init`, `kreft new --tauri`, `tauri:dev` (the window opens on a free port and closes together with the dev server) and `tauri:build --debug --bundles app` (a macOS `.app`) were run with Rust 1.99 on macOS. An app with all sixteen plugins, global shortcuts, deep links, one instance, a tray, updates and Rust commands in two files was compiled with Tauri 2.12 and started on macOS. In its window, `kreftDesktop` called a Rust command (arguments in order and as an object), read the app info and the menu, refused an unknown command, and the `'auto'` policy blocked `eval`; `backend.url` became the API base. The browser stays closed during that test. Release installers, signing, notarization, Windows and Linux were not tested; `kreft tauri:ci` builds on all three systems on GitHub, but that workflow has not been run here.
 
 ### Tauri troubleshooting
 
@@ -3057,7 +3165,10 @@ npx tauri icon build/icon.png
 | `npx tauri` says `could not determine executable to run` | You are not in your project folder, or `@tauri-apps/cli` is not installed. `cd` into the project and run `npm install`. |
 | `The Tauri command line is not installed` | Run `npm install` (or `kreft add -D @tauri-apps/cli`). |
 | A white window in the packaged app | Run `tauri:build` again; the build must use `--base ./`. Check that `dist/index.html` exists. |
-| API calls fail in the packaged app | The backend is not bundled. Set an absolute `base` for the API client, as for Electron. |
+| API calls fail in the packaged app | The backend is not inside the app. Set `backend.url` to the address of your server. |
+| `kreftDesktop.showOpenDialog needs the "dialog" plugin` | Add the word it names to `plugins` in `config/tauri.config.js`. `kreft check` finds these calls before you run the app. |
+| `"greet" is not a Rust command of this app` | The function needs `#[tauri::command]`, and in another file `pub fn` plus `mod name;` in `main.rs`. `kreft tauri:sync` says what is missing. |
+| `updates.enabled is true … there is no private key` | Run `kreft tauri:keys` once, or set `TAURI_SIGNING_PRIVATE_KEY`. |
 | Linux build fails on `webkit2gtk` | Install the Linux libraries listed above. |
 | Port 8000 is taken | Nothing to do: the dev server picks the next free port. |
 
@@ -3178,6 +3289,7 @@ Name, id and version of the app.
 | `app.author` | both | `null` | Who makes the app. Default: the "author" in package.json. |
 | `app.homepage` | both | `null` | The web address of the app. Default: the "homepage" in package.json. |
 | `app.copyright` | both | `null` | The copyright line shown in the installer and the About box. |
+| `app.singleInstance` | Tauri | `false` | Only one copy of the app runs. Opening it again brings the window forward, and the page hears it with kreftDesktop.onSecondInstance (Tauri adds its single-instance plugin). |
 
 #### `window`
 
@@ -3205,6 +3317,7 @@ How the main window looks and behaves.
 | `window.theme` | both | `'system'` | The look of the window frame and the system dialogs. Values: `system`, `light`, `dark`. |
 | `window.skipTaskbar` | both | `false` | Keep the window out of the taskbar or dock. |
 | `window.showOnReady` | Electron | `true` | Show the window only when the page is ready, so it never opens as a white flash. |
+| `window.rememberState` | Tauri | `false` | The window opens where, and as large as, it was when the app was closed (Tauri adds its window-state plugin). |
 
 #### `menu`
 
@@ -3256,7 +3369,7 @@ What the page may do. The defaults are the safe ones.
 
 | Option | Runtime | Default | What it does |
 |---|---|---|---|
-| `security.csp` | both | `null` | The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. |
+| `security.csp` | both | Electron `null`, Tauri `'auto'` | The Content-Security-Policy of the pages, for example "default-src 'self'". null: none is added. "auto" (Tauri): a strict policy made for Kreft builds (scripts only from the app, no eval), with backend.url, webview.allowedNavigation and the outside stylesheets and scripts of index.html allowed. |
 | `security.blockNewWindows` | both | `true` | Pages cannot open new windows. |
 | `security.contextIsolation` | Electron | `true` | Keep the page and the preload script in separate JavaScript worlds. |
 | `security.sandbox` | Electron | `true` | Run the page in the operating system sandbox. |
@@ -3299,7 +3412,7 @@ Updates.
 | `updates.channel` | both | `'latest'` | The release channel, like "latest" or "beta". |
 | `updates.checkOnStart` | both | `true` | Look for an update each time the app starts (installed app only). |
 | `updates.autoDownload` | Electron | `false` | Download an update without asking. |
-| `updates.pubkey` | Tauri | `null` | The public key that update files are signed with (made by "npx tauri signer generate"). |
+| `updates.pubkey` | Tauri | `null` | The public key that update files are signed with. null: the one in src-tauri/kreft-updater.pub, written by "kreft tauri:keys". |
 
 #### `packaging`
 
@@ -3321,6 +3434,44 @@ How the installers are made.
 | `packaging.tauri.resources` | both | `[]` | Extra files that go into the app, relative to src-tauri/. |
 | `packaging.tauri.macMinimumSystemVersion` | both | `'10.15'` | The oldest macOS the app runs on. |
 | `packaging.tauri.windowsWebviewInstall` | both | `'downloadBootstrapper'` | How the installer gets WebView2 on Windows. Values: `skip`, `downloadBootstrapper`, `embedBootstrapper`, `offlineInstaller`. |
+| `packaging.tauri.optimize` | both | `'size'` | "size": the smallest release program (link-time optimization, one code unit, no unwinding, symbols stripped; often 30–50 % smaller). "speed": the same with the fastest code. "none": Cargo's defaults. Values: `size`, `speed`, `none`. |
+| `packaging.tauri.removeUnusedCommands` | both | `true` | Leave out of the program the plugin commands no capability allows (Tauri 2.4 and later): smaller, and less to attack. |
+| `packaging.tauri.macSigningIdentity` | both | `null` | The certificate macOS apps are signed with, like "Developer ID Application: Acme (TEAMID)", or "-" to sign without one. null: APPLE_SIGNING_IDENTITY from the environment, or unsigned. |
+| `packaging.tauri.windowsCertificateThumbprint` | both | `null` | The thumbprint of the code-signing certificate in the Windows certificate store. null: not signed (or windowsSignCommand). |
+| `packaging.tauri.windowsSignCommand` | both | `null` | A command that signs a file instead, like "trusted-signing-cli -e https://… %1" (%1 is the file). For cloud signing. |
+| `packaging.tauri.windowsTimestampUrl` | both | `null` | The timestamp server for Windows signatures, like "http://timestamp.digicert.com". null: none. |
+
+#### `plugins`
+
+Official Tauri plugins to add by name.
+
+| Option | Runtime | Default | What it does |
+|---|---|---|---|
+| `plugins` | Tauri | `[]` | Official Tauri plugins to add by name. Kreft writes the crate, the .plugin(…) line and the permission, and removes them when the name goes. Some come by themselves from a setting (notifications, updates, singleInstance, rememberState, deepLinks, shortcuts, openExternalLinksInBrowser). |
+
+#### `shortcuts`
+
+Keyboard shortcuts that work even when the app is in the background.
+
+| Option | Runtime | Default | What it does |
+|---|---|---|---|
+| `shortcuts` | Tauri | `[]` | Keyboard shortcuts that work even when the app is in the background. The page hears them with kreftDesktop.onShortcut((id) => …). |
+
+#### `deepLinks`
+
+Links that open the app.
+
+| Option | Runtime | Default | What it does |
+|---|---|---|---|
+| `deepLinks.schemes` | Tauri | `[]` | The link schemes that open the app, like "acme" for acme://open/42. The page hears them with kreftDesktop.onDeepLink((urls) => …). |
+
+#### `backend`
+
+Where the API is once the app is installed (the Node backend is not inside a desktop app).
+
+| Option | Runtime | Default | What it does |
+|---|---|---|---|
+| `backend.url` | Tauri | `null` | The server the installed app talks to, like "https://api.acme.com": api.get('/api/posts') goes there. kreft tauri:dev keeps using the dev server. null: the app has no server. |
 
 #### `advanced`
 
@@ -3345,12 +3496,14 @@ The two runtimes do not offer the same things, so each has its own adapter (`bin
 | Right-click menu | You choose the entries (`contextMenu.items`) | The web view's own menu; only on or off (`contextMenu.enabled`) |
 | DevTools | right, bottom, left or detached; can be switched off in development | detached window only; a development build always has them (`devtools.development` must be `true`) |
 | Permissions | `security.permissions` (browser permissions) | `security.capabilities` (Tauri permissions); notifications and updates add theirs by themselves |
-| Notifications | a permission, and `kreftDesktop.notify(title, body)` | the `tauri-plugin-notification` crate, added by `notifications.enabled` (use its JavaScript API in the page) |
+| Notifications | a permission, and `kreftDesktop.notify(title, body)` | the `tauri-plugin-notification` crate, added by `notifications.enabled`, and the same `kreftDesktop.notify(title, body)` |
 | Updates | `electron-updater` (install it: `kreft add electron-updater`) and a `generic` feed at `updates.url` | `tauri-plugin-updater`, a signed update JSON at `updates.url` and the public key in `updates.pubkey` |
 | Installers | `packaging.electron` (targets per system, `asar`, compression…) | `packaging.tauri` (`targets`, `resources`, WebView2 install mode…) |
 | A way out | `advanced.builder` (merged into the electron-builder configuration) | `advanced.tauriConf` (merged into `tauri.conf.json`) |
-| Page API | `window.kreftDesktop` | `window.__TAURI__` (`security.globalTauri`) |
-| Events to the page | `kreftDesktop.onMenu(cb)`, `onTray(cb)`, `onUpdate(cb)` | `window.__TAURI__.event.listen('kreft:menu', cb)`, `'kreft:tray'`, `'kreft:update-available'` |
+| Page API | `window.kreftDesktop` | `window.kreftDesktop` (the same names, plus `commands`, `openExternal`, `copyText`…), and `window.__TAURI__` (`security.globalTauri`) |
+| Events to the page | `kreftDesktop.onMenu(cb)`, `onTray(cb)`, `onUpdate(cb)` | the same, plus `onShortcut(cb)`, `onDeepLink(cb)`, `onSecondInstance(cb)` |
+| Your own native code | `electron/custom.js`, called with `kreftDesktop.invoke('app:name')` | `#[tauri::command]` functions in `src-tauri/src/`, registered by Kreft, called with `kreftDesktop.commands.name(…)` |
+| Plugins | built into Electron | `plugins: ['dialog', 'store', …]`: Kreft writes the crate, the Rust line and the permission |
 
 ### Examples
 
@@ -3430,7 +3583,7 @@ module.exports = {
 
 ### Both runtimes in one project
 
-`kreft add electron tauri` installs both. They are independent: each has its own file (`config/electron.config.js`, `config/tauri.config.js`), folder (`electron/`, `src-tauri/`) and commands (`electron:dev`, `tauri:dev`…), and one never reads the other's file. Settings you want in both go in `kreftjs.config.json` under `"desktop"`. The page can tell which one it runs in (`window.kreftDesktop` or `window.__TAURI__`).
+`kreft add electron tauri` installs both. They are independent: each has its own file (`config/electron.config.js`, `config/tauri.config.js`), folder (`electron/`, `src-tauri/`) and commands (`electron:dev`, `tauri:dev`…), and one never reads the other's file. Settings you want in both go in `kreftjs.config.json` under `"desktop"`. The page can tell which one it runs in (`Kreftjs.shell` is `'electron'` or `'tauri'`); `window.kreftDesktop` exists in both.
 
 ### Your own code
 
@@ -4284,8 +4437,11 @@ own mistakes without opening a browser.
 
 **`AGENTS.md` in every new app.** `kreft new` writes a one-page guide for agents at the top of the project: the commands,
 where each kind of file lives, the whole `.kreft` language with an example, and the rules that keep the user's data safe.
-Agents that read `AGENTS.md` pick it up by themselves; the `CLAUDE.md` next to it (`@AGENTS.md`) makes Claude Code load it.
-In a TypeScript app it says the backend is TypeScript and to run `npm run typecheck`.
+It also says that `L12` is the line in a route file, how to ask for one part (`npx kreft map --json api`, or `pages`,
+`components`, `models`, `tables`), and that `frontend/kreftjs.js` and the `.d.ts` files are Kreft itself: `.ignore` keeps
+them out of searches, and they are opened only to learn how Kreft works. Agents that read `AGENTS.md` pick it up by
+themselves; the `CLAUDE.md` next to it (`@AGENTS.md`) makes Claude Code load it. In a TypeScript app it says the backend is
+TypeScript and to run `npm run typecheck`.
 
 **`kreft check`** finds what a build or the browser would hit, without building, in well under a second:
 
@@ -4322,18 +4478,64 @@ message already shows the fix (`"state" needs a name, like: state count = 0`).
 (reading costs an agent more than writing):
 
 ```bash
-kreft map           # a short summary
-kreft map --json    # one line of JSON for agents
+kreft map           # a short summary for a person
+kreft map --json    # compact JSON, one line per entry, for agents
 ```
 
-It lists every page (path, file, name, title, middleware, layout: from `routes/*.kreft`, `index.html` and `pages/`), the
-components with their props and events, the layouts and error pages, every API route (method, path, handler, middleware and
-`file:line`, also the route files `api.js` loads), the server actions, the models and their tables, every table with its
-columns (from the migrations), the setting names of `.env.example`, and the commands. In a new app it is about 2,800 tokens
-instead of the 46,000 of its source files.
+Since **0.0.82-beta**, `kreft map --json` is compact: every entry is a line of text, not an object.
 
-Both commands read the project as text and run none of its code, so they are safe on a repository someone else wrote, and
-`kreft map` never reads `.env`.
+| Part | Compact shape |
+|---|---|
+| pages | `"/login pages/auth/Login.kreft name=login layout=guest mw=guest"` |
+| api | grouped by route file: `{"routes/api.js": ["GET /api/posts PostController@index mw=auth L12"]}` |
+| components | `"components/Field.kreft props=label,error events=save"` |
+| layouts / errors | `"layouts/app.kreft"` |
+| models | `"Todo todos fill=title,done"`; `file=` only when the model is not in the usual `app/Models/<Name>.js` |
+| tables | `{"todos": "id,title:string,done:boolean,created_at"}` |
+| settings | `"APP_NAME,APP_KEY,DATABASE_URL"` |
+
+- Paths start inside `frontend/` or `backend/`; the two folder names appear once at the top of the map.
+- `L12` is the line in the route file, `mw=` the middleware, and `only=` the actions of an `apiResource` (such as `index` and `store`).
+- The compact form leaves out page `title`s and API route `name`s. They remain in the files and in `--json=full`.
+- In a measured 58-page app with 148 API routes the JSON went from about 14,500 tokens to 8,500, 41% less.
+
+> [!WARNING]
+> **Breaking change:** a script that read `kreft map --json` as an array of objects must switch to
+> `kreft map --json=full`. The full form has one object per entry and full paths.
+
+```bash
+kreft map --json api            # only the API (about 2,800 tokens instead of 8,500)
+kreft map --json api tables     # several parts together
+kreft map --json=full pages     # the old object form, only pages
+kreft map models                # works for the text map too
+```
+
+The parts are `pages`, `components`, `layouts`, `errors`, `api`, `actions`, `models`, `tables`, `settings` and `commands`.
+`kreft`, `frontend` and `backend` are always shown. A folder whose name is also a part is written `./api`. When you ask for
+parts, the text map also shows `Errors`, `Settings` and `Commands`.
+
+`kreft help` describes it as:
+
+```text
+kreft map [folder]  … --json: compact, for AI agents
+                    (--json=full: an object per entry). kreft map api tables: only those parts
+```
+
+Both `kreft check` and `kreft map` read the project as text and run none of its code. `kreft map` never reads `.env`.
+
+**Fewer framework files in search: `.ignore`.** `kreft new` writes a `.ignore` file at the top of every project:
+
+```text
+# Kreft's own files: left out of searches (ripgrep and AI agents read this file). Never edit them.
+/frontend/kreftjs.js
+/frontend/kreftjs.d.ts
+/backend/server.d.ts
+```
+
+ripgrep, and the agents that search with it (Claude Code, Cursor, Codex), skip those files: about 115,000 tokens of the
+framework. In one real app a search for `route` returned 32,800 characters; afterwards it returned 9,000, 73% less. The
+browser, the build and git still use the files, and they still open by name. `kreft update` adds missing lines to an older
+project, keeps the lines you added, and never writes the same line twice. The helper is `bin/agent-ignore.js`.
 
 **Less code to write.** The same five small apps (a counter, a todo list, a search with loading and retry, a dashboard that
 refreshes itself, a theme shared with a button) take 561 code tokens in Kreft, against 848 in Vue, 851 in Svelte and 1,077 in

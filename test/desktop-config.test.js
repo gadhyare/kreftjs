@@ -368,19 +368,32 @@ const tauriFiles = async (obj) => {
   return { dir, config, notes, conf: JSON.parse(read('tauri.conf.json')), caps: JSON.parse(read('capabilities/default.json')), rs: read('src/kreft_generated.rs'), cargo: read('Cargo.toml'), main: read('src/main.rs') };
 };
 
-test('tauri: the defaults make a valid Tauri 2 configuration with no tray, no plugins and no DevTools in release', async () => {
+test('tauri: the defaults make a valid Tauri 2 configuration with no tray, only the opener plugin, a strict CSP and no DevTools in release', async () => {
   const t = await tauriFiles();
   try {
     assert.strictEqual(t.conf.$schema, 'https://schema.tauri.app/config/2');
     assert.strictEqual(t.conf.identifier, 'com.kreftjs.demoapp');
     const w = t.conf.app.windows[0];
     assert.deepStrictEqual([w.label, w.create, w.width, w.height, w.minWidth, w.minHeight, w.resizable, w.decorations, w.center], ['main', false, 1200, 800, 800, 600, true, true, true]);
-    assert.strictEqual(t.conf.app.security.csp, null);
+    assert.match(t.conf.app.security.csp, /^default-src 'self'; script-src 'self';/, 'security.csp "auto": a strict policy');
+    assert.doesNotMatch(t.conf.app.security.csp, /unsafe-eval/, 'a Kreft build needs no eval');
+    assert.match(t.conf.app.security.csp, /connect-src 'self' ipc: http:\/\/ipc\.localhost/, 'the IPC of Tauri stays allowed');
+    assert.strictEqual(t.conf.app.security.devCsp, null, 'kreft tauri:dev compiles .kreft files in the page: no policy while you work');
+    assert.strictEqual(t.conf.build.removeUnusedCommands, true);
     assert.strictEqual(t.conf.bundle.targets, 'all');
-    assert.deepStrictEqual(t.caps.permissions, ['core:default']);
+    assert.strictEqual(t.caps.permissions[0], 'core:default');
+    assert.ok(t.caps.permissions.includes('core:window:allow-minimize'), 'kreftDesktop.minimize() works');
+    assert.ok(t.caps.permissions.includes('opener:default'), 'links to other sites open in the browser');
+    assert.ok(!t.caps.permissions.some((p) => /^(dialog|fs|shell|notification|updater):/.test(p)), 'no other plugin is allowed');
     assert.strictEqual(t.caps.windows[0], 'main');
     assert.match(t.cargo, /tauri = \{ version = "2", features = \[\] \}/, 'no devtools feature: a release build has no DevTools');
-    assert.doesNotMatch(t.cargo, /plugin/);
+    assert.deepStrictEqual(t.cargo.match(/tauri-plugin-[a-z-]+/g), ['tauri-plugin-opener'], 'one plugin only');
+    assert.match(t.cargo, /\[profile\.release\]\ncodegen-units = 1\nlto = true\nopt-level = "s"\npanic = "abort"\nstrip = true/, 'the smallest release program');
+    assert.match(t.rs, /tauri_plugin_opener::open_url\(url\.as_str\(\)/, 'another site opens in the browser');
+    assert.match(t.rs, /\.invoke_handler\(tauri::generate_handler!\[kreft_devtools, kreft_menu, crate::greet\]\)/, 'the greet command of main.rs is registered by itself');
+    assert.match(t.rs, /Object\.defineProperty\(window, 'kreftDesktop'/, 'the page gets kreftDesktop');
+    assert.match(t.main, /#\[tauri::command\]\nfn greet\(name: String\) -> String/);
+    assert.doesNotMatch(bin('desktop/rust-commands.js').stripRust(t.main), /invoke_handler\(/, 'main.rs registers nothing by hand');
     assert.match(t.rs, /Menu::new\(h\)/, 'no menu on Windows and Linux');
     assert.match(t.rs, /hide_menu/);
     assert.match(t.rs, /#\[cfg\(not\(debug_assertions\)\)\]\nfn toggle_devtools\(_w: &tauri::WebviewWindow\) \{\}/, 'DevTools do nothing in a release build');
@@ -415,7 +428,8 @@ test('tauri: every group turns into the right configuration, permission, feature
     assert.deepStrictEqual(t.conf.plugins.updater, { pubkey: 'KEY', endpoints: ['https://u.test/{{target}}/{{current_version}}'] });
     assert.strictEqual(t.conf.app.macOSPrivateApi, true, 'advanced.tauriConf is merged in');
     assert.strictEqual(t.conf.bundle.longDescription, 'Long');
-    assert.deepStrictEqual(t.caps.permissions, ['core:default', 'notification:default', 'updater:default', 'dialog:default']);
+    for (const p of ['core:default', 'notification:default', 'updater:default', 'process:default', 'dialog:default']) assert.ok(t.caps.permissions.includes(p), p);
+    assert.strictEqual(t.conf.app.security.devCsp, null);
     assert.match(t.cargo, /features = \["tray-icon", "image-png", "devtools"\]/);
     assert.match(t.cargo, /tauri-plugin-notification = "2"/);
     assert.match(t.cargo, /tauri-plugin-updater = "2"/);

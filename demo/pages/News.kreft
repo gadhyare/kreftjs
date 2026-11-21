@@ -1,0 +1,66 @@
+<!-- News: release notes and product news, stored in the news table (demo/database/demo.db). -->
+layout plain
+
+load news = api.get('/api/news')
+
+derive countText = news.data ? String(news.data.length).padStart(2, '0') : '…'
+
+<view>
+  <main class="news">
+    <section class="news-hero">
+      <p class="kicker">News / changelog</p>
+      <h1>What ships, <span class="grad-text">when.</span></h1>
+      <p class="lead">Release notes and product news from the Kreft workshop. Every entry is a row in the site's SQLite database, written from the administrator dashboard.</p>
+      <div class="facts"><span>{countText} entries</span><span>Newest first</span><span>From SQLite</span></div>
+    </section>
+
+    <p class="state" k-if="news.loading && !news.loaded">Loading the news…</p>
+    <p class="state bad" k-elif="news.error && !window.__KREFT_PRERENDER__ && !window.__KREFT_SSR__">Could not load the news: {news.error.message}. Start the site with <code>npm run dev</code>, which starts the API and the SQLite database too.</p>
+    <p class="state" k-elif="news.error">The news is stored in the site's SQLite database and loads in your browser.</p>
+
+    <section class="feed" aria-label="News" k-else>
+      {for item in news.data || [] key item.id}
+        <article class="item">
+          <div class="meta">
+            <time datetime={item.published_at}>{item.published_at | date}</time>
+            <span class="tag">{item.tag}</span>
+          </div>
+          <h2>{item.title}</h2>
+          <p>{item.body}</p>
+        </article>
+      {empty}
+        <p class="state">No news yet. Add the first entry from the administrator dashboard.</p>
+      {/for}
+    </section>
+
+    <p class="back"><span>See the builds</span> <kreft-link to="/products">Products / installers →</kreft-link></p>
+  </main>
+</view>
+
+<style scoped>
+.news { max-width: 860px; margin: 0 auto; padding: 48px var(--container-pad, 28px) 72px; box-sizing: border-box; }
+.news-hero { padding: 22px 0 38px; border-bottom: 1px solid var(--border); }
+.kicker { margin: 0 0 12px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+h1 { margin: 0 0 18px; font-family: var(--serif); font-size: clamp(44px, 6vw, 72px); font-weight: 600; line-height: .98; letter-spacing: -.04em; }
+.lead { max-width: 660px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.facts span + span { border-left: 1px solid var(--border); padding-left: 18px; }
+.state { padding: 34px 0; color: var(--muted); font-family: var(--mono); font-size: 10px; line-height: 1.7; text-transform: uppercase; }
+.state.bad { color: var(--destructive); }
+.feed { padding: 12px 0 8px; }
+.item { padding: 30px 0; border-bottom: 1px solid var(--border); }
+.item:last-child { border-bottom: 0; }
+.meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.meta time { color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .05em; text-transform: uppercase; }
+.tag { padding: 3px 6px; border: 1px solid var(--primary); color: var(--primary); font-family: var(--mono); font-size: 7px; letter-spacing: .05em; text-transform: uppercase; }
+h2 { margin: 0 0 10px; font-family: var(--serif); font-size: 31px; font-weight: 600; line-height: 1.08; letter-spacing: -.03em; }
+.item p { margin: 0; max-width: 720px; color: var(--muted); font-size: 14px; line-height: 1.7; white-space: pre-line; }
+.back { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 30px 0 0; padding-top: 20px; border-top: 1px solid var(--border); font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
+.back span { color: var(--muted); }
+.back a { color: var(--primary); text-decoration: none; }
+@media (max-width: 760px) {
+  .news { padding-top: 30px; }
+  .facts span + span { padding-left: 0; border-left: 0; }
+  h2 { font-size: 25px; }
+}
+</style>

@@ -108,9 +108,73 @@ export function define${NAME[rt]}Config(config: ${NAME[rt]}ConfigExport): ${NAME
   out += `
 /** The "desktop" key of kreftjs.config.json: settings for both runtimes. An option one runtime lacks is ignored there. */
 export type SharedDesktopConfig = ElectronConfig & TauriConfig;
-`;
+` + BRIDGE;
   return out;
 }
+
+// window.kreftDesktop: written by hand here (it is code, not settings). Electron: templates/desktop/electron-preload.js;
+// Tauri: bin/desktop/tauri-bridge.js. Each app's own Rust commands are typed in src-tauri/kreft-desktop.d.ts.
+const BRIDGE = `
+/** Electron's dialog options, which Tauri's dialogs also take. */
+export interface KreftFileFilter { name: string; extensions: string[] }
+export interface KreftOpenDialogOptions { title?: string; defaultPath?: string; filters?: KreftFileFilter[]; properties?: Array<'openFile' | 'openDirectory' | 'multiSelections'> }
+export interface KreftSaveDialogOptions { title?: string; defaultPath?: string; filters?: KreftFileFilter[] }
+export interface KreftMessageBoxOptions { type?: 'none' | 'info' | 'error' | 'question' | 'warning'; title?: string; message: string; detail?: string; buttons?: string[] }
+export interface KreftUpdateEvent { event: 'update-available' | 'update-not-available' | 'download-progress' | 'update-downloaded' | 'error' | string; info: unknown }
+export interface KreftAppInfo { name: string; version: string; platform: string; arch?: string | null; isPackaged: boolean; runtime?: 'tauri'; tauri?: string }
+
+/**
+ * window.kreftDesktop (Kreftjs.desktop): the same functions in an Electron and a Tauri window. null in a browser.
+ * A function returns a function that stops listening when its name starts with "on".
+ */
+export interface KreftDesktopBridge<Commands = Record<string, (...args: any[]) => Promise<any>>> {
+  readonly isElectron: boolean;
+  readonly isTauri?: boolean;
+  readonly runtime?: 'tauri';
+  /** Tauri: your #[tauri::command] functions, arguments in order: await kreftDesktop.commands.greet('Ada') */
+  readonly commands: Commands;
+  /** Electron: a handler of electron/custom.js ("app:name"). Tauri: a Rust command ("name"; "app:name" works too). */
+  invoke(name: string, ...args: unknown[]): Promise<any>;
+  on(event: string, callback: (payload: any) => void): () => void;
+  emit?(event: string, payload?: unknown): Promise<void>;
+  getInfo(): Promise<KreftAppInfo>;
+  minimize(): Promise<void>;
+  /** Maximizes the window, or puts it back when it is maximized. */
+  maximize(): Promise<void>;
+  close(): Promise<void>;
+  setTitle?(title: string): Promise<void>;
+  setFullscreen?(on?: boolean): Promise<void>;
+  setAlwaysOnTop?(on?: boolean): Promise<void>;
+  /** Move the window with the mouse, for a window without a frame (or use the data-tauri-drag-region attribute). */
+  startDragging?(): Promise<void>;
+  getMenu(): Promise<string>;
+  setMenu(mode: 'visible' | 'hidden' | 'auto'): Promise<string | void>;
+  openDevTools(mode?: string): Promise<void>;
+  closeDevTools(): Promise<void>;
+  toggleDevTools(): Promise<void>;
+  notify(title: string, body?: string): Promise<boolean | void>;
+  showMessageBox(options: KreftMessageBoxOptions): Promise<{ response: number; checkboxChecked: boolean }>;
+  showOpenDialog(options?: KreftOpenDialogOptions): Promise<{ canceled: boolean; filePaths: string[] }>;
+  showSaveDialog(options?: KreftSaveDialogOptions): Promise<{ canceled: boolean; filePath?: string }>;
+  openExternal?(url: string): Promise<void>;
+  copyText?(text: string): Promise<void>;
+  readText?(): Promise<string>;
+  /** The id of a menu entry (menu.template) that was clicked. */
+  onMenu(callback: (id: string) => void): () => void;
+  /** The id of a tray entry with action "emit". */
+  onTray(callback: (id: string) => void): () => void;
+  /** Tauri: the id of a global shortcut (shortcuts). */
+  onShortcut?(callback: (id: string) => void): () => void;
+  /** Tauri: the addresses of a deep link (deepLinks.schemes), also the one that started the app. */
+  onDeepLink?(callback: (urls: string[]) => void): () => void;
+  /** Tauri: the app was opened again (app.singleInstance), with its arguments. */
+  onSecondInstance?(callback: (args: string[]) => void): () => void;
+  onUpdate(callback: (event: KreftUpdateEvent) => void): () => void;
+  checkForUpdates(): Promise<unknown>;
+  /** Downloads and installs the update (Tauri: then restarts the app). */
+  installUpdate(): Promise<unknown>;
+}
+`;
 
 const FILE = path.join(__dirname, '..', '..', 'desktop.d.ts');
 

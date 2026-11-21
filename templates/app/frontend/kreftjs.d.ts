@@ -414,7 +414,7 @@ export interface KreftStatic {
   readonly isElectron: boolean
   /** true inside a Tauri window. */
   readonly isTauri: boolean
-  /** Native desktop bridge methods (minimize, maximize, dialogs) when running in Electron */
+  /** window.kreftDesktop: the same desktop functions in an Electron and a Tauri window (window, dialogs, notify, menu, tray, updates, Rust commands); null in a browser */
   readonly desktop: DesktopBridge | null
   /** What this app is built for (kreft build --target). Anything but 'web' starts only inside its own shell, not in a plain browser */
   readonly target: 'web' | 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv'
@@ -610,11 +610,33 @@ export interface KreftServerContext {
 
 export interface DesktopBridge {
   readonly isElectron: boolean
-  /** Call your own function registered in electron/custom.js with ipcMain.handle('app:name', …). Only "app:" channels work. */
-  invoke(channel: `app:${string}`, ...args: unknown[]): Promise<any>
-  /** Listen to an event your electron/custom.js sends with win.webContents.send('app:name', …). Returns a function that stops listening. */
-  on(channel: `app:${string}`, callback: (payload: any) => void): () => void
-  /** Show a system notification (needs notifications.enabled in config/electron.config.js). */
+  /** true in a Tauri window */
+  readonly isTauri?: boolean
+  /** Tauri: your #[tauri::command] functions (registered by Kreft), arguments in order: await kreftDesktop.commands.greet('Ada').
+   *  Their types are in src-tauri/kreft-desktop.d.ts. */
+  readonly commands?: Record<string, (...args: any[]) => Promise<any>>
+  /** Electron: your function in electron/custom.js (ipcMain.handle('app:name', …); only "app:" channels work).
+   *  Tauri: a Rust command by name, with its arguments as one object or in order ("app:name" works too). */
+  invoke(channel: string, ...args: unknown[]): Promise<any>
+  /** Listen to an event your native code sends (Electron: win.webContents.send('app:name', …); Tauri: app.emit("name", …)). Returns a function that stops listening. */
+  on(channel: string, callback: (payload: any) => void): () => void
+  /** Tauri: a global shortcut of the settings (shortcuts) was pressed. */
+  onShortcut?(callback: (id: string) => void): () => void
+  /** Tauri: a link like myapp://… opened the app (deepLinks.schemes), also the one that started it. */
+  onDeepLink?(callback: (urls: string[]) => void): () => void
+  /** Tauri: the app was opened again (app.singleInstance). */
+  onSecondInstance?(callback: (args: string[]) => void): () => void
+  /** Tauri: open a link in the system browser. */
+  openExternal?(url: string): Promise<void>
+  /** Tauri: the clipboard. */
+  copyText?(text: string): Promise<void>
+  readText?(): Promise<string>
+  /** Tauri: the window. */
+  setTitle?(title: string): Promise<void>
+  setFullscreen?(on?: boolean): Promise<void>
+  setAlwaysOnTop?(on?: boolean): Promise<void>
+  startDragging?(): Promise<void>
+  /** Show a system notification (needs notifications.enabled in config/electron.config.js or config/tauri.config.js). */
   notify(title: string, body?: string): Promise<boolean>
   /** A menu entry with an id was clicked. */
   onMenu(callback: (id: string) => void): () => void

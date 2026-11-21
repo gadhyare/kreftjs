@@ -191,7 +191,7 @@ test('tauri: the generated window refuses navigation outside the app and webview
   const cfg = require('../bin/desktop/config.js');
   const adapter = require('../bin/desktop/tauri-adapter.js');
   const src = fs.readFileSync(path.join(root, 'bin', 'desktop', 'tauri-adapter.js'), 'utf8');
-  assert.match(src, /\.on_navigation\(move \|url\| navigation_allowed\(&app_origins, url\)\)/);
+  assert.match(src, /\.on_navigation\(move \|url\| \{\s*if navigation_allowed\(&app_origins, url\) \{ return true; \}[\s\S]*?\n\s*false\n\s*\}\)/, 'anything else is refused (another site may open in the browser, never in the window)');
   assert.match(src, /const ALLOWED_NAVIGATION: &\[&str\] = &\[\$\{/);
   assert.match(src, /fn navigation_allowed\(origins: &\[String\], url: &tauri::Url\) -> bool/);
   assert.match(src, /#\[cfg\(debug_assertions\)\]\s*if let Some\(dev\) = app\.config\(\)\.build\.dev_url/, 'the dev server is allowed in debug builds only');

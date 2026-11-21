@@ -8,7 +8,9 @@
  *   kreft check [folder]   another project (or app folder) than the current one
  *
  * Checked: every .kreft file the way kreft build compiles it (script, template blocks), every expression in the templates
- * (the build leaves a broken one to fail in the browser), route files (routes/*.kreft), and the backend's JavaScript.
+ * (the build leaves a broken one to fail in the browser), route files (routes/*.kreft), the backend's JavaScript, and in a
+ * Tauri app the #[tauri::command] functions and the pages' calls to kreftDesktop (unknown command, wrong arguments, a
+ * function whose plugin the app does not have).
  */
 const fs = require('fs');
 const path = require('path');
@@ -151,6 +153,9 @@ function check(args = []) {
     : ['server', 'app', 'routes', 'config'].map((d) => path.join(project, d)).filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
   const backendFiles = backDirs.flatMap((d) => walk(d, (n) => /\.(c|m)?js$/.test(n)));
   for (const f of backendFiles) problems.push(...checkBackendFile(f, path.relative(base, f).split(path.sep).join('/')));
+
+  // the desktop side: the Rust commands and the pages' calls to kreftDesktop (only when the app has src-tauri/)
+  problems.push(...require('./desktop/inspect.js').desktopProblems(base, front));
 
   const result = { ok: problems.length === 0, checked: { kreft: kreftFiles.length, backend: backendFiles.length }, problems };
   if (json) console.log(JSON.stringify(result, null, 2));

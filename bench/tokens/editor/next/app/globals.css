@@ -1,0 +1,4 @@
+:root { --bg: #f4f6f8; --panel: #fff; --ink: #17202b; --muted: #677585; --line: #d7dee6; --accent: #3157c8; --code: #101923; --codefg: #e7edf5; --sans: Inter, Arial, sans-serif; --mono: 'JetBrains Mono', Consolas, monospace; }
+:root[data-theme=dark] { --bg: #10151c; --panel: #171e27; --ink: #e7edf5; --muted: #9aa8b8; --line: #2b3746; --accent: #8fb4ff; --code: #0b1016; }
+* { box-sizing: border-box; border-radius: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }

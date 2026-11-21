@@ -1,0 +1,70 @@
+// The site's content lives in SQLite, and the administrator pages are hidden from the public menu.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+const exists = (rel) => fs.existsSync(path.join(__dirname, '..', rel));
+
+test('the Products page reads the products table and shows Built with and download counts', () => {
+  const page = read('demo/pages/Products.kreft');
+  assert.match(page, /api\.get\('\/api\/products'\)/, 'the list comes from the API');
+  assert.match(page, /Built with/, 'the card names the field');
+  assert.match(page, /built_with/, 'the field comes from the product');
+  assert.match(page, /download_count/, 'each product shows how many times it was downloaded');
+  assert.match(page, /\/downloads\/' \+ download\.id \+ '\/count/, 'a click adds to the count');
+});
+
+test('the News page reads the news table and the API route exists', () => {
+  assert.ok(exists('demo/pages/News.kreft'), 'the page exists');
+  assert.match(read('demo/pages/News.kreft'), /api\.get\('\/api\/news'\)/);
+  assert.match(read('demo/index.html'), /path: '\/news'/, 'the route exists');
+});
+
+test('the products, installers and news have tables with the columns the pages use', () => {
+  const products = read('demo/database/migrations/2026_11_21_000001_create_products_table.js');
+  for (const column of ['built_with', 'tags', 'download_count', 'published', 'sort_order']) {
+    assert.match(products, new RegExp(`'${column}'`), `products has ${column}`);
+  }
+  assert.match(products, /product_downloads/);
+  assert.match(products, /download_count/, 'each installer counts its own downloads');
+
+  const news = read('demo/database/migrations/2026_11_21_000002_create_news_table.js');
+  for (const column of ['title', 'slug', 'tag', 'body', 'published_at']) {
+    assert.match(news, new RegExp(`'${column}'`), `news has ${column}`);
+  }
+});
+
+test('the administrator routes, tables and pages are in place, and there is no register route', () => {
+  assert.ok(exists('demo/database/migrations/2026_11_21_000003_create_users_table.js'));
+  assert.ok(exists('demo/database/migrations/2026_11_21_000004_create_admin_otp_codes_table.js'));
+  assert.ok(exists('demo/pages/admin/Login.kreft'));
+  assert.ok(exists('demo/pages/admin/ForgotPassword.kreft'));
+  assert.ok(exists('demo/pages/admin/ResetPassword.kreft'));
+  assert.ok(exists('demo/pages/admin/Dashboard.kreft'));
+
+  const routes = read('demo/routes/api.js');
+  assert.match(routes, /Route\.post\('\/admin\/login'/);
+  assert.match(routes, /Route\.post\('\/admin\/verify-otp'/);
+  assert.match(routes, /Route\.post\('\/admin\/forgot-password'/);
+  assert.match(routes, /Route\.post\('\/admin\/reset-password'/);
+  assert.match(routes, /Route\.middleware\(\['auth', 'admin'\]\)/);
+  assert.doesNotMatch(routes, /\/register/, 'there is no register API route');
+
+  const index = read('demo/index.html');
+  assert.match(index, /path: '\/kreft\/administrator\/login'/);
+  assert.match(index, /path: '\/kreft\/administrator\/forgot-password'/);
+  assert.match(index, /path: '\/kreft\/administrator\/reset-password'/);
+  assert.match(index, /path: '\/kreft\/administrator', component: 'pages\/admin\/Dashboard\.kreft'/);
+  assert.match(index, /\.\.\.\(window\.__KREFT_PRERENDER__ \? \[\] : \[/, 'the build does not draw or list the administrator pages');
+  assert.doesNotMatch(index, /Register\.kreft/);
+});
+
+test('the sample content shows the tools it was built with', () => {
+  const seeder = read('demo/database/seeders/ContentSeeder.js');
+  assert.match(seeder, /built_with: \['Kreft 0\.0\.82-beta', 'Claude'\]/);
+  assert.match(seeder, /built_with: \['Kreft 0\.0\.82-beta', 'DeepSeek'\]/);
+  assert.match(seeder, /built_with: \['Kreft 0\.0\.82-beta', 'Codex'\]/);
+  assert.match(seeder, /downloads\/kudo-0\.1\.4-macos-arm64\.dmg/);
+});

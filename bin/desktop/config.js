@@ -209,6 +209,10 @@ async function resolve(runtime, root = projectRoot(), opts = {}) {
   cli.layers.forEach((l) => add(l.source, l.value, false));
 
   derive(config, readPackage(root));
+  // updates.pubkey null: the public key kreft tauri:keys wrote next to the Rust code
+  if (runtime === 'tauri' && config.updates.enabled && !config.updates.pubkey) {
+    try { config.updates.pubkey = fs.readFileSync(path.join(root, 'src-tauri', 'kreft-updater.pub'), 'utf8').trim() || null; } catch (_) { /* none yet */ }
+  }
   const cross = crossCheck(runtime, config);
   errors.push(...cross.errors); warnings.push(...cross.warnings);
   if (errors.length) throw new ConfigError(errors, runtime);
@@ -260,7 +264,8 @@ function template(runtime, esm = false) {
     description: null,
     author: null,
     homepage: null,
-    copyright: null,
+    copyright: null,${E ? '' : `
+    singleInstance: false, // true: opening the app again brings its window forward instead of a second copy`}
   },
 
   // ---- the main window ---------------------------------------------------------------------------------------
@@ -284,7 +289,8 @@ function template(runtime, esm = false) {
     backgroundColor: '#ffffff',
     theme: 'system',       // 'system' | 'light' | 'dark'
     skipTaskbar: false,${E ? `
-    showOnReady: true,     // show the window when the page is ready (no white flash)` : ''}
+    showOnReady: true,     // show the window when the page is ready (no white flash)` : `
+    rememberState: false,  // true: open where, and as large as, the window was left`}
   },
 
   // ---- the native application menu ---------------------------------------------------------------------------
@@ -292,7 +298,7 @@ function template(runtime, esm = false) {
     visibility: 'hidden', // 'hidden' | 'visible'${E ? " | 'auto' (hidden until Alt is pressed; Windows and Linux)" : ''}
     template: null,        // your own menu; see the docs. Needs visibility: 'visible'.
     //   [{ label: 'File', submenu: [{ label: 'New', id: 'file-new', accelerator: 'CmdOrCtrl+N' }, { type: 'separator' }, { role: 'quit' }] }]
-    //   The page hears a click with: window.kreftDesktop.onMenu((id) => …)${E ? '' : '  (Tauri: window.__TAURI__.event.listen(\'kreft:menu\', …))'}
+    //   The page hears a click with: kreftDesktop.onMenu((id) => …)
   },
 
   // ---- the right-click menu ----------------------------------------------------------------------------------
@@ -323,7 +329,7 @@ function template(runtime, esm = false) {
 
   // ---- security: the defaults are the safe ones --------------------------------------------------------------
   security: {
-    csp: null,             // a Content-Security-Policy, like "default-src 'self'"
+    csp: ${E ? 'null,             // a Content-Security-Policy, like "default-src \'self\'"' : "'auto',           // a strict policy made for Kreft builds; or your own, or null for none"}
     blockNewWindows: true,${E ? `
     contextIsolation: true,
     sandbox: true,
@@ -384,10 +390,29 @@ function template(runtime, esm = false) {
       resources: [],
       macMinimumSystemVersion: '10.15',
       windowsWebviewInstall: 'downloadBootstrapper',
+      optimize: 'size',      // 'size' (smallest program) | 'speed' | 'none'
+      removeUnusedCommands: true, // leave out plugin commands no permission allows
+      macSigningIdentity: null,   // 'Developer ID Application: …', or '-'; null: APPLE_SIGNING_IDENTITY or unsigned
+      windowsCertificateThumbprint: null,
+      windowsSignCommand: null,
+      windowsTimestampUrl: null,
     },`}
   },
 
-  // ---- a way out: merged last into the native configuration --------------------------------------------------
+${E ? '' : `  // ---- Tauri plugins and native features ----------------------------------------------------------------------
+  // Official plugins by name: Kreft adds the crate, the Rust line and the permission. In the page: window.kreftDesktop.
+  //   'dialog' 'clipboard' 'fs' 'store' 'sql' 'autostart' 'os' 'process' 'log' 'opener' 'notification' 'window-state'
+  //   'single-instance' 'deep-link' 'global-shortcut'
+  plugins: [],
+  shortcuts: [],           // global shortcuts: [{ accelerator: 'CmdOrCtrl+Shift+K', id: 'quick-add' }]  →  kreftDesktop.onShortcut((id) => …)
+  deepLinks: {
+    schemes: [],           // ['acme'] opens the app for acme://… links  →  kreftDesktop.onDeepLink((urls) => …)
+  },
+  backend: {
+    url: null,             // the server the installed app calls, like 'https://api.acme.com' (kreft tauri:dev uses the dev server)
+  },
+
+`}  // ---- a way out: merged last into the native configuration --------------------------------------------------
   advanced: {
     ${E ? 'builder: {},          // electron-builder options this file does not have' : 'tauriConf: {},        // tauri.conf.json options this file does not have'}
   },
