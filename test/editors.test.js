@@ -205,3 +205,69 @@ test('the plugins ship in the package without build leftovers', () => {
   for (const left of ['editors/zed/target', 'editors/zed/Cargo.lock']) assert.match(read('editors/zed/.gitignore'), new RegExp('^' + path.basename(left).replace('.', '\\.') + '/?$', 'm'));
   assert.match(read('editors/jetbrains/.gitignore'), /^dist\/$/m);
 });
+
+test('vscode: grammar, formatter, and snippets cover current .kreft syntax', () => {
+  const grammar = JSON.parse(read('editors/vscode/syntaxes/kreftjs.tmLanguage.json'));
+  const kwPatterns = grammar.repository['kreft-keywords'].patterns.map((p) => p.match).join('\n');
+  for (const word of ['title', 'middleware', 'derived', 'interface|type']) {
+    assert.ok(kwPatterns.includes(word), 'grammar highlights ' + word);
+  }
+  const dirPatterns = grammar.repository['kreft-directives'].patterns.map((p) => new RegExp(p.match));
+  assert.ok(dirPatterns.some((re) => re.test(' @click.prevent={save}')), '@event matches after whitespace');
+  assert.ok(dirPatterns.some((re) => re.test(' :class={active}')), ':bind matches after whitespace');
+  assert.ok(dirPatterns.some((re) => re.test(' k-slot:footer')), 'k-slot:name matches');
+
+  const { formatKreft } = require('../editors/vscode/extension.js');
+  const input = [
+    'shared  cfg = { dark: true }',
+    'every 30 seconds{',
+    'tick()',
+    '}',
+    '<view>',
+    '{if ok}',
+    '<p>yes</p>',
+    '{elif maybe}',
+    '<p>maybe</p>',
+    '{else}',
+    '<p>no</p>',
+    '{/if}',
+    '</view>'
+  ].join('\n');
+  const formatted = formatKreft(input);
+  assert.equal(formatted, [
+    'shared cfg = { dark: true }',
+    'every 30 seconds {',
+    '  tick()',
+    '}',
+    '<view>',
+    '  {if ok}',
+    '    <p>yes</p>',
+    '  {elif maybe}',
+    '    <p>maybe</p>',
+    '  {else}',
+    '    <p>no</p>',
+    '  {/if}',
+    '</view>',
+    ''
+  ].join('\n'));
+});
+
+test('sublime, zed, vim, and jetbrains stay in sync with current .kreft syntax and snippets', () => {
+  const vsSnippets = JSON.parse(read('editors/vscode/snippets/kreftjs.json'));
+  const sublimeDir = path.join(ROOT, 'editors', 'sublime');
+  const sublimeTriggers = new Set(
+    fs.readdirSync(sublimeDir)
+      .filter((f) => f.endsWith('.sublime-snippet'))
+      .map((f) => (fs.readFileSync(path.join(sublimeDir, f), 'utf8').match(/<tabTrigger>([^<]+)<\/tabTrigger>/) || [])[1])
+  );
+  for (const snippet of Object.values(vsSnippets)) {
+    assert.ok(sublimeTriggers.has(snippet.prefix), `Sublime has snippet for "${snippet.prefix}"`);
+  }
+
+  for (const word of ['title', 'middleware', 'derived', 'interface', 'type']) {
+    assert.ok(read('editors/sublime/Kreft.sublime-syntax').includes(word), 'Sublime syntax has ' + word);
+    assert.ok(read('editors/vim/syntax/kreft.vim').includes(word), 'Vim syntax has ' + word);
+  }
+  assert.match(read('editors/zed/languages/kreft/injections.scm'), /injection\.language "typescript"/);
+  assert.match(read('editors/zed/languages/kreft/highlights.scm'), /kreft-\|edge-/);
+});

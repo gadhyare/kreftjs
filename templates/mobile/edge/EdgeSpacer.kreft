@@ -7,5 +7,7 @@ derive st = ({ flex: size ? '0 0 ' + size + 'px' : '1 1 0', width: size ? size +
 <view><div class="sp" :style="st" aria-hidden="true"></div></view>
 
 <style scoped>
+@layer components {
 .sp { min-width: 0; min-height: 0; }
+}
 </style>

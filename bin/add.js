@@ -37,7 +37,7 @@ Package rules (remembered decisions; these edit kreftjs.config.json and install 
   --forget-script <p>   Remove an install-script permission
   At the question you can also answer [r] Always allow or [n] Never allow to save the rule.
   A rule never overrides a security finding: a package that fails the review stays blocked.
-  kreft add electron tauri  Set up desktop runtimes
+  kreft add tauri           Set up Tauri desktop runtime (default; alias: kreft add desktop; or kreft add electron)
 Every new package is checked for: registry identity and integrity, the npm registry signature, provenance
 downgrades, release age (72 hours by default), typosquatted names, advisories, licenses, and a scan of its code.
 Security policy: security in kreftjs.config.json. Install scripts stay disabled unless allowed per exact version.
@@ -52,6 +52,7 @@ Reports: .kreft/security/latest.json and latest.txt`);
       else if (['--force', '-f'].includes(a)) force = true;
       else if (['--yes', '-y'].includes(a)) options.yes = true;
       else if (a === '--no-install') install = false;
+      else if (a === '--blade' || a === '--plugin') { /* forwarded to laravel/wordpress integration */ }
       else if (a === '--packages') listRules = true;
       else if (['--allow-package', '--deny-package', '--forget-package'].some(f => a === f || a.startsWith(f + '='))) {
         const flag = a.split('=')[0];
@@ -107,9 +108,67 @@ Reports: .kreft/security/latest.json and latest.txt`);
       if (edited) console.log('A rule never overrides a security finding: an allowed package that fails the review is still blocked.');
       return;
     }
-    const desktopRuntimes = ['electron', 'tauri'].filter(r => targets.includes(r));
+    const uiTarget = targets.length >= 1 && targets.length <= 2 ? String(targets[0]).toLowerCase() : '';
+    if ((uiTarget === 'tailwind' || uiTarget === 'tailwindcss') && !options.dryRun) {
+      const fs = require('fs');
+      const path = require('path');
+      const explicitDir = targets.length === 2 ? targets[1] : targetDir;
+      const lay = layout(explicitDir);
+      const htmlPath = path.join(lay.frontend || path.resolve(explicitDir), 'index.html');
+      if (!fs.existsSync(htmlPath)) throw Error('Could not find frontend/index.html in this project.');
+      let html = fs.readFileSync(htmlPath, 'utf8');
+      const hadDaisy = /daisyui/i.test(html);
+      if (hadDaisy) {
+        html = html.replace(/^[ \t]*<!--[^\n]*DaisyUI[^\n]*-->\r?\n/gim, '');
+        html = html.replace(/^[ \t]*<link[^>]+daisyui[^>]*>\r?\n?/gim, '');
+      }
+      if (!html.includes('@tailwindcss/browser')) {
+        const tw = '  <!-- Tailwind CSS: use utility classes in any .kreft file -->\n'
+          + '  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4" defer></script>\n';
+        if (html.includes('<link rel="stylesheet" href="ui.css">')) html = html.replace('<link rel="stylesheet" href="ui.css">', tw + '  <link rel="stylesheet" href="ui.css">');
+        else html = html.replace(/<\/head>/i, tw + '</head>');
+      }
+      fs.writeFileSync(htmlPath, html, 'utf8');
+      console.log(hadDaisy
+        ? '\n  Switched frontend/index.html from DaisyUI to Tailwind CSS (@tailwindcss/browser@4).\n'
+        : '\n  Tailwind CSS (@tailwindcss/browser@4) added to frontend/index.html.\n');
+      return;
+    }
+    if (uiTarget === 'daisyui' && !options.dryRun) {
+      const fs = require('fs');
+      const path = require('path');
+      const explicitDir = targets.length === 2 ? targets[1] : targetDir;
+      const lay = layout(explicitDir);
+      const htmlPath = path.join(lay.frontend || path.resolve(explicitDir), 'index.html');
+      if (!fs.existsSync(htmlPath)) throw Error('Could not find frontend/index.html in this project.');
+      let html = fs.readFileSync(htmlPath, 'utf8');
+      if (!html.includes('daisyui')) {
+        const daisy = '  <!-- DaisyUI + Tailwind CSS: short semantic classes (btn, btn-primary, card, badge, input, modal…) -->\n'
+          + '  <link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">\n'
+          + (html.includes('@tailwindcss/browser') ? '' : '  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4" defer></script>\n');
+        if (html.includes('<link rel="stylesheet" href="ui.css">')) html = html.replace('<link rel="stylesheet" href="ui.css">', daisy + '  <link rel="stylesheet" href="ui.css">');
+        else html = html.replace(/<\/head>/i, daisy + '</head>');
+        fs.writeFileSync(htmlPath, html, 'utf8');
+        console.log('\n  DaisyUI + Tailwind CSS added to frontend/index.html.\n  Use short classes in any .kreft file: btn btn-primary, card, badge, input, modal.\n');
+      } else {
+        console.log('\n  DaisyUI is already configured in frontend/index.html.\n');
+      }
+      return;
+    }
+    const integ = require('./integrations.js');
+    const baasKey = targets.length >= 1 && targets.length <= 2 ? String(targets[0]).toLowerCase() : '';
+    if (targets.length >= 1 && targets.length <= 2 && (baasKey === 'laravel' || baasKey === 'wordpress' || integ.BAAS_PROVIDERS[baasKey]) && !options.dryRun) {
+      const explicitDir = targets.length === 2 ? targets[1] : targetDir;
+      const passFlags = [...(force ? ['--force'] : []), ...args.filter(a => a === '--blade' || a === '--plugin'), explicitDir];
+      if (baasKey === 'laravel') integ.initLaravel(passFlags);
+      else if (baasKey === 'wordpress') integ.initWordPress(passFlags);
+      else integ.initBaas(baasKey, passFlags);
+      return;
+    }
+    const normalizedDesktop = targets.map(t => (t === 'desktop' ? 'tauri' : t));
+    const desktopRuntimes = ['tauri', 'electron'].filter(r => normalizedDesktop.includes(r));
     if (desktopRuntimes.length && !options.dryRun) {
-      if (targets.length !== desktopRuntimes.length) throw Error('Run desktop setup and registry package installation as separate commands');
+      if (normalizedDesktop.some(t => t !== 'tauri' && t !== 'electron')) throw Error('Run desktop setup and registry package installation as separate commands');
       await require('./desktop/add.js').addRuntimes(desktopRuntimes, { dir: targetDir, force, install, confirm: promptConfirm });
       return;
     }

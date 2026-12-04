@@ -1,7 +1,7 @@
 // kreftjs.mjs: generated from kreftjs.js by bin/esm.js. Do not edit; edit kreftjs.js and run: node bin/esm.js
 if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 /*!
- * Kreft v0.0.83-beta — reactive by nature
+ * Kreft v0.1.12 — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -10,54 +10,112 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 (function (global) {
   'use strict';
 
-  // Older phone browsers (before about Chrome 73) lack a few helpers; these small stand-ins are only added when they are missing.
-  const lack = (obj, name, fn) => { if (!obj[name]) Object.defineProperty(obj, name, { value: fn, writable: true, configurable: true }); };
-  lack(Object, 'fromEntries', function (entries) { const o = {}; for (const e of entries) o[e[0]] = e[1]; return o; });
-  lack(Array.prototype, 'flat', function (depth) {
-    const d = depth === undefined ? 1 : depth, out = [];
-    (function walk(list, level) { for (let i = 0; i < list.length; i++) { if (Array.isArray(list[i]) && level > 0) walk(list[i], level - 1); else if (i in list) out.push(list[i]); } })(this, d);
-    return out;
+  // Older phone browsers (before about Chrome 73) lack a few helpers;
+  // these small stand-ins are only added when they are missing.
+  function defineIfMissing(target, name, implementation) {
+    if (target[name]) return;
+    Object.defineProperty(target, name, {
+      value: implementation,
+      writable: true,
+      configurable: true,
+    });
+  }
+
+  defineIfMissing(Object, 'fromEntries', function fromEntries(entries) {
+    const result = {};
+    for (const entry of entries) {
+      result[entry[0]] = entry[1];
+    }
+    return result;
   });
-  lack(Array.prototype, 'flatMap', function (fn, thisArg) { return Array.prototype.flat.call(Array.prototype.map.call(this, fn, thisArg), 1); });
-  lack(String.prototype, 'matchAll', function (re) {
-    const g = re.global ? new RegExp(re.source, re.flags) : new RegExp(re.source, re.flags + 'g'), out = [], str = String(this);
-    let m;
-    while ((m = g.exec(str)) !== null) { out.push(m); if (m[0] === '') g.lastIndex++; }
-    return out[Symbol.iterator]();
+
+  defineIfMissing(Array.prototype, 'flat', function flat(depth) {
+    const maxDepth = depth === undefined ? 1 : depth;
+    const output = [];
+    function flattenLevel(list, remainingDepth) {
+      for (let i = 0; i < list.length; i++) {
+        if (Array.isArray(list[i]) && remainingDepth > 0) {
+          flattenLevel(list[i], remainingDepth - 1);
+        } else if (i in list) {
+          output.push(list[i]);
+        }
+      }
+    }
+    flattenLevel(this, maxDepth);
+    return output;
+  });
+
+  defineIfMissing(Array.prototype, 'flatMap', function flatMap(callback, thisArg) {
+    const mapped = Array.prototype.map.call(this, callback, thisArg);
+    return Array.prototype.flat.call(mapped, 1);
+  });
+
+  defineIfMissing(String.prototype, 'matchAll', function matchAll(pattern) {
+    const flags = pattern.global ? pattern.flags : pattern.flags + 'g';
+    const globalPattern = new RegExp(pattern.source, flags);
+    const matches = [];
+    const input = String(this);
+    let match;
+    while ((match = globalPattern.exec(input)) !== null) {
+      matches.push(match);
+      // Avoid an infinite loop on zero-length matches.
+      if (match[0] === '') globalPattern.lastIndex++;
+    }
+    return matches[Symbol.iterator]();
   });
 
   /* ================================================================
    * Utils
    * ================================================================ */
   const isArray = Array.isArray;
-  const isObject = (v) => v !== null && typeof v === 'object';
-  const isFunction = (v) => typeof v === 'function';
-  const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  const camelize = (s) => s.replace(/-(\w)/g, (_, c) => c.toUpperCase());
-  const hyphenate = (s) => s.replace(/\B([A-Z])/g, '-$1').toLowerCase();
+  const isObject = (value) => value !== null && typeof value === 'object';
+  const isFunction = (value) => typeof value === 'function';
+  const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  const camelize = (str) => str.replace(/-(\w)/g, (_, char) => char.toUpperCase());
+  const hyphenate = (str) => str.replace(/\B([A-Z])/g, '-$1').toLowerCase();
   // HTML lower-cases tag and attribute names, so names are compared case- and hyphen-insensitively.
-  const normKey = (s) => String(s).toLowerCase().replace(/-/g, '');
-  const warn = (...a) => console.warn('[Kreft warn]', ...a);
-  const safeCall = (fn, ctx) => {
+  const normKey = (str) => String(str).toLowerCase().replace(/-/g, '');
+  const warn = (...args) => console.warn('[Kreft warn]', ...args);
+
+  function safeCall(fn, context) {
     try {
-      const r = fn.call(ctx);
-      if (r && typeof r.then === 'function') r.then(null, (e) => console.error('[Kreft error]', e));
-      return r;
-    } catch (e) { console.error('[Kreft error]', e); }
-  };
+      const result = fn.call(context);
+      if (result && typeof result.then === 'function') {
+        result.then(null, (error) => console.error('[Kreft error]', error));
+      }
+      return result;
+    } catch (error) {
+      console.error('[Kreft error]', error);
+    }
+  }
+
   const text = () => document.createTextNode('');
-  // `kreft dev` turns this on: live components are tracked for hot reload and the DevTools panel
+  // `kreft dev` turns this on: live components are tracked for hot reload and the DevTools panel.
   const devMode = () => !!global.__KREFT_DEV__;
   const liveInstances = new Set();
   const BAD_PATH_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-  const getPath = (obj, path) => String(path).split('.').reduce((o, k) => (o == null || BAD_PATH_KEYS.has(k) ? undefined : o[k]), obj);
-  const looseEqual = (a, b) => {
+
+  function getPath(object, path) {
+    let current = object;
+    for (const part of String(path).split('.')) {
+      if (current == null || BAD_PATH_KEYS.has(part)) return undefined;
+      current = current[part];
+    }
+    return current;
+  }
+
+  function looseEqual(a, b) {
     if (Object.is(a, b)) return true;
     if (isObject(a) && isObject(b)) {
-      try { return JSON.stringify(a) === JSON.stringify(b); } catch (_) { return false; }
+      try {
+        return JSON.stringify(a) === JSON.stringify(b);
+      } catch (_) {
+        // Circular references or BigInts cannot be serialized; treat as not equal.
+        return false;
+      }
     }
     return !isObject(a) && !isObject(b) && String(a) === String(b);
-  };
+  }
 
   /* ================================================================
    * Reactivity: effects, dependency tracking, reactive, ref, computed
@@ -66,10 +124,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   let activeScope = null;
   let shouldTrack = true;
   const trackStack = [];
-  function pauseTracking() { trackStack.push(shouldTrack); shouldTrack = false; }
-  function resetTracking() { const last = trackStack.pop(); shouldTrack = last === undefined ? true : last; }
+
+  function pauseTracking() {
+    trackStack.push(shouldTrack);
+    shouldTrack = false;
+  }
+
+  function resetTracking() {
+    const previous = trackStack.pop();
+    shouldTrack = previous === undefined ? true : previous;
+  }
 
   let effectUid = 0;
+
   class ReactiveEffect {
     constructor(fn, scheduler) {
       this.id = effectUid++;
@@ -78,81 +145,143 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this.deps = [];
       this.active = true;
       this.scope = activeScope;
-      if (activeScope && activeScope.active) activeScope.effects.push(this);
+      if (activeScope && activeScope.active) {
+        activeScope.effects.push(this);
+      }
     }
+
     run() {
       if (!this.active) return this.fn();
-      const prevEffect = activeEffect, prevTrack = shouldTrack, prevScope = activeScope;
-      cleanupEffect(this); // dependencies are re-collected on every run
+      const prevEffect = activeEffect;
+      const prevTrack = shouldTrack;
+      const prevScope = activeScope;
+
+      // Re-collect dependencies on every run so stale branches stop triggering updates.
+      cleanupEffect(this);
       activeEffect = this;
       shouldTrack = true;
       activeScope = this.scope;
-      try { return this.fn(); }
-      finally { activeEffect = prevEffect; shouldTrack = prevTrack; activeScope = prevScope; }
+
+      try {
+        return this.fn();
+      } finally {
+        activeEffect = prevEffect;
+        shouldTrack = prevTrack;
+        activeScope = prevScope;
+      }
     }
+
     stop() {
-      if (this.active) { cleanupEffect(this); this.active = false; }
+      if (!this.active) return;
+      cleanupEffect(this);
+      this.active = false;
     }
-  }
-  function cleanupEffect(e) {
-    if (!e.deps.length) return;
-    e.deps.forEach((dep) => dep.delete(e));
-    e.deps.length = 0;
   }
 
-  const targetMap = new WeakMap(); // target -> Map(key -> Set<effect>)
+  function cleanupEffect(effect) {
+    if (!effect.deps.length) return;
+    effect.deps.forEach((dep) => dep.delete(effect));
+    effect.deps.length = 0;
+  }
+
+  // Maps a reactive target object -> Map(propertyKey -> Set<ReactiveEffect>).
+  const targetMap = new WeakMap();
   const ITERATE_KEY = Symbol('iterate');
 
   function track(target, key) {
     if (!shouldTrack || !activeEffect) return;
     let depsMap = targetMap.get(target);
-    if (!depsMap) targetMap.set(target, (depsMap = new Map()));
+    if (!depsMap) {
+      depsMap = new Map();
+      targetMap.set(target, depsMap);
+    }
     let dep = depsMap.get(key);
-    if (!dep) depsMap.set(key, (dep = new Set()));
+    if (!dep) {
+      dep = new Set();
+      depsMap.set(key, dep);
+    }
     trackDep(dep);
   }
+
   function trackDep(dep) {
     if (!shouldTrack || !activeEffect || dep.has(activeEffect)) return;
     dep.add(activeEffect);
     activeEffect.deps.push(dep);
   }
+
   function trigger(target, key, type) {
     const depsMap = targetMap.get(target);
     if (!depsMap) return;
-    const effects = new Set();
-    const add = (dep) => dep && dep.forEach((e) => effects.add(e));
-    add(depsMap.get(key));
-    if (type === 'add' || type === 'delete') add(depsMap.get(isArray(target) ? 'length' : ITERATE_KEY));
-    if (isArray(target) && key === 'length') {
-      depsMap.forEach((dep, k) => { if (typeof k === 'string' && /^\d+$/.test(k) && +k >= target.length) add(dep); });
+
+    const effectsToRun = new Set();
+    const collectEffects = (dep) => {
+      if (!dep) return;
+      dep.forEach((effect) => effectsToRun.add(effect));
+    };
+
+    collectEffects(depsMap.get(key));
+
+    if (type === 'add' || type === 'delete') {
+      collectEffects(depsMap.get(isArray(target) ? 'length' : ITERATE_KEY));
     }
-    triggerEffects(effects);
-  }
-  function triggerEffects(dep) {
-    [...dep].forEach((e) => {
-      if (e === activeEffect) return; // an effect never re-triggers itself
-      e.scheduler ? e.scheduler() : e.run();
-    });
+
+    // Shrinking an array invalidates effects watching removed indices.
+    if (isArray(target) && key === 'length') {
+      depsMap.forEach((dep, propKey) => {
+        if (typeof propKey === 'string' && /^\d+$/.test(propKey) && Number(propKey) >= target.length) {
+          collectEffects(dep);
+        }
+      });
+    }
+
+    triggerEffects(effectsToRun);
   }
 
-  const RAW = '__v_raw', IS_REACTIVE = '__v_isReactive', SKIP = '__v_skip';
+  function triggerEffects(dep) {
+    for (const effect of [...dep]) {
+      // An effect never re-triggers itself while it is running.
+      if (effect === activeEffect) continue;
+      if (effect.scheduler) {
+        effect.scheduler();
+      } else {
+        effect.run();
+      }
+    }
+  }
+
+  const RAW = '__v_raw';
+  const IS_REACTIVE = '__v_isReactive';
+  const SKIP = '__v_skip';
   const reactiveMap = new WeakMap();
 
-  // Array methods that need special handling
+  // Array methods that need special dependency tracking.
   const arrayInstrumentations = {};
-  ['includes', 'indexOf', 'lastIndexOf'].forEach((m) => {
-    arrayInstrumentations[m] = function (...args) {
-      const arr = toRaw(this);
-      track(arr, 'length');
-      for (let i = 0; i < arr.length; i++) track(arr, String(i));
-      const res = arr[m](...args);
-      return res === -1 || res === false ? arr[m](...args.map(toRaw)) : res;
+
+  ['includes', 'indexOf', 'lastIndexOf'].forEach((methodName) => {
+    arrayInstrumentations[methodName] = function instrumentedSearch(...args) {
+      const rawArray = toRaw(this);
+      track(rawArray, 'length');
+      for (let i = 0; i < rawArray.length; i++) {
+        track(rawArray, String(i));
+      }
+      const result = rawArray[methodName](...args);
+      // If searching for a reactive proxy failed, retry with unwrapped raw arguments.
+      if (result === -1 || result === false) {
+        return rawArray[methodName](...args.map(toRaw));
+      }
+      return result;
     };
   });
-  ['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse'].forEach((m) => {
-    arrayInstrumentations[m] = function (...args) {
-      pauseTracking(); // mutating methods read length; don't let the caller depend on it
-      try { return Array.prototype[m].apply(this, args); } finally { resetTracking(); }
+
+  ['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse'].forEach((methodName) => {
+    arrayInstrumentations[methodName] = function instrumentedMutator(...args) {
+      // Mutating methods read `length` internally; pause tracking so callers do not depend on it.
+      pauseTracking();
+      try {
+        return Array.prototype[methodName].apply(this, args);
+      } finally {
+        resetTracking();
+      }
     };
   });
 
@@ -160,36 +289,56 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     get(target, key, receiver) {
       if (key === IS_REACTIVE) return true;
       if (key === RAW) return target;
-      if (isArray(target) && hasOwn(arrayInstrumentations, key)) return arrayInstrumentations[key];
-      const res = Reflect.get(target, key, receiver);
-      if (typeof key === 'symbol') return res;
+      if (isArray(target) && hasOwn(arrayInstrumentations, key)) {
+        return arrayInstrumentations[key];
+      }
+      const value = Reflect.get(target, key, receiver);
+      if (typeof key === 'symbol') return value;
       track(target, key);
-      if (isRef(res)) return isArray(target) ? res : res.value; // auto-unwrap refs in objects
-      return isObject(res) ? reactive(res) : res; // lazy deep reactivity
+      // Auto-unwrap refs inside plain objects, but preserve them inside arrays.
+      if (isRef(value)) return isArray(target) ? value : value.value;
+      // Wrap nested objects lazily when they are read.
+      return isObject(value) ? reactive(value) : value;
     },
+
     set(target, key, value, receiver) {
-      const old = target[key];
+      const oldValue = target[key];
       value = toRaw(value);
-      if (!isArray(target) && isRef(old) && !isRef(value)) { old.value = value; return true; }
-      const hadKey = isArray(target) && /^\d+$/.test(key) ? Number(key) < target.length : hasOwn(target, key);
+
+      if (!isArray(target) && isRef(oldValue) && !isRef(value)) {
+        oldValue.value = value;
+        return true;
+      }
+
+      const hadKey = isArray(target) && /^\d+$/.test(key)
+        ? Number(key) < target.length
+        : hasOwn(target, key);
       const result = Reflect.set(target, key, value, receiver);
+
+      // Ignore writes triggered on a prototype chain receiver.
       if (target === toRaw(receiver)) {
-        if (!hadKey) trigger(target, key, 'add');
-        else if (!Object.is(old, value)) trigger(target, key, 'set');
+        if (!hadKey) {
+          trigger(target, key, 'add');
+        } else if (!Object.is(oldValue, value)) {
+          trigger(target, key, 'set');
+        }
       }
       return result;
     },
+
     deleteProperty(target, key) {
       const hadKey = hasOwn(target, key);
       const result = Reflect.deleteProperty(target, key);
       if (hadKey && result) trigger(target, key, 'delete');
       return result;
     },
+
     has(target, key) {
       const result = Reflect.has(target, key);
       if (typeof key !== 'symbol') track(target, key);
       return result;
     },
+
     ownKeys(target) {
       track(target, isArray(target) ? 'length' : ITERATE_KEY);
       return Reflect.ownKeys(target);
@@ -199,36 +348,60 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   function reactive(target) {
     if (!isObject(target) || target[IS_REACTIVE] || target[SKIP]) return target;
     const tag = Object.prototype.toString.call(target);
-    if (tag !== '[object Object]' && tag !== '[object Array]') return target; // DOM nodes, Dates, Maps…
-    const existing = reactiveMap.get(target);
-    if (existing) return existing;
+    // Only wrap plain objects and arrays (leave DOM nodes, Dates, Maps, etc. untouched).
+    if (tag !== '[object Object]' && tag !== '[object Array]') return target;
+
+    const existingProxy = reactiveMap.get(target);
+    if (existingProxy) return existingProxy;
+
     const proxy = new Proxy(target, reactiveHandlers);
     reactiveMap.set(target, proxy);
     return proxy;
   }
+
   function readonly(target) {
     if (!isObject(target)) return target;
     return new Proxy(target, {
-      get(t, k, r) {
-        const v = Reflect.get(t, k, r);
-        return isObject(v) && typeof k !== 'symbol' && k !== RAW ? readonly(v) : v;
+      get(obj, key, receiver) {
+        const value = Reflect.get(obj, key, receiver);
+        return isObject(value) && typeof key !== 'symbol' && key !== RAW
+          ? readonly(value)
+          : value;
       },
-      set(_, k) { warn(`Set operation on key "${String(k)}" failed: target is readonly.`); return true; },
-      deleteProperty(_, k) { warn(`Delete operation on key "${String(k)}" failed: target is readonly.`); return true; },
+      set(_, key) {
+        warn(`Set operation on key "${String(key)}" failed: target is readonly.`);
+        return true;
+      },
+      deleteProperty(_, key) {
+        warn(`Delete operation on key "${String(key)}" failed: target is readonly.`);
+        return true;
+      },
     });
   }
+
   function shallowReadonly(target) {
     return new Proxy(target, {
-      set(_, k) { warn(`Attempting to mutate prop "${String(k)}". Props are readonly.`); return true; },
-      deleteProperty() { return true; },
+      set(_, key) {
+        warn(`Attempting to mutate prop "${String(key)}". Props are readonly.`);
+        return true;
+      },
+      deleteProperty() {
+        return true;
+      },
     });
   }
-  function toRaw(o) {
-    const raw = o && o[RAW];
-    return raw ? toRaw(raw) : o;
+
+  function toRaw(value) {
+    const raw = value && value[RAW];
+    return raw ? toRaw(raw) : value;
   }
-  const isReactive = (o) => !!(o && o[IS_REACTIVE]);
-  function markRaw(o) { Object.defineProperty(o, SKIP, { value: true, configurable: true }); return o; }
+
+  const isReactive = (value) => !!(value && value[IS_REACTIVE]);
+
+  function markRaw(object) {
+    Object.defineProperty(object, SKIP, { value: true, configurable: true });
+    return object;
+  }
 
   class RefImpl {
     constructor(value, shallow) {
@@ -238,32 +411,68 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this._raw = toRaw(value);
       this._value = shallow ? value : reactive(value);
     }
-    get value() { trackDep(this.dep); return this._value; }
-    set value(v) {
-      const raw = toRaw(v);
-      if (Object.is(raw, this._raw)) return;
-      this._raw = raw;
-      this._value = this._shallow ? v : reactive(v);
+
+    get value() {
+      trackDep(this.dep);
+      return this._value;
+    }
+
+    set value(nextValue) {
+      const rawValue = toRaw(nextValue);
+      if (Object.is(rawValue, this._raw)) return;
+      this._raw = rawValue;
+      this._value = this._shallow ? nextValue : reactive(nextValue);
       triggerEffects(this.dep);
     }
   }
+
   class ObjectRefImpl {
-    constructor(obj, key, def) { this.__v_isRef = true; this._obj = obj; this._key = key; this._def = def; }
-    get value() { const v = this._obj[this._key]; return v === undefined ? this._def : v; }
-    set value(v) { this._obj[this._key] = v; }
+    constructor(object, key, defaultValue) {
+      this.__v_isRef = true;
+      this._obj = object;
+      this._key = key;
+      this._def = defaultValue;
+    }
+
+    get value() {
+      const current = this._obj[this._key];
+      return current === undefined ? this._def : current;
+    }
+
+    set value(nextValue) {
+      this._obj[this._key] = nextValue;
+    }
   }
-  const isRef = (r) => !!(r && r.__v_isRef === true);
-  const ref = (v) => (isRef(v) ? v : new RefImpl(v, false));
-  const shallowRef = (v) => (isRef(v) ? v : new RefImpl(v, true));
-  const unref = (r) => (isRef(r) ? r.value : r);
-  const toValue = (v) => (isFunction(v) ? v() : unref(v));
-  const toRef = (obj, key, def) => (isRef(obj) ? obj : isFunction(obj) ? { __v_isRef: true, get value() { return obj(); } } : key === undefined ? ref(obj) : new ObjectRefImpl(obj, key, def));
-  function toRefs(obj) {
-    const out = isArray(obj) ? new Array(obj.length) : {};
-    for (const k in obj) out[k] = new ObjectRefImpl(obj, k);
-    return out;
+
+  const isRef = (value) => !!(value && value.__v_isRef === true);
+  const ref = (value) => (isRef(value) ? value : new RefImpl(value, false));
+  const shallowRef = (value) => (isRef(value) ? value : new RefImpl(value, true));
+  const unref = (value) => (isRef(value) ? value.value : value);
+  const toValue = (value) => (isFunction(value) ? value() : unref(value));
+
+  function toRef(source, key, defaultValue) {
+    if (isRef(source)) return source;
+    if (isFunction(source)) {
+      return {
+        __v_isRef: true,
+        get value() {
+          return source();
+        },
+      };
+    }
+    if (key === undefined) return ref(source);
+    return new ObjectRefImpl(source, key, defaultValue);
   }
-  const triggerRef = (r) => triggerEffects(r.dep);
+
+  function toRefs(object) {
+    const result = isArray(object) ? new Array(object.length) : {};
+    for (const key in object) {
+      result[key] = new ObjectRefImpl(object, key);
+    }
+    return result;
+  }
+
+  const triggerRef = (refObj) => triggerEffects(refObj.dep);
 
   class ComputedRefImpl {
     constructor(getter, setter) {
@@ -272,19 +481,36 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this._dirty = true;
       this._setter = setter;
       this.effect = new ReactiveEffect(getter, () => {
-        if (!this._dirty) { this._dirty = true; triggerEffects(this.dep); }
+        if (this._dirty) return;
+        this._dirty = true;
+        triggerEffects(this.dep);
       });
     }
+
     get value() {
       trackDep(this.dep);
-      if (this._dirty) { this._value = this.effect.run(); this._dirty = false; }
+      if (this._dirty) {
+        this._value = this.effect.run();
+        this._dirty = false;
+      }
       return this._value;
     }
-    set value(v) {
-      this._setter ? this._setter(v) : warn('Write operation failed: computed value is readonly.');
+
+    set value(nextValue) {
+      if (this._setter) {
+        this._setter(nextValue);
+      } else {
+        warn('Write operation failed: computed value is readonly.');
+      }
     }
   }
-  const computed = (opt) => (isFunction(opt) ? new ComputedRefImpl(opt) : new ComputedRefImpl(opt.get, opt.set));
+
+  function computed(getterOrOptions) {
+    if (isFunction(getterOrOptions)) {
+      return new ComputedRefImpl(getterOrOptions);
+    }
+    return new ComputedRefImpl(getterOrOptions.get, getterOrOptions.set);
+  }
 
   /* ================================================================
    * Effect scopes — everything created inside a block / component is
@@ -300,23 +526,32 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this.parent = detached ? null : activeScope;
       if (this.parent) this.parent.children.add(this);
     }
+
     run(fn) {
-      const prev = activeScope;
+      const previousScope = activeScope;
       activeScope = this;
-      try { return fn(); } finally { activeScope = prev; }
+      try {
+        return fn();
+      } finally {
+        activeScope = previousScope;
+      }
     }
+
     stop() {
       if (!this.active) return;
       this.active = false;
-      this.beforeStops.forEach((f) => safeCall(f));
-      this.children.forEach((c) => c.stop());
-      this.effects.forEach((e) => e.stop());
-      this.cleanups.forEach((f) => safeCall(f));
+      this.beforeStops.forEach((fn) => safeCall(fn));
+      this.children.forEach((child) => child.stop());
+      this.effects.forEach((effect) => effect.stop());
+      this.cleanups.forEach((fn) => safeCall(fn));
       if (this.parent) this.parent.children.delete(this);
     }
   }
+
   const effectScope = (detached) => new EffectScope(detached);
-  const onScopeDispose = (fn) => { if (activeScope) activeScope.cleanups.push(fn); };
+  const onScopeDispose = (fn) => {
+    if (activeScope) activeScope.cleanups.push(fn);
+  };
 
   /* ================================================================
    * Scheduler — batches updates into one microtask, parents first
@@ -329,169 +564,321 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   let currentFlush = null;
 
   function queueFlush() {
-    if (!flushPending) { flushPending = true; currentFlush = resolved.then(flushJobs); }
+    if (flushPending) return;
+    flushPending = true;
+    currentFlush = resolved.then(flushJobs);
   }
-  // `queued` marks a job already waiting, so adding one is O(1) even with thousands of rows
+
+  // `queued` marks a job already waiting, so deduplication is O(1) even with thousands of rows.
   function queueJob(job) {
-    if (!job.queued) { job.queued = true; queue.push(job); }
+    if (!job.queued) {
+      job.queued = true;
+      queue.push(job);
+    }
     queueFlush();
   }
-  // A job tied to a node waits until that node is on the page (ready hooks, directive ready);
-  // if the node's block is removed before that, the job is dropped.
+
+  // A job tied to a node waits until that node is connected to the document (ready hooks, directives);
+  // if the node's scope is disposed before that happens, the job is dropped.
   function queuePostJob(fn, node) {
     postQueue.push({ fn, node, scope: node ? activeScope : null });
     queueFlush();
   }
+
   function flushJobs() {
-    const counts = new Map();
+    const runCounts = new Map();
     try {
       while (queue.length) {
+        // Run lower IDs first so parent components update before their children.
         queue.sort((a, b) => a.id - b.id);
-        const jobs = queue.splice(0);
-        for (const job of jobs) {
+        const batch = queue.splice(0);
+        for (const job of batch) {
           job.queued = false;
           if (job.active === false) continue;
-          const c = (counts.get(job) || 0) + 1;
-          counts.set(job, c);
-          if (c > 100) { warn('Maximum recursive updates exceeded.'); continue; }
-          try { job.run(); } catch (e) { console.error('[Kreft error]', e); }
+
+          const count = (runCounts.get(job) || 0) + 1;
+          runCounts.set(job, count);
+          if (count > 100) {
+            warn('Maximum recursive updates exceeded.');
+            continue;
+          }
+
+          try {
+            job.run();
+          } catch (error) {
+            console.error('[Kreft error]', error);
+          }
         }
       }
     } finally {
-      queue.forEach((job) => { job.queued = false; }); // left over after an error
+      // Reset any jobs left behind if an unexpected error interrupted the loop.
+      queue.forEach((job) => { job.queued = false; });
       queue.length = 0;
       flushPending = false;
       currentFlush = null;
     }
     flushPostJobs();
   }
+
   function flushPostJobs() {
-    let ran = true;
-    while (ran) {
-      ran = false;
-      const jobs = postQueue.splice(0);
-      for (const job of jobs) {
-        if (job.scope && !job.scope.active) continue; // removed before it ever appeared
-        if (job.node && !job.node.isConnected) { postQueue.push(job); continue; } // not on the page yet
-        ran = true;
+    let ranAny = true;
+    while (ranAny) {
+      ranAny = false;
+      const batch = postQueue.splice(0);
+      for (const job of batch) {
+        if (job.scope && !job.scope.active) continue; // Removed before it ever appeared.
+        if (job.node && !job.node.isConnected) {
+          postQueue.push(job); // Not mounted in the document yet; keep waiting.
+          continue;
+        }
+        ranAny = true;
         safeCall(job.fn);
       }
     }
   }
-  const nextTick = (fn) => { const p = currentFlush || resolved; return fn ? p.then(fn) : p; };
+
+  function nextTick(fn) {
+    const promise = currentFlush || resolved;
+    return fn ? promise.then(fn) : promise;
+  }
 
   // Low-level synchronous effect (internal)
   function effect(fn, options = {}) {
-    const e = new ReactiveEffect(fn, options.scheduler);
-    if (!options.lazy) e.run();
-    const runner = e.run.bind(e);
-    runner.effect = e;
+    const reactiveEffect = new ReactiveEffect(fn, options.scheduler);
+    if (!options.lazy) reactiveEffect.run();
+    const runner = reactiveEffect.run.bind(reactiveEffect);
+    runner.effect = reactiveEffect;
     return runner;
   }
-  // DOM effect: runs now, then re-runs batched on the next tick
-  // k-once: inside it, views are drawn once and never update.
-  // k-memo="[a, b]": inside it, updates wait until a or b changes (the gate).
-  // renderOwner: the component whose view is being built, for its `on update` hooks.
-  let onceDepth = 0, memoGate = null, renderOwner = null;
+
+  // DOM effect: runs immediately, then re-runs batched on the next microtask.
+  // - onceDepth > 0 (`k-once`): views render once and never track dependencies.
+  // - memoGate (`k-memo="[a, b]"`): updates pause until one of the memo dependencies changes.
+  // - renderOwner: the component currently rendering, used to schedule its `on update` hooks.
+  let onceDepth = 0;
+  let memoGate = null;
+  let renderOwner = null;
+
   function renderEffect(fn) {
     if (onceDepth) {
       pauseTracking();
-      try { fn(); } finally { resetTracking(); }
+      try {
+        fn();
+      } finally {
+        resetTracking();
+      }
       return null;
     }
-    const gate = memoGate, owner = renderOwner;
-    const e = new ReactiveEffect(fn, () => {
-      if (gate) return void gate.dirty.add(e);
-      queueJob(e);
+
+    const gate = memoGate;
+    const owner = renderOwner;
+    const domEffect = new ReactiveEffect(fn, () => {
+      if (gate) {
+        gate.dirty.add(domEffect);
+        return;
+      }
+      queueJob(domEffect);
       if (owner) markUpdated(owner);
     });
-    e.run();
-    return e;
+    domEffect.run();
+    return domEffect;
   }
-  // `on update` runs once after a batch of changes reached the component's view
-  function markUpdated(inst) {
-    if (inst.updateQueued || !inst.isMounted || !inst.hooks.update.length) return;
-    inst.updateQueued = true;
+
+  // `on update` runs once after a batch of changes reaches the component's view.
+  function markUpdated(instance) {
+    if (instance.updateQueued || !instance.isMounted || !instance.hooks.update.length) return;
+    instance.updateQueued = true;
     queuePostJob(() => {
-      inst.updateQueued = false;
-      if (inst.scope.active) inst.scope.run(() => inst.hooks.update.forEach((h) => safeCall(h, inst.ctx)));
+      instance.updateQueued = false;
+      if (!instance.scope.active) return;
+      instance.scope.run(() => {
+        instance.hooks.update.forEach((hook) => safeCall(hook, instance.ctx));
+      });
     });
   }
-  const sameList = (a, b) => isArray(a) && isArray(b) ? a.length === b.length && a.every((v, i) => Object.is(v, b[i])) : Object.is(a, b);
-  function compileMemo(el, scope, inst) {
-    const expr = stripBrace(el.getAttribute('k-memo')) || '[]';
-    el.removeAttribute('k-memo');
+
+  function sameList(a, b) {
+    if (!isArray(a) || !isArray(b)) return Object.is(a, b);
+    return a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
+  }
+
+  function compileMemo(element, scope, instance) {
+    const expression = stripBrace(element.getAttribute('k-memo')) || '[]';
+    element.removeAttribute('k-memo');
+
     const gate = { dirty: new Set() };
-    let last;
-    const check = { id: 0, run() {
-      if (!deps.active) return;
-      const now = deps.run();
-      if (sameList(now, last)) return;
-      last = now;
-      gate.dirty.forEach((job) => { if (job.active) { queueJob(job); if (inst) markUpdated(inst); } });
-      gate.dirty.clear();
-    } };
-    const deps = new ReactiveEffect(() => evaluate(scope, expr, el), () => queueJob(check));
-    check.id = deps.id; // made before the effects it lets through, so it is checked first
-    last = deps.run();
-    const prev = memoGate;
+    let lastValues;
+
+    const gateCheckJob = {
+      id: 0,
+      run() {
+        if (!depsEffect.active) return;
+        const nextValues = depsEffect.run();
+        if (sameList(nextValues, lastValues)) return;
+        lastValues = nextValues;
+
+        gate.dirty.forEach((job) => {
+          if (!job.active) return;
+          queueJob(job);
+          if (instance) markUpdated(instance);
+        });
+        gate.dirty.clear();
+      },
+    };
+
+    const depsEffect = new ReactiveEffect(
+      () => evaluate(scope, expression, element),
+      () => queueJob(gateCheckJob)
+    );
+    // Created before the effects it gates, so this check runs first in the scheduler.
+    gateCheckJob.id = depsEffect.id;
+    lastValues = depsEffect.run();
+
+    const previousGate = memoGate;
     memoGate = gate;
-    try { compile(el, scope, inst); } finally { memoGate = prev; }
+    try {
+      compile(element, scope, instance);
+    } finally {
+      memoGate = previousGate;
+    }
   }
 
   /* ================================================================
    * watch / watchEffect
    * ================================================================ */
-  function traverse(v, seen = new Set()) {
-    if (!isObject(v) || seen.has(v)) return v;
-    seen.add(v);
-    if (isRef(v)) traverse(v.value, seen);
-    else if (isArray(v)) v.forEach((x) => traverse(x, seen));
-    else for (const k in v) traverse(v[k], seen);
-    return v;
+  function traverse(value, seen = new Set()) {
+    if (!isObject(value) || seen.has(value)) return value;
+    seen.add(value);
+    if (isRef(value)) {
+      traverse(value.value, seen);
+    } else if (isArray(value)) {
+      value.forEach((item) => traverse(item, seen));
+    } else {
+      for (const key in value) {
+        traverse(value[key], seen);
+      }
+    }
+    return value;
   }
-  function doWatch(source, cb, { immediate, deep, flush = 'pre' } = {}) {
-    let getter, multi = false, cleanup;
-    const onCleanup = (fn) => { cleanup = fn; };
-    if (isRef(source)) getter = () => source.value;
-    else if (isReactive(source)) { getter = () => source; if (deep === undefined) deep = true; }
-    else if (isArray(source)) {
-      multi = true;
-      getter = () => source.map((s) => (isRef(s) ? s.value : isReactive(s) ? traverse(s) : isFunction(s) ? s() : s));
+
+  function createWatchGetter(source, callback, deep, onCleanup) {
+    let isMulti = false;
+    let getter;
+
+    if (isRef(source)) {
+      getter = () => source.value;
+    } else if (isReactive(source)) {
+      getter = () => source;
+      if (deep === undefined) deep = true;
+    } else if (isArray(source)) {
+      isMulti = true;
+      getter = () => source.map((item) => {
+        if (isRef(item)) return item.value;
+        if (isReactive(item)) return traverse(item);
+        if (isFunction(item)) return item();
+        return item;
+      });
     } else if (isFunction(source)) {
-      getter = cb ? source : () => { if (cleanup) cleanup(); return source(onCleanup); };
-    } else { warn('Invalid watch source:', source); getter = () => {}; }
-    if (cb && deep) { const base = getter; getter = () => traverse(base()); }
+      getter = callback
+        ? source
+        : () => {
+            onCleanup.run();
+            return source(onCleanup.register);
+          };
+    } else {
+      warn('Invalid watch source:', source);
+      getter = () => {};
+    }
+
+    if (callback && deep) {
+      const baseGetter = getter;
+      getter = () => traverse(baseGetter());
+    }
+
+    return { getter, isMulti, deep };
+  }
+
+  function doWatch(source, callback, { immediate, deep, flush = 'pre' } = {}) {
+    let cleanup;
+    const cleanupCtrl = {
+      register(fn) {
+        cleanup = fn;
+      },
+      run() {
+        if (cleanup) cleanup();
+      },
+    };
+
+    const spec = createWatchGetter(source, callback, deep, cleanupCtrl);
+    const { getter, isMulti } = spec;
+    deep = spec.deep;
 
     let oldValue;
-    const job = () => {
-      if (!e.active) return;
-      if (!cb) return e.run();
-      const nv = e.run();
-      const changed = deep || (multi ? nv.some((v, i) => !Object.is(v, oldValue[i])) : !Object.is(nv, oldValue));
-      if (changed) {
-        if (cleanup) cleanup();
-        try { cb(nv, oldValue, onCleanup); } catch (err) { console.error('[Kreft error] in watcher callback', err); }
-        oldValue = nv;
+    const runJob = () => {
+      if (!watchEffectInstance.active) return;
+      if (!callback) return watchEffectInstance.run();
+
+      const newValue = watchEffectInstance.run();
+      const hasChanged = deep || (isMulti
+        ? newValue.some((val, index) => !Object.is(val, oldValue[index]))
+        : !Object.is(newValue, oldValue));
+
+      if (!hasChanged) return;
+      if (cleanup) cleanup();
+      try {
+        callback(newValue, oldValue, cleanupCtrl.register);
+      } catch (error) {
+        console.error('[Kreft error] in watcher callback', error);
+      }
+      oldValue = newValue;
+    };
+
+    const scheduledRunner = {
+      id: 0,
+      run: runJob,
+      get active() {
+        return watchEffectInstance.active;
+      },
+    };
+
+    const scheduleWatch = () => {
+      if (flush === 'sync') runJob();
+      else if (flush === 'post') queuePostJob(runJob);
+      else queueJob(scheduledRunner);
+    };
+
+    const watchEffectInstance = new ReactiveEffect(getter, scheduleWatch);
+    scheduledRunner.id = watchEffectInstance.id;
+
+    if (callback) {
+      if (immediate) {
+        const initialValue = watchEffectInstance.run();
+        callback(initialValue, isMulti ? [] : undefined, cleanupCtrl.register);
+        oldValue = initialValue;
+      } else {
+        oldValue = watchEffectInstance.run();
+      }
+    } else if (flush === 'post') {
+      queuePostJob(() => watchEffectInstance.run());
+    } else {
+      watchEffectInstance.run();
+    }
+
+    // Stopping a watcher also runs the cleanup registered by its last execution, once.
+    return () => {
+      watchEffectInstance.stop();
+      if (!cleanup) return;
+      const pendingCleanup = cleanup;
+      cleanup = undefined;
+      try {
+        pendingCleanup();
+      } catch (error) {
+        console.error('[Kreft error] in watcher cleanup', error);
       }
     };
-    const runner = { id: 0, run: job, get active() { return e.active; } };
-    const e = new ReactiveEffect(getter, () =>
-      flush === 'sync' ? job() : flush === 'post' ? queuePostJob(job) : queueJob(runner)
-    );
-    runner.id = e.id;
-    if (cb) {
-      if (immediate) { const nv = e.run(); cb(nv, multi ? [] : undefined, onCleanup); oldValue = nv; }
-      else oldValue = e.run();
-    } else if (flush === 'post') queuePostJob(() => e.run());
-    else e.run();
-    // stopping a watcher also runs the cleanup its last run registered (onCleanup), once
-    return () => {
-      e.stop();
-      if (cleanup) { const c = cleanup; cleanup = undefined; try { c(); } catch (err) { console.error('[Kreft error] in watcher cleanup', err); } }
-    };
   }
-  const watch = (source, cb, options) => doWatch(source, cb, options);
+
+  const watch = (source, callback, options) => doWatch(source, callback, options);
   const watchEffect = (fn, options) => doWatch(fn, null, options);
 
   /* ================================================================
@@ -499,65 +886,76 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    * ================================================================ */
   const RTL_LOCALES = new Set(['ar', 'fa', 'ur', 'he', 'yi', 'ps', 'sd', 'ug', 'ckb', 'ku', 'dv', 'arc', 'syr']);
   const BAD_I18N_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+  const PLURAL_CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'];
 
-  function isRtlLocale(loc) {
-    if (!loc) return false;
-    const lang = String(loc).toLowerCase().split(/[-_]/)[0];
-    return RTL_LOCALES.has(lang);
+  function isRtlLocale(locale) {
+    if (!locale) return false;
+    const language = String(locale).toLowerCase().split(/[-_]/)[0];
+    return RTL_LOCALES.has(language);
   }
 
-  function parseChoice(text, count, locale = 'en') {
-    if (!text || typeof text !== 'string') return '';
-    const n = Number(count) || 0;
-    const segments = text.split('|').map((s) => s.trim());
+  function selectPluralCategory(locale, count) {
+    try {
+      return new Intl.PluralRules(locale).select(count);
+    } catch (_) {
+      // Fallback for invalid locale codes or environments without full Intl data.
+      return count === 1 ? 'one' : 'other';
+    }
+  }
 
-    for (const seg of segments) {
-      const exactMatch = seg.match(/^\{(\d+)\}\s*(.*)$/s);
+  function parseChoice(template, count, locale = 'en') {
+    if (!template || typeof template !== 'string') return '';
+    const number = Number(count) || 0;
+    const segments = template.split('|').map((segment) => segment.trim());
+
+    for (const segment of segments) {
+      const exactMatch = segment.match(/^\{(\d+)\}\s*(.*)$/s);
       if (exactMatch) {
-        if (Number(exactMatch[1]) === n) return exactMatch[2];
+        if (Number(exactMatch[1]) === number) return exactMatch[2];
         continue;
       }
-      const rangeMatch = seg.match(/^\[(\d+|\*)\s*,\s*(\d+|\*)\]\s*(.*)$/s);
+
+      const rangeMatch = segment.match(/^\[(\d+|\*)\s*,\s*(\d+|\*)\]\s*(.*)$/s);
       if (rangeMatch) {
         const min = rangeMatch[1] === '*' ? -Infinity : Number(rangeMatch[1]);
         const max = rangeMatch[2] === '*' ? Infinity : Number(rangeMatch[2]);
-        if (n >= min && n <= max) return rangeMatch[3];
+        if (number >= min && number <= max) return rangeMatch[3];
         continue;
       }
-      const categoryMatch = seg.match(/^\{(zero|one|two|few|many|other)\}\s*(.*)$/is);
+
+      const categoryMatch = segment.match(/^\{(zero|one|two|few|many|other)\}\s*(.*)$/is);
       if (categoryMatch) {
-        let pr;
-        try { pr = new Intl.PluralRules(locale).select(n); } catch (_) { pr = n === 1 ? 'one' : 'other'; }
-        if (categoryMatch[1].toLowerCase() === pr) return categoryMatch[2];
+        const pluralCategory = selectPluralCategory(locale, number);
+        if (categoryMatch[1].toLowerCase() === pluralCategory) return categoryMatch[2];
         continue;
       }
     }
 
     if (segments.length === 2) {
-      return n === 1 ? segments[0] : segments[1];
+      return number === 1 ? segments[0] : segments[1];
     }
 
     if (segments.length > 2) {
-      let pr = 'other';
-      try { pr = new Intl.PluralRules(locale).select(n); } catch (_) { pr = n === 1 ? 'one' : 'other'; }
-      const cats = ['zero', 'one', 'two', 'few', 'many', 'other'];
-      const idx = cats.indexOf(pr);
-      if (idx !== -1 && idx < segments.length) return segments[idx];
+      const pluralCategory = selectPluralCategory(locale, number);
+      const index = PLURAL_CATEGORIES.indexOf(pluralCategory);
+      if (index !== -1 && index < segments.length) return segments[index];
       return segments[segments.length - 1];
     }
 
-    return segments[0] || text;
+    return segments[0] || template;
   }
 
   function deepMergeDict(target, source) {
     if (!source || typeof source !== 'object') return target;
-    for (const [k, v] of Object.entries(source)) {
-      if (BAD_I18N_KEYS.has(k)) continue;
-      if (v && typeof v === 'object' && !Array.isArray(v)) {
-        if (!target[k] || typeof target[k] !== 'object' || Array.isArray(target[k])) target[k] = {};
-        deepMergeDict(target[k], v);
+    for (const [key, value] of Object.entries(source)) {
+      if (BAD_I18N_KEYS.has(key)) continue;
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        if (!target[key] || typeof target[key] !== 'object' || Array.isArray(target[key])) {
+          target[key] = {};
+        }
+        deepMergeDict(target[key], value);
       } else {
-        target[k] = v;
+        target[key] = value;
       }
     }
     return target;
@@ -568,13 +966,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   const fallbackLocaleRef = ref('en');
   const translationsStore = reactive({});
 
-  function setDocAttributes(l) {
-    if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.lang = l;
-      const d = isRtlLocale(l) ? 'rtl' : 'ltr';
-      document.documentElement.dir = d;
-      document.documentElement.setAttribute('dir', d);
-    }
+  function setDocAttributes(locale) {
+    if (typeof document === 'undefined' || !document.documentElement) return;
+    document.documentElement.lang = locale;
+    const direction = isRtlLocale(locale) ? 'rtl' : 'ltr';
+    document.documentElement.dir = direction;
+    document.documentElement.setAttribute('dir', direction);
   }
 
   function getLocale(lang) {
@@ -594,18 +991,21 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     return clean;
   }
 
-  // adds translations; it must not touch `Kreftjs`, because the page's own text (window.__KREFT_LANG__) is added
-  // while this file is still loading, before `Kreftjs` exists
+  // Adds translations without touching `Kreftjs`, because the page's own text
+  // (`window.__KREFT_LANG__`) is loaded while this file is still initializing.
   function addTranslations(localeOrDict, dict) {
     if (!dict && localeOrDict && typeof localeOrDict === 'object') {
-      for (const [l, d] of Object.entries(localeOrDict)) addTranslations(l, d);
+      for (const [locale, messages] of Object.entries(localeOrDict)) {
+        addTranslations(locale, messages);
+      }
       return;
     }
     if (!localeOrDict) return;
-    const loc = String(localeOrDict).toLowerCase().trim();
-    if (!translationsStore[loc]) translationsStore[loc] = {};
-    deepMergeDict(translationsStore[loc], dict);
+    const locale = String(localeOrDict).toLowerCase().trim();
+    if (!translationsStore[locale]) translationsStore[locale] = {};
+    deepMergeDict(translationsStore[locale], dict);
   }
+
   function registerTranslations(localeOrDict, dict) {
     addTranslations(localeOrDict, dict);
     return Kreftjs;
@@ -618,7 +1018,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   function replacePlaceholders(line, replace = {}) {
     if (typeof line !== 'string') return line;
     if (!replace || typeof replace !== 'object') return line;
-    let out = line;
+    let output = line;
     for (const [key, value] of Object.entries(replace)) {
       if (value == null) continue;
       const strVal = String(value);
@@ -627,40 +1027,45 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       const ucfirstKey = key.charAt(0).toUpperCase() + key.slice(1);
       const ucfirstVal = strVal.charAt(0).toUpperCase() + strVal.slice(1);
 
-      out = out
+      output = output
         .split(':' + key).join(strVal)
         .split(':' + upperKey).join(upperVal)
         .split(':' + ucfirstKey).join(ucfirstVal);
     }
-    return out;
+    return output;
+  }
+
+  function lookupTranslationInLocale(locale, key) {
+    const dict = translationsStore[locale];
+    if (!dict || typeof dict !== 'object') return undefined;
+
+    // 1. Direct exact key match (JSON translation strings, e.g. __('Sign In') or __('auth.failed'))
+    if (dict[key] !== undefined && !BAD_I18N_KEYS.has(key)) return dict[key];
+
+    // 2. Group and nested dot path match: 'auth.failed' -> dict['auth']['failed']
+    let current = dict;
+    for (const part of key.split('.')) {
+      if (!part || BAD_I18N_KEYS.has(part) || current == null || typeof current !== 'object') {
+        return undefined;
+      }
+      current = current[part];
+    }
+    return current;
   }
 
   function getTranslation(key, replace = {}, locale = currentLocaleRef.value) {
-    const loc = String(locale || currentLocaleRef.value).toLowerCase();
-    const fallback = String(fallbackLocaleRef.value).toLowerCase();
-    const strKey = String(key || '');
+    const activeLocale = String(locale || currentLocaleRef.value).toLowerCase();
+    const fallbackLocale = String(fallbackLocaleRef.value).toLowerCase();
+    const stringKey = String(key || '');
 
-    const lookup = (storeLoc, k) => {
-      const dict = translationsStore[storeLoc];
-      if (!dict || typeof dict !== 'object') return undefined;
-      // 1. Direct exact key match (JSON translation strings, e.g. __('Sign In') or __('auth.failed'))
-      if (dict[k] !== undefined && !BAD_I18N_KEYS.has(k)) return dict[k];
-      // 2. Group and nested dot path match: 'auth.failed' -> dict['auth']['failed']
-      const parts = k.split('.');
-      let cur = dict;
-      for (const p of parts) {
-        if (!p || BAD_I18N_KEYS.has(p) || cur == null || typeof cur !== 'object') return undefined;
-        cur = cur[p];
-      }
-      return cur;
-    };
+    let message = lookupTranslationInLocale(activeLocale, stringKey);
+    if (message === undefined && activeLocale !== fallbackLocale) {
+      message = lookupTranslationInLocale(fallbackLocale, stringKey);
+    }
+    if (message === undefined) return key;
+    if (typeof message !== 'string') return message;
 
-    let text = lookup(loc, strKey);
-    if (text === undefined && loc !== fallback) text = lookup(fallback, strKey);
-    if (text === undefined) return key;
-    if (typeof text !== 'string') return text;
-
-    return replacePlaceholders(text, replace);
+    return replacePlaceholders(message, replace);
   }
 
   function hasTranslation(key, locale = currentLocaleRef.value) {
@@ -668,18 +1073,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   function choiceTranslation(key, number, replace = {}, locale = currentLocaleRef.value) {
-    const raw = getTranslation(key, {}, locale);
-    const chosen = parseChoice(raw, number, locale);
-    const fullReplace = { count: number, ...replace };
-    return replacePlaceholders(chosen, fullReplace);
+    const rawMessage = getTranslation(key, {}, locale);
+    const chosen = parseChoice(rawMessage, number, locale);
+    const replacements = { count: number, ...replace };
+    return replacePlaceholders(chosen, replacements);
   }
 
-  if (typeof window !== 'undefined' && (window.__KREFT_LANG__)) {
+  if (typeof window !== 'undefined' && window.__KREFT_LANG__) {
     addTranslations(window.__KREFT_LANG__);
   }
 
-  function formatNumber(n, options, locale = currentLocaleRef.value) {
-    return new Intl.NumberFormat(locale, options).format(n);
+  function formatNumber(number, options, locale = currentLocaleRef.value) {
+    return new Intl.NumberFormat(locale, options).format(number);
   }
 
   function formatCurrency(amount, currency = 'USD', locale = currentLocaleRef.value) {
@@ -687,68 +1092,88 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   function formatDate(date, options, locale = currentLocaleRef.value) {
-    return new Intl.DateTimeFormat(locale, options).format(date instanceof Date ? date : new Date(date));
+    const value = date instanceof Date ? date : new Date(date);
+    return new Intl.DateTimeFormat(locale, options).format(value);
   }
 
   /* ================================================================
    * Expressions
    * ================================================================ */
-  // compiled expressions, kept for reuse; the oldest are dropped past FN_CACHE_MAX, so apps that
-  // build many different templates (Kreftjs.render, the Template engine page) don't grow forever
+  // Compiled expressions are cached for reuse; oldest entries are evicted past FN_CACHE_MAX
+  // so apps that render many dynamic templates do not grow memory without bound.
   const fnCache = new Map();
   const FN_CACHE_MAX = 3000;
-  // `kreft build` fills this with ready-made functions, so built apps never need eval (strict CSP)
+  // `kreft build` fills this table with precompiled functions so built apps work under strict CSP.
   const precompiled = Object.create(null);
   const FORBIDDEN_EXP_RE = /(?:^|[^$\w])(?:constructor|__proto__|prototype)(?:[^$\w]|$)/;
+
   function compileFn(code, params = '__s') {
     if (FORBIDDEN_EXP_RE.test(code)) {
-      throw new Error(`Forbidden expression access: prototype or constructor poisoning attempt blocked.`);
+      throw new Error('Forbidden expression access: prototype or constructor poisoning attempt blocked.');
     }
-    const key = params + '\u0000' + code;
-    let fn = fnCache.get(key);
+    const cacheKey = params + '\u0000' + code;
+    let fn = fnCache.get(cacheKey);
     if (fn) return fn;
-    fn = precompiled[key];
+
+    fn = precompiled[cacheKey];
     if (!fn) {
+      const paramList = params.split(',');
       try {
-        fn = new Function(...params.split(','), code);
-      } catch (e) {
+        fn = new Function(...paramList, code);
+      } catch (error) {
+        // Retry after stripping TypeScript annotations (e.g. inline casts in `.kreft` expressions).
         const stripped = stripTypeScript(code);
-        if (stripped !== code) fn = new Function(...params.split(','), stripped);
-        else throw e;
+        if (stripped !== code) {
+          fn = new Function(...paramList, stripped);
+        } else {
+          throw error;
+        }
       }
     }
-    fnCache.set(key, fn);
-    if (fnCache.size > FN_CACHE_MAX) fnCache.delete(fnCache.keys().next().value);
+
+    fnCache.set(cacheKey, fn);
+    if (fnCache.size > FN_CACHE_MAX) {
+      fnCache.delete(fnCache.keys().next().value);
+    }
     return fn;
   }
+
   const simpleIdentifierPathRE = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
-  // expression text -> what we learned about it once: its dotted path (user.name -> ['user', 'name']) or the compiled function
+  // Expression text -> cached analysis: dotted path segments (e.g. `user.name` -> ['user', 'name']) or compiled fn.
   const exprCache = new Map();
-  function exprInfo(expr) {
-    let r = exprCache.get(expr);
-    if (r === undefined) {
-      const trimmed = String(expr).trim();
-      r = simpleIdentifierPathRE.test(trimmed) ? { trimmed, parts: trimmed.split('.'), fn: null } : { trimmed, parts: null, fn: null };
+
+  function exprInfo(expression) {
+    let info = exprCache.get(expression);
+    if (info === undefined) {
+      const trimmed = String(expression).trim();
+      const parts = simpleIdentifierPathRE.test(trimmed) ? trimmed.split('.') : null;
+      info = { trimmed, parts, fn: null };
       if (exprCache.size > 5000) exprCache.clear();
-      exprCache.set(expr, r);
+      exprCache.set(expression, info);
     }
-    return r;
+    return info;
   }
-  const exprPath = (expr) => { const i = exprInfo(expr); return i.parts ? i : null; };
+
+  function exprPath(expression) {
+    const info = exprInfo(expression);
+    return info.parts ? info : null;
+  }
+
   function walkPath(start, parts) {
-    let cur = start;
+    let current = start;
     for (let i = 0; i < parts.length; i++) {
-      const p = parts[i];
-      if (p === 'constructor' || p === '__proto__' || p === 'prototype') return undefined;
-      if (cur == null) return undefined;
-      cur = isRef(cur[p]) ? cur[p].value : cur[p];
+      const part = parts[i];
+      if (BAD_PATH_KEYS.has(part) || current == null) return undefined;
+      current = isRef(current[part]) ? current[part].value : current[part];
     }
-    return cur;
+    return current;
   }
-  function evaluate(scope, expr, el) {
-    if (!expr) return undefined;
-    // Fast path: Zero-eval, strictly CSP-safe AST path lookup (e.g. user.name, title, count)
-    const info = exprInfo(expr);
+
+  function evaluate(scope, expression, element) {
+    if (!expression) return undefined;
+
+    // Fast path: zero-eval, strictly CSP-safe path lookup (e.g. `user.name`, `title`, `count`).
+    const info = exprInfo(expression);
     if (info.parts) {
       const trimmed = info.trimmed;
       if (trimmed === 'true') return true;
@@ -757,164 +1182,189 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (trimmed === 'undefined') return undefined;
       return walkPath(scope, info.parts);
     }
-    try { return (info.fn || (info.fn = compileFn(`with($s){return(${expr})}`, '$s')))(scope); }
-    catch (e) { warn(`Error evaluating "${expr}":`, e.message, el || ''); }
-  }
-  const simplePathRE = /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\[[^\[\]]+\])*$/;
-  const fnExpRE = /^\s*(?:async\s+)?(?:\([^)]*?\)|[\w$]+)\s*=>|^\s*(?:async\s+)?function(?:\s+[\w$]+)?\s*\(/;
-  // DOM events: @click={add} calls add() with no arguments (use $event to get the event).
-  // Component events: @remove={remove} calls remove(…) with the data the child sent.
-  function invokeHandler(scope, expr, args, passArgs) {
-    if (!expr || !expr.trim()) return;
+
     try {
-      if (simplePathRE.test(expr.trim()) || fnExpRE.test(expr)) {
-        const fn = compileFn(`with($s){return(${expr})}`, '$s')(scope);
-        if (isFunction(fn)) return passArgs || fnExpRE.test(expr) ? fn(...args) : fn();
-        return;
-      }
-      return compileFn(`with($s){${expr}}`, '$s,$event,$args')(scope, args[0], args);
-    } catch (e) { warn(`Error in handler "${expr}":`, e); }
-  }
-  function assign(scope, expr, value) {
-    if (!expr) return;
-    const trimmed = String(expr).trim();
-    // Zero-eval fast path for simple and dotted assignments (e.g. name, user.name, title)
-    if (simpleIdentifierPathRE.test(trimmed)) {
-      const parts = trimmed.split('.');
-      let cur = scope;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const p = parts[i];
-        if (p === 'constructor' || p === '__proto__' || p === 'prototype') return;
-        if (cur == null) return;
-        cur = isRef(cur[p]) ? cur[p].value : cur[p];
-      }
-      const last = parts[parts.length - 1];
-      if (last === 'constructor' || last === '__proto__' || last === 'prototype') return;
-      if (cur != null) {
-        if (isRef(cur[last])) cur[last].value = value;
-        else cur[last] = value;
-        return;
-      }
+      if (!info.fn) info.fn = compileFn(`with($s){return(${expression})}`, '$s');
+      return info.fn(scope);
+    } catch (error) {
+      warn(`Error evaluating "${expression}":`, error.message, element || '');
     }
-    try { compileFn(`with($s){${expr}=$v}`, '$s,$v')(scope, value); }
-    catch (e) { warn(`Cannot assign to "${expr}":`, e.message); }
-  }
-  function toDisplayString(v) {
-    if (isRef(v)) v = v.value;
-    if (v == null) return '';
-    if (isArray(v) || (isObject(v) && v.toString === Object.prototype.toString)) {
-      try { return JSON.stringify(v, null, 2); } catch (_) { return String(v); }
-    }
-    return String(v);
   }
 
-  function slug(text, sep = '-') {
-    const escapedSep = String(sep).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return String(text == null ? '' : text)
+  const simplePathRE = /^[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\[[^\[\]]+\])*$/;
+  const fnExpRE = /^\s*(?:async\s+)?(?:\([^)]*?\)|[\w$]+)\s*=>|^\s*(?:async\s+)?function(?:\s+[\w$]+)?\s*\(/;
+
+  // DOM events: `@click={add}` calls `add()` with no arguments (use `$event` to read the event).
+  // Component events: `@remove={remove}` calls `remove(...)` with the payload the child emitted.
+  function invokeHandler(scope, expression, args, passArgs) {
+    if (!expression || !expression.trim()) return;
+    try {
+      if (simplePathRE.test(expression.trim()) || fnExpRE.test(expression)) {
+        const handler = compileFn(`with($s){return(${expression})}`, '$s')(scope);
+        if (!isFunction(handler)) return;
+        return passArgs || fnExpRE.test(expression) ? handler(...args) : handler();
+      }
+      return compileFn(`with($s){${expression}}`, '$s,$event,$args')(scope, args[0], args);
+    } catch (error) {
+      warn(`Error in handler "${expression}":`, error);
+    }
+  }
+
+  function assign(scope, expression, value) {
+    if (!expression) return;
+    const trimmed = String(expression).trim();
+
+    // Zero-eval fast path for simple and dotted assignments (e.g. `name`, `user.name`).
+    if (simpleIdentifierPathRE.test(trimmed)) {
+      const parts = trimmed.split('.');
+      let current = scope;
+      for (let i = 0; i < parts.length - 1; i++) {
+        const part = parts[i];
+        if (BAD_PATH_KEYS.has(part) || current == null) return;
+        current = isRef(current[part]) ? current[part].value : current[part];
+      }
+      const lastKey = parts[parts.length - 1];
+      if (BAD_PATH_KEYS.has(lastKey) || current == null) return;
+      if (isRef(current[lastKey])) {
+        current[lastKey].value = value;
+      } else {
+        current[lastKey] = value;
+      }
+      return;
+    }
+
+    try {
+      compileFn(`with($s){${expression}=$v}`, '$s,$v')(scope, value);
+    } catch (error) {
+      warn(`Cannot assign to "${expression}":`, error.message);
+    }
+  }
+
+  function toDisplayString(value) {
+    if (isRef(value)) value = value.value;
+    if (value == null) return '';
+    if (isArray(value) || (isObject(value) && value.toString === Object.prototype.toString)) {
+      try {
+        return JSON.stringify(value, null, 2);
+      } catch (_) {
+        // Circular structures fall back to default string coercion.
+        return String(value);
+      }
+    }
+    return String(value);
+  }
+
+  function slug(input, separator = '-') {
+    const escapedSep = String(separator).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return String(input == null ? '' : input)
       .normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
-      .replace(/[^\p{Letter}\p{Number}]+/gu, sep)
+      .replace(/[^\p{Letter}\p{Number}]+/gu, separator)
       .replace(new RegExp(`^${escapedSep}+|${escapedSep}+$`, 'g'), '');
   }
 
   /* ------------------------------------------------------------------ SEO */
-  // The router replaces the page's SEO on every navigation; Kreftjs.seo() / useSeo() from a component adds to it.
+  // The router replaces page SEO on every navigation; Kreftjs.seo() / useSeo() adds to it.
   let seoState = {};
   let baseTitle = null;
-  function applySEO(seo = {}, replace = true) {
-    if (typeof document === 'undefined') return;
-    const next = typeof seo === 'string' ? { title: seo } : (seo || {});
-    const merged = { ...seoState, ...next };
-    for (const k of ['og', 'openGraph', 'twitter']) if (seoState[k] && next[k]) merged[k] = { ...seoState[k], ...next[k] };
-    const data = seoState = replace ? next : merged;
-    // a page without a title gets the app's own (index.html's), not the last page's
-    if (baseTitle === null) { const t = document.querySelector('title'); baseTitle = (t && t.getAttribute('data-kreft-orig')) || document.title; }
-    if (data.title) document.title = data.title;
-    else if (replace) document.title = baseTitle;
 
-    // forget what the previous page set, so a page without a description or canonical does not keep the last one:
-    // tags made here go away, tags that came with index.html (or the prerendered page) get their own content back
-    document.head.querySelectorAll('[data-kreft-seo]').forEach((el) => {
-      if (el.hasAttribute('data-kreft-ssr')) { el.removeAttribute('data-kreft-ssr'); return; } // set by the server for this very page: kept until the next navigation
-      const attr = el.localName === 'link' ? 'href' : 'content';
-      if (el.localName !== 'script' && el.hasAttribute('data-kreft-orig')) {
-        el.setAttribute(attr, el.getAttribute('data-kreft-orig'));
-        el.removeAttribute('data-kreft-orig');
-        el.removeAttribute('data-kreft-seo');
+  function claimSeoTag(element, attrName) {
+    // Remember the original attribute value from index.html so we can restore it on the next route.
+    if (!element.hasAttribute('data-kreft-seo') && element.hasAttribute(attrName)) {
+      element.setAttribute('data-kreft-orig', element.getAttribute(attrName));
+    }
+    element.setAttribute('data-kreft-seo', '');
+  }
+
+  function setSeoMeta(attrName, name, content) {
+    if (content == null || content === '') return;
+    let element = document.querySelector(`meta[${attrName}="${name}"]`);
+    if (!element) {
+      element = document.createElement('meta');
+      element.setAttribute(attrName, name);
+      document.head.appendChild(element);
+    }
+    claimSeoTag(element, 'content');
+    element.setAttribute('content', String(content));
+  }
+
+  function setSeoLink(rel, href) {
+    if (!href) return;
+    let element = document.querySelector(`link[rel="${rel}"]`);
+    if (!element) {
+      element = document.createElement('link');
+      element.setAttribute('rel', rel);
+      document.head.appendChild(element);
+    }
+    claimSeoTag(element, 'href');
+    element.setAttribute('href', String(href));
+  }
+
+  function resetPreviousSeoTags() {
+    // Remove tags created by the previous page and restore original index.html tags.
+    document.head.querySelectorAll('[data-kreft-seo]').forEach((element) => {
+      if (element.hasAttribute('data-kreft-ssr')) {
+        // Set by SSR for this initial page: keep it until the next navigation.
+        element.removeAttribute('data-kreft-ssr');
+        return;
+      }
+      const attrName = element.localName === 'link' ? 'href' : 'content';
+      if (element.localName !== 'script' && element.hasAttribute('data-kreft-orig')) {
+        element.setAttribute(attrName, element.getAttribute('data-kreft-orig'));
+        element.removeAttribute('data-kreft-orig');
+        element.removeAttribute('data-kreft-seo');
       } else {
-        el.remove();
+        element.remove();
       }
     });
+  }
 
-    // <html lang dir>: a page can set them (a page in another language); the next page gets the old ones back
+  function syncHtmlLangAndDir(data) {
+    // A page can override <html lang dir>; the next page restores the previous values.
     const root = document.documentElement;
-    for (const a of ['lang', 'dir']) {
-      const mark = `data-kreft-orig-${a}`;
-      if (root.hasAttribute(mark)) {
-        const was = root.getAttribute(mark);
-        if (was) root.setAttribute(a, was); else root.removeAttribute(a);
-        root.removeAttribute(mark);
+    for (const attr of ['lang', 'dir']) {
+      const origAttr = `data-kreft-orig-${attr}`;
+      if (root.hasAttribute(origAttr)) {
+        const previous = root.getAttribute(origAttr);
+        if (previous) root.setAttribute(attr, previous);
+        else root.removeAttribute(attr);
+        root.removeAttribute(origAttr);
       }
-      if (data[a]) {
-        root.setAttribute(mark, root.getAttribute(a) || '');
-        root.setAttribute(a, String(data[a]));
+      if (data[attr]) {
+        root.setAttribute(origAttr, root.getAttribute(attr) || '');
+        root.setAttribute(attr, String(data[attr]));
       }
     }
+  }
 
-    const claim = (el, attr) => { // marks a tag as set by the current page, remembering the content it had before
-      if (!el.hasAttribute('data-kreft-seo') && el.hasAttribute(attr)) el.setAttribute('data-kreft-orig', el.getAttribute(attr));
-      el.setAttribute('data-kreft-seo', '');
-    };
+  function applyAlternateLinks(alternates) {
+    // Same page in other languages: `{ en: '/en/about', ar: '/ar/about' }` or `[{ hreflang, href }]`.
+    const list = Array.isArray(alternates)
+      ? alternates
+      : Object.entries(alternates || {}).map(([hreflang, href]) => ({ hreflang, href }));
 
-    const setMeta = (attr, name, content) => {
-      if (content == null || content === '') return;
-      let el = document.querySelector(`meta[${attr}="${name}"]`);
-      if (!el) {
-        el = document.createElement('meta');
-        el.setAttribute(attr, name);
-        document.head.appendChild(el);
-      }
-      claim(el, 'content');
-      el.setAttribute('content', String(content));
-    };
-
-    const setLink = (rel, href) => {
-      if (!href) return;
-      let el = document.querySelector(`link[rel="${rel}"]`);
-      if (!el) {
-        el = document.createElement('link');
-        el.setAttribute('rel', rel);
-        document.head.appendChild(el);
-      }
-      claim(el, 'href');
-      el.setAttribute('href', String(href));
-    };
-
-    if (data.description) setMeta('name', 'description', data.description);
-    if (data.keywords) setMeta('name', 'keywords', Array.isArray(data.keywords) ? data.keywords.join(', ') : data.keywords);
-    if (data.robots) setMeta('name', 'robots', data.robots);
-    if (data.author) setMeta('name', 'author', data.author);
-    if (data.canonical) setLink('canonical', data.canonical);
-
-    // the same page in other languages: alternates: { en: '/en/about', ar: '/ar/about', 'x-default': '/about' }
-    // (or [{ hreflang, href }]); each address should list all the others, itself included
-    const alts = Array.isArray(data.alternates) ? data.alternates : Object.entries(data.alternates || {}).map(([hreflang, href]) => ({ hreflang, href }));
-    for (const { hreflang, href } of alts) {
+    for (const { hreflang, href } of list) {
       if (!hreflang || !href) continue;
-      const abs = typeof window !== 'undefined' ? new URL(String(href), window.location.href).href : String(href);
-      let el = [...document.head.querySelectorAll('link[rel="alternate"][hreflang]')].find((l) => l.getAttribute('hreflang') === hreflang);
-      if (!el) {
-        el = document.createElement('link');
-        el.setAttribute('rel', 'alternate');
-        el.setAttribute('hreflang', hreflang);
-        document.head.appendChild(el);
-      }
-      claim(el, 'href');
-      el.setAttribute('href', abs);
-    }
+      const absoluteHref = typeof window !== 'undefined'
+        ? new URL(String(href), window.location.href).href
+        : String(href);
+      const existing = [...document.head.querySelectorAll('link[rel="alternate"][hreflang]')]
+        .find((link) => link.getAttribute('hreflang') === hreflang);
 
-    // OpenGraph
+      let element = existing;
+      if (!element) {
+        element = document.createElement('link');
+        element.setAttribute('rel', 'alternate');
+        element.setAttribute('hreflang', hreflang);
+        document.head.appendChild(element);
+      }
+      claimSeoTag(element, 'href');
+      element.setAttribute('href', absoluteHref);
+    }
+  }
+
+  function applySocialSeoTags(data) {
     const og = data.og || data.openGraph || {};
     const ogTitle = og.title || data.title;
     const ogDesc = og.description || data.description;
@@ -923,429 +1373,783 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     const ogType = og.type || 'website';
     const ogSite = og.siteName || og.site_name || data.siteName || data.site_name;
 
-    if (ogTitle) setMeta('property', 'og:title', ogTitle);
-    if (ogDesc) setMeta('property', 'og:description', ogDesc);
-    if (ogImage) setMeta('property', 'og:image', ogImage);
-    if (ogUrl) setMeta('property', 'og:url', ogUrl);
-    if (ogType) setMeta('property', 'og:type', ogType);
-    if (ogSite) setMeta('property', 'og:site_name', ogSite);
+    if (ogTitle) setSeoMeta('property', 'og:title', ogTitle);
+    if (ogDesc) setSeoMeta('property', 'og:description', ogDesc);
+    if (ogImage) setSeoMeta('property', 'og:image', ogImage);
+    if (ogUrl) setSeoMeta('property', 'og:url', ogUrl);
+    if (ogType) setSeoMeta('property', 'og:type', ogType);
+    if (ogSite) setSeoMeta('property', 'og:site_name', ogSite);
 
-    // Twitter Card
-    const tw = data.twitter || {};
-    const twCard = tw.card || (ogImage ? 'summary_large_image' : 'summary');
-    const twTitle = tw.title || ogTitle;
-    const twDesc = tw.description || ogDesc;
-    const twImage = tw.image || ogImage;
-    if (twCard) setMeta('name', 'twitter:card', twCard);
-    if (twTitle) setMeta('name', 'twitter:title', twTitle);
-    if (twDesc) setMeta('name', 'twitter:description', twDesc);
-    if (twImage) setMeta('name', 'twitter:image', twImage);
-    if (tw.site) setMeta('name', 'twitter:site', tw.site);
-    if (tw.creator) setMeta('name', 'twitter:creator', tw.creator);
-
-    // JSON-LD structured data
-    if (data.schema || data.jsonLd) {
-      const schemaData = data.schema || data.jsonLd;
-      let el = document.querySelector('script[type="application/ld+json"][data-kreft-seo]');
-      if (!el) {
-        el = document.createElement('script');
-        el.type = 'application/ld+json';
-        el.setAttribute('data-kreft-seo', '');
-        document.head.appendChild(el);
-      }
-      el.textContent = typeof schemaData === 'string' ? schemaData : JSON.stringify(schemaData);
-    }
+    const twitter = data.twitter || {};
+    const twitterCard = twitter.card || (ogImage ? 'summary_large_image' : 'summary');
+    if (twitterCard) setSeoMeta('name', 'twitter:card', twitterCard);
+    if (twitter.title || ogTitle) setSeoMeta('name', 'twitter:title', twitter.title || ogTitle);
+    if (twitter.description || ogDesc) setSeoMeta('name', 'twitter:description', twitter.description || ogDesc);
+    if (twitter.image || ogImage) setSeoMeta('name', 'twitter:image', twitter.image || ogImage);
+    if (twitter.site) setSeoMeta('name', 'twitter:site', twitter.site);
+    if (twitter.creator) setSeoMeta('name', 'twitter:creator', twitter.creator);
   }
 
-  // Scope for k-each / slot locals: local names first, then the parent scope
+  function applyJsonLd(schemaData) {
+    if (!schemaData) return;
+    let element = document.querySelector('script[type="application/ld+json"][data-kreft-seo]');
+    if (!element) {
+      element = document.createElement('script');
+      element.type = 'application/ld+json';
+      element.setAttribute('data-kreft-seo', '');
+      document.head.appendChild(element);
+    }
+    element.textContent = typeof schemaData === 'string' ? schemaData : JSON.stringify(schemaData);
+  }
+
+  function applySEO(seo = {}, replace = true) {
+    if (typeof document === 'undefined') return;
+    const next = typeof seo === 'string' ? { title: seo } : (seo || {});
+    const merged = { ...seoState, ...next };
+    for (const key of ['og', 'openGraph', 'twitter']) {
+      if (seoState[key] && next[key]) {
+        merged[key] = { ...seoState[key], ...next[key] };
+      }
+    }
+    const data = (seoState = replace ? next : merged);
+
+    // A page without a title falls back to index.html's title rather than the previous page's.
+    if (baseTitle === null) {
+      const titleElement = document.querySelector('title');
+      baseTitle = (titleElement && titleElement.getAttribute('data-kreft-orig')) || document.title;
+    }
+    if (data.title) document.title = data.title;
+    else if (replace) document.title = baseTitle;
+
+    resetPreviousSeoTags();
+    syncHtmlLangAndDir(data);
+
+    if (data.description) setSeoMeta('name', 'description', data.description);
+    if (data.keywords) setSeoMeta('name', 'keywords', Array.isArray(data.keywords) ? data.keywords.join(', ') : data.keywords);
+    if (data.robots) setSeoMeta('name', 'robots', data.robots);
+    if (data.author) setSeoMeta('name', 'author', data.author);
+    if (data.canonical) setSeoLink('canonical', data.canonical);
+
+    applyAlternateLinks(data.alternates);
+    applySocialSeoTags(data);
+    applyJsonLd(data.schema || data.jsonLd);
+  }
+
+  // Scope for k-each / slot locals: checks local variables first, then falls back to parent scope.
   const LOCALS_KEY = Symbol('locals');
   function createChildScope(parent, locals) {
     return new Proxy(locals, {
-      has: (t, k) => k in t || k in parent,
-      get: (t, k) => (typeof k === 'symbol' ? (k === LOCALS_KEY ? t : undefined) : k in t ? t[k] : parent[k]),
-      set: (t, k, v) => { if (k in t) t[k] = v; else parent[k] = v; return true; },
+      has: (target, key) => key in target || key in parent,
+      get(target, key) {
+        if (typeof key === 'symbol') return key === LOCALS_KEY ? target : undefined;
+        return key in target ? target[key] : parent[key];
+      },
+      set(target, key, value) {
+        if (key in target) target[key] = value;
+        else parent[key] = value;
+        return true;
+      },
     });
   }
-  // Case-insensitive view of an object (HTML lower-cases attribute names)
-  function ciProxy(obj) {
-    const find = (t, k) => {
-      if (k in t) return k;
-      const n = normKey(k);
-      for (const key in t) if (normKey(key) === n) return key;
+
+  // Case-insensitive view of an object (HTML lower-cases attribute names).
+  function ciProxy(object) {
+    const findRealKey = (target, key) => {
+      if (key in target) return key;
+      const normalized = normKey(key);
+      for (const candidate in target) {
+        if (normKey(candidate) === normalized) return candidate;
+      }
       return undefined;
     };
-    return new Proxy(obj, {
-      get(t, k) {
-        if (typeof k === 'symbol') return t[k];
-        const real = find(t, k);
-        return real === undefined ? undefined : t[real];
+    return new Proxy(object, {
+      get(target, key) {
+        if (typeof key === 'symbol') return target[key];
+        const realKey = findRealKey(target, key);
+        return realKey === undefined ? undefined : target[realKey];
       },
-      has(t, k) { return typeof k === 'string' ? find(t, k) !== undefined : k in t; },
+      has(target, key) {
+        return typeof key === 'string' ? findRealKey(target, key) !== undefined : key in target;
+      },
     });
   }
 
   /* ================================================================
    * Compiler — walks real DOM, binds each directive to an effect
    * ================================================================ */
-  function childList(el) {
-    const out = [];
-    for (let n = el.firstChild; n; n = n.nextSibling) out.push(n);
-    return out;
-  }
-  function compileNodes(parent, nodes, scope, inst, infos) {
-    if (infos && infos.length !== nodes.length) infos = null; // not the shape we analysed: look at the nodes themselves
-    for (let i = 0; i < nodes.length; i++) {
-      const n = nodes[i];
-      if (n.parentNode === parent) compile(n, scope, inst, infos ? infos[i] : null);
+  function childList(element) {
+    const children = [];
+    for (let node = element.firstChild; node; node = node.nextSibling) {
+      children.push(node);
     }
+    return children;
   }
 
-  // What a template node looks like, found out once. A list row is the same template thousands of times, and every question
-  // asked of a real DOM node (its attributes, its tag, its text) is a call into the browser; asking the copy of an answer is not.
-  // t: node type · hasK: has a k- attribute · needAttrs: has an attribute compileElement must look at · hasAnim: has k-animate
-  function analyzeNode(n) {
-    const t = n.nodeType;
-    if (t === 3) return { t, brace: n.data.includes('{') };
-    if (t !== 1) return { t };
-    let hasK = false, needAttrs = false, hasAnim = false;
-    if (n.hasAttributes()) {
-      const at = n.attributes;
-      for (let i = 0; i < at.length; i++) {
-        const a = at[i], nm = a.name, c0 = nm.charCodeAt(0);
-        if (c0 === 107) {
-          needAttrs = true;
-          if (nm.charCodeAt(1) === 45) { hasK = true; if (nm.startsWith('k-animate')) hasAnim = true; }
-        } else if (c0 === 58 || c0 === 64 || (!needAttrs && a.value.includes('{') && !nm.startsWith('on'))) needAttrs = true;
+  function compileNodes(parent, nodes, scope, instance, infos) {
+    // Only reuse cached node analysis when the child count matches the analyzed template.
+    if (infos && infos.length !== nodes.length) infos = null;
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      if (node.parentNode === parent) {
+        compile(node, scope, instance, infos ? infos[i] : null);
       }
     }
-    const kids = [];
-    for (let c = n.firstChild; c; c = c.nextSibling) kids.push(analyzeNode(c));
-    return { t, hasK, needAttrs, hasAnim, tag: n.tagName.toLowerCase(), kids };
   }
 
-  function compile(node, scope, inst, info) {
+  // ASCII codes for fast first-character checks when scanning element attributes.
+  const CHAR_K = 107;     // 'k' (k-* directives)
+  const CHAR_DASH = 45;   // '-'
+  const CHAR_COLON = 58;  // ':' (bound attributes)
+  const CHAR_AT = 64;     // '@' (event listeners)
+
+  function scanElementAttributes(element) {
+    let hasK = false;
+    let needAttrs = false;
+    let hasAnim = false;
+    if (!element.hasAttributes()) return { hasK, needAttrs, hasAnim };
+
+    const attrs = element.attributes;
+    for (let i = 0; i < attrs.length; i++) {
+      const attr = attrs[i];
+      const name = attr.name;
+      const firstChar = name.charCodeAt(0);
+      if (firstChar === CHAR_K) {
+        needAttrs = true;
+        if (name.charCodeAt(1) === CHAR_DASH) {
+          hasK = true;
+          if (name.startsWith('k-animate')) hasAnim = true;
+        }
+      } else if (
+        firstChar === CHAR_COLON ||
+        firstChar === CHAR_AT ||
+        (!needAttrs && attr.value.includes('{') && !name.startsWith('on'))
+      ) {
+        needAttrs = true;
+      }
+    }
+    return { hasK, needAttrs, hasAnim };
+  }
+
+  // Pre-analyze a template node once. A list row clones the same template thousands of times;
+  // reading cached flags avoids repeated DOM attribute lookups during compilation.
+  function analyzeNode(node) {
+    const type = node.nodeType;
+    if (type === 3) return { t: type, brace: node.data.includes('{') };
+    if (type !== 1) return { t: type };
+
+    const { hasK, needAttrs, hasAnim } = scanElementAttributes(node);
+    const kids = [];
+    for (let child = node.firstChild; child; child = child.nextSibling) {
+      kids.push(analyzeNode(child));
+    }
+    return { t: type, hasK, needAttrs, hasAnim, tag: node.tagName.toLowerCase(), kids };
+  }
+
+  function compile(node, scope, instance, info) {
     const type = node.nodeType;
     if (info && info.t !== type) info = null;
-    if (type === 3) return info && !info.brace ? undefined : compileText(node, scope);
+    if (type === 3) {
+      return info && !info.brace ? undefined : compileText(node, scope);
+    }
     if (type !== 1) return;
-    const el = node;
-    // one pass over the attributes: most elements are plain (class="x"), and then none of the checks below can match
-    let hasK, needAttrs, hasAnim;
-    if (info) ({ hasK, needAttrs, hasAnim } = info);
-    else {
-      hasK = needAttrs = hasAnim = false;
-      if (el.hasAttributes()) {
-        const at = el.attributes;
-        for (let i = 0; i < at.length; i++) {
-          const a = at[i], nm = a.name, c0 = nm.charCodeAt(0);
-          if (c0 === 107) {
-            needAttrs = true;
-            if (nm.charCodeAt(1) === 45) { hasK = true; if (nm.startsWith('k-animate')) hasAnim = true; }
-          } else if (c0 === 58 || c0 === 64 || (!needAttrs && a.value.includes('{') && !nm.startsWith('on'))) needAttrs = true;
-        }
-      }
-    }
+
+    const element = node;
+    const { hasK, needAttrs, hasAnim } = info || scanElementAttributes(element);
+
     if (hasK) {
-      if (el.hasAttribute('k-skip')) return el.removeAttribute('k-skip');
-      if (el.hasAttribute('k-once')) {
-        el.removeAttribute('k-once');
+      if (element.hasAttribute('k-skip')) return element.removeAttribute('k-skip');
+      if (element.hasAttribute('k-once')) {
+        element.removeAttribute('k-once');
         onceDepth++;
-        try { return compile(el, scope, inst); } finally { onceDepth--; }
-      }
-      if (el.hasAttribute('k-match')) return compileMatch(el, scope, inst); // becomes k-if / k-elif / k-else on its children
-      if (el.hasAttribute('k-if')) return compileIf(el, scope, inst); // k-if is checked before k-each
-      if (el.hasAttribute('k-elif') || el.hasAttribute('k-else')) {
-        warn('k-elif / k-else has no k-if right before it.', el);
-        return el.remove();
-      }
-      if (el.hasAttribute('k-each') || el.hasAttribute('k-for')) {
-        if (!el.hasAttribute('k-each')) {
-          el.setAttribute('k-each', el.getAttribute('k-for'));
-          el.removeAttribute('k-for');
+        try {
+          return compile(element, scope, instance);
+        } finally {
+          onceDepth--;
         }
-        return compileFor(el, scope, inst);
       }
-      if (el.hasAttribute('k-empty')) {
-        warn('k-empty / {empty} needs an k-each / {for} right before it.', el);
-        return el.remove();
+      if (element.hasAttribute('k-match')) return compileMatch(element, scope, instance);
+      if (element.hasAttribute('k-if')) return compileIf(element, scope, instance); // k-if before k-each
+      if (element.hasAttribute('k-elif') || element.hasAttribute('k-else')) {
+        warn('k-elif / k-else has no k-if right before it.', element);
+        return element.remove();
       }
-      if (el.hasAttribute('k-memo')) return compileMemo(el, scope, inst); // after k-each, so each item has its own
+      if (element.hasAttribute('k-each') || element.hasAttribute('k-for')) {
+        if (!element.hasAttribute('k-each')) {
+          element.setAttribute('k-each', element.getAttribute('k-for'));
+          element.removeAttribute('k-for');
+        }
+        return compileFor(element, scope, instance);
+      }
+      if (element.hasAttribute('k-empty')) {
+        warn('k-empty / {empty} needs an k-each / {for} right before it.', element);
+        return element.remove();
+      }
+      // Checked after k-each so each list item gets its own memo gate.
+      if (element.hasAttribute('k-memo')) return compileMemo(element, scope, instance);
     }
-    const tag = info ? info.tag : el.tagName.toLowerCase();
-    if (tag === 'slot') return compileSlot(el, scope, inst);
-    if (tag === 'kreft-component') return compileDynamic(el, scope, inst);
-    if (tag === 'kreft-view') return compileView(el, scope, inst);
-    if (tag === 'kreft-portal') return compileTeleport(el, scope, inst);
-    if (tag === 'kreft-section') return compileSection(el, scope, inst);
-    if (tag === 'kreft-yield') return compileYield(el, scope, inst);
-    if (tag === 'kreft-wait') return compileWait(el, scope, inst);
-    if (tag === 'template') {
-      return unwrap(el, scope, inst);
-    }
-    const def = resolveComponent(tag, inst);
-    if (def) return mountComponent(el, def, scope, inst);
-    compileElement(el, scope, inst, needAttrs, hasAnim, info);
+
+    const tag = info ? info.tag : element.tagName.toLowerCase();
+    if (tag === 'slot') return compileSlot(element, scope, instance);
+    if (tag === 'kreft-component') return compileDynamic(element, scope, instance);
+    if (tag === 'kreft-view') return compileView(element, scope, instance);
+    if (tag === 'kreft-portal') return compileTeleport(element, scope, instance);
+    if (tag === 'kreft-section') return compileSection(element, scope, instance);
+    if (tag === 'kreft-yield') return compileYield(element, scope, instance);
+    if (tag === 'kreft-wait') return compileWait(element, scope, instance);
+    if (tag === 'template') return unwrap(element, scope, instance);
+
+    const componentDef = resolveComponent(tag, instance);
+    if (componentDef) return mountComponent(element, componentDef, scope, instance);
+    compileElement(element, scope, instance, needAttrs, hasAnim, info);
   }
 
   /* ---------- pipes: { price | currency:'EUR' | upper } ---------- */
-  // positions of `want` at the top level of an expression: not inside (), [], {}, strings or regular expressions.
-  // For '|' a lone bar only: `a || b` and `a |= b` are not pipes.
-  function topLevel(s, want) {
-    const hits = [];
-    let depth = 0, prev = '';
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (c === '"' || c === "'" || c === '`') {
-        for (i++; i < s.length && s[i] !== c; i++) if (s[i] === '\\') i++;
-        prev = c;
-        continue;
-      }
-      if (c === '/' && s[i + 1] !== '/' && s[i + 1] !== '*' && (prev === '' || '(,=:?!&|{[;+-*%<>~^'.includes(prev))) { // a regular expression
-        let cls = false;
-        for (i++; i < s.length; i++) {
-          if (s[i] === '\\') i++;
-          else if (s[i] === '[') cls = true;
-          else if (s[i] === ']') cls = false;
-          else if (s[i] === '/' && !cls) break;
+  // Returns positions of `targetChar` at the top level of an expression:
+  // ignores occurrences inside (), [], {}, strings, or regex literals.
+  // For '|', matches only a single pipe (ignoring `||` and `|=`).
+  function topLevel(source, targetChar) {
+    const positions = [];
+    let depth = 0;
+    let prevToken = '';
+
+    for (let i = 0; i < source.length; i++) {
+      const ch = source[i];
+
+      // Skip string literals.
+      if (ch === '"' || ch === "'" || ch === '`') {
+        for (i++; i < source.length && source[i] !== ch; i++) {
+          if (source[i] === '\\') i++;
         }
-        prev = '/';
+        prevToken = ch;
         continue;
       }
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') depth--;
-      else if (depth === 0 && c === want && (want !== '|' || (s[i + 1] !== '|' && s[i - 1] !== '|' && s[i + 1] !== '='))) hits.push(i);
-      if (!/\s/.test(c)) prev = c;
-    }
-    return hits;
-  }
-  const cutAt = (s, cuts) => { const out = []; let from = 0; for (const i of cuts) { out.push(s.slice(from, i)); from = i + 1; } out.push(s.slice(from)); return out; };
-  const pipeCache = new Map();
-  // "price | currency:'EUR' | upper"  →  Kreftjs.__pipe("upper")(Kreftjs.__pipe("currency")((price), 'EUR'))
-  // A pipe is a function in your component (a local function wins) or one added with Kreftjs.pipe(name, fn).
-  function applyPipes(expr) {
-    if (typeof expr !== 'string' || expr.indexOf('|') < 0) return expr;
-    let r = pipeCache.get(expr);
-    if (r !== undefined) return r;
-    r = expr;
-    const cuts = topLevel(expr, '|');
-    if (cuts.length) {
-      const segs = cutAt(expr, cuts);
-      let code = '(' + segs[0].trim() + ')', ok = true;
-      for (const seg of segs.slice(1)) {
-        const m = /^\s*([A-Za-z_$][\w$]*)\s*([\s\S]*)$/.exec(seg);
-        if (!m) { ok = false; break; }
-        const name = m[1];
-        const rest = m[2].trim();
-        let args = '';
-        if (rest[0] === ':') args = cutAt(rest.slice(1), topLevel(rest.slice(1), ':')).map((a) => a.trim()).join(', ');
-        else if (rest[0] === '(' && rest[rest.length - 1] === ')') args = rest.slice(1, -1).trim();
-        else if (rest) { ok = false; break; }
-        code = `Kreftjs.__pipe(${JSON.stringify(name)}, typeof ${name} === "function" ? ${name} : null)(${code}${args ? ', ' + args : ''})`;
+
+      // Skip regex literals (distinguished from division by the preceding token).
+      const isRegexStart = ch === '/' && source[i + 1] !== '/' && source[i + 1] !== '*' &&
+        (prevToken === '' || '(,=:?!&|{[;+-*%<>~^'.includes(prevToken));
+      if (isRegexStart) {
+        let inCharClass = false;
+        for (i++; i < source.length; i++) {
+          if (source[i] === '\\') i++;
+          else if (source[i] === '[') inCharClass = true;
+          else if (source[i] === ']') inCharClass = false;
+          else if (source[i] === '/' && !inCharClass) break;
+        }
+        prevToken = '/';
+        continue;
       }
-      if (ok) r = code;
+
+      if (ch === '(' || ch === '[' || ch === '{') {
+        depth++;
+      } else if (ch === ')' || ch === ']' || ch === '}') {
+        depth--;
+      } else if (depth === 0 && ch === targetChar) {
+        const isSinglePipe = targetChar !== '|' ||
+          (source[i + 1] !== '|' && source[i - 1] !== '|' && source[i + 1] !== '=');
+        if (isSinglePipe) positions.push(i);
+      }
+
+      if (!/\s/.test(ch)) prevToken = ch;
     }
-    if (pipeCache.size > 5000) pipeCache.clear();
-    pipeCache.set(expr, r);
-    return r;
+
+    return positions;
   }
+
+  function cutAt(source, indices) {
+    const segments = [];
+    let start = 0;
+    for (const index of indices) {
+      segments.push(source.slice(start, index));
+      start = index + 1;
+    }
+    segments.push(source.slice(start));
+    return segments;
+  }
+
+  const pipeCache = new Map();
+
+  // Transforms "price | currency:'EUR' | upper" into nested Kreftjs.__pipe(...) calls.
+  // A local function in the component scope takes precedence over built-in/registered pipes.
+  function applyPipes(expression) {
+    if (typeof expression !== 'string' || expression.indexOf('|') < 0) return expression;
+    const cached = pipeCache.get(expression);
+    if (cached !== undefined) return cached;
+
+    let result = expression;
+    const pipePositions = topLevel(expression, '|');
+    if (pipePositions.length) {
+      const segments = cutAt(expression, pipePositions);
+      let code = '(' + segments[0].trim() + ')';
+      let isValid = true;
+
+      for (const segment of segments.slice(1)) {
+        const match = /^\s*([A-Za-z_$][\w$]*)\s*([\s\S]*)$/.exec(segment);
+        if (!match) {
+          isValid = false;
+          break;
+        }
+        const pipeName = match[1];
+        const rawArgs = match[2].trim();
+        let argList = '';
+
+        if (rawArgs[0] === ':') {
+          const inner = rawArgs.slice(1);
+          argList = cutAt(inner, topLevel(inner, ':')).map((arg) => arg.trim()).join(', ');
+        } else if (rawArgs[0] === '(' && rawArgs[rawArgs.length - 1] === ')') {
+          argList = rawArgs.slice(1, -1).trim();
+        } else if (rawArgs) {
+          isValid = false;
+          break;
+        }
+
+        const extraArgs = argList ? ', ' + argList : '';
+        code = `Kreftjs.__pipe(${JSON.stringify(pipeName)}, typeof ${pipeName} === "function" ? ${pipeName} : null)(${code}${extraArgs})`;
+      }
+
+      if (isValid) result = code;
+    }
+
+    if (pipeCache.size > 5000) pipeCache.clear();
+    pipeCache.set(expression, result);
+    return result;
+  }
+
   const pipes = Object.create(null);
-  const asText = (v) => (v == null ? '' : String(v));
-  // "2026-11-05 15:39:58" (a date from the Kreft database) has no time zone: the database stores UTC, so read it as UTC
-  const toDate = (v) => (v instanceof Date ? v : typeof v === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(v) ? new Date(v.replace(' ', 'T') + 'Z') : new Date(v));
+  const asText = (value) => (value == null ? '' : String(value));
+
+  // Database timestamps like "2026-11-05 15:39:58" have no timezone suffix;
+  // Kreft stores them in UTC, so parse them explicitly as UTC.
+  function toDate(value) {
+    if (value instanceof Date) return value;
+    if (typeof value === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/.test(value)) {
+      return new Date(value.replace(' ', 'T') + 'Z');
+    }
+    return new Date(value);
+  }
+
+  function searchList(list, query, fields) {
+    if (!isArray(list)) return [];
+    const terms = asText(query).trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return list;
+
+    const fieldKeys = fields
+      ? (isArray(fields) ? fields : String(fields).split(',').map((s) => s.trim()).filter(Boolean))
+      : null;
+
+    return list.filter((item) => {
+      if (item == null) return false;
+      let haystack;
+      if (typeof item === 'object') {
+        const values = fieldKeys
+          ? fieldKeys.map((key) => asText(item[key]))
+          : Object.values(item).map((val) => (val != null && typeof val !== 'object' ? String(val) : ''));
+        haystack = values.join(' ').toLowerCase();
+      } else {
+        haystack = String(item).toLowerCase();
+      }
+      return terms.every((term) => haystack.includes(term));
+    });
+  }
+
+  const RELATIVE_TIME_STEPS = [
+    ['year', 31536000],
+    ['month', 2592000],
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+
   Object.assign(pipes, {
-    upper: (v) => asText(v).toUpperCase(),
-    lower: (v) => asText(v).toLowerCase(),
-    capitalize: (v) => { const t = asText(v); return t.charAt(0).toUpperCase() + t.slice(1); },
-    trim: (v) => asText(v).trim(),
-    truncate: (v, n = 50, tail = '…') => { const t = asText(v); return t.length > n ? t.slice(0, Math.max(0, n)).trimEnd() + tail : t; },
-    currency: (v, code = 'USD') => (v == null || v === '' ? '' : formatCurrency(Number(v), code)),
-    number: (v, digits) => (v == null || v === '' ? '' : formatNumber(Number(v), digits && typeof digits === 'object' ? digits : digits == null ? undefined : { maximumFractionDigits: digits, minimumFractionDigits: digits })),
-    percent: (v, digits = 0) => (v == null || v === '' ? '' : formatNumber(Number(v), { style: 'percent', maximumFractionDigits: digits, minimumFractionDigits: digits })),
-    date: (v, style = 'medium') => (v == null || v === '' ? '' : formatDate(toDate(v), typeof style === 'object' ? style : { dateStyle: style })),
-    time: (v, style = 'short') => (v == null || v === '' ? '' : formatDate(toDate(v), typeof style === 'object' ? style : { timeStyle: style })),
-    ago: (v) => {
-      if (v == null || v === '') return '';
-      const secs = Math.round((toDate(v).getTime() - Date.now()) / 1000);
-      if (isNaN(secs)) return '';
-      const rtf = new Intl.RelativeTimeFormat(currentLocaleRef.value, { numeric: 'auto' });
-      const steps = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]];
-      for (const [unit, size] of steps) if (Math.abs(secs) >= size) return rtf.format(Math.round(secs / size), unit);
-      return rtf.format(secs, 'second');
+    upper: (value) => asText(value).toUpperCase(),
+    lower: (value) => asText(value).toLowerCase(),
+    capitalize(value) {
+      const str = asText(value);
+      return str.charAt(0).toUpperCase() + str.slice(1);
     },
-    json: (v, indent = 2) => { try { return JSON.stringify(v, null, indent); } catch (_) { return String(v); } },
-    fallback: (v, d = '') => (v == null || v === '' ? d : v),
-    join: (v, sep = ', ') => (isArray(v) ? v.join(sep) : asText(v)),
-    first: (v, n) => (n == null ? (v == null ? v : v[0]) : (v || []).slice(0, n)),
-    last: (v, n) => (n == null ? (v == null ? v : v[v.length - 1]) : (v || []).slice(-n)),
-    slice: (v, a, b) => (v == null ? v : v.slice(a, b)),
-    reverse: (v) => (isArray(v) ? [...v].reverse() : [...asText(v)].reverse().join('')),
-    sortBy: (v, key, dir = 'asc') => (isArray(v) ? [...v].sort((x, y) => { const a = key ? x[key] : x, b = key ? y[key] : y; return (a > b ? 1 : a < b ? -1 : 0) * (dir === 'desc' ? -1 : 1); }) : v),
-    count: (v) => (v == null ? 0 : typeof v === 'object' && !isArray(v) ? Object.keys(v).length : v.length || 0),
-    bytes: (v) => {
-      let n = Number(v);
-      if (!isFinite(n)) return '';
+    trim: (value) => asText(value).trim(),
+    truncate(value, limit = 50, tail = '…') {
+      const str = asText(value);
+      return str.length > limit ? str.slice(0, Math.max(0, limit)).trimEnd() + tail : str;
+    },
+    currency(value, code = 'USD') {
+      if (value == null || value === '') return '';
+      return formatCurrency(Number(value), code);
+    },
+    number(value, digits) {
+      if (value == null || value === '') return '';
+      const options = digits && typeof digits === 'object'
+        ? digits
+        : digits == null
+          ? undefined
+          : { maximumFractionDigits: digits, minimumFractionDigits: digits };
+      return formatNumber(Number(value), options);
+    },
+    percent(value, digits = 0) {
+      if (value == null || value === '') return '';
+      return formatNumber(Number(value), {
+        style: 'percent',
+        maximumFractionDigits: digits,
+        minimumFractionDigits: digits,
+      });
+    },
+    date(value, style = 'medium') {
+      if (value == null || value === '') return '';
+      const options = typeof style === 'object' ? style : { dateStyle: style };
+      return formatDate(toDate(value), options);
+    },
+    time(value, style = 'short') {
+      if (value == null || value === '') return '';
+      const options = typeof style === 'object' ? style : { timeStyle: style };
+      return formatDate(toDate(value), options);
+    },
+    ago(value) {
+      if (value == null || value === '') return '';
+      const seconds = Math.round((toDate(value).getTime() - Date.now()) / 1000);
+      if (isNaN(seconds)) return '';
+      const formatter = new Intl.RelativeTimeFormat(currentLocaleRef.value, { numeric: 'auto' });
+      for (const [unit, unitSeconds] of RELATIVE_TIME_STEPS) {
+        if (Math.abs(seconds) >= unitSeconds) {
+          return formatter.format(Math.round(seconds / unitSeconds), unit);
+        }
+      }
+      return formatter.format(seconds, 'second');
+    },
+    json(value, indent = 2) {
+      try {
+        return JSON.stringify(value, null, indent);
+      } catch (_) {
+        // Circular structures fall back to string coercion.
+        return String(value);
+      }
+    },
+    fallback: (value, defaultValue = '') => (value == null || value === '' ? defaultValue : value),
+    join: (value, separator = ', ') => (isArray(value) ? value.join(separator) : asText(value)),
+    first(value, count) {
+      if (count == null) return value == null ? value : value[0];
+      return (value || []).slice(0, count);
+    },
+    last(value, count) {
+      if (count == null) return value == null ? value : value[value.length - 1];
+      return (value || []).slice(-count);
+    },
+    slice: (value, start, end) => (value == null ? value : value.slice(start, end)),
+    reverse: (value) => (isArray(value) ? [...value].reverse() : [...asText(value)].reverse().join('')),
+    sortBy(value, key, direction = 'asc') {
+      if (!isArray(value)) return value;
+      let sortKey = key;
+      let sortDir = direction;
+      if (typeof sortKey === 'string') {
+        if (/\.desc$/i.test(sortKey)) {
+          sortKey = sortKey.slice(0, -5);
+          sortDir = 'desc';
+        } else if (/\.asc$/i.test(sortKey)) {
+          sortKey = sortKey.slice(0, -4);
+          sortDir = 'asc';
+        } else if (sortKey.startsWith('-')) {
+          sortKey = sortKey.slice(1);
+          sortDir = 'desc';
+        }
+      }
+      const multiplier = String(sortDir).toLowerCase() === 'desc' ? -1 : 1;
+      return [...value].sort((leftItem, rightItem) => {
+        const left = sortKey ? (leftItem && leftItem[sortKey]) : leftItem;
+        const right = sortKey ? (rightItem && rightItem[sortKey]) : rightItem;
+        if (left == null && right == null) return 0;
+        if (left == null) return 1;
+        if (right == null) return -1;
+        if (typeof left === 'string' && typeof right === 'string') {
+          return left.localeCompare(right, undefined, { numeric: true, sensitivity: 'base' }) * multiplier;
+        }
+        return (left > right ? 1 : left < right ? -1 : 0) * multiplier;
+      });
+    },
+    search: searchList,
+    count(value) {
+      if (value == null) return 0;
+      if (typeof value === 'object' && !isArray(value)) return Object.keys(value).length;
+      return value.length || 0;
+    },
+    bytes(value) {
+      let amount = Number(value);
+      if (!isFinite(amount)) return '';
       const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-      let u = 0;
-      while (Math.abs(n) >= 1024 && u < units.length - 1) { n /= 1024; u++; }
-      return (u ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + units[u];
+      let unitIndex = 0;
+      while (Math.abs(amount) >= 1024 && unitIndex < units.length - 1) {
+        amount /= 1024;
+        unitIndex++;
+      }
+      const formatted = unitIndex ? amount.toFixed(amount < 10 ? 1 : 0) : amount;
+      return `${formatted} ${units[unitIndex]}`;
     },
   });
-  const definePipe = (name, fn) => { if (!isFunction(fn)) throw new Error(`Kreftjs.pipe("${name}", fn): fn must be a function.`); pipes[name] = fn; };
-  function lookupPipe(name, local) {
-    const f = local || pipes[name];
-    if (f) return f;
+
+  function definePipe(name, fn) {
+    if (!isFunction(fn)) throw new Error(`Kreftjs.pipe("${name}", fn): fn must be a function.`);
+    pipes[name] = fn;
+  }
+
+  function lookupPipe(name, localFn) {
+    const fn = localFn || pipes[name];
+    if (fn) return fn;
     warn(`Unknown pipe "${name}". Use a function of your own named ${name}, or Kreftjs.pipe('${name}', fn).`);
-    return (v) => v;
+    return (value) => value;
   }
 
   /* ---------- prop types: prop size: 'sm' | 'lg' = 'sm' ---------- */
-  // TypeScript type text → (value) => boolean, or null when it can't be checked (your own type names, any)
-  function typeCheck(text) {
-    const members = cutAt(String(text), topLevel(String(text), '|')).map((t) => t.trim()).filter(Boolean);
+  // Converts a TypeScript type string into a runtime predicate `(value) => boolean`,
+  // or returns null when it cannot be checked at runtime (e.g. `any`, custom interfaces).
+  function typeCheck(typeText) {
+    const textStr = String(typeText);
+    const members = cutAt(textStr, topLevel(textStr, '|')).map((part) => part.trim()).filter(Boolean);
     if (!members.length) return null;
+
     const checks = [];
-    for (const m of members) {
-      let c;
-      if (m === 'string') c = (v) => typeof v === 'string';
-      else if (m === 'number') c = (v) => typeof v === 'number' && !isNaN(v);
-      else if (m === 'boolean') c = (v) => typeof v === 'boolean';
-      else if (m === 'null') c = (v) => v === null;
-      else if (m === 'undefined' || m === 'void') c = (v) => v === undefined;
-      else if (m === 'true' || m === 'false') c = (v) => v === (m === 'true');
-      else if (m === 'object') c = (v) => v !== null && typeof v === 'object';
-      else if (m === 'Date') c = (v) => v instanceof Date;
-      else if (m === 'Function' || /=>/.test(m)) c = isFunction;
-      else if (/\[\]$/.test(m) || /^(?:readonly\s+)?Array\s*</.test(m) || /^\[/.test(m)) c = isArray;
-      else if (/^(?:Record|Partial|Map|Set)\s*</.test(m) || m[0] === '{') c = (v) => v !== null && typeof v === 'object';
-      else if (/^(['"`])[\s\S]*\1$/.test(m)) { const lit = m.slice(1, -1); c = (v) => v === lit; }
-      else if (/^-?\d+(?:\.\d+)?$/.test(m)) { const n = Number(m); c = (v) => v === n; }
-      else return null; // any, unknown, User, … : not checked
-      checks.push(c);
+    for (const member of members) {
+      let check;
+      if (member === 'string') check = (v) => typeof v === 'string';
+      else if (member === 'number') check = (v) => typeof v === 'number' && !isNaN(v);
+      else if (member === 'boolean') check = (v) => typeof v === 'boolean';
+      else if (member === 'null') check = (v) => v === null;
+      else if (member === 'undefined' || member === 'void') check = (v) => v === undefined;
+      else if (member === 'true' || member === 'false') check = (v) => v === (member === 'true');
+      else if (member === 'object') check = (v) => v !== null && typeof v === 'object';
+      else if (member === 'Date') check = (v) => v instanceof Date;
+      else if (member === 'Function' || /=>/.test(member)) check = isFunction;
+      else if (/\[\]$/.test(member) || /^(?:readonly\s+)?Array\s*</.test(member) || /^\[/.test(member)) check = isArray;
+      else if (/^(?:Record|Partial|Map|Set)\s*</.test(member) || member[0] === '{') check = (v) => v !== null && typeof v === 'object';
+      else if (/^(['"`])[\s\S]*\1$/.test(member)) {
+        const literal = member.slice(1, -1);
+        check = (v) => v === literal;
+      } else if (/^-?\d+(?:\.\d+)?$/.test(member)) {
+        const num = Number(member);
+        check = (v) => v === num;
+      } else {
+        // Custom type names (`any`, `unknown`, `User`, ...) are not checked at runtime.
+        return null;
+      }
+      checks.push(check);
     }
-    return (v) => checks.some((c) => c(v));
+
+    return (value) => checks.some((check) => check(value));
   }
-  const simpleType = (t) => ({ string: String, number: Number, boolean: Boolean }[String(t).trim()]);
-  const describeValue = (v) => (v === null ? 'null' : isArray(v) ? 'an array' : typeof v === 'string' ? `"${v.length > 20 ? v.slice(0, 20) + '…' : v}"` : typeof v === 'object' ? 'an object' : typeof v + (typeof v === 'number' || typeof v === 'boolean' ? ' ' + v : ''));
-  function checkProp(comp, k, opt, v) {
-    if (opt.check && v !== undefined && !opt.check(v)) warn(`<${comp}> prop "${k}" should be ${opt.typeText}, but got ${describeValue(v)}.`);
+
+  const SIMPLE_PROP_TYPES = { string: String, number: Number, boolean: Boolean };
+  const simpleType = (typeText) => SIMPLE_PROP_TYPES[String(typeText).trim()];
+
+  function describeValue(value) {
+    if (value === null) return 'null';
+    if (isArray(value)) return 'an array';
+    if (typeof value === 'string') {
+      return `"${value.length > 20 ? value.slice(0, 20) + '…' : value}"`;
+    }
+    if (typeof value === 'object') return 'an object';
+    if (typeof value === 'number' || typeof value === 'boolean') return `${typeof value} ${value}`;
+    return typeof value;
   }
-  function typedProp(opt, info) {
-    opt.typeText = info.type;
-    const chk = typeCheck(info.type);
-    if (chk) opt.check = chk;
-    if (info.required) opt.required = true;
-    if (!opt.type) { const t = simpleType(info.type); if (t) opt.type = t; }
-    return opt;
+
+  function checkProp(componentName, propName, propOptions, value) {
+    if (propOptions.check && value !== undefined && !propOptions.check(value)) {
+      warn(`<${componentName}> prop "${propName}" should be ${propOptions.typeText}, but got ${describeValue(value)}.`);
+    }
+  }
+
+  function typedProp(propOptions, typeInfo) {
+    propOptions.typeText = typeInfo.type;
+    const checker = typeCheck(typeInfo.type);
+    if (checker) propOptions.check = checker;
+    if (typeInfo.required) propOptions.required = true;
+    if (!propOptions.type) {
+      const ctor = simpleType(typeInfo.type);
+      if (ctor) propOptions.type = ctor;
+    }
+    return propOptions;
   }
 
   /* ---------- { expr } interpolation ---------- */
-  // "Hi {name}!" → [{ text: 'Hi ' }, { expr: 'name' }, { text: '!' }]; write \{ for a literal brace
+  // "Hi {name}!" -> [{ text: 'Hi ' }, { expr: 'name' }, { text: '!' }]; write \{ for a literal brace.
   const interpCache = new Map();
+
   function splitInterp(str) {
-    let hit = interpCache.get(str);
-    if (hit) return hit;
-    hit = splitInterpRaw(str);
+    let parts = interpCache.get(str);
+    if (parts) return parts;
+    parts = splitInterpRaw(str);
     if (interpCache.size > 5000) interpCache.clear();
-    interpCache.set(str, hit);
-    return hit;
+    interpCache.set(str, parts);
+    return parts;
   }
+
   function splitInterpRaw(str) {
     const parts = [];
-    let buf = '', i = 0;
+    let buffer = '';
+    let i = 0;
+
     while (i < str.length) {
-      const c = str[i];
-      if (c === '\\' && str[i + 1] === '{') { buf += '{'; i += 2; continue; }
-      if (c === '{') {
+      const ch = str[i];
+      if (ch === '\\' && str[i + 1] === '{') {
+        buffer += '{';
+        i += 2;
+        continue;
+      }
+      if (ch === '{') {
         let end = -1;
-        try { end = matchBrace(str, i); } catch (_) { /* a lone brace is just text */ }
-        if (end < 0) { buf += c; i++; continue; }
+        try {
+          end = matchBrace(str, i);
+        } catch (_) {
+          // Unmatched brace is treated as plain text.
+        }
+        if (end < 0) {
+          buffer += ch;
+          i++;
+          continue;
+        }
         let expr = str.slice(i + 1, end - 1).trim();
         const inner = exactBrace(expr);
-        if (inner != null) expr = inner; // {{ x }} reads the same as { x }
-        if (!expr) { buf += str.slice(i, end); i = end; continue; }
-        if (buf) parts.push({ text: buf });
-        buf = '';
+        if (inner != null) expr = inner; // `{{ x }}` behaves the same as `{ x }`.
+        if (!expr) {
+          buffer += str.slice(i, end);
+          i = end;
+          continue;
+        }
+        if (buffer) parts.push({ text: buffer });
+        buffer = '';
         parts.push({ expr: applyPipes(expr) });
         i = end;
         continue;
       }
-      buf += c;
+      buffer += ch;
       i++;
     }
-    if (buf) parts.push({ text: buf });
+
+    if (buffer) parts.push({ text: buffer });
     return parts;
   }
-  // "{ expr }" → "expr"; anything else → null
+
+  // "{ expr }" -> "expr"; anything else -> null.
   const braceCache = new Map();
-  function exactBrace(v) {
-    if (typeof v !== 'string') return exactBraceRaw(v);
-    let r = braceCache.get(v);
-    if (r === undefined) { r = exactBraceRaw(v); if (braceCache.size > 5000) braceCache.clear(); braceCache.set(v, r); }
-    return r;
+
+  function exactBrace(value) {
+    if (typeof value !== 'string') return exactBraceRaw(value);
+    let result = braceCache.get(value);
+    if (result === undefined) {
+      result = exactBraceRaw(value);
+      if (braceCache.size > 5000) braceCache.clear();
+      braceCache.set(value, result);
+    }
+    return result;
   }
-  function exactBraceRaw(v) {
-    const t = (v || '').trim();
-    if (t[0] !== '{') return null;
-    try { return matchBrace(t, 0) === t.length ? applyPipes(t.slice(1, -1).trim()) : null; } catch (_) { return null; }
+
+  function exactBraceRaw(value) {
+    const trimmed = (value || '').trim();
+    if (trimmed[0] !== '{') return null;
+    try {
+      return matchBrace(trimmed, 0) === trimmed.length
+        ? applyPipes(trimmed.slice(1, -1).trim())
+        : null;
+    } catch (_) {
+      return null;
+    }
   }
-  const stripBrace = (v) => { const e = exactBrace(v); return e != null ? e : v; };
-  // "btn {active ? 'on' : ''}" → "`btn ${…}`"; null when there is nothing to interpolate
+
+  function stripBrace(value) {
+    const inner = exactBrace(value);
+    return inner != null ? inner : value;
+  }
+
+  // "btn {active ? 'on' : ''}" -> "`btn ${...}`"; null when there is nothing to interpolate.
   const interpExprCache = new Map();
+
   function interpToExpr(str) {
-    let r = interpExprCache.get(str);
-    if (r === undefined) { r = interpToExprRaw(str); if (interpExprCache.size > 5000) interpExprCache.clear(); interpExprCache.set(str, r); }
-    return r;
+    let result = interpExprCache.get(str);
+    if (result === undefined) {
+      result = interpToExprRaw(str);
+      if (interpExprCache.size > 5000) interpExprCache.clear();
+      interpExprCache.set(str, result);
+    }
+    return result;
   }
-  // the expression of an attribute or text: the whole value when it is one {expr}, else the `…${expr}…` text, else null
-  function exprOf(value) { const e = exactBrace(value); return e != null ? e : interpToExpr(value); }
+
+  // Extracts the JS expression for an attribute value: `{expr}` as-is, or a template literal if interpolated.
+  function exprOf(value) {
+    const singleExpr = exactBrace(value);
+    return singleExpr != null ? singleExpr : interpToExpr(value);
+  }
+
   function interpToExprRaw(str) {
     const parts = splitInterp(str);
-    if (!parts.some((p) => p.expr != null)) return null;
-    return '`' + parts.map((p) => (p.expr != null
-      ? '${(function (v) { return v == null ? "" : v; })(' + p.expr + ')}'
-      : p.text.replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${'))).join('') + '`';
+    if (!parts.some((part) => part.expr != null)) return null;
+    const chunks = parts.map((part) => {
+      if (part.expr != null) {
+        return '${(function (v) { return v == null ? "" : v; })(' + part.expr + ')}';
+      }
+      return part.text.replace(/[`\\]/g, '\\$&').replace(/\$\{/g, '\\${');
+    });
+    return '`' + chunks.join('') + '`';
   }
 
   const textCache = new Map();
-  function textPlan(tpl) {
-    let r = textCache.get(tpl);
-    if (r) return r;
-    const parts = splitInterp(tpl);
-    if (!parts.some((p) => p.expr != null)) {
-      const plain = parts.map((p) => p.text).join('');
-      r = { plain: plain !== tpl ? plain : null, code: null, fn: null };
+
+  function textPlan(template) {
+    let plan = textCache.get(template);
+    if (plan) return plan;
+
+    const parts = splitInterp(template);
+    if (!parts.some((part) => part.expr != null)) {
+      const plain = parts.map((part) => part.text).join('');
+      plan = { plain: plain !== template ? plain : null, code: null, fn: null };
     } else {
-      r = { plain: null, code: `with($s){return ${parts.map((p) => (p.expr != null ? `$d(${p.expr})` : JSON.stringify(p.text))).join('+')}}`, fn: null };
+      const pieces = parts.map((part) => (part.expr != null ? `$d(${part.expr})` : JSON.stringify(part.text)));
+      plan = { plain: null, code: `with($s){return ${pieces.join('+')}}`, fn: null };
     }
+
     if (textCache.size > 5000) textCache.clear();
-    textCache.set(tpl, r);
-    return r;
+    textCache.set(template, plan);
+    return plan;
   }
+
   function compileText(node, scope) {
-    const tpl = node.textContent;
-    if (!tpl.includes('{')) return;
-    const plan = textPlan(tpl);
+    const template = node.textContent;
+    if (!template.includes('{')) return;
+    const plan = textPlan(template);
     if (!plan.code) {
       if (plan.plain != null) node.textContent = plan.plain;
       return;
     }
     renderEffect(() => {
-      try { node.textContent = (plan.fn || (plan.fn = compileFn(plan.code, '$s,$d')))(scope, toDisplayString); }
-      catch (e) { warn(`Error in "${tpl.trim()}":`, e.message); }
+      try {
+        if (!plan.fn) plan.fn = compileFn(plan.code, '$s,$d');
+        node.textContent = plan.fn(scope, toDisplayString);
+      } catch (error) {
+        warn(`Error in "${template.trim()}":`, error.message);
+      }
     });
   }
 
   const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-  const UNESC_MAP = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&#039;': "'", '&apos;': "'", '&nbsp;': ' ', '&colon;': ':', '&tab;': '\t', '&newline;': '\n' };
-  function escapeHtml(s) {
-    return s == null ? '' : String(s).replace(/[&<>"']/g, (c) => ESC_MAP[c]);
+  const UNESC_MAP = {
+    '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"',
+    '&#39;': "'", '&#039;': "'", '&apos;': "'", '&nbsp;': ' ',
+    '&colon;': ':', '&tab;': '\t', '&newline;': '\n',
+  };
+
+  function escapeHtml(input) {
+    return input == null ? '' : String(input).replace(/[&<>"']/g, (ch) => ESC_MAP[ch]);
   }
-  function decodeEntities(s) {
-    return String(s == null ? '' : s)
-      .replace(/&#x([0-9a-f]+);?/gi, (_, h) => { const c = parseInt(h, 16); return Number.isNaN(c) ? '' : String.fromCodePoint(Math.min(c, 0x10ffff)); })
-      .replace(/&#(\d+);?/g, (_, d) => { const c = parseInt(d, 10); return Number.isNaN(c) ? '' : String.fromCodePoint(Math.min(c, 0x10ffff)); })
-      .replace(/&(?:amp|lt|gt|quot|#39|#039|apos|nbsp|colon|tab|newline);/gi, (m) => UNESC_MAP[m.toLowerCase()] || m);
+
+  function decodeEntities(input) {
+    return String(input == null ? '' : input)
+      .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+        const code = parseInt(hex, 16);
+        return Number.isNaN(code) ? '' : String.fromCodePoint(Math.min(code, 0x10ffff));
+      })
+      .replace(/&#(\d+);?/g, (_, dec) => {
+        const code = parseInt(dec, 10);
+        return Number.isNaN(code) ? '' : String.fromCodePoint(Math.min(code, 0x10ffff));
+      })
+      .replace(/&(?:amp|lt|gt|quot|#39|#039|apos|nbsp|colon|tab|newline);/gi, (match) => {
+        return UNESC_MAP[match.toLowerCase()] || match;
+      });
   }
+
   function stripTags(html) {
     if (html == null) return '';
     return String(html)
@@ -1356,260 +2160,414 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       .replace(/\s+/g, ' ')
       .trim();
   }
-  function isUnsafeAttrUrl(val) {
-    const clean = decodeEntities(val).trim().replace(/[\x00-\x20\s]/g, '');
+
+  function isUnsafeAttrUrl(value) {
+    const clean = decodeEntities(value).trim().replace(/[\x00-\x20\s]/g, '');
     if (/^(?:javascript|vbscript|data|file|blob):/i.test(clean)) {
       return !/^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(clean);
     }
     return false;
   }
-  // Elements that are removed with everything inside them, and the attributes checked as addresses.
-  const DROP_TAGS = new Set(['script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'form', 'base', 'meta', 'link', 'svg', 'math', 'noscript', 'template', 'portal', 'param', 'xmp', 'noembed', 'noframes', 'plaintext']);
-  const URL_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'data', 'background', 'ping', 'cite', 'longdesc', 'manifest', 'codebase']);
+
+  // Elements removed along with their subtree, and attributes checked as URLs.
+  const DROP_TAGS = new Set([
+    'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet',
+    'form', 'base', 'meta', 'link', 'svg', 'math', 'noscript', 'template', 'portal',
+    'param', 'xmp', 'noembed', 'noframes', 'plaintext',
+  ]);
+  const URL_ATTRS = new Set([
+    'href', 'src', 'action', 'formaction', 'xlink:href', 'poster',
+    'data', 'background', 'ping', 'cite', 'longdesc', 'manifest', 'codebase',
+  ]);
+
   function sanitizeNode(parent) {
     for (const child of [...parent.childNodes]) {
-      if (child.nodeType === 8) { parent.removeChild(child); continue; } // comment
-      if (child.nodeType !== 1) continue;
-      if (DROP_TAGS.has(child.localName)) { parent.removeChild(child); continue; }
-      for (const attr of [...child.attributes]) {
-        const n = attr.name.toLowerCase();
-        if (n.startsWith('on') || n === 'srcdoc' || n === 'is') { child.removeAttribute(attr.name); continue; }
-        if (URL_ATTRS.has(n)) { if (isUnsafeAttrUrl(attr.value)) child.setAttribute(attr.name, '#'); continue; }
-        if (n === 'srcset' && /(?:^|[\s,])(?:javascript|vbscript|data|file|blob):/i.test(decodeEntities(attr.value).replace(/[\x00-\x20]/g, ' '))) { child.removeAttribute(attr.name); continue; }
-        if (n === 'style' && /url\s*\(|expression|javascript|@import|behavior|binding/i.test(decodeEntities(attr.value))) child.removeAttribute(attr.name);
+      if (child.nodeType === 8) {
+        parent.removeChild(child); // Drop HTML comments.
+        continue;
       }
+      if (child.nodeType !== 1) continue;
+      if (DROP_TAGS.has(child.localName)) {
+        parent.removeChild(child);
+        continue;
+      }
+
+      for (const attr of [...child.attributes]) {
+        const lowerName = attr.name.toLowerCase();
+        if (lowerName.startsWith('on') || lowerName === 'srcdoc' || lowerName === 'is') {
+          child.removeAttribute(attr.name);
+          continue;
+        }
+        if (URL_ATTRS.has(lowerName)) {
+          if (isUnsafeAttrUrl(attr.value)) child.setAttribute(attr.name, '#');
+          continue;
+        }
+        if (lowerName === 'srcset') {
+          const decoded = decodeEntities(attr.value).replace(/[\x00-\x20]/g, ' ');
+          if (/(?:^|[\s,])(?:javascript|vbscript|data|file|blob):/i.test(decoded)) {
+            child.removeAttribute(attr.name);
+          }
+          continue;
+        }
+        if (lowerName === 'style' && /url\s*\(|expression|javascript|@import|behavior|binding/i.test(decodeEntities(attr.value))) {
+          child.removeAttribute(attr.name);
+        }
+      }
+
       sanitizeNode(child);
     }
   }
-  // The browser itself parses the HTML in an inert document (nothing loads or runs there), so the
-  // result is judged on what the browser sees, not on what a pattern thinks the text looks like.
+
+  // Parse HTML inside an inert document (nothing loads or executes) so sanitization
+  // matches how the browser itself interprets the markup.
   function cleanHtmlDom(html) {
-    const doc = document.implementation.createHTMLDocument('');
-    const box = doc.createElement('div');
-    box.innerHTML = html;
-    sanitizeNode(box);
-    return box.innerHTML;
+    const inertDoc = document.implementation.createHTMLDocument('');
+    const container = inertDoc.createElement('div');
+    container.innerHTML = html;
+    sanitizeNode(container);
+    return container.innerHTML;
   }
 
   function cleanHtml(raw) {
     if (raw == null) return '';
     let html = String(raw);
     if (typeof document !== 'undefined' && document.implementation && document.implementation.createHTMLDocument) {
-      try { return cleanHtmlDom(html); } catch (_) { /* fall through to the text-based cleaner below */ }
+      try {
+        return cleanHtmlDom(html);
+      } catch (_) {
+        // Fall through to the regex-based cleaner when DOM parsing is unavailable.
+      }
     }
-    let prev;
+
+    let previous;
     const blockRegex = /<(script|style|iframe|object|embed|applet|form|svg|math|noscript|template|xmp|noembed|noframes)[\s\S]*?<\/\1>/gi;
     const dangerousTagRegex = /<\/?(?:script|style|iframe|object|embed|applet|form|base|meta|link|svg|math|noscript|template|xmp|noembed|noframes|plaintext)\b[^>]*>/gi;
     do {
-      prev = html;
+      previous = html;
       html = html
         .replace(blockRegex, '')
         .replace(dangerousTagRegex, '')
         .replace(/<!--[\s\S]*?-->/g, '');
-    } while (html !== prev);
+    } while (html !== previous);
 
     return html
-      // an attribute can follow a closing quote with no space (<img src="x"onerror=…>): keep that character, drop the handler
+      // An attribute can immediately follow a closing quote with no space (<img src="x"onerror=…>):
+      // keep that preceding character and drop the event handler.
       .replace(/([\s/"'`])on[a-z0-9_-]+\s*=\s*(['"])[\s\S]*?\2/gi, '$1')
       .replace(/([\s/"'`])on[a-z0-9_-]+\s*=\s*[^>\s]+/gi, '$1')
-      .replace(/\b(href|src|action|formaction|xlink:href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi, (m, attr, q1, q2, uq) => {
-        const val = q1 !== undefined ? q1 : (q2 !== undefined ? q2 : (uq || ''));
-        return isUnsafeAttrUrl(val) ? `${attr}="#"` : m;
+      .replace(/\b(href|src|action|formaction|xlink:href|poster)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+))/gi, (match, attr, q1, q2, unquoted) => {
+        const url = q1 !== undefined ? q1 : (q2 !== undefined ? q2 : (unquoted || ''));
+        return isUnsafeAttrUrl(url) ? `${attr}="#"` : match;
       });
   }
 
   const EMPTY_ATTRS = [];
-  function compileElement(el, scope, inst, needAttrs = true, hasAnim = true, info = null) {
-    let model = null, textExpr = null, htmlExpr = null, shown = false;
-    const anim = hasAnim ? readAnimate(el) : null;
+
+  function compileElement(element, scope, instance, needAttrs = true, hasAnim = true, info = null) {
+    let modelSpec = null;
+    let textExpr = null;
+    let htmlExpr = null;
+    let hasShow = false;
+    let pendingEvents = null;
+
+    const anim = hasAnim ? readAnimate(element) : null;
     let attrList = EMPTY_ATTRS;
-    if (needAttrs && el.hasAttributes()) {
-      const at = el.attributes;
-      attrList = new Array(at.length);
-      for (let i = 0; i < at.length; i++) attrList[i] = at[i];
+    if (needAttrs && element.hasAttributes()) {
+      const attrs = element.attributes;
+      attrList = new Array(attrs.length);
+      for (let i = 0; i < attrs.length; i++) attrList[i] = attrs[i];
     }
+
     for (let { name, value } of attrList) {
-      // a plain attribute such as class="x" matches none of the branches below
-      const c0 = name.charCodeAt(0);
-      if (c0 !== 58 && c0 !== 64 && c0 !== 107 && !(value.includes('{') && !name.startsWith('on'))) continue;
+      // Skip plain static attributes (e.g. class="card") immediately.
+      const firstChar = name.charCodeAt(0);
+      const isSpecialAttr = firstChar === CHAR_COLON || firstChar === CHAR_AT || firstChar === CHAR_K ||
+        (value.includes('{') && !name.startsWith('on'));
+      if (!isSpecialAttr) continue;
+
       if (name[0] === ':' || name === 'k-bind' || name.startsWith('k-bind:')) {
-        el.removeAttribute(name);
-        const arg = name[0] === ':' ? name.slice(1) : name.slice(7);
-        if (!arg) renderEffect(() => { const o = evaluate(scope, value, el) || {}; for (const k in o) setAttr(el, k, o[k]); });
-        else bindAttr(el, arg, value, scope);
+        element.removeAttribute(name);
+        const attrArg = name[0] === ':' ? name.slice(1) : name.slice(7);
+        if (!attrArg) {
+          renderEffect(() => {
+            const spreadObj = evaluate(scope, value, element) || {};
+            for (const key in spreadObj) setAttr(element, key, spreadObj[key]);
+          });
+        } else {
+          bindAttr(element, attrArg, value, scope);
+        }
       } else if (name[0] === '@' || name.startsWith('k-on:') || /^k-(click|submit|change|input|keydown|keyup)$/.test(name)) {
-        el.removeAttribute(name);
-        const ev = name[0] === '@' ? name.slice(1) : name.startsWith('k-on:') ? name.slice(5) : name.slice(2);
-        bindEvent(el, ev, stripBrace(value), scope);
+        element.removeAttribute(name);
+        const eventName = name[0] === '@' ? name.slice(1) : name.startsWith('k-on:') ? name.slice(5) : name.slice(2);
+        if (!pendingEvents) pendingEvents = [];
+        pendingEvents.push([eventName, stripBrace(value)]);
       } else if (name === 'k-ref') {
-        el.removeAttribute(name);
-        setRef(inst, value, el);
+        element.removeAttribute(name);
+        setRef(instance, value, element);
       } else if (name.startsWith('k-')) {
-        el.removeAttribute(name);
+        element.removeAttribute(name);
         value = stripBrace(value);
-        const [full, ...mods] = name.slice(2).split('.');
-        const [dir, arg] = full.split(':');
-        if (dir === 'model') model = { expr: value, mods };
-        else if (dir === 'show' || dir === 'modal' || dir === 'dialog') { shown = true; bindShow(el, value, scope, anim); }
-        else if (dir === 'text') textExpr = value;
-        else if (dir === 'html') htmlExpr = value;
-        else if (dir === 'cloak') { /* removed once compiled */ }
-        else bindCustomDirective(el, dir, arg, mods, value, scope, inst);
+        const [fullName, ...modifiers] = name.slice(2).split('.');
+        const [directiveName, directiveArg] = fullName.split(':');
+
+        if (directiveName === 'model') {
+          modelSpec = { expr: value, mods: modifiers };
+        } else if (directiveName === 'show' || directiveName === 'modal' || directiveName === 'dialog') {
+          hasShow = true;
+          bindShow(element, value, scope, anim);
+        } else if (directiveName === 'text') {
+          textExpr = value;
+        } else if (directiveName === 'html') {
+          htmlExpr = value;
+        } else if (directiveName === 'cloak') {
+          // Attribute already removed once compiled.
+        } else {
+          bindCustomDirective(element, directiveName, directiveArg, modifiers, value, scope, instance);
+        }
       } else if (value.includes('{') && !name.startsWith('on')) {
-        // title={expr} keeps the value as is; class="btn {x}" builds a string
+        // `title={expr}` keeps the expression value; `class="btn {x}"` interpolates into a string.
         const expr = exprOf(value);
-        if (expr != null) { el.removeAttribute(name); bindAttr(el, name, expr, scope); }
+        if (expr != null) {
+          element.removeAttribute(name);
+          bindAttr(element, name, expr, scope);
+        }
       }
     }
-    if (textExpr != null) renderEffect(() => { el.textContent = toDisplayString(evaluate(scope, textExpr, el)); });
-    else if (htmlExpr != null) renderEffect(() => { const h = evaluate(scope, htmlExpr, el); el.innerHTML = h == null ? '' : cleanHtml(h); });
-    else if (el.firstChild && el.tagName !== 'SCRIPT' && el.tagName !== 'STYLE') compileNodes(el, childList(el), scope, inst, info && info.kids);
-    if (model) bindModel(el, model.expr, model.mods, scope); // after children, so <option>s exist
-    if (anim && !shown) queuePostJob(() => animate(el, anim.name, 'in'), el); // plays when the element appears
+
+    if (textExpr != null) {
+      renderEffect(() => {
+        element.textContent = toDisplayString(evaluate(scope, textExpr, element));
+      });
+    } else if (htmlExpr != null) {
+      renderEffect(() => {
+        const html = evaluate(scope, htmlExpr, element);
+        element.innerHTML = html == null ? '' : cleanHtml(html);
+      });
+    } else if (element.firstChild && element.tagName !== 'SCRIPT' && element.tagName !== 'STYLE') {
+      compileNodes(element, childList(element), scope, instance, info && info.kids);
+    }
+
+    // Bind k-model after children so <select> <option> elements exist.
+    if (modelSpec) bindModel(element, modelSpec.expr, modelSpec.mods, scope);
+    // Bind events after k-model so @input/@change handlers see updated state.
+    if (pendingEvents) {
+      for (const [eventName, expr] of pendingEvents) {
+        bindEvent(element, eventName, expr, scope);
+      }
+    }
+    if (anim && !hasShow) {
+      queuePostJob(() => animate(element, anim.name, 'in'), element);
+    }
   }
 
-  function unwrap(el, scope, inst) {
-    const parent = el.parentNode;
-    const src = el.tagName === 'TEMPLATE' ? el.content : el;
-    const kids = [...src.childNodes];
-    kids.forEach((k) => parent.insertBefore(k, el));
-    el.remove();
-    compileNodes(parent, kids, scope, inst);
+  function unwrap(element, scope, instance) {
+    const parent = element.parentNode;
+    const source = element.tagName === 'TEMPLATE' ? element.content : element;
+    const children = [...source.childNodes];
+    children.forEach((child) => parent.insertBefore(child, element));
+    element.remove();
+    compileNodes(parent, children, scope, instance);
   }
 
   /* ---------- attribute / class / style binding ---------- */
-  function normalizeClass(v) {
-    if (!v) return '';
-    if (typeof v === 'string') return v.trim();
-    if (isArray(v)) return v.map(normalizeClass).filter(Boolean).join(' ');
-    if (isObject(v)) return Object.keys(v).filter((k) => v[k]).join(' ');
-    return String(v);
+  function normalizeClass(value) {
+    if (!value) return '';
+    if (typeof value === 'string') return value.trim();
+    if (isArray(value)) return value.map(normalizeClass).filter(Boolean).join(' ');
+    if (isObject(value)) return Object.keys(value).filter((key) => value[key]).join(' ');
+    return String(value);
   }
-  function normalizeStyle(v) {
-    if (!v) return {};
-    if (typeof v === 'string') {
-      const o = {};
-      v.split(';').forEach((d) => { const i = d.indexOf(':'); if (i > 0) o[d.slice(0, i).trim()] = d.slice(i + 1).trim(); });
-      return o;
+
+  function normalizeStyle(value) {
+    if (!value) return {};
+    if (typeof value === 'string') {
+      const result = {};
+      for (const declaration of value.split(';')) {
+        const colonIndex = declaration.indexOf(':');
+        if (colonIndex > 0) {
+          result[declaration.slice(0, colonIndex).trim()] = declaration.slice(colonIndex + 1).trim();
+        }
+      }
+      return result;
     }
-    if (isArray(v)) return Object.assign({}, ...v.map(normalizeStyle));
-    return v;
+    if (isArray(value)) return Object.assign({}, ...value.map(normalizeStyle));
+    return value;
   }
-  // Several sources (static, :class, fallthrough attrs) can each own a "part" of class/style
-  function setClassPart(el, id, value) {
-    const p = el._cls || (el._cls = { base: el.getAttribute('class') || '', parts: {} });
-    p.parts[id] = normalizeClass(value);
-    const cls = [p.base, ...Object.values(p.parts)].filter(Boolean).join(' ');
-    cls ? el.setAttribute('class', cls) : el.removeAttribute('class');
+
+  // Several sources (static class, :class, fallthrough attrs) can each own a "part" of class/style.
+  function setClassPart(element, partId, value) {
+    if (!element._cls) {
+      element._cls = { base: element.getAttribute('class') || '', parts: {} };
+    }
+    element._cls.parts[partId] = normalizeClass(value);
+    const combined = [element._cls.base, ...Object.values(element._cls.parts)].filter(Boolean).join(' ');
+    if (combined) element.setAttribute('class', combined);
+    else element.removeAttribute('class');
   }
-  function initStyle(el) {
-    return el._sty || (el._sty = { base: el.getAttribute('style') || '', parts: {} });
+
+  function initStyle(element) {
+    if (!element._sty) {
+      element._sty = { base: element.getAttribute('style') || '', parts: {} };
+    }
+    return element._sty;
   }
-  function setStylePart(el, id, value) {
-    initStyle(el).parts[id] = normalizeStyle(value);
-    renderStyle(el);
+
+  function setStylePart(element, partId, value) {
+    initStyle(element).parts[partId] = normalizeStyle(value);
+    renderStyle(element);
   }
-  function renderStyle(el) {
-    const p = el._sty;
-    el.setAttribute('style', p.base);
-    for (const id in p.parts) {
-      const o = p.parts[id];
-      for (const k in o) {
-        const v = o[k];
-        if (k.startsWith('--')) el.style.setProperty(k, v == null ? '' : v);
-        else el.style[camelize(k)] = v == null ? '' : v;
+
+  function renderStyle(element) {
+    const styleState = element._sty;
+    element.setAttribute('style', styleState.base);
+    for (const partId in styleState.parts) {
+      const declarations = styleState.parts[partId];
+      for (const prop in declarations) {
+        const val = declarations[prop];
+        const normalized = val == null ? '' : val;
+        if (prop.startsWith('--')) {
+          element.style.setProperty(prop, normalized);
+        } else {
+          element.style[camelize(prop)] = normalized;
+        }
       }
     }
-    if (el._vshowHidden) el.style.display = 'none';
-    if (!el.getAttribute('style')) el.removeAttribute('style');
+    if (element._vshowHidden) element.style.display = 'none';
+    if (!element.getAttribute('style')) element.removeAttribute('style');
   }
+
   const VALUE_TAGS = ['INPUT', 'TEXTAREA', 'SELECT', 'OPTION'];
   const svgCase = { viewbox: 'viewBox', preserveaspectratio: 'preserveAspectRatio' };
   const DANGEROUS_URI_ATTRS = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'poster', 'data', 'background']);
   const BLOCKED_DYNAMIC_TAGS = new Set(['script', 'iframe', 'object', 'embed', 'applet', 'style', 'base', 'meta', 'link']);
-  function setAttr(el, key, val) {
+
+  function setAttr(element, key, value) {
     if (BAD_PATH_KEYS.has(key) || /^on[a-z]/i.test(String(key))) return;
-    if (key === 'class') return setClassPart(el, 'spread', val);
-    if (key === 'style') return setStylePart(el, 'spread', val);
-    if (key === 'value' && VALUE_TAGS.includes(el.tagName)) {
-      el._value = val;
-      const s = val == null ? '' : String(val);
-      if (el.value !== s) el.value = s;
+    if (key === 'class') return setClassPart(element, 'spread', value);
+    if (key === 'style') return setStylePart(element, 'spread', value);
+
+    if (key === 'value' && VALUE_TAGS.includes(element.tagName)) {
+      element._value = value;
+      const strValue = value == null ? '' : String(value);
+      if (element.value !== strValue) element.value = strValue;
       return;
     }
-    if (key === 'innerHTML') { el.innerHTML = val == null ? '' : cleanHtml(val); return; }
-    if (key === 'textContent') { el.textContent = val == null ? '' : val; return; }
+    if (key === 'innerHTML') {
+      element.innerHTML = value == null ? '' : cleanHtml(value);
+      return;
+    }
+    if (key === 'textContent') {
+      element.textContent = value == null ? '' : value;
+      return;
+    }
+
     const lowerKey = String(key).toLowerCase();
     if (lowerKey === 'srcdoc') {
-      if (val == null || val === false) el.removeAttribute(key);
-      else el.setAttribute('srcdoc', cleanHtml(val));
+      if (value == null || value === false) element.removeAttribute(key);
+      else element.setAttribute('srcdoc', cleanHtml(value));
       return;
     }
+
     if (DANGEROUS_URI_ATTRS.has(lowerKey)) {
-      const s = String(val == null ? '' : val).trim();
-      if (isUnsafeAttrUrl(s)) {
+      const trimmedUrl = String(value == null ? '' : value).trim();
+      if (isUnsafeAttrUrl(trimmedUrl)) {
         if (typeof console !== 'undefined' && console.warn) {
           console.warn(`[Kreft Security Warning] Blocked dangerous URI in attribute "${key}".`);
         }
-        el.removeAttribute(key);
+        element.removeAttribute(key);
         return;
       }
     }
-    if (typeof val === 'boolean' && key in el && !key.startsWith('aria-') && !key.startsWith('data-')) {
-      el[key] = val;
-      if (!val) el.removeAttribute(key);
+
+    if (typeof value === 'boolean' && key in element && !key.startsWith('aria-') && !key.startsWith('data-')) {
+      element[key] = value;
+      if (!value) element.removeAttribute(key);
       return;
     }
-    if (el.namespaceURI === 'http://www.w3.org/2000/svg' && svgCase[key]) key = svgCase[key];
-    if (val == null || val === false) el.removeAttribute(key);
-    else el.setAttribute(key, val === true ? '' : String(val));
+
+    if (element.namespaceURI === 'http://www.w3.org/2000/svg' && svgCase[key]) {
+      key = svgCase[key];
+    }
+
+    if (value == null || value === false) {
+      element.removeAttribute(key);
+    } else {
+      element.setAttribute(key, value === true ? '' : String(value));
+    }
   }
-  function bindAttr(el, key, expr, scope) {
+
+  function bindAttr(element, key, expr, scope) {
     key = key.split('.')[0];
     if (key === 'key') return;
-    if (key === 'class') return renderEffect(() => setClassPart(el, 'bind', evaluate(scope, expr, el)));
-    if (key === 'style') return renderEffect(() => setStylePart(el, 'bind', evaluate(scope, expr, el)));
-    renderEffect(() => setAttr(el, key, evaluate(scope, expr, el)));
+    if (key === 'class') {
+      return renderEffect(() => setClassPart(element, 'bind', evaluate(scope, expr, element)));
+    }
+    if (key === 'style') {
+      return renderEffect(() => setStylePart(element, 'bind', evaluate(scope, expr, element)));
+    }
+    renderEffect(() => setAttr(element, key, evaluate(scope, expr, element)));
   }
-  function bindShow(el, expr, scope, anim) {
-    initStyle(el);
-    const isDialog = el && el.tagName === 'DIALOG';
+
+  function syncDialogVisibility(dialog, shouldShow) {
+    if (shouldShow) {
+      if (dialog.open) return;
+      try {
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.open = true;
+      } catch (_) {
+        // Fallback when showModal fails (e.g. disconnected or non-modal environment).
+        dialog.open = true;
+      }
+      return;
+    }
+    if (!dialog.open) return;
+    try {
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.open = false;
+    } catch (_) {
+      dialog.open = false;
+    }
+  }
+
+  function bindShow(element, expr, scope, anim) {
+    initStyle(element);
+    const isDialog = element && element.tagName === 'DIALOG';
     if (isDialog) {
-      el.addEventListener('close', () => {
-        try { assign(scope, expr, false); } catch (_) {}
+      element.addEventListener('close', () => {
+        try {
+          assign(scope, expr, false);
+        } catch (_) {
+          // Expression may be read-only (e.g. a derived boolean).
+        }
       });
     }
-    let first = true, last;
+
+    let isFirstRun = true;
+    let lastHidden;
     renderEffect(() => {
-      const show = !!evaluate(scope, expr, el);
-      const hide = !show;
-      if (hide === last) return;
-      last = hide;
-      if (isDialog) {
-        if (show) {
-          if (!el.open) {
-            try {
-              if (typeof el.showModal === 'function') el.showModal();
-              else el.open = true;
-            } catch (_) { el.open = true; }
-          }
-        } else {
-          if (el.open) {
-            try {
-              if (typeof el.close === 'function') el.close();
-              else el.open = false;
-            } catch (_) { el.open = false; }
-          }
-        }
+      const shouldShow = !!evaluate(scope, expr, element);
+      const shouldHide = !shouldShow;
+      if (shouldHide === lastHidden) return;
+      lastHidden = shouldHide;
+
+      if (isDialog) syncDialogVisibility(element, shouldShow);
+
+      const shouldAnimate = anim && (!isFirstRun || anim.first);
+      isFirstRun = false;
+      if (!shouldAnimate) {
+        element._vshowHidden = shouldHide;
+        return renderStyle(element);
       }
-      const play = anim && (!first || anim.first);
-      first = false;
-      if (!play) { el._vshowHidden = hide; return renderStyle(el); }
-      if (hide) animate(el, anim.name, 'out', () => { el._vshowHidden = true; renderStyle(el); });
-      else {
-        el._vshowHidden = false;
-        renderStyle(el);
-        queuePostJob(() => animate(el, anim.name, 'in'), el);
+
+      if (shouldHide) {
+        animate(element, anim.name, 'out', () => {
+          element._vshowHidden = true;
+          renderStyle(element);
+        });
+      } else {
+        element._vshowHidden = false;
+        renderStyle(element);
+        queuePostJob(() => animate(element, anim.name, 'in'), element);
       }
     });
   }
@@ -1624,42 +2582,63 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   const flowMods = ['prevent', 'stop', 'self', 'once', 'capture', 'passive', 'exact'];
   const mouseButtons = { left: 0, middle: 1, right: 2 };
   const eventConfigs = new Map();
-  function eventConfig(raw) {
-    let c = eventConfigs.get(raw);
-    if (!c) {
-      const [type, ...mods] = raw.split('.');
-      c = {
-        type, mods,
-        keyMods: mods.filter((m) => !flowMods.includes(m) && !systemMods.includes(m)),
-        plain: mods.length === 0, // no modifier at all: the handler has nothing to check
-        options: { capture: mods.includes('capture'), passive: mods.includes('passive'), once: mods.includes('once') },
+
+  function eventConfig(rawEventName) {
+    let config = eventConfigs.get(rawEventName);
+    if (!config) {
+      const [type, ...mods] = rawEventName.split('.');
+      config = {
+        type,
+        mods,
+        keyMods: mods.filter((mod) => !flowMods.includes(mod) && !systemMods.includes(mod)),
+        plain: mods.length === 0, // No modifiers: handler runs with zero guard checks.
+        options: {
+          capture: mods.includes('capture'),
+          passive: mods.includes('passive'),
+          once: mods.includes('once'),
+        },
       };
       if (eventConfigs.size > 500) eventConfigs.clear();
-      eventConfigs.set(raw, c);
+      eventConfigs.set(rawEventName, config);
     }
-    return c;
+    return config;
   }
-  function bindEvent(el, raw, expr, scope) {
-    const { type, mods, keyMods, plain, options } = eventConfig(raw);
-    const handler = plain ? (e) => { invokeHandler(scope, expr, [e]); } : (e) => {
-      if (mods.includes('self') && e.target !== e.currentTarget) return;
-      for (const m of systemMods) if (mods.includes(m) && !e[m + 'Key']) return;
-      if (mods.includes('exact') && systemMods.some((m) => !mods.includes(m) && e[m + 'Key'])) return;
-      if (keyMods.length) {
-        if (typeof e.key === 'string') {
-          const ok = keyMods.some((m) => {
-            const k = keyAliases[m];
-            return k ? [].concat(k).includes(e.key) : hyphenate(e.key) === m || e.key.toLowerCase() === m;
-          });
-          if (!ok) return;
-        } else if ('button' in e && !keyMods.some((m) => mouseButtons[m] === e.button)) return;
-      }
-      if (mods.includes('prevent')) e.preventDefault();
-      if (mods.includes('stop')) e.stopPropagation();
-      invokeHandler(scope, expr, [e]);
-    };
-    if (gestureTypes.has(type)) return bindGesture(el, type, mods, scope, expr);
-    el.addEventListener(type, handler, options);
+
+  function matchesKeyOrMouseModifiers(event, keyMods) {
+    if (typeof event.key === 'string') {
+      return keyMods.some((mod) => {
+        const alias = keyAliases[mod];
+        if (alias) return [].concat(alias).includes(event.key);
+        return hyphenate(event.key) === mod || event.key.toLowerCase() === mod;
+      });
+    }
+    if ('button' in event) {
+      return keyMods.some((mod) => mouseButtons[mod] === event.button);
+    }
+    return true;
+  }
+
+  function bindEvent(element, rawEventName, expr, scope) {
+    const { type, mods, keyMods, plain, options } = eventConfig(rawEventName);
+    if (gestureTypes.has(type)) return bindGesture(element, type, mods, scope, expr);
+
+    const handler = plain
+      ? (event) => { invokeHandler(scope, expr, [event]); }
+      : (event) => {
+          if (mods.includes('self') && event.target !== event.currentTarget) return;
+          for (const mod of systemMods) {
+            if (mods.includes(mod) && !event[mod + 'Key']) return;
+          }
+          if (mods.includes('exact') && systemMods.some((mod) => !mods.includes(mod) && event[mod + 'Key'])) {
+            return;
+          }
+          if (keyMods.length && !matchesKeyOrMouseModifiers(event, keyMods)) return;
+          if (mods.includes('prevent')) event.preventDefault();
+          if (mods.includes('stop')) event.stopPropagation();
+          invokeHandler(scope, expr, [event]);
+        };
+
+    element.addEventListener(type, handler, options);
   }
 
   /* ---------- touch gestures: @tap, @longpress, @swipe, @swipeleft/right/up/down ----------
@@ -1668,352 +2647,606 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    * A swipe needs 40px of travel (more along one axis than the other) in under 800ms; a tap moves less than 10px and
    * ends before 500ms; a longpress is held 500ms without moving. Modifiers: .prevent .stop .once. */
   const gestureTypes = new Set(['tap', 'longpress', 'swipe', 'swipeleft', 'swiperight', 'swipeup', 'swipedown']);
-  function bindGesture(el, type, mods, scope, expr) {
-    let start = null, timer = null, done = false;
-    const fire = (extra, orig) => {
-      if (done) return;
-      if (mods.includes('once')) done = true;
-      if (mods.includes('prevent')) orig.preventDefault();
-      if (mods.includes('stop')) orig.stopPropagation();
-      invokeHandler(scope, expr, [Object.assign({
-        type, target: orig.target, currentTarget: el, originalEvent: orig,
-        preventDefault: () => orig.preventDefault(), stopPropagation: () => orig.stopPropagation(),
-      }, extra)]);
+
+  function bindGesture(element, type, mods, scope, expr) {
+    let startPoint = null;
+    let holdTimer = null;
+    let completed = false;
+
+    const clearTimer = () => {
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = null;
     };
-    const clear = () => { if (timer) clearTimeout(timer); timer = null; };
-    // let a vertical scroll keep working, while a horizontal swipe is ours
-    if (type.startsWith('swipe') && el.style) el.style.touchAction = el.style.touchAction || (type === 'swipeup' || type === 'swipedown' ? 'pan-x' : 'pan-y');
-    el.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      start = { x: e.clientX, y: e.clientY, t: Date.now(), moved: false };
-      clear();
-      if (type === 'longpress') timer = setTimeout(() => { if (start && !start.moved) { const s = start; start = null; fire({ dx: 0, dy: 0, duration: Date.now() - s.t }, e); } }, 500);
+
+    const emitGesture = (details, originalEvent) => {
+      if (completed) return;
+      if (mods.includes('once')) completed = true;
+      if (mods.includes('prevent')) originalEvent.preventDefault();
+      if (mods.includes('stop')) originalEvent.stopPropagation();
+
+      const payload = Object.assign({
+        type,
+        target: originalEvent.target,
+        currentTarget: element,
+        originalEvent,
+        preventDefault: () => originalEvent.preventDefault(),
+        stopPropagation: () => originalEvent.stopPropagation(),
+      }, details);
+      invokeHandler(scope, expr, [payload]);
+    };
+
+    // Keep native scrolling on the perpendicular axis while handling swipes.
+    if (type.startsWith('swipe') && element.style) {
+      const axisAction = type === 'swipeup' || type === 'swipedown' ? 'pan-x' : 'pan-y';
+      element.style.touchAction = element.style.touchAction || axisAction;
+    }
+
+    element.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      startPoint = { x: event.clientX, y: event.clientY, time: Date.now(), moved: false };
+      clearTimer();
+      if (type === 'longpress') {
+        holdTimer = setTimeout(() => {
+          if (!startPoint || startPoint.moved) return;
+          const origin = startPoint;
+          startPoint = null;
+          emitGesture({ dx: 0, dy: 0, duration: Date.now() - origin.time }, event);
+        }, 500);
+      }
     });
-    el.addEventListener('pointermove', (e) => {
-      if (!start) return;
-      if (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10) { start.moved = true; if (type === 'longpress') clear(); }
+
+    element.addEventListener('pointermove', (event) => {
+      if (!startPoint) return;
+      if (Math.abs(event.clientX - startPoint.x) > 10 || Math.abs(event.clientY - startPoint.y) > 10) {
+        startPoint.moved = true;
+        if (type === 'longpress') clearTimer();
+      }
     });
-    el.addEventListener('pointercancel', () => { start = null; clear(); });
-    el.addEventListener('pointerup', (e) => {
-      clear();
-      if (!start) return;
-      const s = start; start = null;
-      const dx = e.clientX - s.x, dy = e.clientY - s.y, duration = Date.now() - s.t;
-      if (type === 'tap') { if (!s.moved && duration < 500) fire({ dx, dy, duration }, e); return; }
+
+    element.addEventListener('pointercancel', () => {
+      startPoint = null;
+      clearTimer();
+    });
+
+    element.addEventListener('pointerup', (event) => {
+      clearTimer();
+      if (!startPoint) return;
+      const origin = startPoint;
+      startPoint = null;
+
+      const dx = event.clientX - origin.x;
+      const dy = event.clientY - origin.y;
+      const duration = Date.now() - origin.time;
+
+      if (type === 'tap') {
+        if (!origin.moved && duration < 500) emitGesture({ dx, dy, duration }, event);
+        return;
+      }
       if (type === 'longpress') return;
-      const horizontal = Math.abs(dx) >= Math.abs(dy);
+
       if (duration > 800 || Math.max(Math.abs(dx), Math.abs(dy)) < 40) return;
-      const direction = horizontal ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
-      if (type === 'swipe' || type === 'swipe' + direction) fire({ direction, dx, dy, duration }, e);
+      const isHorizontal = Math.abs(dx) >= Math.abs(dy);
+      const direction = isHorizontal ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
+      if (type === 'swipe' || type === 'swipe' + direction) {
+        emitGesture({ direction, dx, dy, duration }, event);
+      }
     });
   }
 
   /* ---------- k-model on native elements ---------- */
-  const toNumber = (v) => { const n = parseFloat(v); return isNaN(n) ? v : n; };
-  const valueOf = (el) => ('_value' in el ? el._value : el.value);
-  function bindModel(el, expr, mods, scope) {
-    const tag = el.tagName;
-    const type = (el.getAttribute('type') || '').toLowerCase();
-    const get = () => evaluate(scope, expr, el);
-    const set = (v) => assign(scope, expr, v);
-    const cast = (v) => (mods.includes('number') ? toNumber(v) : v);
+  function toNumber(value) {
+    const parsed = parseFloat(value);
+    return isNaN(parsed) ? value : parsed;
+  }
 
-    if (type === 'checkbox') {
+  const valueOf = (element) => ('_value' in element ? element._value : element.value);
+
+  function bindModel(element, expr, mods, scope) {
+    const tag = element.tagName;
+    const inputType = (element.getAttribute('type') || '').toLowerCase();
+    const readModel = () => evaluate(scope, expr, element);
+    const writeModel = (value) => assign(scope, expr, value);
+    const castValue = (value) => (mods.includes('number') ? toNumber(value) : value);
+
+    if (inputType === 'checkbox') {
       renderEffect(() => {
-        const m = get();
-        el.checked = isArray(m) ? m.some((x) => looseEqual(x, valueOf(el))) : !!m;
+        const model = readModel();
+        element.checked = isArray(model)
+          ? model.some((item) => looseEqual(item, valueOf(element)))
+          : !!model;
       });
-      el.addEventListener('change', () => {
-        const m = get();
-        if (isArray(m)) {
-          const v = cast(valueOf(el));
-          const i = m.findIndex((x) => looseEqual(x, v));
-          if (el.checked && i < 0) m.push(v);
-          else if (!el.checked && i > -1) m.splice(i, 1);
-        } else set(el.checked);
+      element.addEventListener('change', () => {
+        const model = readModel();
+        if (isArray(model)) {
+          const itemValue = castValue(valueOf(element));
+          const existingIndex = model.findIndex((item) => looseEqual(item, itemValue));
+          if (element.checked && existingIndex < 0) model.push(itemValue);
+          else if (!element.checked && existingIndex > -1) model.splice(existingIndex, 1);
+        } else {
+          writeModel(element.checked);
+        }
       });
-    } else if (type === 'radio') {
-      renderEffect(() => { el.checked = looseEqual(get(), valueOf(el)); });
-      el.addEventListener('change', () => { if (el.checked) set(cast(valueOf(el))); });
-    } else if (tag === 'SELECT') {
-      const sync = () => {
-        const m = get();
-        [...el.options].forEach((o) => {
-          o.selected = el.multiple ? isArray(m) && m.some((x) => looseEqual(x, valueOf(o))) : looseEqual(m, valueOf(o));
-        });
+      return;
+    }
+
+    if (inputType === 'radio') {
+      renderEffect(() => {
+        element.checked = looseEqual(readModel(), valueOf(element));
+      });
+      element.addEventListener('change', () => {
+        if (element.checked) writeModel(castValue(valueOf(element)));
+      });
+      return;
+    }
+
+    if (tag === 'SELECT') {
+      const syncOptions = () => {
+        const model = readModel();
+        for (const option of [...element.options]) {
+          option.selected = element.multiple
+            ? isArray(model) && model.some((item) => looseEqual(item, valueOf(option)))
+            : looseEqual(model, valueOf(option));
+        }
       };
-      renderEffect(sync);
+      renderEffect(syncOptions);
       if (typeof MutationObserver !== 'undefined') {
-        // options rendered by k-each may change later
-        const mo = new MutationObserver(() => { pauseTracking(); try { sync(); } finally { resetTracking(); } });
-        mo.observe(el, { childList: true, subtree: true });
-        onScopeDispose(() => mo.disconnect());
+        // Re-sync when <option> children are added or updated later by k-each.
+        const observer = new MutationObserver(() => {
+          pauseTracking();
+          try {
+            syncOptions();
+          } finally {
+            resetTracking();
+          }
+        });
+        observer.observe(element, { childList: true, subtree: true });
+        onScopeDispose(() => observer.disconnect());
       }
-      el.addEventListener('change', () => {
-        const sel = [...el.options].filter((o) => o.selected).map((o) => cast(valueOf(o)));
-        set(el.multiple ? sel : sel[0]);
+      element.addEventListener('change', () => {
+        const selected = [...element.options]
+          .filter((option) => option.selected)
+          .map((option) => castValue(valueOf(option)));
+        writeModel(element.multiple ? selected : selected[0]);
       });
-    } else {
-      const isNumber = mods.includes('number') || type === 'number';
-      renderEffect(() => {
-        const v = get();
-        if (isNumber && el.value !== '' && toNumber(el.value) === v) return; // don't fight the user while typing "1."
-        const s = v == null ? '' : String(v);
-        if (el.value !== s) el.value = s;
+      return;
+    }
+
+    const isNumber = mods.includes('number') || inputType === 'number';
+    renderEffect(() => {
+      const modelValue = readModel();
+      // Do not overwrite while the user is typing an incomplete decimal like "1.".
+      if (isNumber && element.value !== '' && toNumber(element.value) === modelValue) return;
+      const strValue = modelValue == null ? '' : String(modelValue);
+      if (element.value !== strValue) element.value = strValue;
+    });
+
+    element.addEventListener(mods.includes('lazy') ? 'change' : 'input', (event) => {
+      if (event.isComposing) return; // Wait until IME composition finishes.
+      let nextValue = element.value;
+      if (mods.includes('trim')) nextValue = nextValue.trim();
+      if (isNumber) nextValue = toNumber(nextValue);
+      writeModel(nextValue);
+    });
+    element.addEventListener('compositionend', () => element.dispatchEvent(new Event('input')));
+    if (mods.includes('trim')) {
+      element.addEventListener('change', () => {
+        element.value = element.value.trim();
       });
-      el.addEventListener(mods.includes('lazy') ? 'change' : 'input', (e) => {
-        if (e.isComposing) return; // IME input in progress
-        let v = el.value;
-        if (mods.includes('trim')) v = v.trim();
-        if (isNumber) v = toNumber(v);
-        set(v);
-      });
-      el.addEventListener('compositionend', () => el.dispatchEvent(new Event('input')));
-      if (mods.includes('trim')) el.addEventListener('change', () => { el.value = el.value.trim(); });
     }
   }
 
   /* ---------- custom directives ---------- */
   function resolveFrom(map, name) {
     if (!map) return null;
-    const n = normKey(name);
-    for (const k in map) if (normKey(k) === n) return map[k];
+    const normalized = normKey(name);
+    for (const key in map) {
+      if (normKey(key) === normalized) return map[key];
+    }
     return null;
   }
-  function bindCustomDirective(el, name, arg, mods, expr, scope, inst) {
-    const d = resolveFrom(inst.def.directives, name) || inst.appContext.directives[normKey(name)];
-    if (!d) return warn(`Unknown directive: s-${name}`);
-    const dir = isFunction(d) ? { ready: d, update: d } : d; // hooks: ready(el, binding), update, destroy
+
+  function bindCustomDirective(element, name, arg, mods, expr, scope, instance) {
+    const rawDirective = resolveFrom(instance.def.directives, name) || instance.appContext.directives[normKey(name)];
+    if (!rawDirective) return warn(`Unknown directive: s-${name}`);
+
+    // Hooks supported: ready(el, binding), update(el, binding), destroy(el, binding).
+    const directive = isFunction(rawDirective) ? { ready: rawDirective, update: rawDirective } : rawDirective;
     const binding = {
-      arg, modifiers: Object.fromEntries(mods.map((m) => [m, true])), instance: inst.ctx, value: undefined, oldValue: undefined,
+      arg,
+      modifiers: Object.fromEntries(mods.map((mod) => [mod, true])),
+      instance: instance.ctx,
+      value: undefined,
+      oldValue: undefined,
     };
-    let state = 0; // 0 = new, 1 = mount queued, 2 = mounted
+
+    let lifecycleState = 0; // 0 = initial, 1 = mount queued, 2 = mounted
     renderEffect(() => {
       binding.oldValue = binding.value;
-      binding.value = expr ? evaluate(scope, expr, el) : undefined;
-      if (state === 0) {
-        state = 1;
-        queuePostJob(() => { state = 2; if (dir.ready) dir.ready(el, binding); }, el);
-      } else if (state === 2 && dir.update) dir.update(el, binding);
+      binding.value = expr ? evaluate(scope, expr, element) : undefined;
+      if (lifecycleState === 0) {
+        lifecycleState = 1;
+        queuePostJob(() => {
+          lifecycleState = 2;
+          if (directive.ready) directive.ready(element, binding);
+        }, element);
+      } else if (lifecycleState === 2 && directive.update) {
+        directive.update(element, binding);
+      }
     });
-    onScopeDispose(() => { if (dir.destroy) dir.destroy(el, binding); });
+
+    onScopeDispose(() => {
+      if (directive.destroy) directive.destroy(element, binding);
+    });
   }
 
   /* ---------- template refs ---------- */
-  function setRef(inst, name, value) {
-    if (!inst) return;
-    const setupRaw = toRaw(inst.setupState);
-    // fills a matching `state box = null` (or a signal) with the element
-    if (hasOwn(setupRaw, name)) isRef(setupRaw[name]) ? (setupRaw[name].value = value) : (inst.setupState[name] = value);
-    inst.refs[name] = value;
+  function setRef(instance, name, value) {
+    if (!instance) return;
+    const setupRaw = toRaw(instance.setupState);
+    // Populate a matching `state box = null` (or signal) with the element or component.
+    if (hasOwn(setupRaw, name)) {
+      if (isRef(setupRaw[name])) setupRaw[name].value = value;
+      else instance.setupState[name] = value;
+    }
+    instance.refs[name] = value;
+
     onScopeDispose(() => {
-      if (inst.refs[name] === value) delete inst.refs[name];
-      if (hasOwn(setupRaw, name)) {
-        if (isRef(setupRaw[name])) { if (setupRaw[name].value === value) setupRaw[name].value = null; }
-        else if (setupRaw[name] === value) inst.setupState[name] = null;
+      if (instance.refs[name] === value) delete instance.refs[name];
+      if (!hasOwn(setupRaw, name)) return;
+      if (isRef(setupRaw[name])) {
+        if (setupRaw[name].value === value) setupRaw[name].value = null;
+      } else if (setupRaw[name] === value) {
+        instance.setupState[name] = null;
       }
     });
   }
 
   /* ---------- blocks: a range of DOM nodes + their effect scope ---------- */
   function removeRange(start, end) {
-    let n = start;
-    while (n) {
-      const next = n.nextSibling;
-      n.remove();
-      if (n === end) break;
-      n = next;
+    let current = start;
+    while (current) {
+      const next = current.nextSibling;
+      current.remove();
+      if (current === end) break;
+      current = next;
     }
   }
   /* ---------- row plans ----------
-   * A template that is mounted again and again (a list row) and has only plain elements, {text}, {attr}={…}, :attr and @event
-   * (no k- directive, component or slot) is turned once into a list of "do this to the node at this path".
-   * Mounting a row is then: clone, find those nodes, bind. No walk over every node, no question about every attribute.
-   * Anything else is compiled the general way, node by node. */
+   * A template that is mounted repeatedly (such as a list row) and has only plain elements,
+   * `{text}`, `attr={...}`, `:attr`, and `@event` (no k- directives, components, or slots) is
+   * compiled once into a list of direct node operations. Mounting a row clones the template,
+   * jumps directly to each target node by child-index path, and binds it without walking the DOM. */
   const PLAN_SKIP_TAGS = new Set(['slot', 'template', 'script', 'style']);
-  // class={selected === row.id ? 'danger' : ''}: one watcher for `selected`, and a row hears about it only when its own key is
-  // the old or the new value (instead of every row evaluating the expression whenever `selected` changes)
+  const OP_TEXT_EFFECT = 0;
+  const OP_TEXT_PLAIN = 1;
+  const OP_ATTR = 2;
+  const OP_EVENT = 3;
+
+  // Optimization for `class={selected === row.id ? 'danger' : ''}`:
+  // one watcher tracks `selected`, notifying only the old and new matching rows instead of every row.
   const PATH_SRC = '[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*';
   const STR_SRC = `(?:'([^'\\\\]*)'|"([^"\\\\]*)")`;
   const SELECTOR_RE = new RegExp(`^\\s*(${PATH_SRC})\\s*===\\s*(${PATH_SRC})\\s*\\?\\s*${STR_SRC}\\s*:\\s*${STR_SRC}\\s*$`);
-  function parseSelector(expr) {
-    const m = SELECTOR_RE.exec(expr);
-    if (!m) return null;
-    return { x: m[1], y: m[2], yes: m[3] != null ? m[3] : m[4], no: m[5] != null ? m[5] : m[6] };
+
+  function parseSelector(expression) {
+    const match = SELECTOR_RE.exec(expression);
+    if (!match) return null;
+    return {
+      left: match[1],
+      right: match[2],
+      yes: match[3] != null ? match[3] : match[4],
+      no: match[5] != null ? match[5] : match[6],
+    };
   }
-  function buildPlan(root, inst) {
-    const ops = [];
-    const visit = (n, path) => {
-      const type = n.nodeType;
+
+  function buildPlan(root, instance) {
+    const operations = [];
+
+    function visit(node, path) {
+      const type = node.nodeType;
       if (type === 3) {
-        if (n.data.includes('{')) {
-          const plan = textPlan(n.data);
-          if (plan.code) ops.push({ k: 0, path, plan, tpl: n.data });
-          else if (plan.plain != null) ops.push({ k: 1, path, plain: plan.plain });
+        if (node.data.includes('{')) {
+          const plan = textPlan(node.data);
+          if (plan.code) operations.push({ kind: OP_TEXT_EFFECT, path, plan, tpl: node.data });
+          else if (plan.plain != null) operations.push({ kind: OP_TEXT_PLAIN, path, plain: plan.plain });
         }
         return true;
       }
-      if (type !== 1) return true; // a comment: the compiler ignores it too
-      const tag = n.tagName.toLowerCase();
-      if (PLAN_SKIP_TAGS.has(tag) || tag.includes('-') || resolveComponent(tag, inst)) return false;
-      const at = n.attributes;
-      for (let i = 0; i < at.length; i++) {
-        const name = at[i].name, value = at[i].value, c0 = name.charCodeAt(0);
-        if (c0 === 107 && name.charCodeAt(1) === 45) return false; // a k- attribute: the general path
-        if (c0 === 58) ops.push({ k: 2, path, name, arg: name.slice(1), expr: value });
-        else if (c0 === 64) ops.push({ k: 3, path, name, ev: name.slice(1), expr: stripBrace(value) });
-        else if (value.includes('{') && !name.startsWith('on')) {
+      if (type !== 1) return true; // Comments are ignored by the compiler.
+
+      const tag = node.tagName.toLowerCase();
+      if (PLAN_SKIP_TAGS.has(tag) || tag.includes('-') || resolveComponent(tag, instance)) {
+        return false;
+      }
+
+      const attrs = node.attributes;
+      for (let i = 0; i < attrs.length; i++) {
+        const name = attrs[i].name;
+        const value = attrs[i].value;
+        const firstChar = name.charCodeAt(0);
+
+        if (firstChar === CHAR_K && name.charCodeAt(1) === CHAR_DASH) {
+          return false; // Any k-* directive falls back to the general compiler.
+        }
+        if (firstChar === CHAR_COLON) {
+          operations.push({ kind: OP_ATTR, path, name, arg: name.slice(1), expr: value });
+        } else if (firstChar === CHAR_AT) {
+          operations.push({ kind: OP_EVENT, path, name, ev: name.slice(1), expr: stripBrace(value) });
+        } else if (value.includes('{') && !name.startsWith('on')) {
           const expr = exprOf(value);
-          if (expr != null) ops.push({ k: 2, path, name, arg: name, expr, sel: name === 'class' ? parseSelector(expr) : null });
+          if (expr != null) {
+            const selector = name === 'class' ? parseSelector(expr) : null;
+            operations.push({ kind: OP_ATTR, path, name, arg: name, expr, sel: selector });
+          }
         }
       }
-      let i = 0;
-      for (let c = n.firstChild; c; c = c.nextSibling, i++) if (!visit(c, path.concat(i))) return false;
+
+      let childIndex = 0;
+      for (let child = node.firstChild; child; child = child.nextSibling, childIndex++) {
+        if (!visit(child, path.concat(childIndex))) return false;
+      }
       return true;
-    };
-    return visit(root, []) ? ops : null;
-  }
-  function nodeAt(root, path) {
-    let n = root;
-    for (let i = 0; i < path.length; i++) {
-      n = n.firstChild;
-      for (let k = path[i]; k > 0; k--) n = n.nextSibling;
     }
-    return n;
+
+    return visit(root, []) ? operations : null;
   }
-  // the watcher of one `selected`-like expression, shared by the rows of a list
-  // subs: key -> the one row that has it (the usual case: keys are unique), or a Set when several rows share a key
-  function makeSelector(scope, expr, owner) {
-    const S = { current: undefined, subs: new Map(), ready: false };
-    const poke = (v) => {
-      const sub = S.subs.get(v);
-      if (sub === undefined) return;
-      if (sub instanceof Set) sub.forEach((st) => st.apply()); else sub.apply();
+
+  function nodeAt(root, path) {
+    let current = root;
+    for (let i = 0; i < path.length; i++) {
+      current = current.firstChild;
+      for (let steps = path[i]; steps > 0; steps--) {
+        current = current.nextSibling;
+      }
+    }
+    return current;
+  }
+
+  // Shared watcher for one `selected`-like expression across all rows of a list.
+  // `subs` maps key -> single row subscriber (common case) or Set of subscribers (duplicate keys).
+  function makeSelector(scope, expression, ownerScope) {
+    const selector = { current: undefined, subs: new Map(), ready: false };
+
+    const notifyKey = (key) => {
+      const subscriber = selector.subs.get(key);
+      if (subscriber === undefined) return;
+      if (subscriber instanceof Set) {
+        subscriber.forEach((rowSub) => rowSub.apply());
+      } else {
+        subscriber.apply();
+      }
     };
-    const watch = () => {
+
+    const startWatching = () => {
       renderEffect(() => {
-        const next = evaluate(scope, expr);
-        const prev = S.current;
-        S.current = next;
-        if (S.ready && !Object.is(prev, next)) { poke(prev); poke(next); }
-        S.ready = true;
+        const nextValue = evaluate(scope, expression);
+        const prevValue = selector.current;
+        selector.current = nextValue;
+        if (selector.ready && !Object.is(prevValue, nextValue)) {
+          notifyKey(prevValue);
+          notifyKey(nextValue);
+        }
+        selector.ready = true;
       });
     };
-    if (owner) owner.run(watch); else watch(); // it lives as long as the list does, not as long as the row that made it
-    return S;
+
+    // Attach to the list's scope so this watcher lives as long as the list, not a single row.
+    if (ownerScope) ownerScope.run(startWatching);
+    else startWatching();
+    return selector;
   }
-  function bindSelectorClass(el, scope, sel, ctx) {
+
+  function bindSelectorClass(element, scope, parsedSel, context) {
     const locals = scope[LOCALS_KEY];
     if (!locals) return false;
-    const raw = toRaw(locals);
-    const xLocal = hasOwn(raw, sel.x.split('.')[0]), yLocal = hasOwn(raw, sel.y.split('.')[0]);
-    if (xLocal === yLocal) return false; // exactly one side must be the row's own value
-    const watched = xLocal ? sel.y : sel.x, own = xLocal ? sel.x : sel.y;
-    const sels = ctx.rec.selectors || (ctx.rec.selectors = new Map());
-    let S = sels.get(watched);
-    if (!S) sels.set(watched, (S = makeSelector(scope, watched, ctx.owner)));
-    const st = { key: undefined, subscribed: false, apply() { setClassPart(el, 'bind', S.current === this.key ? sel.yes : sel.no); } };
-    const unsubscribe = () => {
-      if (!st.subscribed) return;
-      const sub = S.subs.get(st.key);
-      if (sub === st) S.subs.delete(st.key);
-      else if (sub instanceof Set) { sub.delete(st); if (sub.size === 1) S.subs.set(st.key, sub.values().next().value); }
-      st.subscribed = false;
+
+    const rawLocals = toRaw(locals);
+    const leftIsLocal = hasOwn(rawLocals, parsedSel.left.split('.')[0]);
+    const rightIsLocal = hasOwn(rawLocals, parsedSel.right.split('.')[0]);
+    // Optimization applies only when one side is row-local and the other is shared list state.
+    if (leftIsLocal === rightIsLocal) return false;
+
+    const watchedExpr = leftIsLocal ? parsedSel.right : parsedSel.left;
+    const rowExpr = leftIsLocal ? parsedSel.left : parsedSel.right;
+    if (!context.rec.selectors) context.rec.selectors = new Map();
+
+    let selector = context.rec.selectors.get(watchedExpr);
+    if (!selector) {
+      selector = makeSelector(scope, watchedExpr, context.owner);
+      context.rec.selectors.set(watchedExpr, selector);
+    }
+
+    const subscription = {
+      key: undefined,
+      subscribed: false,
+      apply() {
+        setClassPart(element, 'bind', selector.current === this.key ? parsedSel.yes : parsedSel.no);
+      },
     };
-    renderEffect(() => {
-      const k = evaluate(scope, own); // the row's own value: read here, so a changed key re-subscribes
-      if (!st.subscribed || !Object.is(k, st.key)) {
-        unsubscribe();
-        st.key = k;
-        const sub = S.subs.get(k);
-        if (sub === undefined) S.subs.set(k, st);
-        else if (sub instanceof Set) sub.add(st);
-        else S.subs.set(k, new Set([sub, st]));
-        st.subscribed = true;
+
+    const unsubscribe = () => {
+      if (!subscription.subscribed) return;
+      const existing = selector.subs.get(subscription.key);
+      if (existing === subscription) {
+        selector.subs.delete(subscription.key);
+      } else if (existing instanceof Set) {
+        existing.delete(subscription);
+        if (existing.size === 1) {
+          selector.subs.set(subscription.key, existing.values().next().value);
+        }
       }
-      st.apply();
+      subscription.subscribed = false;
+    };
+
+    renderEffect(() => {
+      const rowKey = evaluate(scope, rowExpr);
+      if (!subscription.subscribed || !Object.is(rowKey, subscription.key)) {
+        unsubscribe();
+        subscription.key = rowKey;
+        const existing = selector.subs.get(rowKey);
+        if (existing === undefined) {
+          selector.subs.set(rowKey, subscription);
+        } else if (existing instanceof Set) {
+          existing.add(subscription);
+        } else {
+          selector.subs.set(rowKey, new Set([existing, subscription]));
+        }
+        subscription.subscribed = true;
+      }
+      subscription.apply();
     });
+
     onScopeDispose(unsubscribe);
     return true;
   }
-  function runPlan(ops, root, scope, ctx) {
-    for (let i = 0; i < ops.length; i++) {
-      const op = ops[i], n = nodeAt(root, op.path);
-      if (op.k === 0) {
-        const plan = op.plan, tpl = op.tpl;
+
+  function runPlan(operations, root, scope, context) {
+    for (let i = 0; i < operations.length; i++) {
+      const op = operations[i];
+      const targetNode = nodeAt(root, op.path);
+
+      if (op.kind === OP_TEXT_EFFECT) {
+        const plan = op.plan;
+        const tpl = op.tpl;
         renderEffect(() => {
-          try { n.textContent = (plan.fn || (plan.fn = compileFn(plan.code, '$s,$d')))(scope, toDisplayString); }
-          catch (e) { warn(`Error in "${tpl.trim()}":`, e.message); }
+          try {
+            if (!plan.fn) plan.fn = compileFn(plan.code, '$s,$d');
+            targetNode.textContent = plan.fn(scope, toDisplayString);
+          } catch (error) {
+            warn(`Error in "${tpl.trim()}":`, error.message);
+          }
         });
-      } else if (op.k === 1) n.textContent = op.plain;
-      else if (op.k === 2) {
-        n.removeAttribute(op.name);
-        if (op.sel && bindSelectorClass(n, scope, op.sel, ctx)) continue;
-        bindAttr(n, op.arg, op.expr, scope);
-      } else { n.removeAttribute(op.name); bindEvent(n, op.ev, op.expr, scope); }
+      } else if (op.kind === OP_TEXT_PLAIN) {
+        targetNode.textContent = op.plain;
+      } else if (op.kind === OP_ATTR) {
+        targetNode.removeAttribute(op.name);
+        if (op.sel && bindSelectorClass(targetNode, scope, op.sel, context)) continue;
+        bindAttr(targetNode, op.arg, op.expr, scope);
+      } else {
+        targetNode.removeAttribute(op.name);
+        bindEvent(targetNode, op.ev, op.expr, scope);
+      }
     }
   }
 
-  const tplInfo = new WeakMap(); // template node -> { infos } once it has been mounted twice (a list row, a repeated slot)
-  // compact: a block that is one plain element needs no marker nodes around it (list rows): the element is its own start and end
-  function mountBlock(parent, before, raw, scope, inst, custom, compact) {
-    let infos = null, plan = null, rec = null;
-    const owner = activeScope; // the scope that owns this list (a row's scope is a child of it)
-    if (!custom) {
-      rec = tplInfo.get(raw);
-      if (!rec) tplInfo.set(raw, { infos: null });
-      else {
-        if (!rec.infos) rec.infos = (raw.nodeType === 11 ? childList(raw) : raw.tagName === 'TEMPLATE' ? childList(raw.content) : [raw]).map(analyzeNode);
-        infos = rec.infos;
-        if (rec.plan === undefined || rec.planInst !== inst || rec.planVersion !== compVersion) {
-          // one element with nothing special in it: a plan (see buildPlan); anything else: null, the general path
-          rec.planInst = inst;
-          rec.planVersion = compVersion;
-          const roots = raw.nodeType === 11 ? null : raw.tagName === 'TEMPLATE' ? childList(raw.content) : [raw];
-          rec.plan = roots && roots.length === 1 && roots[0].nodeType === 1 ? buildPlan(roots[0], inst) : null;
-        }
-        plan = rec.plan;
-      }
+  // Maps a template node -> cached analysis & row plan after it has been mounted at least twice.
+  const tplInfo = new WeakMap();
+
+  function getCachedTemplatePlan(rawTemplate, instance) {
+    const record = tplInfo.get(rawTemplate);
+    if (!record) {
+      tplInfo.set(rawTemplate, { infos: null });
+      return { infos: null, plan: null, rec: null };
     }
-    let start = compact ? null : text(), end = compact ? null : text();
-    const frag = document.createDocumentFragment();
-    const content = raw.nodeType === 11 ? raw.cloneNode(true) : raw.tagName === 'TEMPLATE' ? raw.content.cloneNode(true) : raw.cloneNode(true);
-    const nodes = content.nodeType === 11 ? childList(content) : [content];
-    if (start) frag.appendChild(start);
-    nodes.forEach((n) => frag.appendChild(n));
-    if (end) frag.appendChild(end);
+
+    if (!record.infos) {
+      const rootNodes = rawTemplate.nodeType === 11
+        ? childList(rawTemplate)
+        : rawTemplate.tagName === 'TEMPLATE'
+          ? childList(rawTemplate.content)
+          : [rawTemplate];
+      record.infos = rootNodes.map(analyzeNode);
+    }
+
+    if (record.plan === undefined || record.planInst !== instance || record.planVersion !== compVersion) {
+      record.planInst = instance;
+      record.planVersion = compVersion;
+      const roots = rawTemplate.nodeType === 11
+        ? null
+        : rawTemplate.tagName === 'TEMPLATE'
+          ? childList(rawTemplate.content)
+          : [rawTemplate];
+      record.plan = roots && roots.length === 1 && roots[0].nodeType === 1
+        ? buildPlan(roots[0], instance)
+        : null;
+    }
+
+    return { infos: record.infos, plan: record.plan, rec: record };
+  }
+
+  // When `compact` is true and the block is a single plain element (such as a list row),
+  // we skip creating extra start/end marker text nodes and use the element itself as its range.
+  function mountBlock(parent, before, rawTemplate, scope, instance, customMount, compact) {
+    const ownerScope = activeScope;
+    const { infos, plan, rec } = customMount
+      ? { infos: null, plan: null, rec: null }
+      : getCachedTemplatePlan(rawTemplate, instance);
+
+    let start = compact ? null : text();
+    let end = compact ? null : text();
+    const fragment = document.createDocumentFragment();
+    const cloned = rawTemplate.tagName === 'TEMPLATE'
+      ? rawTemplate.content.cloneNode(true)
+      : rawTemplate.cloneNode(true);
+    const nodes = cloned.nodeType === 11 ? childList(cloned) : [cloned];
+
+    if (start) fragment.appendChild(start);
+    nodes.forEach((node) => fragment.appendChild(node));
+    if (end) fragment.appendChild(end);
+
     const blockScope = new EffectScope();
     blockScope.run(() => {
       pauseTracking();
       const prevOwner = renderOwner;
-      renderOwner = inst || null;
-      try { custom ? custom(nodes[0]) : plan && nodes.length === 1 ? runPlan(plan, nodes[0], scope, { rec, owner }) : compileNodes(frag, nodes, scope, inst, infos); }
-      finally { resetTracking(); renderOwner = prevOwner; }
+      renderOwner = instance || null;
+      try {
+        if (customMount) {
+          customMount(nodes[0]);
+        } else if (plan && nodes.length === 1) {
+          runPlan(plan, nodes[0], scope, { rec, owner: ownerScope });
+        } else {
+          compileNodes(fragment, nodes, scope, instance, infos);
+        }
+      } finally {
+        resetTracking();
+        renderOwner = prevOwner;
+      }
     });
+
     if (compact) {
-      // still one element, in place? then it marks its own range; otherwise (k-if, a component …) the usual markers
-      if (nodes.length === 1 && nodes[0].nodeType === 1 && frag.firstChild === nodes[0] && frag.lastChild === nodes[0]) start = end = nodes[0];
-      else {
-        start = text(); end = text();
-        frag.insertBefore(start, frag.firstChild);
-        frag.appendChild(end);
+      const isSinglePlainElement = nodes.length === 1 &&
+        nodes[0].nodeType === 1 &&
+        fragment.firstChild === nodes[0] &&
+        fragment.lastChild === nodes[0];
+      if (isSinglePlainElement) {
+        start = end = nodes[0];
+      } else {
+        start = text();
+        end = text();
+        fragment.insertBefore(start, fragment.firstChild);
+        fragment.appendChild(end);
       }
     }
-    parent.insertBefore(frag, before);
+
+    parent.insertBefore(fragment, before);
     if (start.isConnected) flushPostJobs();
+
     return {
-      start, end,
-      stop() { blockScope.stop(); },
-      remove() { blockScope.stop(); removeRange(start, end); },
-      // stop now; with an animation, the nodes stay until their out-animation ends
-      leave(anim, done) {
+      start,
+      end,
+      stop() {
         blockScope.stop();
-        animateRange(start, end, anim, 'out', () => { removeRange(start, end); if (done) done(); });
       },
-      move(p, b) {
-        const stop = end.nextSibling;
-        let n = start;
-        while (n && n !== stop) { const next = n.nextSibling; p.insertBefore(n, b); n = next; }
+      remove() {
+        blockScope.stop();
+        removeRange(start, end);
+      },
+      // Stop effects immediately, but keep nodes in the DOM until their leave animation finishes.
+      leave(anim, onDone) {
+        blockScope.stop();
+        animateRange(start, end, anim, 'out', () => {
+          removeRange(start, end);
+          if (onDone) onDone();
+        });
+      },
+      move(targetParent, targetBefore) {
+        const stopAt = end.nextSibling;
+        let current = start;
+        while (current && current !== stopAt) {
+          const next = current.nextSibling;
+          targetParent.insertBefore(current, targetBefore);
+          current = next;
+        }
       },
     };
   }
@@ -2021,237 +3254,376 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   /* ---------- k-match / k-case / k-default ---------- */
   //   <div k-match="status">
   //     <b k-case="'ok'">Fine</b>
-  //     <i k-case="'wait', 'queued'">Waiting</i>      several values: one of them
+  //     <i k-case="'wait', 'queued'">Waiting</i>      several values: any of them matches
   //     <u k-default>Unknown</u>
   //   </div>
-  // The children turn into k-if / k-elif / k-else, so animations, components and templates work as they do there.
-  function caseCond(subject, raw) {
-    const list = cutAt(raw, topLevel(raw, ',')).map((v) => v.trim()).filter(Boolean);
-    return list.length > 1 ? `[${list.join(', ')}].includes(${subject})` : `(${subject}) === (${list[0] || 'undefined'})`;
+  // Rewrites children into k-if / k-elif / k-else so animations, components, and templates work identically.
+  function caseCond(subject, rawCases) {
+    const values = cutAt(rawCases, topLevel(rawCases, ',')).map((val) => val.trim()).filter(Boolean);
+    if (values.length > 1) return `[${values.join(', ')}].includes(${subject})`;
+    return `(${subject}) === (${values[0] || 'undefined'})`;
   }
-  function compileMatch(el, scope, inst) {
-    const subject = stripBrace(el.getAttribute('k-match'));
-    el.removeAttribute('k-match');
-    let started = false, fallback = null;
-    for (const child of [...el.children]) {
+
+  function compileMatch(element, scope, instance) {
+    const subject = stripBrace(element.getAttribute('k-match'));
+    element.removeAttribute('k-match');
+
+    let hasStarted = false;
+    let defaultBranch = null;
+
+    for (const child of [...element.children]) {
       if (child.hasAttribute('k-case')) {
-        const raw = stripBrace(child.getAttribute('k-case'));
+        const rawCases = stripBrace(child.getAttribute('k-case'));
         child.removeAttribute('k-case');
-        child.setAttribute(started ? 'k-elif' : 'k-if', caseCond(subject, raw));
-        started = true;
+        child.setAttribute(hasStarted ? 'k-elif' : 'k-if', caseCond(subject, rawCases));
+        hasStarted = true;
       } else if (child.hasAttribute('k-default')) {
         child.removeAttribute('k-default');
-        if (fallback) warn('k-match has more than one k-default; only the first is used.', child);
-        else fallback = child;
+        if (defaultBranch) {
+          warn('k-match has more than one k-default; only the first is used.', child);
+        } else {
+          defaultBranch = child;
+        }
       }
     }
-    if (fallback) {
-      if (fallback.nextElementSibling) warn('k-default belongs last in k-match.', fallback);
-      if (started) { fallback.setAttribute('k-else', ''); el.appendChild(fallback); } // right after the last case
-      else fallback.setAttribute('k-if', 'true');
+
+    if (defaultBranch) {
+      if (defaultBranch.nextElementSibling) warn('k-default belongs last in k-match.', defaultBranch);
+      if (hasStarted) {
+        defaultBranch.setAttribute('k-else', '');
+        element.appendChild(defaultBranch); // Ensure it sits directly after the last k-case.
+      } else {
+        defaultBranch.setAttribute('k-if', 'true');
+      }
     }
-    return compile(el, scope, inst);
+
+    return compile(element, scope, instance);
   }
 
   /* ---------- k-if / k-elif / k-else ---------- */
-  function compileIf(el, scope, inst) {
-    const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    const branches = [{ cond: stripBrace(el.getAttribute('k-if')), el }];
-    el.removeAttribute('k-if');
-    let n = el.nextSibling;
-    while (n) {
-      if ((n.nodeType === 3 && !n.textContent.trim()) || n.nodeType === 8) { n = n.nextSibling; continue; }
-      if (n.nodeType !== 1) break;
-      const next = n.nextSibling;
-      if (n.hasAttribute('k-elif')) {
-        branches.push({ cond: stripBrace(n.getAttribute('k-elif')), el: n });
-        n.removeAttribute('k-elif');
-        n.remove();
-        n = next;
-      } else if (n.hasAttribute('k-else')) {
-        branches.push({ cond: null, el: n });
-        n.removeAttribute('k-else');
-        n.remove();
-        break;
-      } else break;
-    }
-    el.remove();
-    const anim = readAnimate(el);
-    branches.forEach((b) => readAnimate(b.el));
+  function collectIfBranches(firstElement) {
+    const branches = [{ cond: stripBrace(firstElement.getAttribute('k-if')), el: firstElement }];
+    firstElement.removeAttribute('k-if');
 
-    let current = -1, block = null, first = true, gen = 0;
-    const owner = activeScope;
+    let sibling = firstElement.nextSibling;
+    while (sibling) {
+      if ((sibling.nodeType === 3 && !sibling.textContent.trim()) || sibling.nodeType === 8) {
+        sibling = sibling.nextSibling;
+        continue;
+      }
+      if (sibling.nodeType !== 1) break;
+
+      const nextSibling = sibling.nextSibling;
+      if (sibling.hasAttribute('k-elif')) {
+        branches.push({ cond: stripBrace(sibling.getAttribute('k-elif')), el: sibling });
+        sibling.removeAttribute('k-elif');
+        sibling.remove();
+        sibling = nextSibling;
+      } else if (sibling.hasAttribute('k-else')) {
+        branches.push({ cond: null, el: sibling });
+        sibling.removeAttribute('k-else');
+        sibling.remove();
+        break;
+      } else {
+        break;
+      }
+    }
+
+    firstElement.remove();
+    return branches;
+  }
+
+  function compileIf(element, scope, instance) {
+    const anchor = text();
+    element.parentNode.insertBefore(anchor, element);
+
+    const branches = collectIfBranches(element);
+    const anim = readAnimate(element);
+    branches.forEach((branch) => readAnimate(branch.el));
+
+    let currentIndex = -1;
+    let activeBlock = null;
+    let isFirstRun = true;
+    let generation = 0;
+    const ownerScope = activeScope;
+
     renderEffect(() => {
-      const idx = branches.findIndex((b) => b.cond == null || evaluate(scope, b.cond, b.el));
-      if (idx === current) return;
-      current = idx;
-      const my = ++gen, playIn = anim && (!first || anim.first);
-      first = false;
-      const enter = () => {
-        if (my !== gen || (owner && !owner.active)) return;
-        const mount = () => mountBlock(anchor.parentNode, anchor, branches[idx].el, scope, inst);
-        block = idx > -1 ? (owner ? owner.run(mount) : mount()) : null;
-        if (block && playIn) animateRange(block.start, block.end, anim, 'in');
+      const nextIndex = branches.findIndex((branch) => branch.cond == null || evaluate(scope, branch.cond, branch.el));
+      if (nextIndex === currentIndex) return;
+      currentIndex = nextIndex;
+
+      const myGeneration = ++generation;
+      const shouldAnimateIn = anim && (!isFirstRun || anim.first);
+      isFirstRun = false;
+
+      const enterBranch = () => {
+        if (myGeneration !== generation || (ownerScope && !ownerScope.active)) return;
+        const mountBranch = () => mountBlock(anchor.parentNode, anchor, branches[nextIndex].el, scope, instance);
+        activeBlock = nextIndex > -1 ? (ownerScope ? ownerScope.run(mountBranch) : mountBranch()) : null;
+        if (activeBlock && shouldAnimateIn) animateRange(activeBlock.start, activeBlock.end, anim, 'in');
       };
-      const old = block;
-      block = null;
-      if (old && anim) old.leave(anim, anim.after ? enter : null);
-      else if (old) old.remove();
-      if (!(old && anim && anim.after)) enter();
+
+      const previousBlock = activeBlock;
+      activeBlock = null;
+      if (previousBlock && anim) {
+        previousBlock.leave(anim, anim.after ? enterBranch : null);
+      } else if (previousBlock) {
+        previousBlock.remove();
+      }
+
+      if (!(previousBlock && anim && anim.after)) enterBranch();
     });
   }
 
   /* ---------- k-each (keyed with k-key) ---------- */
-  const forAliasRE = /^\s*(?:\(([^)]*)\)|([\w$]+))\s+(?:in|of)\s+([\s\S]+)$/;
-  function toEntries(src) {
-    if (src == null) return [];
-    if (isRef(src)) src = src.value;
-    if (typeof src === 'number') return Array.from({ length: src }, (_, i) => ({ value: i + 1 }));
-    if (typeof src === 'string') return [...src].map((value) => ({ value }));
-    if (isArray(src)) return src.map((value) => ({ value }));
-    if (src[Symbol.iterator]) return Array.from(src, (value) => ({ value }));
-    return Object.keys(src).map((key) => ({ value: src[key], key, isObj: true }));
+  const forAliasRE = /^\s*(?:\(([^)]*)\)|([\w$]+(?:\s*,\s*[\w$]+)*))\s+(?:in|of)\s+([\s\S]+)$/;
+
+  function toEntries(source) {
+    if (source == null) return [];
+    if (isRef(source)) source = source.value;
+    if (typeof source === 'number') return Array.from({ length: source }, (_, i) => ({ value: i + 1 }));
+    if (typeof source === 'string') return [...source].map((value) => ({ value }));
+    if (isArray(source)) return source.map((value) => ({ value }));
+    if (source[Symbol.iterator]) return Array.from(source, (value) => ({ value }));
+    return Object.keys(source).map((key) => ({ value: source[key], key, isObj: true }));
   }
-  // positions (in arr) that form a longest increasing run of the non-negative numbers; -1 entries are new blocks
-  function stayMask(arr) {
-    const n = arr.length, tails = [], prev = new Int32Array(n).fill(-1), mask = new Uint8Array(n);
-    for (let i = 0; i < n; i++) {
-      const v = arr[i];
-      if (v < 0) continue;
-      let lo = 0, hi = tails.length;
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (arr[tails[mid]] < v) lo = mid + 1; else hi = mid; }
-      if (lo > 0) prev[i] = tails[lo - 1];
-      tails[lo] = i;
+
+  // Returns a mask marking positions that form a longest increasing subsequence of old indices.
+  // Entries with -1 are newly created blocks; marked blocks can stay in place without DOM moves.
+  function stayMask(indices) {
+    const length = indices.length;
+    const tails = [];
+    const prev = new Int32Array(length).fill(-1);
+    const mask = new Uint8Array(length);
+
+    for (let i = 0; i < length; i++) {
+      const value = indices[i];
+      if (value < 0) continue;
+
+      let low = 0;
+      let high = tails.length;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (indices[tails[mid]] < value) low = mid + 1;
+        else high = mid;
+      }
+
+      if (low > 0) prev[i] = tails[low - 1];
+      tails[low] = i;
     }
-    for (let k = tails.length ? tails[tails.length - 1] : -1; k >= 0; k = prev[k]) mask[k] = 1;
+
+    let cursor = tails.length ? tails[tails.length - 1] : -1;
+    while (cursor >= 0) {
+      mask[cursor] = 1;
+      cursor = prev[cursor];
+    }
     return mask;
   }
 
-  // is the list (first..last block) all there is in its parent? Blank text around it counts as nothing in table-like parents.
+  // Checks whether the list (first..last block) is the only meaningful content inside `parent`.
+  // Whitespace-only text nodes are ignored in table/list container tags.
   const BLANK_OK = new Set(['TABLE', 'TBODY', 'THEAD', 'TFOOT', 'TR', 'UL', 'OL', 'SELECT', 'DATALIST', 'COLGROUP']);
+
   function onlyThisList(parent, first, last, anchor) {
-    const blankOk = BLANK_OK.has(parent.tagName);
-    for (let n = parent.firstChild; n !== first; n = n.nextSibling) if (!n || !blankOk || n.nodeType !== 3 || n.data.trim()) return false;
+    const allowBlankText = BLANK_OK.has(parent.tagName);
+    for (let node = parent.firstChild; node !== first; node = node.nextSibling) {
+      if (!node || !allowBlankText || node.nodeType !== 3 || node.data.trim()) return false;
+    }
     if (last.nextSibling !== anchor) return false;
-    for (let n = anchor.nextSibling; n; n = n.nextSibling) if (!blankOk || n.nodeType !== 3 || n.data.trim()) return false;
+    for (let node = anchor.nextSibling; node; node = node.nextSibling) {
+      if (!allowBlankText || node.nodeType !== 3 || node.data.trim()) return false;
+    }
     return true;
   }
 
-  const warnedLoads = new WeakSet();
-  function compileFor(el, scope, inst) {
-    const expr = stripBrace(el.getAttribute('k-each'));
-    el.removeAttribute('k-each');
-    const m = expr.match(forAliasRE);
-    if (!m) { warn(`Invalid k-each expression: "${expr}"`); return el.remove(); }
-    const aliases = (m[1] || m[2]).split(',').map((s) => s.trim()).filter(Boolean);
-    const source = m[3].trim();
-    const keyExpr = el.hasAttribute('k-key') ? stripBrace(el.getAttribute('k-key')) : null;
-    el.removeAttribute('k-key');
-
-    // an k-empty element right after it ({empty} in a {for} block) shows when the list is empty
-    let emptyTpl = null;
-    for (let n = el.nextSibling; n; n = n.nextSibling) {
-      if ((n.nodeType === 3 && !n.textContent.trim()) || n.nodeType === 8) continue;
-      if (n.nodeType === 1 && n.hasAttribute('k-empty')) {
-        n.removeAttribute('k-empty');
-        n.remove();
-        emptyTpl = n;
+  function extractEmptyTemplate(element) {
+    for (let sibling = element.nextSibling; sibling; sibling = sibling.nextSibling) {
+      if ((sibling.nodeType === 3 && !sibling.textContent.trim()) || sibling.nodeType === 8) continue;
+      if (sibling.nodeType === 1 && sibling.hasAttribute('k-empty')) {
+        sibling.removeAttribute('k-empty');
+        sibling.remove();
+        return sibling;
       }
       break;
     }
+    return null;
+  }
 
-    const anchor = text();
-    const hostTag = el.parentNode.tagName;
-    el.parentNode.insertBefore(anchor, el);
-    el.remove();
-    // rows of a table or list: blank text before and after a row means nothing, and without it a row is one element (no markers needed)
-    if (el.tagName === 'TEMPLATE' && BLANK_OK.has(hostTag)) {
-      const c = el.content;
-      while (c.firstChild && c.firstChild.nodeType === 3 && !c.firstChild.data.trim()) c.firstChild.remove();
-      while (c.lastChild && c.lastChild.nodeType === 3 && !c.lastChild.data.trim()) c.lastChild.remove();
+  function clearAllListBlocks(parent, blocks, anchor) {
+    blocks.forEach((entry) => entry.block.stop());
+    const firstNode = blocks[0].block.start;
+    const lastNode = blocks[blocks.length - 1].block.end;
+
+    if (onlyThisList(parent, firstNode, lastNode, anchor)) {
+      // List owns the entire container: clearing textContent is much faster than node-by-node removal.
+      parent.textContent = '';
+      parent.appendChild(anchor);
+      return;
     }
-    const anim = readAnimate(el);
 
-    // k-key="row.id": read it straight from the loop variables (no scope object per row on every update)
-    const keyPath = keyExpr ? exprPath(keyExpr) : null;
-    const keyDirect = keyPath && aliases.includes(keyPath.parts[0]) && !['true', 'false', 'null', 'undefined'].includes(keyPath.trimmed) ? keyPath.parts : null;
-    let blocks = [];
-    let emptyBlock = null, first = true;
-    renderEffect(() => {
-      const playIn = anim && (!first || anim.first);
-      first = false;
-      const before0 = anim ? new Map(blocks.map((b) => [b, firstEl(b.block)]).filter((x) => x[1]).map(([b, n]) => [b, n.getBoundingClientRect()])) : null;
-      const listed = evaluate(scope, source, el);
-      if (listed && listed.__kreftLoad && !warnedLoads.has(toRaw(listed))) { warnedLoads.add(toRaw(listed)); warn(`k-for="${expr}": "${source}" comes from load, so its list is ${source}.data (also ${source}.loading, ${source}.error). Write k-for="${aliases[0]} in ${source}.data".`); }
-      const entries = toEntries(listed && listed.__kreftLoad ? [] : listed);
-      if (emptyTpl) {
-        if (!entries.length && !emptyBlock) emptyBlock = mountBlock(anchor.parentNode, anchor, emptyTpl, scope, inst);
-        else if (entries.length && emptyBlock) { emptyBlock.remove(); emptyBlock = null; }
+    const range = document.createRange();
+    range.setStartBefore(firstNode);
+    range.setEndAfter(lastNode);
+    range.deleteContents();
+  }
+
+  const warnedLoads = new WeakSet();
+
+  function compileFor(element, scope, instance) {
+    const expression = stripBrace(element.getAttribute('k-each'));
+    element.removeAttribute('k-each');
+
+    const match = expression.match(forAliasRE);
+    if (!match) {
+      warn(`Invalid k-each expression: "${expression}"`);
+      return element.remove();
+    }
+
+    const aliases = (match[1] || match[2]).split(',').map((s) => s.trim()).filter(Boolean);
+    const sourceExpr = applyPipes(match[3].trim());
+    const keyExpr = element.hasAttribute('k-key') ? stripBrace(element.getAttribute('k-key')) : null;
+    element.removeAttribute('k-key');
+
+    const emptyTemplate = extractEmptyTemplate(element);
+    const anchor = text();
+    const hostTag = element.parentNode.tagName;
+    element.parentNode.insertBefore(anchor, element);
+    element.remove();
+
+    // Trim surrounding whitespace inside <template> for table/list rows so each row can stay a single element.
+    if (element.tagName === 'TEMPLATE' && BLANK_OK.has(hostTag)) {
+      const content = element.content;
+      while (content.firstChild && content.firstChild.nodeType === 3 && !content.firstChild.data.trim()) {
+        content.firstChild.remove();
       }
-      const parent = anchor.parentNode;
-      const old = new Map();
-      blocks.forEach((b, i) => { b.at = i; old.set(b.key, b); });
-      const next = [];
-      const seen = new Set();
+      while (content.lastChild && content.lastChild.nodeType === 3 && !content.lastChild.data.trim()) {
+        content.lastChild.remove();
+      }
+    }
 
-      entries.forEach((en, i) => {
-        const locals = { [aliases[0]]: en.value };
-        if (aliases[1]) locals[aliases[1]] = en.isObj ? en.key : i;
-        if (aliases[2]) locals[aliases[2]] = i;
-        let key = keyDirect ? walkPath(locals, keyDirect) : keyExpr ? evaluate(createChildScope(scope, locals), keyExpr, el) : i;
-        if (seen.has(key)) { warn(`Duplicate k-key values in k-each: ${String(key)}`); key = { dup: i }; }
-        seen.add(key);
-        let b = old.get(key);
-        if (b) { old.delete(key); Object.assign(b.locals, locals); } // reuse block, update its locals
-        else b = { key, locals: reactive(locals), block: null };
-        next.push(b);
+    const anim = readAnimate(element);
+    // Fast key lookup for `k-key="row.id"` directly from loop locals without creating a proxy per row.
+    const keyPath = keyExpr ? exprPath(keyExpr) : null;
+    const isLiteralKeyword = keyPath && ['true', 'false', 'null', 'undefined'].includes(keyPath.trimmed);
+    const keyDirect = keyPath && aliases.includes(keyPath.parts[0]) && !isLiteralKeyword ? keyPath.parts : null;
+
+    let currentBlocks = [];
+    let emptyBlock = null;
+    let isFirstRun = true;
+
+    renderEffect(() => {
+      const shouldAnimateIn = anim && (!isFirstRun || anim.first);
+      isFirstRun = false;
+
+      const beforeRects = anim
+        ? new Map(
+            currentBlocks
+              .map((entry) => [entry, firstEl(entry.block)])
+              .filter((pair) => pair[1])
+              .map(([entry, node]) => [entry, node.getBoundingClientRect()])
+          )
+        : null;
+
+      const listValue = evaluate(scope, sourceExpr, element);
+      if (listValue && listValue.__kreftLoad && !warnedLoads.has(toRaw(listValue))) {
+        warnedLoads.add(toRaw(listValue));
+        warn(`k-for="${expression}": "${sourceExpr}" comes from load, so its list is ${sourceExpr}.data (also ${sourceExpr}.loading, ${sourceExpr}.error). Write k-for="${aliases[0]} in ${sourceExpr}.data".`);
+      }
+
+      const entries = toEntries(listValue && listValue.__kreftLoad ? [] : listValue);
+      if (emptyTemplate) {
+        if (!entries.length && !emptyBlock) {
+          emptyBlock = mountBlock(anchor.parentNode, anchor, emptyTemplate, scope, instance);
+        } else if (entries.length && emptyBlock) {
+          emptyBlock.remove();
+          emptyBlock = null;
+        }
+      }
+
+      const parent = anchor.parentNode;
+      const oldByKey = new Map();
+      currentBlocks.forEach((entry, index) => {
+        entry.at = index;
+        oldByKey.set(entry.key, entry);
       });
 
-      if (!anim && old.size > 16 && old.size === blocks.length && !emptyBlock) {
-        // every block goes: stop their effects, then take all their nodes out in one DOM operation
-        old.forEach((b) => b.block.stop());
-        const first = blocks[0].block.start, last = blocks[blocks.length - 1].block.end;
-        if (onlyThisList(parent, first, last, anchor)) {
-          parent.textContent = ''; // the list is everything in its parent: clearing it is much cheaper than removing node by node
-          parent.appendChild(anchor);
-        } else {
-          const r = document.createRange();
-          r.setStartBefore(first);
-          r.setEndAfter(last);
-          r.deleteContents();
+      const nextBlocks = [];
+      const seenKeys = new Set();
+
+      entries.forEach((item, index) => {
+        const locals = { [aliases[0]]: item.value };
+        if (aliases[1]) locals[aliases[1]] = item.isObj ? item.key : index;
+        if (aliases[2]) locals[aliases[2]] = index;
+
+        let key = keyDirect
+          ? walkPath(locals, keyDirect)
+          : keyExpr
+            ? evaluate(createChildScope(scope, locals), keyExpr, element)
+            : index;
+
+        if (seenKeys.has(key)) {
+          warn(`Duplicate k-key values in k-each: ${String(key)}`);
+          key = { dup: index };
         }
-      } else old.forEach((b) => (anim ? b.block.leave(anim) : b.block.remove()));
-      // place blocks from the end; only move the ones that are out of order
-      const stay = anim ? null : stayMask(next.map((b) => (b.block ? b.at : -1)));
-      let before = anchor;
-      // a run of new blocks is built in one fragment and inserted once (one DOM insertion instead of one per row)
-      let batch = null, batchAt = null;
+        seenKeys.add(key);
+
+        let entry = oldByKey.get(key);
+        if (entry) {
+          oldByKey.delete(key);
+          Object.assign(entry.locals, locals); // Reuse existing block and update its loop variables.
+        } else {
+          entry = { key, locals: reactive(locals), block: null };
+        }
+        nextBlocks.push(entry);
+      });
+
+      if (!anim && oldByKey.size > 16 && oldByKey.size === currentBlocks.length && !emptyBlock) {
+        clearAllListBlocks(parent, currentBlocks, anchor);
+      } else {
+        oldByKey.forEach((entry) => {
+          if (anim) entry.block.leave(anim);
+          else entry.block.remove();
+        });
+      }
+
+      // Place blocks from back to front, moving only blocks that are out of order.
+      const keepInPlace = anim ? null : stayMask(nextBlocks.map((entry) => (entry.block ? entry.at : -1)));
+      let insertBeforeNode = anchor;
+      // Batch contiguous newly-created rows into one DocumentFragment for a single DOM insertion.
+      let batchFragment = null;
+      let batchAnchor = null;
+
       const flushBatch = () => {
-        if (!batch) return;
-        parent.insertBefore(batch, batchAt);
-        batch = null;
+        if (!batchFragment) return;
+        parent.insertBefore(batchFragment, batchAnchor);
+        batchFragment = null;
         flushPostJobs();
       };
-      for (let i = next.length - 1; i >= 0; i--) {
-        const b = next[i];
-        if (!b.block) {
+
+      for (let i = nextBlocks.length - 1; i >= 0; i--) {
+        const entry = nextBlocks[i];
+        if (!entry.block) {
           if (anim) {
-            b.block = mountBlock(parent, before, el, createChildScope(scope, b.locals), inst);
-            if (playIn) animateRange(b.block.start, b.block.end, anim, 'in');
+            entry.block = mountBlock(parent, insertBeforeNode, element, createChildScope(scope, entry.locals), instance);
+            if (shouldAnimateIn) animateRange(entry.block.start, entry.block.end, anim, 'in');
           } else {
-            if (!batch) { batch = document.createDocumentFragment(); batchAt = before; }
-            b.block = mountBlock(batch, batch.firstChild, el, createChildScope(scope, b.locals), inst, undefined, true);
+            if (!batchFragment) {
+              batchFragment = document.createDocumentFragment();
+              batchAnchor = insertBeforeNode;
+            }
+            entry.block = mountBlock(batchFragment, batchFragment.firstChild, element, createChildScope(scope, entry.locals), instance, undefined, true);
           }
         } else {
           flushBatch();
-          if (stay ? !stay[i] : b.block.end.nextSibling !== before) b.block.move(parent, before);
+          const needsMove = keepInPlace ? !keepInPlace[i] : entry.block.end.nextSibling !== insertBeforeNode;
+          if (needsMove) entry.block.move(parent, insertBeforeNode);
         }
-        before = b.block.start;
+        insertBeforeNode = entry.block.start;
       }
+
       flushBatch();
-      blocks = next;
-      if (before0 && before0.size) playMoves(before0, anim);
+      currentBlocks = nextBlocks;
+      if (beforeRects && beforeRects.size) playMoves(beforeRects, anim);
     });
   }
 
@@ -2260,277 +3632,557 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     pattern = (pattern || '').trim();
     if (!pattern) return null;
     const locals = {};
+
     if (pattern[0] === '{') {
-      pattern.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean).forEach((part) => {
-        const [lhs, dflt] = part.split('=').map((s) => s.trim());
-        const [from, to] = lhs.split(':').map((s) => s.trim());
-        Object.defineProperty(locals, to || from, {
+      const bindings = pattern.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean);
+      for (const binding of bindings) {
+        const [lhs, defaultExpr] = binding.split('=').map((s) => s.trim());
+        const [fromKey, localName] = lhs.split(':').map((s) => s.trim());
+        Object.defineProperty(locals, localName || fromKey, {
           enumerable: true,
-          get: () => {
-            const v = props[from];
-            return v === undefined && dflt !== undefined ? compileFn(`return (${dflt})`, '')() : v;
+          get() {
+            const value = props[fromKey];
+            if (value === undefined && defaultExpr !== undefined) {
+              return compileFn(`return (${defaultExpr})`, '')();
+            }
+            return value;
           },
         });
+      }
+    } else {
+      Object.defineProperty(locals, pattern, {
+        enumerable: true,
+        get: () => props,
       });
-    } else Object.defineProperty(locals, pattern, { enumerable: true, get: () => props });
+    }
+
     return locals;
   }
-  function compileSlot(el, scope, inst) {
-    const name = el.getAttribute('name') || 'default';
-    const slot = inst && inst.slots[normKey(name)];
-    const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    el.remove();
 
-    if (!slot) { // fallback content
-      const frag = document.createDocumentFragment();
-      [...el.childNodes].forEach((n) => frag.appendChild(n));
-      mountBlock(anchor.parentNode, anchor, frag, scope, inst);
+  function compileSlot(element, scope, instance) {
+    const slotName = element.getAttribute('name') || 'default';
+    const slot = instance && instance.slots[normKey(slotName)];
+    const anchor = text();
+    element.parentNode.insertBefore(anchor, element);
+    element.remove();
+
+    if (!slot) {
+      // No slot content supplied by parent: render the fallback children inside <slot>.
+      const fallback = document.createDocumentFragment();
+      [...element.childNodes].forEach((child) => fallback.appendChild(child));
+      mountBlock(anchor.parentNode, anchor, fallback, scope, instance);
       return;
     }
+
     const slotProps = reactive({});
-    for (const { name: an, value } of [...el.attributes]) {
-      if (an === 'name') continue;
-      if (an[0] === ':' || an.startsWith('k-bind:')) {
-        const k = camelize(an[0] === ':' ? an.slice(1) : an.slice(7));
-        renderEffect(() => { slotProps[k] = evaluate(scope, value, el); });
-      } else if (an === 'k-bind') {
-        renderEffect(() => Object.assign(slotProps, evaluate(scope, value, el) || {}));
+    for (const { name: attrName, value } of [...element.attributes]) {
+      if (attrName === 'name') continue;
+      if (attrName[0] === ':' || attrName.startsWith('k-bind:')) {
+        const propKey = camelize(attrName[0] === ':' ? attrName.slice(1) : attrName.slice(7));
+        renderEffect(() => { slotProps[propKey] = evaluate(scope, value, element); });
+      } else if (attrName === 'k-bind') {
+        renderEffect(() => Object.assign(slotProps, evaluate(scope, value, element) || {}));
       } else if (value.includes('{') && exprOf(value) != null) {
         const expr = exprOf(value);
-        renderEffect(() => { slotProps[camelize(an)] = evaluate(scope, expr, el); });
-      } else slotProps[camelize(an)] = value;
+        renderEffect(() => { slotProps[camelize(attrName)] = evaluate(scope, expr, element); });
+      } else {
+        slotProps[camelize(attrName)] = value;
+      }
     }
+
     const locals = buildSlotLocals(slot.pattern, ciProxy(slotProps));
     const slotScope = locals ? createChildScope(slot.scope, locals) : slot.scope;
-    // compiled in the parent's scope; but what the component with the <slot> shares (`shared` / `share`, a layout's
-    // settings) reaches the components in it, as in Vue: a stand-in for the parent that only looks shared values up here.
-    // Its provides already include the parent's (this component is inside it), so nothing that worked before changes.
-    const owner = slot.inst && inst && inst !== slot.inst
-      ? Object.create(slot.inst, { provides: { value: inst.provides, writable: true, enumerable: true } })
+    // Compiled in the parent's scope, while inheriting `provides` from the component owning the <slot>
+    // so values shared by a layout reach slotted children.
+    const owner = slot.inst && instance && instance !== slot.inst
+      ? Object.create(slot.inst, { provides: { value: instance.provides, writable: true, enumerable: true } })
       : slot.inst;
     mountBlock(anchor.parentNode, anchor, slot.tpl, slotScope, owner);
   }
 
   /* ---------- k-animate="fade": CSS classes while things come and go ----------
-   *   coming in:  fade-in-from → fade-in-to   (fade-in stays on the whole time)
-   *   going out:  fade-out-from → fade-out-to (fade-out stays on the whole time)
-   *   a list item that moves gets fade-move.  Ready-made: fade, slide, scale, pop.
+   *   coming in:  fade-in-from -> fade-in-to   (fade-in stays on the whole time)
+   *   going out:  fade-out-from -> fade-out-to (fade-out stays on the whole time)
+   *   a list item that moves gets <name>-move.
+   *   All-platform presets (Web, Mobile, Tablet/Foldable, Desktop, TV):
+   *   fade, slide, slide-up, slide-down, slide-left, slide-right, scale, pop, zoom, spring, flip, blur, sheet, pulse, shake.
    * --------------------------------------------------------------------------- */
   const PRESET_CSS = [
     '.fade-in,.fade-out{transition:opacity .25s ease}',
     '.fade-in-from,.fade-out-to{opacity:0}',
-    '.slide-in,.slide-out{transition:opacity .25s ease,transform .25s ease}',
-    '.slide-in-from,.slide-out-to{opacity:0;transform:translateY(14px)}',
+    '.slide-in,.slide-out,.slide-up-in,.slide-up-out{transition:opacity .25s cubic-bezier(.22,1,.36,1),transform .25s cubic-bezier(.22,1,.36,1)}',
+    '.slide-in-from,.slide-out-to,.slide-up-in-from,.slide-up-out-to{opacity:0;transform:translateY(14px)}',
+    '.slide-down-in,.slide-down-out{transition:opacity .25s cubic-bezier(.22,1,.36,1),transform .25s cubic-bezier(.22,1,.36,1)}',
+    '.slide-down-in-from,.slide-down-out-to{opacity:0;transform:translateY(-14px)}',
+    '.slide-left-in,.slide-left-out{transition:opacity .26s cubic-bezier(.22,1,.36,1),transform .26s cubic-bezier(.22,1,.36,1)}',
+    '.slide-left-in-from,.slide-left-out-to{opacity:0;transform:translateX(24px)}',
+    '.slide-right-in,.slide-right-out{transition:opacity .26s cubic-bezier(.22,1,.36,1),transform .26s cubic-bezier(.22,1,.36,1)}',
+    '.slide-right-in-from,.slide-right-out-to{opacity:0;transform:translateX(-24px)}',
     '.scale-in,.scale-out{transition:opacity .2s ease,transform .2s ease}',
     '.scale-in-from,.scale-out-to{opacity:0;transform:scale(.9)}',
+    '.zoom-in,.zoom-out{transition:opacity .24s cubic-bezier(.22,1,.36,1),transform .24s cubic-bezier(.22,1,.36,1)}',
+    '.zoom-in-from,.zoom-out-to{opacity:0;transform:scale(.82)}',
     '.pop-in{animation:kreft-pop .35s cubic-bezier(.3,1.6,.6,1)}',
     '.pop-out{transition:opacity .15s ease,transform .15s ease}.pop-out-to{opacity:0;transform:scale(.8)}',
     '@keyframes kreft-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}',
-    '.fade-move,.slide-move,.scale-move,.pop-move{transition:transform .3s ease}',
+    '.spring-in{animation:kreft-spring .42s cubic-bezier(.22,1.35,.36,1)}',
+    '.spring-out{transition:opacity .18s ease,transform .18s ease}.spring-out-to{opacity:0;transform:translateY(10px) scale(.94)}',
+    '@keyframes kreft-spring{0%{opacity:0;transform:translateY(18px) scale(.92)}65%{opacity:1;transform:translateY(-3px) scale(1.02)}100%{opacity:1;transform:none}}',
+    '.flip-in,.flip-out{transition:opacity .28s ease,transform .28s cubic-bezier(.22,1,.36,1);transform-origin:center}',
+    '.flip-in-from,.flip-out-to{opacity:0;transform:perspective(640px) rotateX(-18deg) scale(.96)}',
+    '.blur-in,.blur-out{transition:opacity .26s ease,filter .26s ease,transform .26s ease}',
+    '.blur-in-from,.blur-out-to{opacity:0;filter:blur(8px);transform:scale(.98)}',
+    '.sheet-in,.sheet-out{transition:opacity .28s cubic-bezier(.22,1,.36,1),transform .28s cubic-bezier(.22,1,.36,1)}',
+    '.sheet-in-from,.sheet-out-to{opacity:0;transform:translateY(100%)}',
+    '.pulse-in{animation:kreft-pulse .4s ease}.pulse-out{transition:opacity .15s ease}.pulse-out-to{opacity:0}',
+    '@keyframes kreft-pulse{0%{transform:scale(1)}50%{transform:scale(1.06)}100%{transform:scale(1)}}',
+    '.shake-in{animation:kreft-shake .36s ease}.shake-out{transition:opacity .15s ease}.shake-out-to{opacity:0}',
+    '@keyframes kreft-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}',
+    '.fade-move,.slide-move,.slide-up-move,.slide-down-move,.slide-left-move,.slide-right-move,.scale-move,.zoom-move,.pop-move,.spring-move,.flip-move,.blur-move,.sheet-move{transition:transform .3s cubic-bezier(.22,1,.36,1)}',
+    '@media (prefers-reduced-motion:reduce){.fade-in,.fade-out,.slide-in,.slide-out,.slide-up-in,.slide-up-out,.slide-down-in,.slide-down-out,.slide-left-in,.slide-left-out,.slide-right-in,.slide-right-out,.scale-in,.scale-out,.zoom-in,.zoom-out,.pop-in,.pop-out,.spring-in,.spring-out,.flip-in,.flip-out,.blur-in,.blur-out,.sheet-in,.sheet-out,.pulse-in,.shake-in{animation-duration:1ms!important;transition-duration:1ms!important}}',
   ].join('\n');
+
+  const KEYFRAME_PRESETS = {
+    fade: [{ opacity: 0 }, { opacity: 1 }],
+    slide: [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
+    'slide-up': [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }],
+    'slide-down': [{ opacity: 0, transform: 'translateY(-18px)' }, { opacity: 1, transform: 'none' }],
+    'slide-left': [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }],
+    'slide-right': [{ opacity: 0, transform: 'translateX(-24px)' }, { opacity: 1, transform: 'none' }],
+    scale: [{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'none' }],
+    zoom: [{ opacity: 0, transform: 'scale(.82)' }, { opacity: 1, transform: 'none' }],
+    pop: [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.04)', offset: 0.7 }, { opacity: 1, transform: 'none' }],
+    spring: [{ opacity: 0, transform: 'translateY(18px) scale(.92)' }, { opacity: 1, transform: 'translateY(-3px) scale(1.02)', offset: 0.65 }, { opacity: 1, transform: 'none' }],
+    flip: [{ opacity: 0, transform: 'perspective(640px) rotateX(-18deg) scale(.96)' }, { opacity: 1, transform: 'none' }],
+    blur: [{ opacity: 0, filter: 'blur(8px)', transform: 'scale(.98)' }, { opacity: 1, filter: 'blur(0)', transform: 'none' }],
+    sheet: [{ opacity: 0, transform: 'translateY(100%)' }, { opacity: 1, transform: 'none' }],
+    pulse: [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.5 }, { transform: 'scale(1)' }],
+    shake: [{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)', offset: 0.2 }, { transform: 'translateX(6px)', offset: 0.4 }, { transform: 'translateX(-6px)', offset: 0.6 }, { transform: 'translateX(6px)', offset: 0.8 }, { transform: 'translateX(0)' }],
+  };
+
+  let animEnabled = true;
+
+  function isReducedMotion() {
+    if (!animEnabled) return true;
+    try {
+      return Boolean(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (_) {
+      return false;
+    }
+  }
+
   let presetsAdded = false;
+
   function addPresets() {
     if (presetsAdded || typeof document === 'undefined') return;
     presetsAdded = true;
-    if (document.querySelector('[data-kreft-presets]')) return; // `kreft build` put them in app.css
-    const st = document.createElement('style');
-    st.setAttribute('data-kreft-presets', '');
-    st.textContent = PRESET_CSS;
-    document.head.insertBefore(st, document.head.firstChild); // first, so your own CSS wins
+    if (document.querySelector('[data-kreft-presets]')) return; // Already inlined by `kreft build`.
+    const styleEl = document.createElement('style');
+    styleEl.setAttribute('data-kreft-presets', '');
+    styleEl.textContent = PRESET_CSS;
+    // Insert first so user styles can override preset rules easily.
+    document.head.insertBefore(styleEl, document.head.firstChild);
   }
-  function readAnimate(el) {
-    if (!el.hasAttributes()) return null;
-    const at = el.attributes;
-    for (let i = 0; i < at.length; i++) {
-      const { name, value } = at[i];
-      if (name.charCodeAt(0) !== 107 || (name !== 'k-animate' && !name.startsWith('k-animate.'))) continue;
-      el.removeAttribute(name); // we return right after, so the live list can change
+
+  function readAnimate(element) {
+    if (!element.hasAttributes()) return null;
+    const attrs = element.attributes;
+    for (let i = 0; i < attrs.length; i++) {
+      const { name, value } = attrs[i];
+      if (name.charCodeAt(0) !== CHAR_K || (name !== 'k-animate' && !name.startsWith('k-animate.'))) continue;
+      element.removeAttribute(name); // Safe to mutate live NamedNodeMap because we return immediately.
       const mods = name.split('.').slice(1);
       addPresets();
-      return { name: (stripBrace(value) || '').trim() || 'fade', first: mods.includes('first'), after: mods.includes('after') };
+      return {
+        name: (stripBrace(value) || '').trim() || 'fade',
+        first: mods.includes('first'),
+        after: mods.includes('after'),
+      };
     }
     return null;
   }
-  // a frame, or 100 ms when the page gets no frames (a background tab, a frozen webview): an animation that waits for
-  // frames must not hold the next page for ever (k-animate.after on <kreft-view> mounts the new page after it)
-  const raf = (fn) => {
+
+  // Wait one animation frame, with a 100ms fallback for background tabs or frozen webviews
+  // so `k-animate.after` never blocks mounting the next route forever.
+  function raf(fn) {
     if (typeof requestAnimationFrame !== 'function') return setTimeout(fn, 16);
     let ran = false;
-    const once = () => { if (!ran) { ran = true; fn(); } };
-    requestAnimationFrame(once);
-    setTimeout(once, 100);
-  };
-  // the longest transition or animation on an element, in ms
-  function animTime(el) {
-    if (typeof getComputedStyle !== 'function') return 0;
-    const cs = getComputedStyle(el);
-    const list = (v) => String(v || '0s').split(',').map((x) => (parseFloat(x) || 0) * (/ms\s*$/.test(x) ? 1 : 1000));
-    const longest = (d, l) => { const D = list(d), L = list(l); return Math.max(0, ...D.map((x, i) => x + (L[i % L.length] || 0))); };
-    return Math.max(longest(cs.transitionDuration, cs.transitionDelay), longest(cs.animationDuration, cs.animationDelay));
-  }
-  function animate(el, name, dir, done) {
-    if (el._kreftAnim) el._kreftAnim(); // stop what was playing
-    const c = (x) => `${name}-${dir}${x}`;
-    const cl = el.classList;
-    let over = false, timer = null;
-    const finish = (cancelled) => {
-      if (over) return;
-      over = true;
-      clearTimeout(timer);
-      cl.remove(c(''), c('-from'), c('-to'));
-      el._kreftAnim = null;
-      el.dispatchEvent(new CustomEvent(`animate-${dir}-end`, { bubbles: false }));
-      if (!cancelled && done) done();
+    const runOnce = () => {
+      if (ran) return;
+      ran = true;
+      fn();
     };
-    el._kreftAnim = () => finish(true);
-    cl.add(c(''), c('-from'));
-    el.dispatchEvent(new CustomEvent(`animate-${dir}`, { bubbles: false }));
+    requestAnimationFrame(runOnce);
+    setTimeout(runOnce, 100);
+  }
+
+  // Returns the longest CSS transition or animation duration (plus delay) on `element`, in ms.
+  function animTime(element) {
+    if (typeof getComputedStyle !== 'function') return 0;
+    const style = getComputedStyle(element);
+    const parseMsList = (value) => String(value || '0s')
+      .split(',')
+      .map((part) => (parseFloat(part) || 0) * (/ms\s*$/.test(part) ? 1 : 1000));
+    const maxTotal = (durations, delays) => {
+      const durationList = parseMsList(durations);
+      const delayList = parseMsList(delays);
+      return Math.max(0, ...durationList.map((dur, index) => dur + (delayList[index % delayList.length] || 0)));
+    };
+    return Math.max(
+      maxTotal(style.transitionDuration, style.transitionDelay),
+      maxTotal(style.animationDuration, style.animationDelay)
+    );
+  }
+
+  function animate(element, name, direction, onDone) {
+    if (element._kreftAnim) element._kreftAnim(); // Cancel any animation already running.
+    const className = (suffix) => `${name}-${direction}${suffix}`;
+    const classList = element.classList;
+    if (isReducedMotion()) {
+      element.dispatchEvent(new CustomEvent(`animate-${direction}`, { bubbles: false }));
+      element.dispatchEvent(new CustomEvent(`animate-${direction}-end`, { bubbles: false }));
+      if (onDone) onDone();
+      return;
+    }
+    let finished = false;
+    let timer = null;
+
+    const finish = (cancelled) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      classList.remove(className(''), className('-from'), className('-to'));
+      element._kreftAnim = null;
+      element.dispatchEvent(new CustomEvent(`animate-${direction}-end`, { bubbles: false }));
+      if (!cancelled && onDone) onDone();
+    };
+
+    element._kreftAnim = () => finish(true);
+    classList.add(className(''), className('-from'));
+    element.dispatchEvent(new CustomEvent(`animate-${direction}`, { bubbles: false }));
+
     raf(() => raf(() => {
-      if (over) return;
-      cl.remove(c('-from'));
-      cl.add(c('-to'));
-      const ms = animTime(el);
-      if (!ms) return finish();
-      timer = setTimeout(() => finish(), ms + 30);
+      if (finished) return;
+      classList.remove(className('-from'));
+      classList.add(className('-to'));
+      const durationMs = animTime(element);
+      if (!durationMs) return finish(false);
+      timer = setTimeout(() => finish(false), durationMs + 30);
     }));
   }
+
   function rangeEls(start, end) {
-    const out = [];
-    for (let n = start; n && n !== end; n = n.nextSibling) if (n.nodeType === 1) out.push(n);
-    return out;
+    const elements = [];
+    for (let node = start; node && node !== end; node = node.nextSibling) {
+      if (node.nodeType === 1) elements.push(node);
+    }
+    return elements;
   }
+
   const firstEl = (block) => block && rangeEls(block.start, block.end)[0];
-  // animate every element of a block; `done` runs when the last one ends
-  function animateRange(start, end, anim, dir, done) {
-    const els = anim ? rangeEls(start, end) : [];
-    if (!els.length) return done && done();
-    let left = els.length;
-    const one = () => { if (--left === 0 && done) done(); };
-    els.forEach((n) => (dir === 'in' ? queuePostJob(() => animate(n, anim.name, 'in', one), n) : animate(n, anim.name, 'out', one)));
+
+  // Animate every element in a block; `onDone` runs once the last element finishes.
+  function animateRange(start, end, anim, direction, onDone) {
+    const elements = anim ? rangeEls(start, end) : [];
+    if (!elements.length) return onDone && onDone();
+
+    let remaining = elements.length;
+    const onEachDone = () => {
+      if (--remaining === 0 && onDone) onDone();
+    };
+    for (const element of elements) {
+      if (direction === 'in') {
+        queuePostJob(() => animate(element, anim.name, 'in', onEachDone), element);
+      } else {
+        animate(element, anim.name, 'out', onEachDone);
+      }
+    }
   }
-  // list items that changed place slide from their old spot (name-move class)
-  function playMoves(before, anim) {
-    before.forEach((old, b) => {
-      const n = firstEl(b.block);
-      if (!n || !n.isConnected || !n.getBoundingClientRect) return;
-      const now = n.getBoundingClientRect();
-      const dx = old.left - now.left, dy = old.top - now.top;
+
+  /* ---------- Programmatic all-platform animation API: Kreftjs.animate ----------
+   * Works identically on Web, Mobile (iOS/Android), Tablets/Foldables, Desktop (Tauri/Electron), and TV.
+   * --------------------------------------------------------------------------- */
+  function resolveTargets(target) {
+    if (!target) return [];
+    if (typeof target === 'string' && typeof document !== 'undefined') return Array.from(document.querySelectorAll(target));
+    if (typeof target.length === 'number' && !target.nodeType) return Array.from(target).filter(Boolean);
+    return target.nodeType === 1 ? [target] : [];
+  }
+
+  function runAnimation(target, presetOrKeyframes = 'fade', opts = {}) {
+    const els = resolveTargets(target);
+    if (!els.length) return Promise.resolve();
+    const force = Boolean(opts && opts.force);
+    if (!force && isReducedMotion()) return Promise.resolve();
+    const name = typeof presetOrKeyframes === 'string' ? presetOrKeyframes : '';
+    const frames = Array.isArray(presetOrKeyframes) ? presetOrKeyframes : (KEYFRAME_PRESETS[name] || KEYFRAME_PRESETS.fade);
+    const direction = opts.direction || 'normal';
+    const timing = {
+      duration: typeof opts.duration === 'number' ? opts.duration : 280,
+      delay: typeof opts.delay === 'number' ? opts.delay : 0,
+      easing: opts.easing || 'cubic-bezier(.22, 1, .36, 1)',
+      direction,
+      fill: opts.fill || 'both',
+      iterations: opts.iterations || 1,
+    };
+    return Promise.all(els.map((el) => new Promise((resolve) => {
+      if (typeof el.animate === 'function') {
+        try {
+          const anim = el.animate(frames, timing);
+          if (anim && anim.finished && typeof anim.finished.then === 'function') {
+            anim.finished.then(() => resolve(), () => resolve());
+            return;
+          }
+          if (anim) { anim.onfinish = () => resolve(); anim.oncancel = () => resolve(); return; }
+        } catch (_) { /* fall back to CSS class animation */ }
+      }
+      addPresets();
+      animate(el, name || 'fade', direction === 'reverse' ? 'out' : 'in', resolve);
+    }))).then(() => undefined);
+  }
+
+  function staggerAnimation(target, presetOrKeyframes = 'slide-up', opts = {}) {
+    const els = resolveTargets(target);
+    if (!els.length) return Promise.resolve();
+    const step = typeof opts.stagger === 'number' ? opts.stagger : 45;
+    const baseDelay = typeof opts.delay === 'number' ? opts.delay : 0;
+    return Promise.all(els.map((el, index) => runAnimation(el, presetOrKeyframes, { ...opts, delay: baseDelay + index * step }))).then(() => undefined);
+  }
+
+  function springAnimation(from, to, onUpdate, opts = {}) {
+    const stiffness = typeof opts.stiffness === 'number' ? opts.stiffness : 220;
+    const damping = typeof opts.damping === 'number' ? opts.damping : 22;
+    const mass = typeof opts.mass === 'number' ? opts.mass : 1;
+    const precision = typeof opts.precision === 'number' ? opts.precision : 0.005;
+    let stopped = false;
+    let value = Number(from) || 0;
+    const target = Number(to) || 0;
+    let velocity = Number(opts.velocity) || 0;
+
+    if (!opts.force && isReducedMotion()) {
+      if (onUpdate) onUpdate(target);
+      return { stop() {}, promise: Promise.resolve(target) };
+    }
+
+    const promise = new Promise((resolve) => {
+      const step = () => {
+        if (stopped) return resolve(value);
+        const dt = 1 / 60;
+        const accel = (-stiffness * (value - target) - damping * velocity) / mass;
+        velocity += accel * dt;
+        value += velocity * dt;
+        const done = Math.abs(value - target) <= precision && Math.abs(velocity) <= precision;
+        if (done) {
+          value = target;
+          if (onUpdate) onUpdate(target);
+          return resolve(target);
+        }
+        if (onUpdate) onUpdate(value);
+        raf(step);
+      };
+      raf(step);
+    });
+    return { stop() { stopped = true; }, promise };
+  }
+
+  function registerAnimation(name, def) {
+    if (!name || typeof name !== 'string') return;
+    if (Array.isArray(def)) {
+      KEYFRAME_PRESETS[name] = def;
+      return;
+    }
+    if (typeof def === 'string' && typeof document !== 'undefined') {
+      const styleEl = document.createElement('style');
+      styleEl.setAttribute('data-kreft-anim', name);
+      styleEl.textContent = def;
+      document.head.appendChild(styleEl);
+    }
+  }
+
+  const animateApi = {
+    run: runAnimation,
+    stagger: staggerAnimation,
+    spring: springAnimation,
+    register: registerAnimation,
+    get presets() { return Object.keys(KEYFRAME_PRESETS); },
+    reducedMotion: isReducedMotion,
+    setEnabled(enabled) { animEnabled = Boolean(enabled); },
+  };
+
+  // FLIP animation: list items that changed position slide smoothly from their previous spot.
+  function playMoves(beforeRects, anim) {
+    beforeRects.forEach((oldRect, entry) => {
+      const element = firstEl(entry.block);
+      if (!element || !element.isConnected || !element.getBoundingClientRect) return;
+
+      const currentRect = element.getBoundingClientRect();
+      const dx = oldRect.left - currentRect.left;
+      const dy = oldRect.top - currentRect.top;
       if (!dx && !dy) return;
-      const cls = anim.name + '-move';
-      n.classList.remove(cls);
-      n.style.transitionDuration = '0s';
-      n.style.transform = `translate(${dx}px, ${dy}px)`;
-      void n.offsetHeight; // apply the jump back first
-      n.classList.add(cls);
-      n.style.transitionDuration = '';
-      n.style.transform = '';
-      clearTimeout(n._kreftMove);
-      n._kreftMove = setTimeout(() => n.classList.remove(cls), animTime(n) + 30);
+
+      const moveClass = anim.name + '-move';
+      element.classList.remove(moveClass);
+      element.style.transitionDuration = '0s';
+      element.style.transform = `translate(${dx}px, ${dy}px)`;
+      void element.offsetHeight; // Force reflow so the inverse transform applies before transitioning.
+
+      element.classList.add(moveClass);
+      element.style.transitionDuration = '';
+      element.style.transform = '';
+      clearTimeout(element._kreftMove);
+      element._kreftMove = setTimeout(() => element.classList.remove(moveClass), animTime(element) + 30);
     });
   }
 
   /* ---------- keep: pages and components that are put away instead of removed ---------- */
-  let currentKeep = null; // the kept entry being built right now (its components get on show / on hide)
-  function keepHooks(ctx, type) {
-    if (!ctx || ctx.visible === (type === 'show')) return;
-    ctx.visible = type === 'show';
-    ctx.insts.forEach((i) => { if (i.isMounted) i.scope.run(() => i.hooks[type].forEach((h) => safeCall(h, i.ctx))); });
+  // The kept entry currently being mounted (its child components register for `on show` / `on hide`).
+  let currentKeep = null;
+
+  function keepHooks(keepContext, hookName) {
+    if (!keepContext || keepContext.visible === (hookName === 'show')) return;
+    keepContext.visible = hookName === 'show';
+    keepContext.insts.forEach((instance) => {
+      if (!instance.isMounted) return;
+      instance.scope.run(() => {
+        instance.hooks[hookName].forEach((hookFn) => safeCall(hookFn, instance.ctx));
+      });
+    });
   }
-  // shows one thing at a time in front of `anchor`: used by <kreft-component :is> and <kreft-view>
+
+  // Manages showing one view at a time before `anchor` (used by <kreft-component :is> and <kreft-view>).
   function makeSwitch(anchor, { anim, keep, max }) {
-    const owner = activeScope;
+    const ownerScope = activeScope;
     const cache = new Map();
-    let cur = null, gen = 0, first = true;
-    const putAway = (entry, then) => {
+    let currentEntry = null;
+    let generation = 0;
+    let isFirstRun = true;
+
+    const putAway = (entry, onDone) => {
       if (entry.ctx) {
         keepHooks(entry.ctx, 'hide');
-        const away = () => { entry.block.move(entry.frag, null); if (then) then(); };
-        anim ? animateRange(entry.block.start, entry.block.end, anim, 'out', away) : away();
-      } else if (anim) entry.block.leave(anim, then);
-      else { entry.block.remove(); if (then) then(); }
+        const moveOffscreen = () => {
+          entry.block.move(entry.frag, null);
+          if (onDone) onDone();
+        };
+        if (anim) animateRange(entry.block.start, entry.block.end, anim, 'out', moveOffscreen);
+        else moveOffscreen();
+      } else if (anim) {
+        entry.block.leave(anim, onDone);
+      } else {
+        entry.block.remove();
+        if (onDone) onDone();
+      }
     };
+
     return {
-      show(key, mount) {
-        const my = ++gen, playIn = anim && (!first || anim.first);
-        first = false;
+      show(key, mountFn) {
+        const myGeneration = ++generation;
+        const shouldAnimateIn = anim && (!isFirstRun || anim.first);
+        isFirstRun = false;
+
         const enter = () => {
-          if (my !== gen || (owner && !owner.active) || key == null) return;
+          if (myGeneration !== generation || (ownerScope && !ownerScope.active) || key == null) return;
           let entry = keep ? cache.get(key) : null;
-          if (entry) { // back from the cache, exactly as it was left
+
+          if (entry) {
+            // Restore cached entry and bump its recency in the LRU map.
             cache.delete(key);
             cache.set(key, entry);
             entry.block.move(anchor.parentNode, anchor);
             keepHooks(entry.ctx, 'show');
             flushPostJobs();
           } else {
-            const ctx = keep ? { insts: new Set(), visible: true } : null;
-            const prev = currentKeep;
-            currentKeep = ctx || currentKeep;
-            try { entry = { key, ctx, block: owner ? owner.run(mount) : mount(), frag: ctx && document.createDocumentFragment() }; }
-            finally { currentKeep = prev; }
+            const keepCtx = keep ? { insts: new Set(), visible: true } : null;
+            const prevKeep = currentKeep;
+            currentKeep = keepCtx || currentKeep;
+            try {
+              const block = ownerScope ? ownerScope.run(mountFn) : mountFn();
+              entry = { key, ctx: keepCtx, block, frag: keepCtx && document.createDocumentFragment() };
+            } finally {
+              currentKeep = prevKeep;
+            }
             if (keep) {
               cache.set(key, entry);
-              if (max && cache.size > max) { // the one used longest ago goes
-                const [oldKey, oldest] = cache.entries().next().value;
-                cache.delete(oldKey);
-                oldest.block.remove();
+              if (max && cache.size > max) {
+                const [oldestKey, oldestEntry] = cache.entries().next().value;
+                cache.delete(oldestKey);
+                oldestEntry.block.remove();
               }
             }
           }
-          cur = entry;
-          if (playIn) animateRange(entry.block.start, entry.block.end, anim, 'in');
+
+          currentEntry = entry;
+          if (shouldAnimateIn) animateRange(entry.block.start, entry.block.end, anim, 'in');
         };
-        const old = cur;
-        cur = null;
-        if (old && anim && anim.after) putAway(old, enter);
-        else { if (old) putAway(old); enter(); }
+
+        const previousEntry = currentEntry;
+        currentEntry = null;
+        if (previousEntry && anim && anim.after) {
+          putAway(previousEntry, enter);
+        } else {
+          if (previousEntry) putAway(previousEntry);
+          enter();
+        }
       },
     };
   }
-  function readSwitchOptions(el) {
-    const anim = readAnimate(el);
-    let keep = false, max = 0;
-    if (el.hasAttribute('keep')) {
+
+  function readSwitchOptions(element) {
+    const anim = readAnimate(element);
+    let keep = false;
+    let max = 0;
+    if (element.hasAttribute('keep')) {
       keep = true;
-      max = parseInt(el.getAttribute('keep'), 10) || 0; // keep="5": at most 5 kept
-      el.removeAttribute('keep');
+      max = parseInt(element.getAttribute('keep'), 10) || 0; // `keep="5"` keeps at most 5 entries.
+      element.removeAttribute('keep');
     }
     return { anim, keep, max };
   }
 
   /* ---------- <kreft-component :is> ---------- */
-  function compileDynamic(el, scope, inst) {
-    const isExpr = el.getAttribute(':is') || el.getAttribute('k-bind:is');
-    const staticIs = el.getAttribute('is');
-    ['is', ':is', 'k-bind:is'].forEach((a) => el.removeAttribute(a));
-    const options = readSwitchOptions(el);
+  function compileDynamic(element, scope, instance) {
+    const isExpr = element.getAttribute(':is') || element.getAttribute('k-bind:is');
+    const staticIs = element.getAttribute('is');
+    ['is', ':is', 'k-bind:is'].forEach((attr) => element.removeAttribute(attr));
+
+    const options = readSwitchOptions(element);
     const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    el.remove();
-    const sw = makeSwitch(anchor, options);
-    let cur;
+    element.parentNode.insertBefore(anchor, element);
+    element.remove();
+
+    const switcher = makeSwitch(anchor, options);
+    let currentTarget;
+
     renderEffect(() => {
-      const is = isExpr ? evaluate(scope, isExpr, el) : staticIs;
-      if (is === cur) return;
-      cur = is;
-      if (!is) return sw.show(null);
+      const is = isExpr ? evaluate(scope, isExpr, element) : staticIs;
+      if (is === currentTarget) return;
+      currentTarget = is;
+      if (!is) return switcher.show(null);
+
       let def;
       if (typeof is !== 'string') def = is;
-      else if (!isKreftUrl(is)) def = resolveComponent(is, inst);
+      else if (!isKreftUrl(is)) def = resolveComponent(is, instance);
       else if (ownComponentUrl(is)) def = kreftComponent(is);
-      else { warn(`Blocked <kreft-component :is="${is}">: a .kreft file is only loaded from this site (same origin, http or https).`); return sw.show(null); }
-      sw.show(def || is, () => {
-        if (def) return mountBlock(anchor.parentNode, anchor, el, scope, inst, (node) => mountComponent(node, def, scope, inst));
+      else {
+        warn(`Blocked <kreft-component :is="${is}">: a .kreft file is only loaded from this site (same origin, http or https).`);
+        return switcher.show(null);
+      }
+
+      switcher.show(def || is, () => {
+        if (def) {
+          return mountBlock(anchor.parentNode, anchor, element, scope, instance, (node) =>
+            mountComponent(node, def, scope, instance)
+          );
+        }
         const tag = String(is || '').trim();
         if (!/^[a-zA-Z][a-zA-Z0-9-]*$/.test(tag) || BLOCKED_DYNAMIC_TAGS.has(tag.toLowerCase())) {
           warn(`Blocked invalid or unsafe dynamic tag "<${tag}>" in <kreft-component>.`);
           return null;
         }
         const clone = document.createElement(tag);
-        for (const { name, value } of [...el.attributes]) clone.setAttribute(name, value);
-        for (const child of [...el.childNodes]) clone.appendChild(child.cloneNode(true));
-        return mountBlock(anchor.parentNode, anchor, clone, scope, inst);
+        for (const { name, value } of [...element.attributes]) clone.setAttribute(name, value);
+        for (const child of [...element.childNodes]) clone.appendChild(child.cloneNode(true));
+        return mountBlock(anchor.parentNode, anchor, clone, scope, instance);
       });
     });
   }
@@ -2538,131 +4190,192 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   /* ---------- <kreft-view>: the page for the current route (nested views show child routes) ----------
    * Layouts: the page is shown inside a layout component, in its <slot>.
    *   Kreftjs.router({ layout: 'app', routes })            every page uses layouts/app.kreft
-   *   { path: '/admin', component: …, layout: 'admin' }  this route (and its children) use layouts/admin.kreft
-   *   layout admin                                       in a page's .kreft file: this page uses it
-   *   layout none / layout: false                        no layout
-   * Moving between pages with the same layout keeps the layout on the page (its state stays).
+   *   { path: '/admin', component: ..., layout: 'admin' }  this route (and its children) use layouts/admin.kreft
+   *   layout admin                                         in a page's .kreft file: this page uses it
+   *   layout none / layout: false                          no layout
+   * Moving between pages with the same layout keeps the layout mounted (preserving its state).
    * ------------------------------------------------------------------------------------------- */
   const NO_LAYOUT = { __noLayout: true };
   const pageGates = new Map();
   let gateUid = 0;
+
   function layoutDef(router, spec) {
     if (spec == null || spec === false || spec === 'none' || spec === '') return NO_LAYOUT;
-    if (typeof spec !== 'string') return spec; // a component object
+    if (typeof spec !== 'string') return spec; // A component definition object.
     const named = router.__layouts && router.__layouts[spec];
     if (named) return typeof named === 'string' ? kreftComponent(named) : named;
     return kreftComponent(isKreftUrl(spec) ? spec : 'layouts/' + spec + EXT);
   }
-  function compileView(el, scope, inst) {
-    const router = inst && inst.provides[ROUTER_KEY];
-    const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    const pageOnly = el.hasAttribute('k-page');
-    const gate = pageGates.get(el.getAttribute('k-page')); // the top view's choice of page, once its layout is known
-    el.removeAttribute('k-page');
-    el.remove();
-    if (!router) return warn('<kreft-view> needs a router: app.use(Kreftjs.router({ routes }))');
-    let depth = 0, inLayout = false;
-    for (let i = inst; i; i = i.parent) {
-      if (i.isLayout) inLayout = true;
-      if (i.viewDepth != null) { depth = i.viewDepth + 1; break; }
-    }
-    const level = gate || (() => router.__levels.value[depth]);
-    if (pageOnly || inLayout || depth > 0) return showPages(el, anchor, scope, inst, level, depth);
 
-    // the top <kreft-view>: pick the layout first, then show the page inside it
-    const outer = makeSwitch(anchor, { anim: null, keep: false, max: 0 });
-    const loaded = ref(0), approved = shallowRef(null), gateId = String(++gateUid);
-    pageGates.set(gateId, () => approved.value);
+  function compileView(element, scope, instance) {
+    const router = instance && instance.provides[ROUTER_KEY];
+    const anchor = text();
+    element.parentNode.insertBefore(anchor, element);
+
+    const isPageOnly = element.hasAttribute('k-page');
+    // The top view passes its approved route level through a gate once the page's layout is known.
+    const gate = pageGates.get(element.getAttribute('k-page'));
+    element.removeAttribute('k-page');
+    element.remove();
+
+    if (!router) return warn('<kreft-view> needs a router: app.use(Kreftjs.router({ routes }))');
+
+    let depth = 0;
+    let inLayout = false;
+    for (let cursor = instance; cursor; cursor = cursor.parent) {
+      if (cursor.isLayout) inLayout = true;
+      if (cursor.viewDepth != null) {
+        depth = cursor.viewDepth + 1;
+        break;
+      }
+    }
+
+    const getLevel = gate || (() => router.__levels.value[depth]);
+    if (isPageOnly || inLayout || depth > 0) {
+      return showPages(element, anchor, scope, instance, getLevel, depth);
+    }
+
+    // Top-level <kreft-view>: resolve the layout first, then render the page inside it.
+    const outerSwitch = makeSwitch(anchor, { anim: null, keep: false, max: 0 });
+    const loadedTick = ref(0);
+    const approvedLevel = shallowRef(null);
+    const gateId = String(++gateUid);
+    pageGates.set(gateId, () => approvedLevel.value);
     onScopeDispose(() => pageGates.delete(gateId));
-    let cur, first = true;
+
+    let currentLayout;
+    let isFirstLoad = true;
+
     renderEffect(() => {
-      loaded.value;
-      const lv = level();
-      if (!lv) { cur = null; approved.value = null; return outer.show(null); }
-      let spec = lv.layout; // from the route
+      loadedTick.value;
+      const routeLevel = getLevel();
+      if (!routeLevel) {
+        currentLayout = null;
+        approvedLevel.value = null;
+        return outerSwitch.show(null);
+      }
+
+      let spec = routeLevel.layout;
       if (spec === undefined) {
-        const def = lv.component;
-        const d = def && def.__loader ? def.__resolved : def;
-        if (def && def.__loader && def.__failed && router.__errors && !lv.isError) { // came back to a page that can't load
-          const err = def.__failedError;
-          return router.abort(500, err && err.message);
+        const rawDef = routeLevel.component;
+        const resolvedDef = rawDef && rawDef.__loader ? rawDef.__resolved : rawDef;
+
+        if (rawDef && rawDef.__loader && rawDef.__failed && router.__errors && !routeLevel.isError) {
+          const error = rawDef.__failedError;
+          return router.abort(500, error && error.message);
         }
-        if (def && def.__loader && !d && !def.__failed) { // the page isn't loaded yet: its file may say which layout it wants
-          const p = loadDef(def).then(() => { loaded.value++; }, (e) => {
-            def.__failed = true;
-            def.__failedError = e;
-            if (router.__errors) { console.error('[Kreft error] the page could not be loaded:', e); return router.abort(500, e && e.message); } // errors/500.kreft
-            loaded.value++; // the page reports its own error
-          });
-          if (first) waitFor(p);
+
+        if (rawDef && rawDef.__loader && !resolvedDef && !rawDef.__failed) {
+          // Wait for the page file to load first because it may declare its own `layout`.
+          const loadPromise = loadDef(rawDef).then(
+            () => { loadedTick.value++; },
+            (error) => {
+              rawDef.__failed = true;
+              rawDef.__failedError = error;
+              if (router.__errors) {
+                console.error('[Kreft error] the page could not be loaded:', error);
+                return router.abort(500, error && error.message);
+              }
+              loadedTick.value++;
+            }
+          );
+          if (isFirstLoad) waitFor(loadPromise);
           return;
         }
-        spec = d && d.layout !== undefined ? d.layout : router.__layout;
+
+        spec = resolvedDef && resolvedDef.layout !== undefined ? resolvedDef.layout : router.__layout;
       }
-      first = false;
+
+      isFirstLoad = false;
       const layout = layoutDef(router, spec);
-      approved.value = lv;
-      if (layout === cur) return;
-      cur = layout;
-      const page = el.cloneNode(true);
-      page.setAttribute('k-page', gateId);
-      if (layout === NO_LAYOUT) return outer.show(layout, () => mountBlock(anchor.parentNode, anchor, page, scope, inst));
-      const host = document.createElement('kreft-layout');
-      host.appendChild(page); // the page becomes the layout's <slot>
-      outer.show(layout, () => mountBlock(anchor.parentNode, anchor, host, scope, inst, (node) =>
-        mountComponent(node, layout, scope, inst, { isLayout: true })));
+      approvedLevel.value = routeLevel;
+      if (layout === currentLayout) return;
+      currentLayout = layout;
+
+      const pageView = element.cloneNode(true);
+      pageView.setAttribute('k-page', gateId);
+      if (layout === NO_LAYOUT) {
+        return outerSwitch.show(layout, () => mountBlock(anchor.parentNode, anchor, pageView, scope, instance));
+      }
+
+      const layoutHost = document.createElement('kreft-layout');
+      layoutHost.appendChild(pageView); // Page view becomes the layout's default <slot>.
+      outerSwitch.show(layout, () =>
+        mountBlock(anchor.parentNode, anchor, layoutHost, scope, instance, (node) =>
+          mountComponent(node, layout, scope, instance, { isLayout: true })
+        )
+      );
     });
   }
-  function showPages(el, anchor, scope, inst, level, depth) {
-    const sw = makeSwitch(anchor, readSwitchOptions(el));
-    let cur;
+
+  function showPages(element, anchor, scope, instance, getLevel, depth) {
+    const switcher = makeSwitch(anchor, readSwitchOptions(element));
+    let currentDef;
     renderEffect(() => {
-      const lv = level();
-      const def = lv ? lv.component : null;
-      if (def === cur) return;
-      cur = def;
-      if (!def) return sw.show(null);
-      sw.show(def, () => mountBlock(anchor.parentNode, anchor, el, scope, inst, (node) =>
-        mountComponent(node, def, scope, inst, { viewDepth: depth, liveProps: () => (level() || {}).props })));
+      const routeLevel = getLevel();
+      const componentDef = routeLevel ? routeLevel.component : null;
+      if (componentDef === currentDef) return;
+      currentDef = componentDef;
+      if (!componentDef) return switcher.show(null);
+
+      switcher.show(componentDef, () =>
+        mountBlock(anchor.parentNode, anchor, element, scope, instance, (node) =>
+          mountComponent(node, componentDef, scope, instance, {
+            viewDepth: depth,
+            liveProps: () => (getLevel() || {}).props,
+          })
+        )
+      );
     });
   }
 
   /* ---------- sections & yields ----------
    *   in a page:    <kreft-section name="actions"><button>New</button></kreft-section>
    *   in a layout:  <kreft-yield name="actions">shown when the page has no such section</kreft-yield>
-   * The section stays part of the page (its values, events and styles), shown where the layout says.
+   * The section stays bound to the page (its state, events and styles), rendered where the layout yields.
    * ------------------------------------------------------------------------------------------- */
   const sections = reactive({});
-  function compileSection(el, scope, inst) {
-    const name = el.getAttribute('name') || 'default';
-    const tpl = document.createDocumentFragment();
-    [...el.childNodes].forEach((n) => tpl.appendChild(n));
-    el.remove();
-    const entry = markRaw({ tpl, scope, inst, owner: activeScope });
+
+  function compileSection(element, scope, instance) {
+    const name = element.getAttribute('name') || 'default';
+    const template = document.createDocumentFragment();
+    [...element.childNodes].forEach((child) => template.appendChild(child));
+    element.remove();
+
+    const entry = markRaw({ tpl: template, scope, inst: instance, owner: activeScope });
     sections[name] = [...(sections[name] || []), entry];
-    onScopeDispose(() => { sections[name] = (sections[name] || []).filter((e) => e !== entry); });
-  }
-  function compileYield(el, scope, inst) {
-    const name = el.getAttribute('name') || 'default';
-    const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    const fallback = document.createDocumentFragment();
-    [...el.childNodes].forEach((n) => fallback.appendChild(n));
-    el.remove();
-    let cur, block = null;
-    renderEffect(() => {
-      const list = sections[name] || [];
-      const top = list[list.length - 1] || null; // the newest page wins
-      if (top === cur && block) return;
-      cur = top;
-      if (block) block.remove();
-      const mount = () => (top
-        ? mountBlock(anchor.parentNode, anchor, top.tpl, top.scope, top.inst)
-        : mountBlock(anchor.parentNode, anchor, fallback, scope, inst));
-      block = top && top.owner ? top.owner.run(mount) : mount();
+    onScopeDispose(() => {
+      sections[name] = (sections[name] || []).filter((item) => item !== entry);
     });
-    onScopeDispose(() => { if (block) block.remove(); });
+  }
+
+  function compileYield(element, scope, instance) {
+    const name = element.getAttribute('name') || 'default';
+    const anchor = text();
+    element.parentNode.insertBefore(anchor, element);
+
+    const fallback = document.createDocumentFragment();
+    [...element.childNodes].forEach((child) => fallback.appendChild(child));
+    element.remove();
+
+    let currentEntry;
+    let activeBlock = null;
+    renderEffect(() => {
+      const stack = sections[name] || [];
+      const topEntry = stack[stack.length - 1] || null; // Most recently mounted page wins.
+      if (topEntry === currentEntry && activeBlock) return;
+      currentEntry = topEntry;
+      if (activeBlock) activeBlock.remove();
+
+      const mountYield = () => (topEntry
+        ? mountBlock(anchor.parentNode, anchor, topEntry.tpl, topEntry.scope, topEntry.inst)
+        : mountBlock(anchor.parentNode, anchor, fallback, scope, instance));
+      activeBlock = topEntry && topEntry.owner ? topEntry.owner.run(mountYield) : mountYield();
+    });
+
+    onScopeDispose(() => {
+      if (activeBlock) activeBlock.remove();
+    });
   }
 
   /* ---------- <kreft-wait>: show something else until everything inside has loaded ----------
@@ -2672,71 +4385,112 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *     <p k-failed="error">Could not load: {error.message}</p>
    *   </kreft-wait>
    * ------------------------------------------------------------------------------------- */
-  let currentWait = null, setupWaits = null;
-  function waitFor(p) {
-    const w = currentWait;
-    if (!w || !p || !isFunction(p.then)) return p;
-    if (setupWaits) setupWaits.push(p);
-    w.pending++;
-    p.then(() => w.settle(), (e) => w.settle(e || new Error('failed')));
-    return p;
+  let currentWait = null;
+  let setupWaits = null;
+
+  function waitFor(promise) {
+    const waitContext = currentWait;
+    if (!waitContext || !promise || !isFunction(promise.then)) return promise;
+    if (setupWaits) setupWaits.push(promise);
+    waitContext.pending++;
+    promise.then(
+      () => waitContext.settle(),
+      (error) => waitContext.settle(error || new Error('failed'))
+    );
+    return promise;
   }
-  function compileWait(el, scope, inst) {
+
+  function compileWait(element, scope, instance) {
     const anchor = text();
-    el.parentNode.insertBefore(anchor, el);
-    el.remove();
-    let waitingTpl = null, failedTpl = null, failedName = 'error';
-    const content = document.createDocumentFragment();
-    [...el.childNodes].forEach((n) => {
-      if (n.nodeType === 1 && n.hasAttribute('k-waiting')) { n.removeAttribute('k-waiting'); waitingTpl = n; }
-      else if (n.nodeType === 1 && n.hasAttribute('k-failed')) {
-        failedName = n.getAttribute('k-failed') || 'error';
-        n.removeAttribute('k-failed');
-        failedTpl = n;
-      } else content.appendChild(n);
-    });
-    const owner = activeScope;
-    let waiting = null, over = false, block = null;
-    const finish = () => {
-      if (over || (owner && !owner.active)) return;
-      over = true;
-      if (waiting) waiting.remove();
-      if (w.error && failedTpl) {
-        block.remove();
-        const show = () => mountBlock(anchor.parentNode, anchor, failedTpl, createChildScope(scope, { [failedName]: w.error }), inst);
-        owner ? owner.run(show) : show();
+    element.parentNode.insertBefore(anchor, element);
+    element.remove();
+
+    let waitingTemplate = null;
+    let failedTemplate = null;
+    let failedErrorName = 'error';
+    const contentFragment = document.createDocumentFragment();
+
+    for (const child of [...element.childNodes]) {
+      if (child.nodeType === 1 && child.hasAttribute('k-waiting')) {
+        child.removeAttribute('k-waiting');
+        waitingTemplate = child;
+      } else if (child.nodeType === 1 && child.hasAttribute('k-failed')) {
+        failedErrorName = child.getAttribute('k-failed') || 'error';
+        child.removeAttribute('k-failed');
+        failedTemplate = child;
       } else {
-        if (w.error) console.error('[Kreft error] inside <kreft-wait>', w.error);
-        block.move(anchor.parentNode, anchor);
+        contentFragment.appendChild(child);
+      }
+    }
+
+    const ownerScope = activeScope;
+    let waitingBlock = null;
+    let finished = false;
+    let contentBlock = null;
+
+    const finish = () => {
+      if (finished || (ownerScope && !ownerScope.active)) return;
+      finished = true;
+      if (waitingBlock) waitingBlock.remove();
+
+      if (waitContext.error && failedTemplate) {
+        contentBlock.remove();
+        const showFailed = () => mountBlock(
+          anchor.parentNode,
+          anchor,
+          failedTemplate,
+          createChildScope(scope, { [failedErrorName]: waitContext.error }),
+          instance
+        );
+        if (ownerScope) ownerScope.run(showFailed);
+        else showFailed();
+      } else {
+        if (waitContext.error) console.error('[Kreft error] inside <kreft-wait>', waitContext.error);
+        contentBlock.move(anchor.parentNode, anchor);
         flushPostJobs();
       }
     };
-    const w = {
-      pending: 0, error: null, showsErrors: !!failedTpl,
-      settle(e) {
-        w.pending--;
-        if (e && !w.error) w.error = e;
-        resolvedPromise.then(() => { if (w.error || w.pending <= 0) finish(); });
+
+    const waitContext = {
+      pending: 0,
+      error: null,
+      showsErrors: !!failedTemplate,
+      settle(error) {
+        waitContext.pending--;
+        if (error && !waitContext.error) waitContext.error = error;
+        resolvedPromise.then(() => {
+          if (waitContext.error || waitContext.pending <= 0) finish();
+        });
       },
     };
-    const holder = document.createDocumentFragment(); // built off the page, put in when ready
-    const prev = currentWait;
-    currentWait = w;
-    try { block = mountBlock(holder, null, content, scope, inst); } finally { currentWait = prev; }
-    if (!w.pending) return finish();
-    if (waitingTpl) waiting = mountBlock(anchor.parentNode, anchor, waitingTpl, scope, inst);
+
+    // Build content off-screen first, then move it into the document once all promises settle.
+    const offscreenHolder = document.createDocumentFragment();
+    const previousWait = currentWait;
+    currentWait = waitContext;
+    try {
+      contentBlock = mountBlock(offscreenHolder, null, contentFragment, scope, instance);
+    } finally {
+      currentWait = previousWait;
+    }
+
+    if (!waitContext.pending) return finish();
+    if (waitingTemplate) {
+      waitingBlock = mountBlock(anchor.parentNode, anchor, waitingTemplate, scope, instance);
+    }
   }
 
   /* ---------- <kreft-portal to="body"> ---------- */
-  function compileTeleport(el, scope, inst) {
-    const to = el.getAttribute('to');
-    const target = to && document.querySelector(to);
-    const frag = document.createDocumentFragment();
-    [...el.childNodes].forEach((n) => frag.appendChild(n));
-    el.remove();
-    if (!target) return warn(`Teleport target "${to}" not found.`);
-    const b = mountBlock(target, null, frag, scope, inst);
-    onScopeDispose(() => removeRange(b.start, b.end));
+  function compileTeleport(element, scope, instance) {
+    const selector = element.getAttribute('to');
+    const target = selector && document.querySelector(selector);
+    const fragment = document.createDocumentFragment();
+    [...element.childNodes].forEach((child) => fragment.appendChild(child));
+    element.remove();
+
+    if (!target) return warn(`Teleport target "${selector}" not found.`);
+    const block = mountBlock(target, null, fragment, scope, instance);
+    onScopeDispose(() => removeRange(block.start, block.end));
   }
 
   /* ================================================================
@@ -2746,571 +4500,945 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   let currentInstance = null;
   const getCurrentInstance = () => currentInstance;
 
-  let compVersion = 0; // bumped when app.component() registers something
-  function resolveComponent(name, inst) {
-    if (!inst) return null;
-    let memo = inst.compMemo;
-    if (!memo || inst.compMemoVersion !== compVersion) { memo = inst.compMemo = new Map(); inst.compMemoVersion = compVersion; }
-    let r = memo.get(name);
-    if (r === undefined) { r = resolveFrom(inst.def.components, name) || inst.appContext.components[normKey(name)] || null; memo.set(name, r); }
-    return r;
+  // Bumped whenever app.component() or app.components() registers a new component.
+  let compVersion = 0;
+
+  function resolveComponentDir(name, dirs) {
+    if (!dirs || !dirs.length) return null;
+    const rawName = String(name || '');
+    const normalized = normKey(rawName);
+    for (let i = 0; i < dirs.length; i++) {
+      const { prefix, dir } = dirs[i];
+      if (prefix && !normalized.startsWith(prefix)) continue;
+      const pascalName = rawName.replace(/(^|[-_])([a-z0-9])/gi, (_, __, ch) => ch.toUpperCase());
+      return dir + pascalName + '.kreft';
+    }
+    return null;
   }
+
+  function resolveComponent(name, instance) {
+    if (!instance) return null;
+    let memo = instance.compMemo;
+    if (!memo || instance.compMemoVersion !== compVersion) {
+      memo = instance.compMemo = new Map();
+      instance.compMemoVersion = compVersion;
+    }
+
+    let resolved = memo.get(name);
+    if (resolved === undefined) {
+      resolved = resolveFrom(instance.def.components, name) ||
+        instance.appContext.components[normKey(name)] ||
+        resolveComponentDir(name, instance.appContext.componentDirs) ||
+        null;
+      memo.set(name, resolved);
+    }
+    return resolved;
+  }
+
   function normalizePropsOptions(raw) {
-    const out = {};
-    if (!raw) return out;
-    if (isArray(raw)) raw.forEach((k) => (out[camelize(k)] = {}));
-    else for (const k in raw) {
-      const o = raw[k];
-      out[camelize(k)] = isFunction(o) || isArray(o) ? { type: o } : o || {};
+    const normalized = {};
+    if (!raw) return normalized;
+    if (isArray(raw)) {
+      raw.forEach((key) => { normalized[camelize(key)] = {}; });
+    } else {
+      for (const key in raw) {
+        const option = raw[key];
+        normalized[camelize(key)] = isFunction(option) || isArray(option) ? { type: option } : option || {};
+      }
     }
-    return out;
+    return normalized;
   }
-  const hasType = (opt, T) => opt.type === T || (isArray(opt.type) && opt.type.includes(T));
-  function resolvePropValue(opt, value, present) {
-    if (value === undefined && hasOwn(opt, 'default')) {
-      const d = opt.default;
-      value = isFunction(d) && !hasType(opt, Function) ? d() : d;
+
+  const hasType = (option, TypeCtor) => option.type === TypeCtor || (isArray(option.type) && option.type.includes(TypeCtor));
+
+  /* ---------- plain-English aliases ----------
+     The everyday word for a prop that carries a jargon name. A component that declares the real prop also answers
+     to the alias, so a page can say <edge-modal open>, <edge-text-input value="...">, <edge-button look="glass">
+     or <edge-checkbox mixed>, while the original names keep working for every page written before this. */
+  const PLAIN_PROP_ALIASES = { value: 'modelValue', open: 'modelValue', look: 'variant', mixed: 'indeterminate' };
+  const PLAIN_EVENT_ALIASES = { 'update:value': 'update:modelValue', 'update:open': 'update:modelValue' };
+  // every listener name that should hear an event: its own name plus the plain aliases of it
+  function plainEventNames(normalized) {
+    const names = [normalized];
+    for (const alias in PLAIN_EVENT_ALIASES) {
+      if (normKey(PLAIN_EVENT_ALIASES[alias]) === normalized) names.push(normKey(alias));
     }
-    if (hasType(opt, Boolean)) {
-      if (!present && value === undefined) value = false;
-      else if (value === '' && !hasType(opt, String)) value = true; // <my-comp disabled>
+    return names;
+  }
+
+  function resolvePropValue(option, value, isPresent) {
+    if (value === undefined && hasOwn(option, 'default')) {
+      const defaultValue = option.default;
+      value = isFunction(defaultValue) && !hasType(option, Function) ? defaultValue() : defaultValue;
+    }
+    if (hasType(option, Boolean)) {
+      if (!isPresent && value === undefined) value = false;
+      else if (value === '' && !hasType(option, String)) value = true; // e.g. `<my-comp disabled>`
     }
     return value;
   }
 
   const VOID_RE = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
-  // the HTML parser doesn't understand <my-comp />, so expand it to <my-comp></my-comp>
+  // The HTML parser does not understand self-closing custom tags (`<MyCard />`), so expand them.
   const expandSelfClosing = (html) =>
     html.replace(
       /<([A-Za-z][\w-]*)((?:\s+[^\s"'>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/>/g,
-      (m, tag, attrs) => (VOID_RE.test(tag) ? m : `<${tag}${attrs}></${tag}>`)
+      (match, tag, attrs) => (VOID_RE.test(tag) ? match : `<${tag}${attrs}></${tag}>`)
     );
-  // disabled={count === 0} → disabled="{count === 0}" (HTML can't parse spaces in unquoted values)
+
+  // Quotes unquoted brace attributes (`disabled={count === 0}` -> `disabled="{count === 0}"`)
+  // because HTML cannot parse spaces in unquoted attribute values.
   const SVG_TAGS = /^(svg|path|circle|rect|line|polyline|polygon|ellipse|g|use|text|tspan|stop|lineargradient|radialgradient|mask|clippath|pattern|symbol|image|foreignobject)$/;
+  const SVG_VALIDATED_ATTR_RE = /(\s)(d|points|viewBox|transform|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|offset|fill|stroke|stroke-width|stroke-dasharray|pathLength)$/;
+
   function quoteBraceAttrs(html) {
-    let out = '', i = 0;
+    let output = '';
+    let i = 0;
+
     while (i < html.length) {
-      const lt = html.indexOf('<', i);
-      if (lt < 0) { out += html.slice(i); break; }
-      out += html.slice(i, lt + 1);
-      i = lt + 1;
-      if (!/[A-Za-z]/.test(html[i] || '')) continue; // not a tag: text, comment, </close>
-      while (i < html.length && html[i] !== '>') { // inside a start tag
-        const c = html[i];
-        if (c === '"' || c === "'") {
-          const e = html.indexOf(c, i + 1);
-          const end = e < 0 ? html.length : e + 1;
-          out += html.slice(i, end);
+      const openAngle = html.indexOf('<', i);
+      if (openAngle < 0) {
+        output += html.slice(i);
+        break;
+      }
+      output += html.slice(i, openAngle + 1);
+      i = openAngle + 1;
+      if (!/[A-Za-z]/.test(html[i] || '')) continue; // Not a start tag (text, comment, or </close>).
+
+      while (i < html.length && html[i] !== '>') {
+        const ch = html[i];
+        if (ch === '"' || ch === "'") {
+          const closeQuote = html.indexOf(ch, i + 1);
+          const end = closeQuote < 0 ? html.length : closeQuote + 1;
+          output += html.slice(i, end);
           i = end;
           continue;
         }
-        if (c === '=' && html[i + 1] === '{') {
+
+        if (ch === '=' && html[i + 1] === '{') {
           let end = -1;
-          try { end = matchBrace(html, i + 1); } catch (_) { /* leave it */ }
+          try {
+            end = matchBrace(html, i + 1);
+          } catch (_) {
+            // Leave unmatched braces untouched.
+          }
           if (end > 0) {
-            // SVG attributes the browser checks while it reads the page (d, points, viewBox…) get the expression as
-            // :name="…" instead, so `{…}` never sits in them, even for a moment (no "Expected moveto" errors)
-            const tag = (out.slice(out.lastIndexOf('<') + 1).match(/^[\w-]+/) || [''])[0].toLowerCase();
-            const svgAttr = SVG_TAGS.test(tag) && /(\s)(d|points|viewBox|transform|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|offset|fill|stroke|stroke-width|stroke-dasharray|pathLength)$/.test(out);
-            if (svgAttr) {
-              out = out.replace(/(\s)([\w-]+)$/, (m, sp, name) => `${sp}:${name}`);
-              out += '="' + html.slice(i + 2, end - 1).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"';
-            } else out += '="' + html.slice(i + 1, end).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"';
-            i = end;
-            continue;
-          }
-        }
-        out += c;
-        i++;
-      }
-    }
-    return out;
-  }
-  /* {for user in users key user.id} … {empty} … {/for}  →  <template k-each> … <template k-empty> */
-  const escAttr = (v) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-  function isIfBlock(text) { // text: "{ … }"
-    if (!/^\{[ \t]*(?:\/if|if|elif|else)\b/.test(text)) return false;
-    const inner = text.slice(1, -1).trim();
-    if (/[\n;]/.test(inner)) return false;
-    if (inner === 'else' || inner === '/if' || inner === 'if' || inner === 'elif') return true;
-    const m = /^(?:if|elif)\b\s*([\s\S]*)$/.exec(inner);
-    if (!m) return false;
-    const cond = m[1];
-    if (cond[0] === '(') { // `if (a) b()` is a JavaScript statement; `{if (a || b)}` is a condition
-      try { if (matchBrace(cond, 0) < cond.length) return false; } catch (_) { return false; }
-    }
-    return true;
-  }
-  function expandBlocks(html) {
-    if (!/\{\s*(?:for\b|\/for\s*\}|empty\s*\}|if\b|elif\b|else\s*\}|\/if\s*\})/.test(html)) return html;
-    let out = '', i = 0;
-    const open = [];
-    const line = (at) => html.slice(0, at).split('\n').length;
-    let inTag = false, quote = null; // inside <tag …>, and inside a quoted attribute value there
-    while (i < html.length) {
-      const c = html[i];
-      if (c === '\\' && html[i + 1] === '{') { out += '\\{'; i += 2; continue; }
-      if (inTag) {
-        if (quote) { if (c === quote) quote = null; }
-        else if (c === '"' || c === "'") quote = c;
-        else if (c === '>') inTag = false;
-      } else if (c === '<' && /[A-Za-z]/.test(html[i + 1] || '')) inTag = true;
-      if (c === '{') {
-        let head = /^\{\s*(\/for|empty|for|\/if|if|elif|else)\b/.exec(html.slice(i, i + 16));
-        let end = -1;
-        if (head) { try { end = matchBrace(html, i); } catch (_) { end = -1; } }
-        // {if …}, {elif …}, {else}, {/if}: on one line with only a condition inside, so JavaScript that happens to be in a
-        // template (a handler `{ if (a) b() }`, a code sample `{\n  if (x) …`) is never taken for a block
-        if (head && end > 0 && /if|else/.test(head[1]) && !isIfBlock(html.slice(i, end))) head = null;
-        // a block in an attribute would put a <template> inside the tag: say what to write instead
-        if (head && end > 0 && inTag) {
-          const w = head[1].replace('/', '');
-          throw new SyntaxError(`{${head[1]}} can't go inside a tag's attributes (line ${line(i)}). ${w === 'for' || w === 'empty'
-            ? 'Repeat the whole element instead: {for item in list}<li>…</li>{/for}'
-            : 'Use an expression there: class="{active ? \'on\' : \'\'}"'}`);
-        }
-        if (!head && !quote) { // `{…}` in text or as an unquoted attribute: step over it whole (`{a<b}`, `{() => go()}`)
-          let close = -1;
-          try { close = matchBrace(html, i); } catch (_) { close = -1; }
-          if (close > 0) { out += html.slice(i, close); i = close; continue; }
-        }
-        if (head && end > 0) {
-          const inner = html.slice(i + 1, end - 1).trim();
-          // {if cond} … {elif cond} … {else} … {/if}: the same as <template k-if> / k-elif / k-else, side by side
-          if (/^if[\s(]/.test(inner) || inner === 'if') {
-            const cond = inner.slice(2).trim();
-            if (!cond) throw new SyntaxError(`Write a condition like {if user} (line ${line(i)})`);
-            open.push({ type: 'if', hasElse: false });
-            out += `<template k-if="${escAttr(cond)}">`;
-            i = end;
-            continue;
-          }
-          if (/^elif[\s(]/.test(inner) || inner === 'elif' || inner === 'else') {
-            const top = open[open.length - 1];
-            const word = inner === 'else' ? 'else' : 'elif';
-            if (!top || top.type !== 'if') throw new SyntaxError(`{${word}} must be inside an {if} … {/if}${top && top.type === 'for' ? ' (in a {for}, {empty} shows when the list is empty)' : ''} (line ${line(i)})`);
-            if (top.hasElse) throw new SyntaxError(`{${word}} after {else}: {else} comes last (line ${line(i)})`);
-            if (word === 'else') { top.hasElse = true; out += '</template><template k-else>'; }
-            else {
-              const cond = inner.slice(4).trim();
-              if (!cond) throw new SyntaxError(`Write a condition like {elif user.admin} (line ${line(i)})`);
-              out += `</template><template k-elif="${escAttr(cond)}">`;
+            // SVG attributes validated immediately by the browser (d, points, viewBox...) are rewritten to
+            // `:name="expr"` so raw `{...}` never reaches the SVG parser and triggers console errors.
+            const tag = (output.slice(output.lastIndexOf('<') + 1).match(/^[\w-]+/) || [''])[0].toLowerCase();
+            const isSvgValidatedAttr = SVG_TAGS.test(tag) && SVG_VALIDATED_ATTR_RE.test(output);
+            if (isSvgValidatedAttr) {
+              output = output.replace(/(\s)([\w-]+)$/, (_, space, attrName) => `${space}:${attrName}`);
+              output += '="' + escAttr(html.slice(i + 2, end - 1)) + '"';
+            } else {
+              output += '="' + escAttr(html.slice(i + 1, end)) + '"';
             }
             i = end;
             continue;
           }
+        }
+
+        output += ch;
+        i++;
+      }
+    }
+
+    return output;
+  }
+
+  /* {for user in users key user.id} ... {empty} ... {/for} -> <template k-each> ... <template k-empty> */
+  const escAttr = (value) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+
+  function isIfBlock(braceText) {
+    if (!/^\{[ \t]*(?:\/if|if|elif|else)\b/.test(braceText)) return false;
+    const inner = braceText.slice(1, -1).trim();
+    if (/[\n;]/.test(inner)) return false;
+    if (inner === 'else' || inner === '/if' || inner === 'if' || inner === 'elif') return true;
+
+    const match = /^(?:if|elif)\b\s*([\s\S]*)$/.exec(inner);
+    if (!match) return false;
+    const condition = match[1];
+    // Distinguish JS statements like `{ if (a) b() }` from template blocks like `{if (a || b)}`.
+    if (condition[0] === '(') {
+      try {
+        if (matchBrace(condition, 0) < condition.length) return false;
+      } catch (_) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function expandBlocks(html) {
+    if (!/\{\s*(?:for\b|\/for\s*\}|empty\s*\}|if\b|elif\b|else\s*\}|\/if\s*\})/.test(html)) return html;
+
+    let output = '';
+    let i = 0;
+    const openStack = [];
+    const lineOf = (offset) => html.slice(0, offset).split('\n').length;
+    let inTag = false;
+    let quoteChar = null;
+
+    while (i < html.length) {
+      const ch = html[i];
+      if (ch === '\\' && html[i + 1] === '{') {
+        output += '\\{';
+        i += 2;
+        continue;
+      }
+
+      if (inTag) {
+        if (quoteChar) {
+          if (ch === quoteChar) quoteChar = null;
+        } else if (ch === '"' || ch === "'") {
+          quoteChar = ch;
+        } else if (ch === '>') {
+          inTag = false;
+        }
+      } else if (ch === '<' && /[A-Za-z]/.test(html[i + 1] || '')) {
+        inTag = true;
+      }
+
+      if (ch === '{') {
+        let head = /^\{\s*(\/for|empty|for|\/if|if|elif|else)\b/.exec(html.slice(i, i + 16));
+        let end = -1;
+        if (head) {
+          try {
+            end = matchBrace(html, i);
+          } catch (_) {
+            end = -1;
+          }
+        }
+
+        // Ignore inline JS code samples or handlers like `{ if (a) b() }`.
+        if (head && end > 0 && /if|else/.test(head[1]) && !isIfBlock(html.slice(i, end))) {
+          head = null;
+        }
+
+        if (head && end > 0 && inTag) {
+          const keyword = head[1].replace('/', '');
+          const suggestion = keyword === 'for' || keyword === 'empty'
+            ? 'Repeat the whole element instead: {for item in list}<li>…</li>{/for}'
+            : 'Use an expression there: class="{active ? \'on\' : \'\'}"';
+          throw new SyntaxError(`{${head[1]}} can't go inside a tag's attributes (line ${lineOf(i)}). ${suggestion}`);
+        }
+
+        // Step over regular `{...}` expressions whole so `<` or `>` inside them does not confuse `inTag`.
+        if (!head && !quoteChar) {
+          let close = -1;
+          try {
+            close = matchBrace(html, i);
+          } catch (_) {
+            close = -1;
+          }
+          if (close > 0) {
+            output += html.slice(i, close);
+            i = close;
+            continue;
+          }
+        }
+
+        if (head && end > 0) {
+          const inner = html.slice(i + 1, end - 1).trim();
+
+          if (/^if[\s(]/.test(inner) || inner === 'if') {
+            const cond = inner.slice(2).trim();
+            if (!cond) throw new SyntaxError(`Write a condition like {if user} (line ${lineOf(i)})`);
+            openStack.push({ type: 'if', hasElse: false });
+            output += `<template k-if="${escAttr(cond)}">`;
+            i = end;
+            continue;
+          }
+
+          if (/^elif[\s(]/.test(inner) || inner === 'elif' || inner === 'else') {
+            const top = openStack[openStack.length - 1];
+            const word = inner === 'else' ? 'else' : 'elif';
+            if (!top || top.type !== 'if') {
+              const forHint = top && top.type === 'for' ? ' (in a {for}, {empty} shows when the list is empty)' : '';
+              throw new SyntaxError(`{${word}} must be inside an {if} … {/if}${forHint} (line ${lineOf(i)})`);
+            }
+            if (top.hasElse) throw new SyntaxError(`{${word}} after {else}: {else} comes last (line ${lineOf(i)})`);
+            if (word === 'else') {
+              top.hasElse = true;
+              output += '</template><template k-else>';
+            } else {
+              const cond = inner.slice(4).trim();
+              if (!cond) throw new SyntaxError(`Write a condition like {elif user.admin} (line ${lineOf(i)})`);
+              output += `</template><template k-elif="${escAttr(cond)}">`;
+            }
+            i = end;
+            continue;
+          }
+
           if (inner === '/if') {
-            const top = open[open.length - 1];
-            if (!top || top.type !== 'if') throw new SyntaxError(top ? `{/if} where the {for} is not closed yet: add {/for} first (line ${line(i)})` : `{/if} without an {if} (line ${line(i)})`);
-            open.pop();
-            out += '</template>';
+            const top = openStack[openStack.length - 1];
+            if (!top || top.type !== 'if') {
+              const msg = top
+                ? `{/if} where the {for} is not closed yet: add {/for} first (line ${lineOf(i)})`
+                : `{/if} without an {if} (line ${lineOf(i)})`;
+              throw new SyntaxError(msg);
+            }
+            openStack.pop();
+            output += '</template>';
             i = end;
             continue;
           }
+
           if (inner === '/for') {
-            if (!open.length) throw new SyntaxError(`{/for} without a {for} (line ${line(i)})`);
-            if (open[open.length - 1].type === 'if') throw new SyntaxError(`{/for} where the {if} is not closed yet: add {/if} first (line ${line(i)})`);
-            open.pop();
-            out += '</template>';
+            if (!openStack.length) throw new SyntaxError(`{/for} without a {for} (line ${lineOf(i)})`);
+            if (openStack[openStack.length - 1].type === 'if') {
+              throw new SyntaxError(`{/for} where the {if} is not closed yet: add {/if} first (line ${lineOf(i)})`);
+            }
+            openStack.pop();
+            output += '</template>';
             i = end;
             continue;
           }
+
           if (inner === 'empty') {
-            const top = open[open.length - 1];
-            if (!top || top.type !== 'for' || top.empty) throw new SyntaxError(`{empty} must be inside a {for} … {/for} (line ${line(i)})`);
+            const top = openStack[openStack.length - 1];
+            if (!top || top.type !== 'for' || top.empty) {
+              throw new SyntaxError(`{empty} must be inside a {for} … {/for} (line ${lineOf(i)})`);
+            }
             top.empty = true;
-            out += '</template><template k-empty>';
+            output += '</template><template k-empty>';
             i = end;
             continue;
           }
+
           if (/^for\s/.test(inner) || /^for\(/.test(inner)) {
             let body = inner.slice(3).trim();
-            let animAttr = ''; // {for item in list key item.id animate slide}
-            const am = body.match(/\s+animate(\.[\w.]+)?\s+([\w-]+)\s*$/);
-            if (am) { body = body.slice(0, am.index); animAttr = ` k-animate${am[1] || ''}="${am[2]}"`; }
-            const km = body.match(/^([\s\S]+?\s(?:in|of)\s[\s\S]+?)\s+key\s+([\s\S]+)$/);
-            const loop = km ? km[1] : body;
-            if (!forAliasRE.test(loop)) throw new SyntaxError(`Write a loop like {for user in users} (line ${line(i)})`);
-            open.push({ type: 'for', empty: false });
-            out += `<template k-each="${escAttr(loop)}"${km ? ` k-key="${escAttr(km[2])}"` : ''}${animAttr}>`;
+            let animAttr = ''; // e.g. `{for item in list key item.id animate slide}`
+            const animMatch = body.match(/\s+animate(\.[\w.]+)?\s+([\w-]+)\s*$/);
+            if (animMatch) {
+              body = body.slice(0, animMatch.index);
+              animAttr = ` k-animate${animMatch[1] || ''}="${animMatch[2]}"`;
+            }
+            const keyMatch = body.match(/^([\s\S]+?\s(?:in|of)\s[\s\S]+?)\s+key\s+([\s\S]+)$/);
+            const loopExpr = keyMatch ? keyMatch[1] : body;
+            if (!forAliasRE.test(loopExpr)) {
+              throw new SyntaxError(`Write a loop like {for user in users} (line ${lineOf(i)})`);
+            }
+            openStack.push({ type: 'for', empty: false });
+            const keyAttr = keyMatch ? ` k-key="${escAttr(keyMatch[2])}"` : '';
+            output += `<template k-each="${escAttr(loopExpr)}"${keyAttr}${animAttr}>`;
             i = end;
             continue;
           }
         }
       }
-      out += c;
+
+      output += ch;
       i++;
     }
-    if (open.length) { const t = open[open.length - 1].type; throw new SyntaxError(`A {${t}} block is missing its {/${t}}`); }
-    return out;
+
+    if (openStack.length) {
+      const unclosed = openStack[openStack.length - 1].type;
+      throw new SyntaxError(`A {${unclosed}} block is missing its {/${unclosed}}`);
+    }
+    return output;
   }
-  const prepareTemplate = (src) => quoteBraceAttrs(expandBlocks(expandSelfClosing(src)));
+
+  const prepareTemplate = (source) => quoteBraceAttrs(expandBlocks(expandSelfClosing(source)));
+
   function getTemplate(def) {
     if (def.__tpl) return def.__tpl;
-    let src = def.template;
-    if (src == null) { warn('Component is missing a template.', def); src = ''; }
-    if (src[0] === '#') {
-      const n = document.querySelector(src);
-      src = n ? (n.tagName === 'TEMPLATE' ? n.innerHTML : n.textContent) : '';
+    let source = def.template;
+    if (source == null) {
+      warn('Component is missing a template.', def);
+      source = '';
     }
-    const t = document.createElement('template');
-    t.innerHTML = prepareTemplate(src);
-    if (def.__scopeId) markScope(t.content, def.__scopeId); // <style scoped>
-    return (def.__tpl = t.content);
+    if (source[0] === '#') {
+      const node = document.querySelector(source);
+      source = node ? (node.tagName === 'TEMPLATE' ? node.innerHTML : node.textContent) : '';
+    }
+    const templateEl = document.createElement('template');
+    templateEl.innerHTML = prepareTemplate(source);
+    if (def.__scopeId) markScope(templateEl.content, def.__scopeId); // `<style scoped>`
+    return (def.__tpl = templateEl.content);
   }
 
   const publicGetters = {
-    $el: (i) => i.getEl(),
-    $props: (i) => i.props,
-    $attrs: (i) => i.attrs,
-    $slots: (i) => ciProxy(i.slots),
-    $refs: (i) => i.refs,
-    $send: (i) => i.emit,
-    send: (i) => i.emit,
-    $parent: (i) => i.parent && i.parent.ctx,
-    $root: (i) => i.root.ctx,
+    $el: (inst) => inst.getEl(),
+    $props: (inst) => inst.props,
+    $attrs: (inst) => inst.attrs,
+    $slots: (inst) => ciProxy(inst.slots),
+    $refs: (inst) => inst.refs,
+    $send: (inst) => inst.emit,
+    send: (inst) => inst.emit,
+    $parent: (inst) => inst.parent && inst.parent.ctx,
+    $root: (inst) => inst.root.ctx,
     $tick: () => nextTick,
     $bus: () => bus,
     $store: () => stores,
-    env: () => Kreftjs.env, // PUBLIC_ values from .env, in views and scripts: {env.PUBLIC_APP_NAME}
-    abort: () => abortPage, // abort(404): the error page for this address
+    env: () => Kreftjs.env,   // PUBLIC_* values from .env, in views and scripts: {env.PUBLIC_APP_NAME}
+    abort: () => abortPage,   // abort(404): renders the matching error page
     $env: () => Kreftjs.env,
-    $watch: (i) => (src, cb, o) =>
-      i.scope.run(() => doWatch(typeof src === 'string' ? () => getPath(i.ctx, src) : src.bind(i.ctx), cb.bind(i.ctx), o)),
+    $watch: (inst) => (source, callback, options) => inst.scope.run(() => {
+      const getter = typeof source === 'string' ? () => getPath(inst.ctx, source) : source.bind(inst.ctx);
+      return doWatch(getter, callback.bind(inst.ctx), options);
+    }),
     $t: () => getTranslation,
     $trans: () => getTranslation,
     $__: () => getTranslation,
     $choice: () => choiceTranslation,
     $trans_choice: () => choiceTranslation,
     $locale: () => getLocale,
-    $dir: () => (loc) => (isRtlLocale(loc || currentLocaleRef.value) ? 'rtl' : 'ltr'),
+    $dir: () => (locale) => (isRtlLocale(locale || currentLocaleRef.value) ? 'rtl' : 'ltr'),
+    online: () => onlineRef.value,
   };
 
-  // The object templates (and `this` in Options API) read from
-  function createCtx(inst) {
-    const globals = inst.appContext.config.globals;
-    const find = (k) => [inst.setupState, inst.data, inst.opts].find((s) => hasOwn(toRaw(s), k));
+  // The proxy that templates (and `this` in Options API) read and write through.
+  function createCtx(instance) {
+    const globals = instance.appContext.config.globals;
+    const findBucket = (key) => [instance.setupState, instance.data, instance.opts].find((bucket) => hasOwn(toRaw(bucket), key));
+
     return new Proxy({}, {
-      get(_, k) {
-        if (typeof k === 'symbol') return undefined;
-        const s = find(k);
-        if (s) return s[k];
-        if (hasOwn(inst.propsOptions, k)) return inst.props[k];
-        if (hasOwn(publicGetters, k)) return publicGetters[k](inst);
-        if (hasOwn(globals, k)) return globals[k];
-        if (hasOwn(Kreftjs, k)) return Kreftjs[k];
+      get(_, key) {
+        if (typeof key === 'symbol') return undefined;
+        const bucket = findBucket(key);
+        if (bucket) return bucket[key];
+        if (hasOwn(instance.propsOptions, key)) return instance.props[key];
+        if (hasOwn(publicGetters, key)) return publicGetters[key](instance);
+        if (hasOwn(globals, key)) return globals[key];
+        if (hasOwn(Kreftjs, key)) return Kreftjs[key];
         return undefined;
       },
-      set(_, k, v) {
-        const s = find(k);
-        if (s) s[k] = v;
-        else if (hasOwn(inst.propsOptions, k)) warn(`Attempting to mutate prop "${k}". Props are readonly.`);
-        else inst.data[k] = v;
+      set(_, key, value) {
+        const bucket = findBucket(key);
+        if (bucket) {
+          bucket[key] = value;
+        } else if (hasOwn(instance.propsOptions, key)) {
+          warn(`Attempting to mutate prop "${key}". Props are readonly.`);
+        } else {
+          instance.data[key] = value;
+        }
         return true;
       },
-      has(_, k) {
-        return typeof k === 'string' &&
-          (!!find(k) || hasOwn(inst.propsOptions, k) || hasOwn(publicGetters, k) || hasOwn(globals, k) || hasOwn(Kreftjs, k));
+      has(_, key) {
+        return typeof key === 'string' && (
+          !!findBucket(key) ||
+          hasOwn(instance.propsOptions, key) ||
+          hasOwn(publicGetters, key) ||
+          hasOwn(globals, key) ||
+          hasOwn(Kreftjs, key)
+        );
       },
     });
   }
 
-  function setupComponent(inst) {
-    const { def, ctx } = inst;
+  function setupComponent(instance) {
+    const { def, ctx } = instance;
+
     if (def.init) {
-      const res = def.init(shallowReadonly(inst.props), {
-        send: inst.emit, attrs: inst.attrs, slots: ciProxy(inst.slots), expose: (o) => { inst.exposed = o || {}; },
+      const setupResult = def.init(shallowReadonly(instance.props), {
+        send: instance.emit,
+        attrs: instance.attrs,
+        slots: ciProxy(instance.slots),
+        expose: (exposed) => { instance.exposed = exposed || {}; },
       });
-      if (isObject(res)) inst.setupState = isReactive(res) ? res : reactive(res);
-    }
-    const opts = toRaw(inst.opts);
-    // receive: ['theme'] or { color: 'theme' } or { color: { from: 'theme', fallback: 'light' } }
-    if (def.receive) {
-      const list = isArray(def.receive)
-        ? def.receive.map((k) => [k, { from: k }])
-        : Object.entries(def.receive).map(([k, v]) => [k, isObject(v) ? v : { from: v }]);
-      list.forEach(([k, o]) => { opts[k] = receive(o.from || k, o.fallback); });
-    }
-    // Plain values = state, getters = derived values, functions = methods
-    for (const k of Object.keys(def)) {
-      if (RESERVED_KEYS.has(k) || k.startsWith('__')) continue;
-      const d = Object.getOwnPropertyDescriptor(def, k);
-      if (d.get) {
-        opts[k] = computed({ get: () => d.get.call(ctx), set: d.set ? (v) => d.set.call(ctx, v) : undefined });
-      } else if (isFunction(d.value)) {
-        opts[k] = d.value.bind(ctx);
-      } else {
-        toRaw(inst.data)[k] = cloneState(d.value); // each instance gets its own copy; stores stay shared
+      if (isObject(setupResult)) {
+        instance.setupState = isReactive(setupResult) ? setupResult : reactive(setupResult);
       }
     }
-    if (def.watch) for (const key in def.watch) {
-      [].concat(def.watch[key]).forEach((w) => {
-        const h = typeof w === 'string' ? ctx[w]
-          : isFunction(w) ? w.bind(ctx)
-          : typeof w.handler === 'string' ? ctx[w.handler] : w.handler.bind(ctx);
-        doWatch(() => getPath(ctx, key), h, isObject(w) ? w : {});
-      });
+
+    const opts = toRaw(instance.opts);
+    // `receive: ['theme']` or `{ color: 'theme' }` or `{ color: { from: 'theme', fallback: 'light' } }`
+    if (def.receive) {
+      const entries = isArray(def.receive)
+        ? def.receive.map((key) => [key, { from: key }])
+        : Object.entries(def.receive).map(([key, val]) => [key, isObject(val) ? val : { from: val }]);
+      for (const [localKey, spec] of entries) {
+        opts[localKey] = receive(spec.from || localKey, spec.fallback);
+      }
     }
+
+    // Plain properties become state, getters become derived values, and functions become bound methods.
+    for (const key of Object.keys(def)) {
+      if (RESERVED_KEYS.has(key) || key.startsWith('__')) continue;
+      const descriptor = Object.getOwnPropertyDescriptor(def, key);
+      if (descriptor.get) {
+        opts[key] = computed({
+          get: () => descriptor.get.call(ctx),
+          set: descriptor.set ? (val) => descriptor.set.call(ctx, val) : undefined,
+        });
+      } else if (isFunction(descriptor.value)) {
+        opts[key] = descriptor.value.bind(ctx);
+      } else {
+        // Clone plain values so each instance has its own state; reactive stores stay shared.
+        toRaw(instance.data)[key] = cloneState(descriptor.value);
+      }
+    }
+
+    if (def.watch) {
+      for (const watchPath in def.watch) {
+        for (const watcher of [].concat(def.watch[watchPath])) {
+          const handler = typeof watcher === 'string'
+            ? ctx[watcher]
+            : isFunction(watcher)
+              ? watcher.bind(ctx)
+              : typeof watcher.handler === 'string'
+                ? ctx[watcher.handler]
+                : watcher.handler.bind(ctx);
+          doWatch(() => getPath(ctx, watchPath), handler, isObject(watcher) ? watcher : {});
+        }
+      }
+    }
+
     if (def.share) {
-      const p = isFunction(def.share) ? def.share.call(ctx) : def.share;
-      Reflect.ownKeys(p).forEach((k) => { inst.provides[k] = p[k]; });
+      const provided = isFunction(def.share) ? def.share.call(ctx) : def.share;
+      Reflect.ownKeys(provided).forEach((key) => { instance.provides[key] = provided[key]; });
     }
+
     if (def.saved) {
-      [].concat(def.saved).forEach((k) => {
-        const key = `${def.__name || 'app'}.${k}`;
-        if (storage.has(key)) ctx[k] = storage.get(key);
-        keepSaved(() => ctx[k], (v) => { ctx[k] = v; }, key);
-      });
+      for (const propName of [].concat(def.saved)) {
+        const storageKey = `${def.__name || 'app'}.${propName}`;
+        if (storage.has(storageKey)) ctx[propName] = storage.get(storageKey);
+        keepSaved(() => ctx[propName], (val) => { ctx[propName] = val; }, storageKey);
+      }
     }
-    if (def.start) waitFor(safeCall(def.start, ctx)); // an async start() is waited for by <kreft-wait>
-    ['ready', 'destroy', 'destroyed', 'update', 'show', 'hide'].forEach((h) => { if (def[h]) inst.hooks[h].push(def[h]); });
+
+    // Async `start()` hooks are tracked by any enclosing `<kreft-wait>`.
+    if (def.start) waitFor(safeCall(def.start, ctx));
+
+    for (const hookName of ['ready', 'destroy', 'destroyed', 'update', 'show', 'hide']) {
+      if (def[hookName]) instance.hooks[hookName].push(def[hookName]);
+    }
   }
 
   const RESERVED_KEYS = new Set([
     'template', 'templateUrl', 'saved', 'props', 'events', 'components', 'directives', 'init',
     'watch', 'share', 'receive', 'start', 'ready', 'destroy', 'destroyed', 'passAttrs', 'update', 'show', 'hide',
   ]);
-  function cloneState(v) {
-    if (!isObject(v) || isReactive(v) || isRef(v) || v[SKIP]) return v; // reactive stores are shared on purpose
-    try { return typeof structuredClone === 'function' ? structuredClone(v) : JSON.parse(JSON.stringify(v)); }
-    catch (_) { return v; }
+
+  function cloneState(value) {
+    // Reactive stores, refs, and markRaw objects are intentionally shared across instances.
+    if (!isObject(value) || isReactive(value) || isRef(value) || value[SKIP]) return value;
+    try {
+      return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+    } catch (_) {
+      return value;
+    }
   }
 
-  function mountComponent(el, def, parentScope, parentInst, options = {}) {
-    if (typeof def === 'string') def = kreftComponent(def); // 'components/Card.kreft'
-    if (def.__loader && def.__resolved) def = def.__resolved;
-    if (isFunction(def)) def = { init: def };
-    if (def.__loader || (def.templateUrl && !def.__tpl)) {
-      // async component or template file: show nothing, load, then mount in the same place
-      const anchor = text();
-      el.parentNode.insertBefore(anchor, el);
-      el.remove();
-      const owner = activeScope, waitCtx = currentWait, keepCtx = currentKeep;
-      const loading = loadDef(def).then((resolved) => {
-        if (!anchor.parentNode || (owner && !owner.active)) return;
-        const run = () => mountBlock(anchor.parentNode, anchor, el, parentScope, parentInst,
-          (node) => mountComponent(node, resolved, parentScope, parentInst, options));
-        const pw = currentWait, pk = currentKeep;
-        currentWait = waitCtx; // a <kreft-wait> or `keep` around it still counts once it has loaded
-        currentKeep = keepCtx;
-        try { owner ? owner.run(run) : run(); } finally { currentWait = pw; currentKeep = pk; }
-      });
-      waitFor(loading);
-      loading.catch((e) => console.error('[Kreft error] failed to load component', e));
-      return null;
-    }
-    const appContext = parentInst ? parentInst.appContext : options.appContext;
-    const parent = el.parentNode;
-    const start = text(), end = text();
-    parent.insertBefore(start, el);
-
-    const propsOptions = def.__props || (def.__props = normalizePropsOptions(def.props));
-    const propNorm = {};
-    for (const k in propsOptions) propNorm[normKey(k)] = k;
-
-    const props = reactive({});
+  function parseComponentTagAttributes(element, propNorm, parentScope) {
     const attrs = reactive({});
     const listeners = [];
-    const staticProps = {}, dynamicProps = [], dynamicAttrs = [];
-    let refName = null, showExpr = null, spreadExpr = null;
+    const staticProps = {};
+    const dynamicProps = [];
+    const dynamicAttrs = [];
+    let refName = null;
+    let showExpr = null;
+    let spreadExpr = null;
 
-    // ----- read attributes from the component tag -----
-    for (let { name, value } of [...el.attributes]) {
-      if (name === 'k-ref') { refName = value; continue; }
+    for (let { name, value } of [...element.attributes]) {
+      if (name === 'k-ref') {
+        refName = value;
+        continue;
+      }
       if (name[0] === '@' || name.startsWith('k-')) value = stripBrace(value);
       if (name === 'k-slot' || name.startsWith('k-slot:') || name === 'k-cloak') continue;
-      if (name === 'k-show') { showExpr = value; continue; }
+      if (name === 'k-show') {
+        showExpr = value;
+        continue;
+      }
+
       if (name.startsWith('k-model')) {
         const arg = name.split('.')[0].split(':')[1] || 'modelValue';
         dynamicProps.push([propNorm[normKey(arg)] || camelize(arg), value]);
-        listeners.push({ norm: normKey('update:' + arg), handler: (v) => assign(parentScope, value, v) });
+        listeners.push({ norm: normKey('update:' + arg), handler: (val) => assign(parentScope, value, val) });
         continue;
       }
+
       if (name[0] === '@' || name.startsWith('k-on:')) {
         const raw = name[0] === '@' ? name.slice(1) : name.slice(5);
-        listeners.push({ raw, expr: value, norm: normKey(raw.split('.')[0]), handler: (...args) => invokeHandler(parentScope, value, args, true) });
+        listeners.push({
+          raw,
+          expr: value,
+          norm: normKey(raw.split('.')[0]),
+          handler: (...args) => invokeHandler(parentScope, value, args, true),
+        });
         continue;
       }
-      if (name === 'k-bind') { spreadExpr = value; continue; }
-      let key = name, dynamic = false;
-      if (name[0] === ':') { key = name.slice(1); dynamic = true; }
-      else if (name.startsWith('k-bind:')) { key = name.slice(7); dynamic = true; }
-      else if (name.startsWith('k-')) { warn(`Directive "${name}" is not supported on components.`); continue; }
-      else if (value.includes('{')) { // title={expr} or title="Hi {name}"
-        const expr = exprOf(value);
-        if (expr != null) { value = expr; dynamic = true; }
+
+      if (name === 'k-bind') {
+        spreadExpr = value;
+        continue;
       }
-      key = key.split('.')[0];
-      if (key === 'key') continue;
-      const pk = propNorm[normKey(key)];
-      if (pk) dynamic ? dynamicProps.push([pk, value]) : (staticProps[pk] = value);
-      else if (dynamic) dynamicAttrs.push([key, value]);
-      else attrs[key] = value;
-    }
 
-    // ----- props -----
-    const extra = options.props || {};
-    for (const k in propsOptions) {
-      if (dynamicProps.some((d) => d[0] === k)) continue;
-      const opt = propsOptions[k];
-      let v, present = false;
-      if (hasOwn(staticProps, k)) {
-        v = staticProps[k];
-        present = true;
-        if (hasType(opt, Number) && v !== '' && !isNaN(v)) v = Number(v);
-      } else if (hasOwn(extra, k)) { v = extra[k]; present = true; }
-      props[k] = resolvePropValue(opt, v, present);
-      checkProp(def.__name || def.name || 'component', k, opt, props[k]);
-      if (opt.required && !present) warn(`Missing required prop: "${k}"`);
-    }
-    for (const k in extra) if (!hasOwn(propsOptions, k)) attrs[k] = extra[k];
-    dynamicProps.forEach(([k, expr]) => {
-      if (!hasOwn(propsOptions, k)) return void dynamicAttrs.push([k, expr]);
-      renderEffect(() => { props[k] = resolvePropValue(propsOptions[k], evaluate(parentScope, expr, el), true); checkProp(def.__name || def.name || 'component', k, propsOptions[k], props[k]); });
-    });
-    dynamicAttrs.forEach(([k, expr]) => renderEffect(() => { attrs[k] = evaluate(parentScope, expr, el); }));
-    if (options.liveProps) renderEffect(() => { // props that follow the route (<kreft-view>)
-      const o = options.liveProps() || {};
-      for (const k in o) { const pk = propNorm[normKey(k)]; if (pk) props[pk] = resolvePropValue(propsOptions[pk], o[k], true); else attrs[k] = o[k]; }
-    });
-    if (spreadExpr) renderEffect(() => {
-      const o = evaluate(parentScope, spreadExpr, el) || {};
-      for (const k in o) { const pk = propNorm[normKey(k)]; if (pk) props[pk] = o[k]; else attrs[k] = o[k]; }
-    });
-
-    // ----- slots: children of the component tag, compiled later in the parent's scope -----
-    const slots = {};
-    const defaultFrag = document.createDocumentFragment();
-    let hasDefault = false, ownPattern;
-    for (const a of el.attributes) if (a.name === 'k-slot' || a.name === 'k-slot:default') ownPattern = a.value;
-    [...el.childNodes].forEach((n) => {
-      if (n.nodeType === 1 && n.tagName === 'TEMPLATE') {
-        const sa = [...n.attributes].find((a) => a.name === 'k-slot' || a.name.startsWith('k-slot:'));
-        if (sa) {
-          const sname = sa.name.slice(7) || 'default';
-          slots[normKey(sname)] = { tpl: n.content, pattern: sa.value, scope: parentScope, inst: parentInst };
-          return;
+      let key = name;
+      let isDynamic = false;
+      if (name[0] === ':') {
+        key = name.slice(1);
+        isDynamic = true;
+      } else if (name.startsWith('k-bind:')) {
+        key = name.slice(7);
+        isDynamic = true;
+      } else if (name.startsWith('k-')) {
+        warn(`Directive "${name}" is not supported on components.`);
+        continue;
+      } else if (value.includes('{')) {
+        const expr = exprOf(value);
+        if (expr != null) {
+          value = expr;
+          isDynamic = true;
         }
       }
-      if (n.nodeType === 1 || (n.nodeType === 3 && n.textContent.trim())) hasDefault = true;
-      defaultFrag.appendChild(n);
-    });
-    if (hasDefault && !slots.default) slots.default = { tpl: defaultFrag, pattern: ownPattern, scope: parentScope, inst: parentInst };
 
-    // ----- instance -----
-    const inst = {
-      uid: compUid++, def, parent: parentInst, appContext, props, attrs, slots, listeners, propsOptions,
-      refs: {}, exposed: null, isMounted: false,
+      key = key.split('.')[0];
+      if (key === 'key') continue;
+
+      const propKey = propNorm[normKey(key)];
+      if (propKey) {
+        if (isDynamic) dynamicProps.push([propKey, value]);
+        else staticProps[propKey] = value;
+      } else if (isDynamic) {
+        dynamicAttrs.push([key, value]);
+      } else {
+        attrs[key] = value;
+      }
+    }
+
+    return { attrs, listeners, staticProps, dynamicProps, dynamicAttrs, refName, showExpr, spreadExpr };
+  }
+
+  function bindComponentProps(props, attrs, propsOptions, propNorm, parsed, options, parentScope, element, componentName) {
+    const extraProps = options.props || {};
+    const { staticProps, dynamicProps, dynamicAttrs, spreadExpr } = parsed;
+
+    for (const key in propsOptions) {
+      if (dynamicProps.some((entry) => entry[0] === key)) continue;
+      const option = propsOptions[key];
+      let value;
+      let isPresent = false;
+
+      if (hasOwn(staticProps, key)) {
+        value = staticProps[key];
+        isPresent = true;
+        if (hasType(option, Number) && value !== '' && !isNaN(value)) value = Number(value);
+      } else if (hasOwn(extraProps, key)) {
+        value = extraProps[key];
+        isPresent = true;
+      }
+
+      props[key] = resolvePropValue(option, value, isPresent);
+      checkProp(componentName, key, option, props[key]);
+      if (option.required && !isPresent) warn(`Missing required prop: "${key}"`);
+    }
+
+    for (const key in extraProps) {
+      if (!hasOwn(propsOptions, key)) attrs[key] = extraProps[key];
+    }
+
+    for (const [key, expr] of dynamicProps) {
+      if (!hasOwn(propsOptions, key)) {
+        dynamicAttrs.push([key, expr]);
+        continue;
+      }
+      renderEffect(() => {
+        props[key] = resolvePropValue(propsOptions[key], evaluate(parentScope, expr, element), true);
+        checkProp(componentName, key, propsOptions[key], props[key]);
+      });
+    }
+
+    for (const [key, expr] of dynamicAttrs) {
+      renderEffect(() => { attrs[key] = evaluate(parentScope, expr, element); });
+    }
+
+    // Route-driven props from `<kreft-view>`.
+    if (options.liveProps) {
+      renderEffect(() => {
+        const liveValues = options.liveProps() || {};
+        for (const key in liveValues) {
+          const propKey = propNorm[normKey(key)];
+          if (propKey) props[propKey] = resolvePropValue(propsOptions[propKey], liveValues[key], true);
+          else attrs[key] = liveValues[key];
+        }
+      });
+    }
+
+    if (spreadExpr) {
+      renderEffect(() => {
+        const spreadObj = evaluate(parentScope, spreadExpr, element) || {};
+        for (const key in spreadObj) {
+          const propKey = propNorm[normKey(key)];
+          if (propKey) props[propKey] = spreadObj[key];
+          else attrs[key] = spreadObj[key];
+        }
+      });
+    }
+  }
+
+  function extractComponentSlots(element, parentScope, parentInstance) {
+    const slots = {};
+    const defaultFragment = document.createDocumentFragment();
+    let hasDefaultContent = false;
+    let ownPattern;
+
+    for (const attr of element.attributes) {
+      if (attr.name === 'k-slot' || attr.name === 'k-slot:default') ownPattern = attr.value;
+    }
+
+    for (const child of [...element.childNodes]) {
+      if (child.nodeType === 1 && child.tagName === 'TEMPLATE') {
+        const slotAttr = [...child.attributes].find((attr) => attr.name === 'k-slot' || attr.name.startsWith('k-slot:'));
+        if (slotAttr) {
+          const slotName = slotAttr.name.slice(7) || 'default';
+          slots[normKey(slotName)] = { tpl: child.content, pattern: slotAttr.value, scope: parentScope, inst: parentInstance };
+          continue;
+        }
+      }
+      if (child.nodeType === 1 || (child.nodeType === 3 && child.textContent.trim())) {
+        hasDefaultContent = true;
+      }
+      defaultFragment.appendChild(child);
+    }
+
+    if (hasDefaultContent && !slots.default) {
+      slots.default = { tpl: defaultFragment, pattern: ownPattern, scope: parentScope, inst: parentInstance };
+    }
+    return slots;
+  }
+
+  function mountComponent(element, def, parentScope, parentInst, options = {}) {
+    if (typeof def === 'string') def = kreftComponent(def); // e.g. 'components/Card.kreft'
+    if (def.__loader && def.__resolved) def = def.__resolved;
+    if (isFunction(def)) def = { init: def };
+
+    // Async component or external template file: leave an anchor, load, then mount in place.
+    if (def.__loader || (def.templateUrl && !def.__tpl)) {
+      const anchor = text();
+      element.parentNode.insertBefore(anchor, element);
+      element.remove();
+
+      const ownerScope = activeScope;
+      const waitCtx = currentWait;
+      const keepCtx = currentKeep;
+
+      const loading = loadDef(def).then((resolved) => {
+        if (!anchor.parentNode || (ownerScope && !ownerScope.active)) return;
+        const mountLoaded = () => mountBlock(anchor.parentNode, anchor, element, parentScope, parentInst,
+          (node) => mountComponent(node, resolved, parentScope, parentInst, options));
+
+        const prevWait = currentWait;
+        const prevKeep = currentKeep;
+        currentWait = waitCtx; // Keep enclosing <kreft-wait> and `keep` active for the loaded component.
+        currentKeep = keepCtx;
+        try {
+          if (ownerScope) ownerScope.run(mountLoaded);
+          else mountLoaded();
+        } finally {
+          currentWait = prevWait;
+          currentKeep = prevKeep;
+        }
+      });
+
+      waitFor(loading);
+      loading.catch((error) => console.error('[Kreft error] failed to load component', error));
+      return null;
+    }
+
+    const appContext = parentInst ? parentInst.appContext : options.appContext;
+    const parent = element.parentNode;
+    const start = text();
+    const end = text();
+    parent.insertBefore(start, element);
+
+    const propsOptions = def.__props || (def.__props = normalizePropsOptions(def.props));
+    const propNorm = {};
+    for (const key in propsOptions) propNorm[normKey(key)] = key;
+    // the plain word works too: value -> modelValue, open -> modelValue, look -> variant, mixed -> indeterminate
+    for (const alias in PLAIN_PROP_ALIASES) {
+      const target = propNorm[normKey(PLAIN_PROP_ALIASES[alias])];
+      if (target && !propNorm[normKey(alias)]) propNorm[normKey(alias)] = target;
+    }
+
+    const parsed = parseComponentTagAttributes(element, propNorm, parentScope);
+    const { attrs, listeners, refName, showExpr } = parsed;
+    const props = reactive({});
+    const componentName = def.__name || def.name || 'component';
+
+    bindComponentProps(props, attrs, propsOptions, propNorm, parsed, options, parentScope, element, componentName);
+    const slots = extractComponentSlots(element, parentScope, parentInst);
+
+    const instance = {
+      uid: compUid++,
+      def,
+      parent: parentInst,
+      appContext,
+      props,
+      attrs,
+      slots,
+      listeners,
+      propsOptions,
+      refs: {},
+      exposed: null,
+      isMounted: false,
       provides: Object.create(parentInst ? parentInst.provides : appContext.provides),
       hooks: { ready: [], destroy: [], destroyed: [], update: [], show: [], hide: [] },
-      setupState: reactive({}), data: reactive({}), opts: reactive({}),
+      setupState: reactive({}),
+      data: reactive({}),
+      opts: reactive({}),
     };
-    inst.root = parentInst ? parentInst.root : inst;
-    if (options.viewDepth != null) inst.viewDepth = options.viewDepth;
-    if (options.isLayout) inst.isLayout = true;
-    inst.keep = currentKeep || (parentInst && parentInst.keep) || null;
-    if (inst.keep) inst.keep.insts.add(inst);
+    instance.root = parentInst ? parentInst.root : instance;
+    if (options.viewDepth != null) instance.viewDepth = options.viewDepth;
+    if (options.isLayout) instance.isLayout = true;
+
+    instance.keep = currentKeep || (parentInst && parentInst.keep) || null;
+    if (instance.keep) instance.keep.insts.add(instance);
+
     if (devMode()) {
-      liveInstances.add(inst);
-      inst.hot = { el: el.cloneNode(true), parentScope, options, owner: activeScope, start: () => start, end: () => end };
+      liveInstances.add(instance);
+      instance.hot = {
+        el: element.cloneNode(true),
+        parentScope,
+        options,
+        owner: activeScope,
+        start: () => start,
+        end: () => end,
+      };
     }
-    const emitsList = def.events ? (isArray(def.events) ? def.events : Object.keys(def.events)).map(normKey) : null;
-    inst.emit = (event, ...args) => {
-      const n = normKey(event);
-      listeners.forEach((l) => { if (l.norm === n) l.handler(...args); });
+
+    const declaredEvents = def.events ? (isArray(def.events) ? def.events : Object.keys(def.events)).map(normKey) : null;
+    instance.emit = (eventName, ...args) => {
+      const names = plainEventNames(normKey(eventName));
+      listeners.forEach((listener) => {
+        if (names.includes(listener.norm)) listener.handler(...args);
+      });
     };
-    inst.getEl = () => {
-      for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) if (n.nodeType === 1) return n;
+    instance.getEl = () => {
+      for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) {
+        if (node.nodeType === 1) return node;
+      }
       return null;
     };
-    inst.ctx = createCtx(inst);
-    inst.scope = new EffectScope();
-    inst.scope.beforeStops.push(() => inst.hooks.destroy.forEach((h) => safeCall(h, inst.ctx)));
-    inst.scope.cleanups.push(() => {
-      inst.isMounted = false;
-      if (inst.keep) inst.keep.insts.delete(inst);
-      liveInstances.delete(inst);
-      inst.hooks.destroyed.forEach((h) => safeCall(h, inst.ctx));
+    instance.ctx = createCtx(instance);
+    instance.scope = new EffectScope();
+    instance.scope.beforeStops.push(() => {
+      instance.hooks.destroy.forEach((hookFn) => safeCall(hookFn, instance.ctx));
+    });
+    instance.scope.cleanups.push(() => {
+      instance.isMounted = false;
+      if (instance.keep) instance.keep.insts.delete(instance);
+      liveInstances.delete(instance);
+      instance.hooks.destroyed.forEach((hookFn) => safeCall(hookFn, instance.ctx));
     });
 
-    // inside <kreft-wait>, a component whose `load` / async `on start` is still running draws its view
-    // only once they are done (like an async setup), so the view never sees half-loaded data
+    // Inside `<kreft-wait>`, wait for `load` / async `on start` promises before rendering the view
+    // so the template never renders with half-loaded data.
     const setupDone = [];
+
     const buildView = () => {
-      const f = getTemplate(def).cloneNode(true);
+      const fragment = getTemplate(def).cloneNode(true);
       pauseTracking();
       const prevOwner = renderOwner;
-      renderOwner = inst;
-      try { compileNodes(f, [...f.childNodes], inst.ctx, inst); } finally { resetTracking(); renderOwner = prevOwner; }
+      renderOwner = instance;
+      try {
+        compileNodes(fragment, [...fragment.childNodes], instance.ctx, instance);
+      } finally {
+        resetTracking();
+        renderOwner = prevOwner;
+      }
 
-      // attribute fallthrough: class / style / id / native listeners land on the single root element
-      const roots = [...f.childNodes].filter((n) => n.nodeType === 1);
-      const native = listeners.filter((l) => l.raw && (!emitsList || !emitsList.includes(l.norm)));
-      if (roots.length === 1) {
-        const root = roots[0];
-        if (def.passAttrs !== false) applyFallthrough(root, attrs, 'a' + inst.uid);
-        native.forEach((l) => bindEvent(root, l.raw, l.expr, parentScope));
+      // Attribute fallthrough: class, style, non-prop attrs, and native listeners land on the single root element.
+      const rootElements = [...fragment.childNodes].filter((node) => node.nodeType === 1);
+      const nativeListeners = listeners.filter((l) => l.raw && (!declaredEvents || !declaredEvents.includes(l.norm)));
+
+      if (rootElements.length === 1) {
+        const root = rootElements[0];
+        if (def.passAttrs !== false) applyFallthrough(root, attrs, 'a' + instance.uid);
+        nativeListeners.forEach((l) => bindEvent(root, l.raw, l.expr, parentScope));
         if (showExpr) bindShow(root, showExpr, parentScope);
-      } else if (roots.length > 1 && def.passAttrs !== false && Object.keys(toRaw(attrs)).length) {
+      } else if (rootElements.length > 1 && def.passAttrs !== false && Object.keys(toRaw(attrs)).length) {
         warn('Extraneous non-props attributes were passed to a component with multiple root nodes.');
       }
-      return f;
+      return fragment;
     };
-    const frag = inst.scope.run(() => {
-      const prev = currentInstance, prevWaits = setupWaits;
-      currentInstance = inst;
+
+    const initialFragment = instance.scope.run(() => {
+      const prevInstance = currentInstance;
+      const prevWaits = setupWaits;
+      currentInstance = instance;
       setupWaits = currentWait ? setupDone : null;
-      try { setupComponent(inst); }
-      catch (e) { console.error('[Kreft error] while creating component', def.__name || '', e); }
-      finally { currentInstance = prev; setupWaits = prevWaits; }
+      try {
+        setupComponent(instance);
+      } catch (error) {
+        console.error('[Kreft error] while creating component', def.__name || '', error);
+      } finally {
+        currentInstance = prevInstance;
+        setupWaits = prevWaits;
+      }
       return setupDone.length ? document.createDocumentFragment() : buildView();
     });
 
-    parent.insertBefore(frag, el);
-    parent.insertBefore(end, el);
-    el.remove();
-    if (refName && parentInst) setRef(parentInst, refName, inst.exposed ? reactive(inst.exposed) : inst.ctx);
-    const mountedJob = () => {
-      inst.isMounted = true;
-      // run inside the component's scope, so watchers and bus listeners made here are removed with it.
-      // The instance is current too, so `on ready { onDestroy(() => …) }` registers its cleanup on this component
-      const prevInstance = currentInstance;
-      currentInstance = inst;
-      try {
-        inst.scope.run(() => {
-          inst.hooks.ready.forEach((h) => safeCall(h, inst.ctx));
-          if (inst.keep) inst.hooks.show.forEach((h) => safeCall(h, inst.ctx)); // a kept one is shown the first time too
-        });
-      } finally { currentInstance = prevInstance; }
-    };
-    if (setupDone.length) {
-      const waitCtx = currentWait, keepCtx = currentKeep;
-      waitFor(Promise.all(setupDone).then(() => {
-        if (!inst.scope.active) return;
-        const pw = currentWait, pk = currentKeep;
-        currentWait = waitCtx; // components inside the view still count for the same <kreft-wait>
-        currentKeep = keepCtx;
-        try {
-          end.parentNode.insertBefore(inst.scope.run(buildView), end);
-          inst.scope.run(() => queuePostJob(mountedJob, start));
-        } finally { currentWait = pw; currentKeep = pk; }
-      }, () => { /* failed: the <kreft-wait> shows its k-failed part */ }));
-      return inst;
+    parent.insertBefore(initialFragment, element);
+    parent.insertBefore(end, element);
+    element.remove();
+
+    if (refName && parentInst) {
+      setRef(parentInst, refName, instance.exposed ? reactive(instance.exposed) : instance.ctx);
     }
-    inst.scope.run(() => queuePostJob(mountedJob, start)); // waits until the component is on the page
+
+    const mountedJob = () => {
+      instance.isMounted = true;
+      // Run inside the component's scope with currentInstance set so watchers, timers,
+      // and `onDestroy` callbacks registered inside `on ready` clean up with this component.
+      const prevInstance = currentInstance;
+      currentInstance = instance;
+      try {
+        instance.scope.run(() => {
+          instance.hooks.ready.forEach((hookFn) => safeCall(hookFn, instance.ctx));
+          if (instance.keep) instance.hooks.show.forEach((hookFn) => safeCall(hookFn, instance.ctx));
+        });
+      } finally {
+        currentInstance = prevInstance;
+      }
+    };
+
+    if (setupDone.length) {
+      const waitCtx = currentWait;
+      const keepCtx = currentKeep;
+      waitFor(Promise.all(setupDone).then(
+        () => {
+          if (!instance.scope.active) return;
+          const prevWait = currentWait;
+          const prevKeep = currentKeep;
+          currentWait = waitCtx;
+          currentKeep = keepCtx;
+          try {
+            end.parentNode.insertBefore(instance.scope.run(buildView), end);
+            instance.scope.run(() => queuePostJob(mountedJob, start));
+          } finally {
+            currentWait = prevWait;
+            currentKeep = prevKeep;
+          }
+        },
+        () => { /* Handled by the enclosing <kreft-wait>'s k-failed branch. */ }
+      ));
+      return instance;
+    }
+
+    instance.scope.run(() => queuePostJob(mountedJob, start));
     if (start.isConnected) flushPostJobs();
-    return inst;
+    return instance;
   }
 
-  function applyFallthrough(root, attrs, id) {
-    const applied = new Set();
+  function applyFallthrough(root, attrs, partId) {
+    const appliedKeys = new Set();
     renderEffect(() => {
-      const keys = Object.keys(attrs);
-      applied.forEach((k) => { if (!keys.includes(k)) { root.removeAttribute(k); applied.delete(k); } });
-      setClassPart(root, id, attrs.class);
-      setStylePart(root, id, attrs.style);
-      keys.forEach((k) => {
-        if (k !== 'class' && k !== 'style') { setAttr(root, k, attrs[k]); applied.add(k); }
+      const currentKeys = Object.keys(attrs);
+      appliedKeys.forEach((key) => {
+        if (!currentKeys.includes(key)) {
+          root.removeAttribute(key);
+          appliedKeys.delete(key);
+        }
+      });
+      setClassPart(root, partId, attrs.class);
+      setStylePart(root, partId, attrs.style);
+      currentKeys.forEach((key) => {
+        if (key === 'class' || key === 'style') return;
+        setAttr(root, key, attrs[key]);
+        appliedKeys.add(key);
       });
     });
   }
@@ -3320,69 +5448,85 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (!currentInstance) return warn('share() can only be used inside init().');
     currentInstance.provides[key] = value;
   }
+
   function receive(key, fallback) {
-    const inst = currentInstance;
-    if (!inst) return warn('receive() can only be used inside init().');
-    const provides = inst.parent ? inst.parent.provides : inst.appContext.provides;
+    const instance = currentInstance;
+    if (!instance) return warn('receive() can only be used inside init().');
+    const provides = instance.parent ? instance.parent.provides : instance.appContext.provides;
     if (key in provides) return provides[key];
     if (arguments.length > 1) return fallback;
     warn(`Nothing was shared with the key "${String(key)}".`);
   }
-  const hook = (type, label) => (fn) => {
-    if (currentInstance) currentInstance.hooks[type].push(fn);
-    else warn(`${label}() can only be used inside init().`);
-  };
-  const onReady = hook('ready', 'onReady');
-  const onDestroy = hook('destroy', 'onDestroy');
-  const onDestroyed = hook('destroyed', 'onDestroyed');
-  const onUpdate = hook('update', 'onUpdate');
-  const onShow = hook('show', 'onShow'); // a kept page or component comes back (see `keep`)
-  const onHide = hook('hide', 'onHide'); // … or is put away
+
+  function createLifecycleHook(hookType, label) {
+    return (fn) => {
+      if (currentInstance) currentInstance.hooks[hookType].push(fn);
+      else warn(`${label}() can only be used inside init().`);
+    };
+  }
+
+  const onReady = createLifecycleHook('ready', 'onReady');
+  const onDestroy = createLifecycleHook('destroy', 'onDestroy');
+  const onDestroyed = createLifecycleHook('destroyed', 'onDestroyed');
+  const onUpdate = createLifecycleHook('update', 'onUpdate');
+  const onShow = createLifecycleHook('show', 'onShow'); // Kept page/component becomes visible again.
+  const onHide = createLifecycleHook('hide', 'onHide'); // Kept page/component is put away.
   // Modern Vue/composition aliases
   const onMounted = onReady;
   const onUnmounted = onDestroyed;
   const onBeforeUnmount = onDestroy;
   const onUpdated = onUpdate;
 
-  // Auto-cleaning timer helpers to prevent background memory leaks on navigation
+  // Auto-cleaning timer helpers to prevent background memory leaks on navigation.
   function useInterval(fn, ms = 1000) {
-    const id = setInterval(fn, ms);
-    if (activeScope) activeScope.cleanups.push(() => clearInterval(id));
-    return () => clearInterval(id);
+    const timerId = setInterval(fn, ms);
+    if (activeScope) activeScope.cleanups.push(() => clearInterval(timerId));
+    return () => clearInterval(timerId);
   }
+
   function useTimeout(fn, ms = 0) {
-    const id = setTimeout(fn, ms);
-    if (activeScope) activeScope.cleanups.push(() => clearTimeout(id));
-    return () => clearTimeout(id);
+    const timerId = setTimeout(fn, ms);
+    if (activeScope) activeScope.cleanups.push(() => clearTimeout(timerId));
+    return () => clearTimeout(timerId);
   }
 
   // Inactivity watchdog for dashboards: tracks user interaction (mouse, touch, keyboard)
-  // and auto-redirects to login upon session expiration
+  // and redirects to login when the session expires.
   function useInactivityTimer(options = {}) {
-    const cfg = typeof options === 'number' ? { timeout: options } : (options || {});
-    const envVal = typeof env !== 'undefined' && env && (env.PUBLIC_SESSION_TIMEOUT || env.SESSION_TIMEOUT);
-    const timeoutMs = (cfg.timeout != null ? cfg.timeout : (envVal ? Number(envVal) * 60000 : 15 * 60000));
-    const warningMs = cfg.warningTime != null ? cfg.warningTime : ((typeof env !== 'undefined' && env && env.PUBLIC_SESSION_WARNING) ? Number(env.PUBLIC_SESSION_WARNING) * 60000 : 0);
-    const rawRedirect = String(cfg.redirect || '/login?reason=inactive');
-    const redirectUrl = /^\/(?!\/)/.test(rawRedirect) ? rawRedirect : '/login?reason=inactive';
-    const events = cfg.events || ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    const config = typeof options === 'number' ? { timeout: options } : (options || {});
+    const envTimeout = typeof env !== 'undefined' && env && (env.PUBLIC_SESSION_TIMEOUT || env.SESSION_TIMEOUT);
+    const timeoutMs = config.timeout != null
+      ? config.timeout
+      : (envTimeout ? Number(envTimeout) * 60000 : 15 * 60000);
+    const envWarning = typeof env !== 'undefined' && env && env.PUBLIC_SESSION_WARNING;
+    const warningMs = config.warningTime != null
+      ? config.warningTime
+      : (envWarning ? Number(envWarning) * 60000 : 0);
 
-    let timer = null;
-    let warningTimer = null;
+    const rawRedirect = String(config.redirect || '/login?reason=inactive');
+    // Only allow relative paths starting with a single '/' to prevent open redirects.
+    const redirectUrl = /^\/(?!\/)/.test(rawRedirect) ? rawRedirect : '/login?reason=inactive';
+    const activityEvents = config.events || ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+
+    let timeoutId = null;
+    let warningTimerId = null;
 
     function reset() {
-      if (timer) clearTimeout(timer);
-      if (warningTimer) clearTimeout(warningTimer);
+      if (timeoutId) clearTimeout(timeoutId);
+      if (warningTimerId) clearTimeout(warningTimerId);
 
-      if (warningMs > 0 && warningMs < timeoutMs && typeof cfg.onWarning === 'function') {
-        warningTimer = setTimeout(() => {
-          cfg.onWarning({ remainingMs: warningMs, remainingMinutes: Math.round(warningMs / 60000) });
+      if (warningMs > 0 && warningMs < timeoutMs && typeof config.onWarning === 'function') {
+        warningTimerId = setTimeout(() => {
+          config.onWarning({
+            remainingMs: warningMs,
+            remainingMinutes: Math.round(warningMs / 60000),
+          });
         }, timeoutMs - warningMs);
       }
 
-      timer = setTimeout(() => {
-        if (typeof cfg.onTimeout === 'function') {
-          cfg.onTimeout();
+      timeoutId = setTimeout(() => {
+        if (typeof config.onTimeout === 'function') {
+          config.onTimeout();
         } else if (typeof window !== 'undefined') {
           if (typeof Kreftjs !== 'undefined' && Kreftjs.currentRouter && Kreftjs.currentRouter()) {
             Kreftjs.currentRouter().go(redirectUrl);
@@ -3394,20 +5538,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     }
 
     function stop() {
-      if (timer) clearTimeout(timer);
-      if (warningTimer) clearTimeout(warningTimer);
+      if (timeoutId) clearTimeout(timeoutId);
+      if (warningTimerId) clearTimeout(warningTimerId);
       if (typeof window !== 'undefined') {
-        events.forEach((evt) => window.removeEventListener(evt, reset, { passive: true }));
+        activityEvents.forEach((eventName) => window.removeEventListener(eventName, reset, { passive: true }));
       }
     }
 
     if (typeof window !== 'undefined') {
-      events.forEach((evt) => window.addEventListener(evt, reset, { passive: true }));
+      activityEvents.forEach((eventName) => window.addEventListener(eventName, reset, { passive: true }));
     }
     reset();
 
     if (activeScope) activeScope.cleanups.push(stop);
-
     return { reset, stop, timeoutMs };
   }
 
@@ -3421,7 +5564,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *   under a notice: the developer can work in the browser, and only the built app is strict.
    * ================================================================ */
   const BUILD_TARGET = ''; // kreft build writes the build's target here: keep this line as it is
-  // the shells each target may run in
+
   const TARGET_SHELLS = {
     web: null,
     electron: ['electron'],
@@ -3431,7 +5574,16 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     harmony: ['harmony'],
     tv: ['capacitor', 'webos', 'tizen'],
   };
-  const TARGET_KIND = { electron: 'desktop', tauri: 'desktop', desktop: 'desktop', mobile: 'mobile', harmony: 'harmony', tv: 'tv' };
+
+  const TARGET_KIND = {
+    electron: 'desktop',
+    tauri: 'desktop',
+    desktop: 'desktop',
+    mobile: 'mobile',
+    harmony: 'harmony',
+    tv: 'tv',
+  };
+
   const TARGET_TEXT = {
     en: {
       desktop: ['This is a desktop app', 'It runs on macOS, Windows and Linux, not in a web browser. Open the app installed on your computer.'],
@@ -3452,178 +5604,253 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       close: 'إغلاق',
     },
   };
-  // the native shell this page runs in, or null in a plain browser
+
+  // Returns the native shell hosting this page, or null when running in a plain browser.
   function detectShell() {
     if (typeof window === 'undefined') return null;
-    const w = window;
-    const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-    // Tauri first: a Tauri window has window.kreftDesktop too (the same functions as in Electron)
-    if (w.__TAURI_INTERNALS__ || w.__TAURI__) return 'tauri';
-    if (w.kreftDesktop || w.__KREFT_ELECTRON__ || (w.process && w.process.type === 'renderer') || /\bElectron\//.test(ua)) return 'electron';
+    const win = window;
+    const userAgent = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+
+    // Check Tauri before Electron because Tauri also exposes `window.kreftDesktop`.
+    if (win.__TAURI_INTERNALS__ || win.__TAURI__) return 'tauri';
+    if (win.kreftDesktop || win.__KREFT_ELECTRON__ || (win.process && win.process.type === 'renderer') || /\bElectron\//.test(userAgent)) {
+      return 'electron';
+    }
     try {
-      if (w.Capacitor && typeof w.Capacitor.isNativePlatform === 'function' && w.Capacitor.isNativePlatform()) return 'capacitor';
-    } catch (_) { /* not the native bridge */ }
-    // the HarmonyOS app loads the site from its own files: resource://rawfile/index.html, an address no browser opens
-    if (w.__KREFT_HARMONY__ || (w.location && w.location.protocol === 'resource:')) return 'harmony';
-    if (w.webOS || w.PalmSystem) return 'webos';
-    if (w.tizen) return 'tizen';
+      if (win.Capacitor && typeof win.Capacitor.isNativePlatform === 'function' && win.Capacitor.isNativePlatform()) {
+        return 'capacitor';
+      }
+    } catch (_) {
+      // Not running inside the native Capacitor bridge.
+    }
+    // HarmonyOS loads local bundle files via `resource://rawfile/index.html`.
+    if (win.__KREFT_HARMONY__ || (win.location && win.location.protocol === 'resource:')) return 'harmony';
+    if (win.webOS || win.PalmSystem) return 'webos';
+    if (win.tizen) return 'tizen';
     return null;
   }
-  // the target of this app: written by kreft build, or (kreft dev only, unbuilt kreftjs.js) told by the dev server
+
+  // Returns the target written by `kreft build`, or the dev-server target hint in `kreft dev`.
   function appTarget() {
-    if (BUILD_TARGET) return { target: hasOwn(TARGET_SHELLS, BUILD_TARGET) ? BUILD_TARGET : 'web', dev: false };
-    const told = typeof window !== 'undefined' && window.__KREFT_TARGET__;
-    const name = told && typeof told.target === 'string' && hasOwn(TARGET_SHELLS, told.target) ? told.target : 'web';
-    return { target: name, dev: name !== 'web' };
+    if (BUILD_TARGET) {
+      return { target: hasOwn(TARGET_SHELLS, BUILD_TARGET) ? BUILD_TARGET : 'web', dev: false };
+    }
+    const devHint = typeof window !== 'undefined' && window.__KREFT_TARGET__;
+    const targetName = devHint && typeof devHint.target === 'string' && hasOwn(TARGET_SHELLS, devHint.target)
+      ? devHint.target
+      : 'web';
+    return { target: targetName, dev: targetName !== 'web' };
   }
-  // null when the app may start here; otherwise { target, dev } (dev: kreft dev, where it starts under a notice)
+
+  // Returns null if the app is allowed to run here; otherwise `{ target, dev }`.
   function targetCheck() {
     const { target, dev } = appTarget();
-    const shells = TARGET_SHELLS[target];
-    if (!shells) return null;
-    const shell = detectShell();
-    return shell && shells.includes(shell) ? null : { target, dev };
+    const allowedShells = TARGET_SHELLS[target];
+    if (!allowedShells) return null;
+    const currentShell = detectShell();
+    return currentShell && allowedShells.includes(currentShell) ? null : { target, dev };
   }
+
   function targetText() {
     const lang = String((typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || '').toLowerCase();
     return lang.startsWith('ar') ? ['ar', TARGET_TEXT.ar] : ['en', TARGET_TEXT.en];
   }
-  let targetPageShown = false, targetNoticeShown = false;
-  // the page a plain browser gets instead of the app
+
+  let targetPageShown = false;
+  let targetNoticeShown = false;
+
+  // Renders a safe explanatory page when a native-only build is opened in a plain web browser.
   function showNotInBrowser(check) {
     if (typeof document === 'undefined') return;
-    const draw = () => {
+    const renderNoticePage = () => {
       if (targetPageShown || !document.body) return;
       targetPageShown = true;
-      const [lang, t] = targetText();
-      const [title, text] = t[TARGET_KIND[check.target]];
+
+      const [lang, copy] = targetText();
+      const [title, message] = copy[TARGET_KIND[check.target]];
+
       const page = document.createElement('main');
       page.setAttribute('data-kreft-not-in-browser', check.target);
       page.setAttribute('lang', lang);
       page.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
       page.style.cssText = 'color-scheme:light dark;min-height:100vh;box-sizing:border-box;margin:0;padding:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;font:16px/1.6 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:Canvas;color:CanvasText';
-      const h = document.createElement('h1');
-      h.textContent = title;
-      h.style.cssText = 'margin:0;font-size:1.6rem';
-      const p = document.createElement('p');
-      p.textContent = text;
-      p.style.cssText = 'margin:0;max-width:34rem;opacity:.75';
-      page.appendChild(h);
-      page.appendChild(p);
+
+      const heading = document.createElement('h1');
+      heading.textContent = title;
+      heading.style.cssText = 'margin:0;font-size:1.6rem';
+
+      const body = document.createElement('p');
+      body.textContent = message;
+      body.style.cssText = 'margin:0;max-width:34rem;opacity:.75';
+
+      page.appendChild(heading);
+      page.appendChild(body);
       while (document.body.firstChild) document.body.removeChild(document.body.firstChild);
       document.body.style.margin = '0';
       document.body.appendChild(page);
     };
-    if (document.body) draw(); else document.addEventListener('DOMContentLoaded', draw);
+
+    if (document.body) renderNoticePage();
+    else document.addEventListener('DOMContentLoaded', renderNoticePage);
   }
-  // kreft dev for a shell, opened in a browser: the app runs, with a bar that says the built app will not
+
+  // In `kreft dev`, allow browser previewing of native-target apps under a dismissible warning bar.
   function showDevTargetNotice(check) {
     if (targetNoticeShown || typeof document === 'undefined' || !document.body) return;
     targetNoticeShown = true;
-    const [lang, t] = targetText();
+
+    const [lang, copy] = targetText();
     const bar = document.createElement('div');
     bar.setAttribute('data-kreft-dev-target', check.target);
     bar.setAttribute('role', 'status');
     bar.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
     bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:10px;background:#3b2f00;color:#ffe9a8;font:13px/1.45 system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.25)';
-    const text = document.createElement('span');
-    text.textContent = t.dev(t.names[TARGET_KIND[check.target]]);
-    text.style.cssText = 'flex:1';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.textContent = '×';
-    close.setAttribute('aria-label', t.close);
-    close.style.cssText = 'border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px';
-    close.addEventListener('click', () => bar.remove());
-    bar.appendChild(text);
-    bar.appendChild(close);
+
+    const label = document.createElement('span');
+    label.textContent = copy.dev(copy.names[TARGET_KIND[check.target]]);
+    label.style.cssText = 'flex:1';
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.textContent = '×';
+    closeBtn.setAttribute('aria-label', copy.close);
+    closeBtn.style.cssText = 'border:0;background:transparent;color:inherit;font-size:18px;line-height:1;cursor:pointer;padding:2px 6px';
+    closeBtn.addEventListener('click', () => bar.remove());
+
+    bar.appendChild(label);
+    bar.appendChild(closeBtn);
     document.body.appendChild(bar);
   }
-  // a built app for another platform, opened in a browser, shows its page as soon as the document is there,
-  // even if its own code never reaches mount()
+
+  // Enforce native-only builds as soon as the DOM is ready, even if app code never calls mount().
   if (BUILD_TARGET && BUILD_TARGET !== 'web' && typeof document !== 'undefined') {
-    const early = () => { const c = targetCheck(); if (c && !c.dev) showNotInBrowser(c); };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', early); else early();
+    const checkEarly = () => {
+      const result = targetCheck();
+      if (result && !result.dev) showNotInBrowser(result);
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', checkEarly);
+    } else {
+      checkEarly();
+    }
   }
 
   /* ================================================================
    * Kreftjs.app — create an application
    * ================================================================ */
-  let renderingString = false; // Kreftjs.render draws into a loose element: no app is started
+  let renderingString = false; // True during Kreftjs.render() into a detached element.
+
   function createApp(rootComponent = {}, rootProps) {
     const context = {
       components: Object.create(null),
+      componentDirs: [],
       directives: Object.create(null),
       provides: Object.create(null),
       config: { globals: {} },
     };
-    let appScope = null, container = null, rootInst = null;
+
+    let appScope = null;
+    let container = null;
+    let rootInstance = null;
+
     const app = {
       version: VERSION,
       globals: context.config.globals,
+
       component(name, def) {
         if (!def) return context.components[normKey(name)];
-        if (isObject(def) && !def.__label && !def.__loader) def.__label = name; // shown in DevTools
+        if (isObject(def) && !def.__label && !def.__loader) def.__label = name; // Shown in DevTools.
         context.components[normKey(name)] = def;
         compVersion++;
         return app;
       },
+
+      components(prefix, dir) {
+        const normalizedPrefix = normKey(prefix || '');
+        const normalizedDir = String(dir || '').replace(/\/+$/, '') + '/';
+        const alreadyAdded = context.componentDirs.some(
+          (entry) => entry.prefix === normalizedPrefix && entry.dir === normalizedDir
+        );
+        if (!alreadyAdded) {
+          context.componentDirs.push({ prefix: normalizedPrefix, dir: normalizedDir });
+          compVersion++;
+        }
+        return app;
+      },
+
       directive(name, def) {
         if (!def) return context.directives[normKey(name)];
         context.directives[normKey(name)] = def;
         return app;
       },
-      share(key, value) { context.provides[key] = value; return app; },
-      use(plugin, ...opts) {
-        (isFunction(plugin) ? plugin : plugin.install)(app, ...opts);
+
+      share(key, value) {
+        context.provides[key] = value;
         return app;
       },
+
+      use(plugin, ...options) {
+        const installer = isFunction(plugin) ? plugin : plugin.install;
+        installer(app, ...options);
+        return app;
+      },
+
       mount(target) {
-        // an app built for a desktop, phone or TV shell does not start in a plain browser (see "Where an app may run")
         const check = renderingString ? null : targetCheck();
         if (check && !check.dev) {
           showNotInBrowser(check);
-          if (typeof console !== 'undefined') console.warn(`[Kreft] This app is built for "${check.target}" and does not start in a web browser.`);
+          if (typeof console !== 'undefined') {
+            console.warn(`[Kreft] This app is built for "${check.target}" and does not start in a web browser.`);
+          }
           return undefined;
         }
+
         container = typeof target === 'string' ? document.querySelector(target) : target;
         if (!container) return warn(`Failed to mount app: "${target}" not found.`);
-        if (rootInst) return warn('App has already been mounted.');
+        if (rootInstance) return warn('App has already been mounted.');
         if (check) showDevTargetNotice(check);
-        // copy with descriptors so getters stay getters (computed)
-        let def = rootComponent; // a .kreft path like 'App.kreft', or an object
+
+        let def = rootComponent;
         let source = container.innerHTML;
-        // a page drawn on the server (kreft serve) or at build time (kreft build --prerender): its first view came ready
-        const drawn = container.hasAttribute('data-kreft-ssg');
-        if (drawn) {
-          const t = document.querySelector('template[data-kreft-ssg-source]');
-          source = t ? t.innerHTML : '';
+
+        // Prerendered / SSR pages store their original uncompiled template inside a hidden <template>.
+        if (container.hasAttribute('data-kreft-ssg')) {
+          const ssgSource = document.querySelector('template[data-kreft-ssg-source]');
+          source = ssgSource ? ssgSource.innerHTML : '';
           container.removeAttribute('data-kreft-ssg');
           container.removeAttribute('data-kreft-ssr');
         }
+
         if (typeof def !== 'string') {
+          // Copy property descriptors so getters stay getters (compiled as derived/computed values).
           def = Object.defineProperties({}, Object.getOwnPropertyDescriptors(rootComponent));
-          if (!def.template) def.template = source; // in-DOM template
+          if (!def.template) def.template = source;
         }
+
         container.removeAttribute('k-cloak');
         container.removeAttribute('s-cloak');
         container.innerHTML = '';
+
         const placeholder = document.createElement('div');
         container.appendChild(placeholder);
+
         appScope = new EffectScope(true);
         appScope.run(() => {
-          rootInst = mountComponent(placeholder, def, null, null, { appContext: context, props: rootProps });
+          rootInstance = mountComponent(placeholder, def, null, null, { appContext: context, props: rootProps });
         });
         flushPostJobs();
-        if (!rootInst) return undefined; // root uses templateUrl: it mounts when the file arrives
-        return rootInst.exposed ? reactive(rootInst.exposed) : rootInst.ctx;
+
+        if (!rootInstance) return undefined; // Async root component mounts once its file arrives.
+        return rootInstance.exposed ? reactive(rootInstance.exposed) : rootInstance.ctx;
       },
+
       unmount() {
         if (appScope) appScope.stop();
         if (container) container.innerHTML = '';
-        rootInst = null;
+        rootInstance = null;
       },
     };
+
     return app;
   }
 
@@ -3639,17 +5866,26 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (isArray(obj) || isReactive(obj)) return reactive(obj);
     const raw = {};
     const proxy = reactive(raw);
-    for (const k of Object.keys(obj)) {
-      const d = Object.getOwnPropertyDescriptor(obj, k);
-      if (d.get) raw[k] = computed({ get: () => d.get.call(proxy), set: d.set ? (v) => d.set.call(proxy, v) : undefined });
-      else if (isFunction(d.value)) raw[k] = d.value.bind(proxy);
-      else raw[k] = d.value;
+    for (const key of Object.keys(obj)) {
+      const descriptor = Object.getOwnPropertyDescriptor(obj, key);
+      if (descriptor.get) {
+        raw[key] = computed({
+          get: () => descriptor.get.call(proxy),
+          set: descriptor.set ? (val) => descriptor.set.call(proxy, val) : undefined,
+        });
+      } else if (isFunction(descriptor.value)) {
+        raw[key] = descriptor.value.bind(proxy);
+      } else {
+        raw[key] = descriptor.value;
+      }
     }
     return proxy;
   }
-  // Named stores: Kreftjs.store('cart', { … }) once, then Kreftjs.store('cart') or $store.cart anywhere.
-  // Kreftjs.store('cart', { … }, { saved: true }) keeps its data in localStorage across reloads.
+
+  // Named stores: `Kreftjs.store('cart', { ... })` once, then `Kreftjs.store('cart')` or `$store.cart`.
+  // Pass `{ saved: true }` to persist data keys in localStorage across reloads.
   const stores = reactive({});
+
   function store(name, obj, options = {}) {
     if (typeof name !== 'string') return state(name);
     if (obj !== undefined) {
@@ -3659,108 +5895,352 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         const fields = options.saved === true ? dataKeys(obj) : [].concat(options.saved);
         keepFields(stores[name], fields, 'store.' + name);
       }
-    } else if (!(name in toRaw(stores))) warn(`Store "${name}" does not exist yet.`);
+    } else if (!(name in toRaw(stores))) {
+      warn(`Store "${name}" does not exist yet.`);
+    }
     return stores[name];
   }
-  // every store gets $reset(), $patch() and $watch() (hidden: not saved, not looped over)
+
+  // Every store gets non-enumerable `$reset()`, `$patch()`, and `$watch()` helpers.
   const storeLog = [];
-  function addStoreTools(st, name) {
-    const raw = toRaw(st);
+
+  function addStoreTools(storeProxy, name) {
+    const raw = toRaw(storeProxy);
     if (hasOwn(raw, '$reset')) return;
-    const fields = dataKeys(st);
-    const initial = cloneState(Object.fromEntries(fields.map((k) => [k, raw[k]])));
-    const hide = (k, v) => Object.defineProperty(raw, k, { value: v, enumerable: false, configurable: true });
-    hide('$name', name);
-    hide('$reset', () => { const fresh = cloneState(initial); fields.forEach((k) => { st[k] = fresh[k]; }); });
-    hide('$patch', (change) => {
-      if (isFunction(change)) change(st);
-      else if (isObject(change)) Object.keys(change).forEach((k) => { st[k] = change[k]; });
+
+    const fields = dataKeys(storeProxy);
+    const initialSnapshot = cloneState(Object.fromEntries(fields.map((key) => [key, raw[key]])));
+    const defineHidden = (key, value) => {
+      Object.defineProperty(raw, key, { value, enumerable: false, configurable: true });
+    };
+
+    defineHidden('$name', name);
+    defineHidden('$reset', () => {
+      const fresh = cloneState(initialSnapshot);
+      fields.forEach((key) => { storeProxy[key] = fresh[key]; });
     });
-    hide('$watch', (fn) => doWatch(() => Object.fromEntries(fields.map((k) => [k, st[k]])), (now) => fn(now, st), { deep: true }));
-    // functions become logged actions (for the DevTools panel's timeline)
-    Object.keys(raw).forEach((k) => {
-      if (!isFunction(raw[k]) || k[0] === '$') return;
-      const fn = raw[k];
-      raw[k] = function (...args) {
-        if (devMode()) { storeLog.push({ store: name, action: k, args, at: Date.now() }); if (storeLog.length > 200) storeLog.shift(); }
-        return fn.apply(this, args);
+    defineHidden('$patch', (change) => {
+      if (isFunction(change)) change(storeProxy);
+      else if (isObject(change)) Object.keys(change).forEach((key) => { storeProxy[key] = change[key]; });
+    });
+    defineHidden('$watch', (fn) =>
+      doWatch(() => Object.fromEntries(fields.map((key) => [key, storeProxy[key]])), (now) => fn(now, storeProxy), { deep: true })
+    );
+
+    // Wrap action methods so dev mode logs store mutations to the DevTools timeline.
+    for (const key of Object.keys(raw)) {
+      if (!isFunction(raw[key]) || key[0] === '$') continue;
+      const originalFn = raw[key];
+      raw[key] = function wrappedStoreAction(...args) {
+        if (devMode()) {
+          storeLog.push({ store: name, action: key, args, at: Date.now() });
+          if (storeLog.length > 200) storeLog.shift();
+        }
+        return originalFn.apply(this, args);
       };
-    });
+    }
   }
-  // plain values of an object (not getters, not functions)
+
+  // Returns plain data property names (excluding getters, functions, and refs).
   function dataKeys(obj) {
-    return Object.keys(isReactive(obj) ? toRaw(obj) : obj).filter((k) => {
-      const d = Object.getOwnPropertyDescriptor(isReactive(obj) ? toRaw(obj) : obj, k);
-      return !d.get && !isFunction(d.value) && !isRef(d.value);
+    const raw = isReactive(obj) ? toRaw(obj) : obj;
+    return Object.keys(raw).filter((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(raw, key);
+      return !descriptor.get && !isFunction(descriptor.value) && !isRef(descriptor.value);
     });
   }
 
   /* ================================================================
-   * Saved data — kept in localStorage, so it survives a page reload
-   *   .kreft:  saved todos = []            (key: "<Component>.todos")
-   *          saved theme = 'dark' as 'settings.theme'
-   *   JS:    const theme = Kreftjs.saved('theme', 'dark')   → a signal
-   *          Kreftjs.storage.get / set / remove / clear
-   * Values are stored as JSON under "kreft:<key>". Changes in another tab show up here too.
+   * Saved data, session data, URL query state & everyday browser helpers
+   *   .kreft:  saved todos = []                     (localStorage, key: "<Component>.todos")
+   *            saved theme = 'dark' as 'settings.theme'
+   *            session step = 1                     (sessionStorage, tab-scoped)
+   *            session draft = '' as 'order.draft'
+   *            query search = ''                    (synced with ?search= in the URL)
+   *            query category = 'All' as 'cat'
+   *   JS:      Kreftjs.saved / session / query / storage / sessionStorage
+   *            Kreftjs.toggle / copy / online / media
+   * Values are stored as JSON under "kreft:<key>". localStorage changes sync across tabs.
    * ================================================================ */
   const STORAGE_PREFIX = 'kreft:';
-  const ls = () => { try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch (_) { return null; } };
-  const storage = {
-    has(key) { const s = ls(); try { return !!s && s.getItem(STORAGE_PREFIX + key) !== null; } catch (_) { return false; } },
-    get(key, fallback) {
-      const s = ls();
-      try {
-        const v = s && s.getItem(STORAGE_PREFIX + key);
-        return v == null ? fallback : JSON.parse(v);
-      } catch (_) { return fallback; }
-    },
-    set(key, value) {
-      const s = ls();
-      if (!s) return;
-      try { s.setItem(STORAGE_PREFIX + key, JSON.stringify(value === undefined ? null : value)); }
-      catch (e) { warn(`Could not save "${key}" (storage full or blocked):`, e.message); }
-    },
-    remove(key) { const s = ls(); try { s && s.removeItem(STORAGE_PREFIX + key); } catch (_) { /* blocked */ } },
-    clear() { // removes only what Kreft saved
-      const s = ls();
-      if (!s) return;
-      try { Object.keys(s).filter((k) => k.startsWith(STORAGE_PREFIX)).forEach((k) => s.removeItem(k)); } catch (_) { /* blocked */ }
-    },
-    keys() { const s = ls(); try { return s ? Object.keys(s).filter((k) => k.startsWith(STORAGE_PREFIX)).map((k) => k.slice(STORAGE_PREFIX.length)) : []; } catch (_) { return []; } },
-  };
-  // save `get()` whenever it changes (deeply); load changes made in other tabs
-  function keepSaved(get, set, key) {
-    doWatch(get, (v) => storage.set(key, v), { deep: true });
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      const onStorage = (e) => {
-        if (e.key !== STORAGE_PREFIX + key || e.newValue == null) return;
-        try { set(JSON.parse(e.newValue)); } catch (_) { /* not JSON */ }
-      };
-      window.addEventListener('storage', onStorage);
-      onScopeDispose(() => window.removeEventListener('storage', onStorage));
+
+  function getWebStorage(kind) {
+    try {
+      return typeof globalThis[kind] !== 'undefined' ? globalThis[kind] : null;
+    } catch (_) {
+      // Storage may throw in private browsing or sandboxed iframes.
+      return null;
     }
   }
-  // several fields of one reactive object, saved together under one key
+
+  function makeWebStorage(kind) {
+    return {
+      has(key) {
+        const storeObj = getWebStorage(kind);
+        try {
+          return !!storeObj && storeObj.getItem(STORAGE_PREFIX + key) !== null;
+        } catch (_) {
+          return false;
+        }
+      },
+
+      get(key, fallback) {
+        const storeObj = getWebStorage(kind);
+        try {
+          const raw = storeObj && storeObj.getItem(STORAGE_PREFIX + key);
+          return raw == null ? fallback : JSON.parse(raw);
+        } catch (_) {
+          return fallback;
+        }
+      },
+
+      set(key, value) {
+        const storeObj = getWebStorage(kind);
+        if (!storeObj) return;
+        try {
+          storeObj.setItem(STORAGE_PREFIX + key, JSON.stringify(value === undefined ? null : value));
+        } catch (error) {
+          warn(`Could not save "${key}" (storage full or blocked):`, error.message);
+        }
+      },
+
+      remove(key) {
+        const storeObj = getWebStorage(kind);
+        try {
+          if (storeObj) storeObj.removeItem(STORAGE_PREFIX + key);
+        } catch (_) {
+          // Storage blocked.
+        }
+      },
+
+      // Removes only keys created by Kreft, leaving unrelated app keys untouched.
+      clear() {
+        const storeObj = getWebStorage(kind);
+        if (!storeObj) return;
+        try {
+          Object.keys(storeObj)
+            .filter((key) => key.startsWith(STORAGE_PREFIX))
+            .forEach((key) => storeObj.removeItem(key));
+        } catch (_) {
+          // Storage blocked.
+        }
+      },
+
+      keys() {
+        const storeObj = getWebStorage(kind);
+        try {
+          if (!storeObj) return [];
+          return Object.keys(storeObj)
+            .filter((key) => key.startsWith(STORAGE_PREFIX))
+            .map((key) => key.slice(STORAGE_PREFIX.length));
+        } catch (_) {
+          return [];
+        }
+      },
+    };
+  }
+
+  const storage = makeWebStorage('localStorage');
+  const sessionStore = makeWebStorage('sessionStorage');
+
+  // Read a stored value safely, falling back to `fallback` if corrupt or wrong shape (e.g. array expected).
+  function readStoredValue(storeApi, key, fallback) {
+    if (!storeApi.has(key)) return fallback;
+    const loaded = storeApi.get(key, fallback);
+    if (loaded === undefined) return fallback;
+    if (isArray(fallback) && !isArray(loaded)) return fallback;
+    return loaded;
+  }
+
+  // Persist `get()` deeply whenever it changes; optionally sync changes coming from other tabs.
+  function keepStored(get, set, key, storeApi, syncTabs) {
+    doWatch(get, (value) => storeApi.set(key, value), { deep: true });
+    if (!syncTabs || typeof window === 'undefined' || !window.addEventListener) return;
+
+    const onStorage = (event) => {
+      if (event.key !== STORAGE_PREFIX + key || event.newValue == null) return;
+      try {
+        set(JSON.parse(event.newValue));
+      } catch (_) {
+        // Ignore non-JSON values written externally.
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    onScopeDispose(() => window.removeEventListener('storage', onStorage));
+  }
+
+  function keepSaved(get, set, key) {
+    keepStored(get, set, key, storage, true);
+  }
+
+  function keepSession(get, set, key) {
+    keepStored(get, set, key, sessionStore, false);
+  }
+
+  // Persist multiple fields of one reactive object together under a single storage key.
   function keepFields(obj, fields, key) {
     const stored = storage.get(key);
-    if (isObject(stored)) fields.forEach((f) => { if (hasOwn(stored, f)) obj[f] = stored[f]; });
+    if (isObject(stored)) {
+      fields.forEach((field) => {
+        if (hasOwn(stored, field)) obj[field] = stored[field];
+      });
+    }
     keepSaved(
-      () => Object.fromEntries(fields.map((f) => [f, obj[f]])),
-      (v) => { if (isObject(v)) fields.forEach((f) => { if (hasOwn(v, f)) obj[f] = v[f]; }); },
+      () => Object.fromEntries(fields.map((field) => [field, obj[field]])),
+      (nextValues) => {
+        if (!isObject(nextValues)) return;
+        fields.forEach((field) => {
+          if (hasOwn(nextValues, field)) obj[field] = nextValues[field];
+        });
+      },
       key
     );
   }
+
   function saved(key, initial) {
-    const r = ref(storage.has(key) ? storage.get(key) : isFunction(initial) ? initial() : initial);
-    keepSaved(() => r.value, (v) => { r.value = v; }, key);
-    return r;
+    const fallback = isFunction(initial) ? initial() : initial;
+    const signal = ref(readStoredValue(storage, key, fallback));
+    keepSaved(() => signal.value, (value) => { signal.value = value; }, key);
+    return signal;
+  }
+
+  function session(key, initial) {
+    const fallback = isFunction(initial) ? initial() : initial;
+    const signal = ref(readStoredValue(sessionStore, key, fallback));
+    keepSession(() => signal.value, (value) => { signal.value = value; }, key);
+    return signal;
+  }
+
+  /* ---------- URL query state (`query search = ''`) ---------- */
+  function parseQueryValue(raw, fallback) {
+    if (raw === null) return fallback;
+    if (typeof fallback === 'boolean') return raw === 'true' || raw === '1';
+    if (typeof fallback === 'number') {
+      const parsed = Number(raw);
+      return isNaN(parsed) ? fallback : parsed;
+    }
+    if (isArray(fallback)) return raw === '' ? [] : raw.split(',');
+    return raw;
+  }
+
+  function serializeQueryValue(value, fallback) {
+    if (value == null || value === '') return null;
+    if (isArray(value)) return value.length ? value.join(',') : null;
+    if (value === fallback) return null;
+    return String(value);
+  }
+
+  function readQueryParam(paramName, fallback) {
+    if (typeof window === 'undefined' || !window.location) return fallback;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return parseQueryValue(params.get(paramName), fallback);
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function writeQueryParam(paramName, value, fallback) {
+    if (typeof window === 'undefined' || !window.location || !window.history || !window.history.replaceState) return;
+    try {
+      const url = new URL(window.location.href);
+      const encoded = serializeQueryValue(value, fallback);
+      if (encoded === null) url.searchParams.delete(paramName);
+      else url.searchParams.set(paramName, encoded);
+      if (url.search !== window.location.search) {
+        window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+      }
+    } catch (_) {
+      // Ignore in opaque origins or sandboxed frames where replaceState is disallowed.
+    }
+  }
+
+  function keepQuery(get, set, paramName, fallback) {
+    doWatch(get, (value) => writeQueryParam(paramName, value, fallback), { deep: true });
+    if (typeof window === 'undefined' || !window.addEventListener) return;
+    const onPop = () => set(readQueryParam(paramName, fallback));
+    window.addEventListener('popstate', onPop);
+    onScopeDispose(() => window.removeEventListener('popstate', onPop));
+  }
+
+  function query(paramName, initial) {
+    const fallback = isFunction(initial) ? initial() : initial;
+    const signal = ref(readQueryParam(paramName, fallback));
+    keepQuery(() => signal.value, (value) => { signal.value = value; }, paramName, fallback);
+    return signal;
+  }
+
+  /* ---------- Everyday JS helpers (toggle, copy, online, media) ---------- */
+  // Add `item` to `list` if missing, or remove it if present. Returns true when added, false when removed.
+  function toggle(list, item, key) {
+    if (!isArray(list)) return false;
+    const index = key != null
+      ? list.findIndex((entry) => entry && entry[key] === (item && item[key]))
+      : list.indexOf(item);
+    if (index >= 0) {
+      list.splice(index, 1);
+      return false;
+    }
+    list.push(item);
+    return true;
+  }
+
+  // Copy plain text to the clipboard with a safe DOM fallback. Never throws; resolves to true on success.
+  async function copy(text) {
+    const str = asText(text);
+    if (typeof navigator !== 'undefined' && navigator.clipboard && isFunction(navigator.clipboard.writeText)) {
+      try {
+        await navigator.clipboard.writeText(str);
+        return true;
+      } catch (_) {
+        // Fall through to execCommand fallback when clipboard permission is denied or non-HTTPS.
+      }
+    }
+    if (typeof document === 'undefined' || !document.body) return false;
+    const textarea = document.createElement('textarea');
+    textarea.value = str;
+    textarea.setAttribute('readonly', '');
+    textarea.style.cssText = 'position:fixed;opacity:0;pointer-events:none;left:-9999px';
+    document.body.appendChild(textarea);
+    textarea.select();
+    let ok = false;
+    try {
+      ok = Boolean(document.execCommand && document.execCommand('copy'));
+    } catch (_) {
+      // execCommand not supported.
+    }
+    document.body.removeChild(textarea);
+    return ok;
+  }
+
+  // Reactive online/offline state tracking navigator.onLine.
+  const onlineRef = ref(typeof navigator === 'undefined' ? true : navigator.onLine !== false);
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('online', () => { onlineRef.value = true; });
+    window.addEventListener('offline', () => { onlineRef.value = false; });
+  }
+
+  // Reactive boolean signal tracking a CSS media query (auto-cleans on component destroy).
+  function media(queryStr) {
+    if (typeof window === 'undefined' || !isFunction(window.matchMedia)) return ref(false);
+    const mq = window.matchMedia(String(queryStr));
+    const matches = ref(Boolean(mq.matches));
+    const onChange = (event) => { matches.value = Boolean(event.matches); };
+    if (isFunction(mq.addEventListener)) {
+      mq.addEventListener('change', onChange);
+      onScopeDispose(() => mq.removeEventListener('change', onChange));
+    } else if (isFunction(mq.addListener)) {
+      mq.addListener(onChange);
+      onScopeDispose(() => mq.removeListener(onChange));
+    }
+    return matches;
   }
 
   /* ================================================================
    * API client — every HTTP action, JSON in and out
    *   const users = await Kreftjs.api.get('/api/users', { query: { page: 2 } })
    *   await Kreftjs.api.post('/api/users', { name: 'Maxamuud Xussen' })
-   *   await Kreftjs.api.put('/api/users/1', user)      .patch(…)   .delete('/api/users/1')
+   *   await Kreftjs.api.put('/api/users/1', user)      .patch(...)   .delete('/api/users/1')
    *   Kreftjs.api.setup({ base: '/api', token: () => Kreftjs.storage.get('token') })
    *   const github = Kreftjs.api.create({ base: 'https://api.github.com' })
    * Auth headers: sends X-CSRF-TOKEN (from <meta name="csrf-token">), X-XSRF-TOKEN (cookie),
@@ -3777,27 +6257,36 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this.response = response || null;
     }
   }
-  const isBodyAsIs = (b) => typeof b === 'string' ||
-    (typeof FormData !== 'undefined' && b instanceof FormData) ||
-    (typeof Blob !== 'undefined' && b instanceof Blob) ||
-    (typeof URLSearchParams !== 'undefined' && b instanceof URLSearchParams) ||
-    (typeof ArrayBuffer !== 'undefined' && (b instanceof ArrayBuffer || ArrayBuffer.isView(b)));
+
+  function isBodyAsIs(body) {
+    return typeof body === 'string' ||
+      (typeof FormData !== 'undefined' && body instanceof FormData) ||
+      (typeof Blob !== 'undefined' && body instanceof Blob) ||
+      (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) ||
+      (typeof ArrayBuffer !== 'undefined' && (body instanceof ArrayBuffer || ArrayBuffer.isView(body)));
+  }
+
   function joinUrl(base, url) {
     if (!base || /^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return url;
     return base.replace(/\/+$/, '') + '/' + String(url).replace(/^\/+/, '');
   }
-  // Data from the server: a page drawn on the server carries the JSON answers of the requests it made
-  // (<script type="application/json" id="kreft-data">). The first GET of the same address in the browser uses it
-  // instead of asking again, so the page shows the same thing at once. Each answer is used once.
+
+  // SSR/prerendered pages embed prefetched GET responses in `<script id="kreft-data">`.
+  // The first matching GET in the browser consumes that cached payload once.
   let serverData = null;
-  let apiInflight = 0; // requests on the way (the takeover of a drawn page waits for them)
+  let apiInflight = 0;
+
   function takeServerData(key) {
     if (serverData === null) {
       serverData = {};
-      const el = typeof document !== 'undefined' && document.getElementById && document.getElementById('kreft-data');
-      if (el) {
-        try { serverData = JSON.parse(el.textContent) || {}; } catch (_) { serverData = {}; }
-        if (el.parentNode) el.parentNode.removeChild(el);
+      const scriptEl = typeof document !== 'undefined' && document.getElementById && document.getElementById('kreft-data');
+      if (scriptEl) {
+        try {
+          serverData = JSON.parse(scriptEl.textContent) || {};
+        } catch (_) {
+          serverData = {};
+        }
+        if (scriptEl.parentNode) scriptEl.parentNode.removeChild(scriptEl);
       }
     }
     if (!Object.prototype.hasOwnProperty.call(serverData, key)) return null;
@@ -3805,109 +6294,214 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     delete serverData[key];
     return hit;
   }
+
+  function buildApiHeaders(method, fullUrl, options, body) {
+    // Auth headers and tokens are sent only to this site's origin or this client's configured `base`,
+    // never to third-party URLs (prevents token leaks and unnecessary CORS preflights).
+    let sameOrigin = true;
+    let baseOrigin = false;
+    try {
+      const baseURI = (typeof document !== 'undefined' && document.baseURI) ||
+        (typeof location !== 'undefined' && location.href) ||
+        'http://localhost/';
+      const targetOrigin = new URL(fullUrl, baseURI).origin;
+      sameOrigin = typeof location === 'undefined' || targetOrigin === location.origin;
+      if (options.base && /^https?:\/\//i.test(options.base)) {
+        baseOrigin = targetOrigin === new URL(options.base, baseURI).origin;
+      }
+    } catch (_) {
+      sameOrigin = false;
+    }
+
+    const trusted = sameOrigin || baseOrigin;
+    const headers = { Accept: 'application/json' };
+    if (sameOrigin) headers['X-Requested-With'] = 'XMLHttpRequest';
+
+    if (sameOrigin && method !== 'GET' && method !== 'HEAD' && typeof document !== 'undefined') {
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      if (csrfMeta) headers['X-CSRF-TOKEN'] = csrfMeta.getAttribute('content');
+      const xsrfMatch = (document.cookie || '').match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+      if (xsrfMatch) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfMatch[1]);
+    }
+
+    // Allows `broadcast(...).toOthers(req)` on the server to exclude this browser tab.
+    if (sameOrigin && currentSocketId) headers['X-Socket-ID'] = currentSocketId;
+
+    const token = isFunction(options.token) ? options.token() : options.token;
+    if (token && trusted) headers.Authorization = 'Bearer ' + token;
+
+    let payload = body;
+    if (body != null && !isBodyAsIs(body)) {
+      payload = JSON.stringify(body);
+      headers['Content-Type'] = 'application/json';
+    }
+    Object.assign(headers, options.headers);
+
+    return { headers, payload, sameOrigin };
+  }
+
   function createApi(defaults = {}) {
     let config = { base: '', headers: {}, timeout: 30000, credentials: 'same-origin', ...defaults };
     const hooks = { before: [], after: [], error: [] };
-    const addHook = (type) => (fn) => { hooks[type].push(fn); return () => hooks[type].splice(hooks[type].indexOf(fn), 1); };
+
+    const addHook = (type) => (fn) => {
+      hooks[type].push(fn);
+      return () => hooks[type].splice(hooks[type].indexOf(fn), 1);
+    };
+
+    async function runAfterHooks(result, response) {
+      for (const hookFn of hooks.after) {
+        const transformed = await hookFn(result, response);
+        if (transformed !== undefined) result = transformed;
+      }
+      return result;
+    }
 
     async function request(method, url, body, opts = {}) {
-      const o = { ...config, ...opts, headers: { ...config.headers, ...(opts.headers || {}) } };
-      let full = joinUrl(o.base, url);
-      if (o.query) {
-        const qs = stringifyQuery(o.query);
-        if (qs) full += (full.includes('?') ? '&' : '?') + qs.slice(1);
+      const options = { ...config, ...opts, headers: { ...config.headers, ...(opts.headers || {}) } };
+      let fullUrl = joinUrl(options.base, url);
+      if (options.query) {
+        const queryString = stringifyQuery(options.query);
+        if (queryString) fullUrl += (fullUrl.includes('?') ? '&' : '?') + queryString.slice(1);
       }
-      // Auth headers and your token only go to your own site (or to this client's own `base`),
-      // never to someone else's API: that would leak the token and trigger extra CORS checks
-      let sameOrigin = true, baseOrigin = false;
-      try {
-        const baseURI = (typeof document !== 'undefined' && document.baseURI) || (typeof location !== 'undefined' && location.href) || 'http://localhost/';
-        const targetOrigin = new URL(full, baseURI).origin;
-        sameOrigin = typeof location === 'undefined' || targetOrigin === location.origin;
-        if (o.base && /^https?:\/\//i.test(o.base)) {
-          baseOrigin = targetOrigin === new URL(o.base, baseURI).origin;
-        }
-      } catch (_) { sameOrigin = false; }
-      const trusted = sameOrigin || baseOrigin;
-      const headers = { Accept: 'application/json' };
-      if (sameOrigin) headers['X-Requested-With'] = 'XMLHttpRequest';
-      if (sameOrigin && method !== 'GET' && method !== 'HEAD' && typeof document !== 'undefined') {
-        const meta = document.querySelector('meta[name="csrf-token"]');
-        if (meta) headers['X-CSRF-TOKEN'] = meta.getAttribute('content');
-        const xsrf = (document.cookie || '').match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
-        if (xsrf) headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrf[1]);
-      }
-      if (sameOrigin && currentSocketId) headers['X-Socket-ID'] = currentSocketId; // broadcast(…).toOthers(req) skips this browser
-      const token = isFunction(o.token) ? o.token() : o.token;
-      if (token && trusted) headers.Authorization = 'Bearer ' + token;
-      let payload = body;
-      if (body != null && !isBodyAsIs(body)) {
-        payload = JSON.stringify(body);
-        headers['Content-Type'] = 'application/json';
-      }
-      Object.assign(headers, o.headers);
+
+      const { headers, payload, sameOrigin } = buildApiHeaders(method, fullUrl, options, body);
 
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
       let timedOut = false;
-      const timer = controller && o.timeout ? setTimeout(() => { timedOut = true; controller.abort(); }, o.timeout) : null;
-      if (controller && o.signal) {
-        if (o.signal.aborted) controller.abort();
-        else o.signal.addEventListener('abort', () => controller.abort());
+      const timer = controller && options.timeout
+        ? setTimeout(() => { timedOut = true; controller.abort(); }, options.timeout)
+        : null;
+
+      if (controller && options.signal) {
+        if (options.signal.aborted) controller.abort();
+        else options.signal.addEventListener('abort', () => controller.abort());
       }
-      // If called inside an active component lifecycle/effect, automatically cancel the request on unmount
+      // Cancel in-flight requests automatically when the owning component unmounts.
       if (controller && activeScope) {
         activeScope.cleanups.push(() => controller.abort());
       }
 
-      let req = { method, url: full, headers, body: payload, credentials: o.credentials, signal: controller ? controller.signal : undefined };
-      for (const h of hooks.before) req = (await h(req)) || req;
+      let req = {
+        method,
+        url: fullUrl,
+        headers,
+        body: payload,
+        credentials: options.credentials,
+        signal: controller ? controller.signal : undefined,
+      };
+      for (const beforeHook of hooks.before) {
+        req = (await beforeHook(req)) || req;
+      }
 
-      // a page drawn on the server already has this answer
+      // Serve prefetched SSR data for matching same-origin GET requests on initial hydration.
       if (sameOrigin && req.method === 'GET' && typeof location !== 'undefined') {
-        let key = null;
-        try { const u = new URL(req.url, (typeof document !== 'undefined' && document.baseURI) || location.href); key = u.pathname + u.search; } catch (_) { /* not an address */ }
-        const hit = key && takeServerData(key);
+        let cacheKey = null;
+        try {
+          const parsedUrl = new URL(req.url, (typeof document !== 'undefined' && document.baseURI) || location.href);
+          cacheKey = parsedUrl.pathname + parsedUrl.search;
+        } catch (_) {
+          // Invalid URL string; skip SSR data lookup.
+        }
+        const hit = cacheKey && takeServerData(cacheKey);
         if (hit) {
           clearTimeout(timer);
-          let result = o.full ? { data: hit.body, status: hit.status, headers: null, response: null, fromServer: true } : hit.body;
-          for (const h of hooks.after) { const r = await h(result, null); if (r !== undefined) result = r; }
-          return result;
+          const initial = options.full
+            ? { data: hit.body, status: hit.status, headers: null, response: null, fromServer: true }
+            : hit.body;
+          return runAfterHooks(initial, null);
         }
       }
 
-      const fail = async (err) => {
-        for (const h of hooks.error) { try { await h(err); } catch (_) { /* a hook must not hide the error */ } }
-        throw err;
+      const fail = async (error) => {
+        for (const errorHook of hooks.error) {
+          try {
+            await errorHook(error);
+          } catch (_) {
+            // An error hook must not swallow the original request error.
+          }
+        }
+        throw error;
       };
-      let res;
+
+      // Optional custom transport handler (e.g. offline/mock handlers).
+      if (isFunction(options.handler)) {
+        let localResponse;
+        try {
+          localResponse = await options.handler(req);
+        } catch (error) {
+          clearTimeout(timer);
+          const apiErr = error instanceof ApiError
+            ? error
+            : new ApiError(String((error && error.message) || error), (error && error.status) || 500, null, null);
+          return fail(apiErr);
+        }
+        if (localResponse !== undefined) {
+          clearTimeout(timer);
+          const status = localResponse && typeof localResponse.status === 'number' ? localResponse.status : 200;
+          const data = localResponse && typeof localResponse === 'object' && 'body' in localResponse
+            ? localResponse.body
+            : localResponse;
+          if (status < 200 || status >= 300) {
+            const message = (data && typeof data === 'object' && data.message) || `${status} Request failed`;
+            return fail(new ApiError(message, status, data, null));
+          }
+          const initial = options.full
+            ? { data, status, headers: (localResponse && localResponse.headers) || null, response: null }
+            : data;
+          return runAfterHooks(initial, null);
+        }
+      }
+
+      let response;
       apiInflight++;
       try {
-        res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body, credentials: req.credentials, signal: req.signal });
-      } catch (e) {
+        response = await fetch(req.url, {
+          method: req.method,
+          headers: req.headers,
+          body: req.body,
+          credentials: req.credentials,
+          signal: req.signal,
+        });
+      } catch (error) {
         apiInflight--;
         clearTimeout(timer);
-        const msg = timedOut ? `Request timed out after ${o.timeout} ms` : e && e.name === 'AbortError' ? 'Request was cancelled' : 'Network error: ' + (e && e.message);
-        return fail(new ApiError(msg, 0, null, null));
+        const message = timedOut
+          ? `Request timed out after ${options.timeout} ms`
+          : error && error.name === 'AbortError'
+            ? 'Request was cancelled'
+            : 'Network error: ' + (error && error.message);
+        return fail(new ApiError(message, 0, null, null));
       }
       clearTimeout(timer);
       apiInflight--;
 
-      const type = (res.headers && res.headers.get('content-type')) || '';
+      const contentType = (response.headers && response.headers.get('content-type')) || '';
       let data = null;
-      if (res.status !== 204 && method !== 'HEAD') {
-        const textBody = await res.text();
+      if (response.status !== 204 && method !== 'HEAD') {
+        const textBody = await response.text();
         if (textBody) {
-          if (/json/i.test(type)) { try { data = JSON.parse(textBody); } catch (_) { data = textBody; } }
-          else data = textBody;
+          if (/json/i.test(contentType)) {
+            try {
+              data = JSON.parse(textBody);
+            } catch (_) {
+              data = textBody;
+            }
+          } else {
+            data = textBody;
+          }
         }
       }
-      if (!res.ok) {
-        const msg = (data && typeof data === 'object' && data.message) || `${res.status} ${res.statusText || 'Request failed'}`;
-        return fail(new ApiError(msg, res.status, data, res));
+
+      if (!response.ok) {
+        const message = (data && typeof data === 'object' && data.message) || `${response.status} ${response.statusText || 'Request failed'}`;
+        return fail(new ApiError(message, response.status, data, response));
       }
-      let result = o.full ? { data, status: res.status, headers: res.headers, response: res } : data;
-      for (const h of hooks.after) { const r = await h(result, res); if (r !== undefined) result = r; }
-      return result;
+
+      const initial = options.full
+        ? { data, status: response.status, headers: response.headers, response }
+        : data;
+      return runAfterHooks(initial, response);
     }
 
     const api = {
@@ -3926,304 +6520,532 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       before: addHook('before'),
       after: addHook('after'),
       onError: addHook('error'),
-      get config() { return { ...config }; },
+      get config() {
+        return { ...config };
+      },
     };
     return api;
   }
-  // in an installed Tauri app, backend.url of config/tauri.config.js (set before the page starts) is where /api/… goes
-  const api = createApi(typeof window !== 'undefined' && typeof window.__KREFT_API_BASE__ === 'string' ? { base: window.__KREFT_API_BASE__ } : {});
+
+  // In an installed Tauri app, `window.__KREFT_API_BASE__` points `/api/...` at the configured backend URL.
+  const api = createApi(
+    typeof window !== 'undefined' && typeof window.__KREFT_API_BASE__ === 'string'
+      ? { base: window.__KREFT_API_BASE__ }
+      : {}
+  );
 
   /* ================================================================
    * Real-time — events from the server as they happen (WebSocket, with Server-Sent Events as fallback)
-   *   Kreftjs.channel('news').listen('headline', (e) => …)                     public channel
-   *   Kreftjs.private(`orders.${id}`).listen('order.shipped', (e) => …)        authorized in routes/channels.js
-   *   Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => …)       via() → ['broadcast']
-   *   Kreftjs.presence('chat.lobby').here((all) => …).joining((m) => …).leaving((m) => …)   who is here
-   *       .whisper('typing', { name })   .listenForWhisper('typing', (e) => …)
-   *   Kreftjs.leaveChannel('chat.lobby')   Kreftjs.echo.state.value  ('connecting' | 'connected' | 'reconnecting' | 'offline')
-   *   Kreftjs.echo.setup({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', api: myApi })
-   * It connects on the first channel, reconnects by itself (backoff + jitter, and when the network comes back),
-   * joins every channel again after a reconnect, and sends X-Socket-ID with Kreftjs.api so toOthers() works.
-   * Inside a component, listen() stops listening when the component goes away.
+   *   Kreftjs.channel('news').listen('headline', (e) => ...)                     public channel
+   *   Kreftjs.private(`orders.${id}`).listen('order.shipped', (e) => ...)        authorized in routes/channels.js
+   *   Kreftjs.private(`App.Models.User.${me.id}`).notification((n) => ...)       via() -> ['broadcast']
+   *   Kreftjs.presence('chat.lobby').here((all) => ...).joining((m) => ...).leaving((m) => ...)
+   *       .whisper('typing', { name })   .listenForWhisper('typing', (e) => ...)
+   *   Kreftjs.leaveChannel('chat.lobby')   Kreftjs.echo.state.value
    * ================================================================ */
   /* ================================================================
    * Server actions — call a function of your backend (backend/app/Actions/) like a local one
-   *   const post = await Kreftjs.actions.posts.create({ title })   // app/Actions/Posts.js → exports.create
+   *   const post = await Kreftjs.actions.posts.create({ title })   // app/Actions/Posts.js -> exports.create
    *   const create = Kreftjs.action('posts/create')                // the same, by name
    *   await form.$submit(Kreftjs.actions.posts.create)             // a 422 fills the form's errors
-   * It is a POST to /api/_actions/<file>/<name> through Kreftjs.api (cookie, XSRF header, token, X-Socket-ID).
    * ================================================================ */
   function serverAction(name) {
     const parts = String(name).split(/[./]/).filter(Boolean);
-    if (/\.\./.test(String(name)) || parts.length < 2 || parts.some((p) => !/^[\w$-]+$/.test(p))) throw new Error(`Kreftjs.action("${name}"): give "file/action", like "posts/create".`);
+    if (/\.\./.test(String(name)) || parts.length < 2 || parts.some((part) => !/^[\w$-]+$/.test(part))) {
+      throw new Error(`Kreftjs.action("${name}"): give "file/action", like "posts/create".`);
+    }
     const url = '/api/_actions/' + parts.join('/');
     return (input, opts) => api.post(url, input === undefined ? {} : input, opts);
   }
-  const actionsOf = (prefix) => new Proxy(function () {}, {
-    get(_, key) { return typeof key === 'string' && key !== 'then' ? actionsOf(prefix.concat(key)) : undefined; },
-    apply(_, __, args) { return serverAction(prefix.join('/'))(...args); },
-  });
+
+  function actionsOf(prefix) {
+    return new Proxy(function () {}, {
+      get(_, key) {
+        return typeof key === 'string' && key !== 'then' ? actionsOf(prefix.concat(key)) : undefined;
+      },
+      apply(_, __, args) {
+        return serverAction(prefix.join('/'))(...args);
+      },
+    });
+  }
   const actions = actionsOf([]);
 
   let currentSocketId = null;
+
   function createEcho(options) {
-    let cfg = Object.assign({ path: '/broadcasting', authEndpoint: '/api/broadcasting/auth', transports: ['websocket', 'sse'], host: null, api: null, reconnect: true, maxDelay: 30000 }, options || {});
-    const state = ref('idle');
+    let config = Object.assign({
+      path: '/broadcasting',
+      authEndpoint: '/api/broadcasting/auth',
+      transports: ['websocket', 'sse'],
+      host: null,
+      api: null,
+      reconnect: true,
+      maxDelay: 30000,
+    }, options || {});
+
+    const connectionState = ref('idle');
     const channels = new Map();
     const outbox = [];
-    let conn = null, socketId = null, attempt = 0, wsFailures = 0, stopped = false, retryTimer = null, pingTimer = null, pongTimer = null, activity = 25;
-    const hasWindow = typeof window !== 'undefined';
-    const origin = () => cfg.host || (hasWindow && location.host) || 'localhost';
-    const secure = () => (hasWindow && location.protocol === 'https:');
-    const base = () => String(cfg.path || '/broadcasting').replace(/\/+$/, '');
 
-    function setState(s) { if (state.value !== s) state.value = s; }
-    function rawSend(msg) {
-      if (!conn || !socketId) { outbox.push(msg); return; }
-      conn.send(JSON.stringify(msg));
+    let connection = null;
+    let socketId = null;
+    let reconnectAttempt = 0;
+    let wsFailures = 0;
+    let stopped = false;
+    let retryTimer = null;
+    let pingTimer = null;
+    let pongTimer = null;
+    let activityIntervalSec = 25;
+
+    const hasWindow = typeof window !== 'undefined';
+    const getOrigin = () => config.host || (hasWindow && location.host) || 'localhost';
+    const isSecure = () => hasWindow && location.protocol === 'https:';
+    const getBasePath = () => String(config.path || '/broadcasting').replace(/\/+$/, '');
+
+    function setState(nextState) {
+      if (connectionState.value !== nextState) connectionState.value = nextState;
     }
-    function schedule() {
-      if (stopped || !cfg.reconnect || retryTimer) return;
-      const wait = Math.min(cfg.maxDelay, 500 * Math.pow(2, attempt)) + Math.floor(Math.random() * 1000);
-      attempt++;
+
+    function sendPayload(message) {
+      if (!connection || !socketId) {
+        outbox.push(message);
+        return;
+      }
+      connection.send(JSON.stringify(message));
+    }
+
+    function scheduleReconnect() {
+      if (stopped || !config.reconnect || retryTimer) return;
+      const delay = Math.min(config.maxDelay, 500 * Math.pow(2, reconnectAttempt)) + Math.floor(Math.random() * 1000);
+      reconnectAttempt++;
       setState('reconnecting');
-      retryTimer = setTimeout(function () { retryTimer = null; open(); }, wait);
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        openConnection();
+      }, delay);
     }
-    function dropped() {
-      clearInterval(pingTimer); clearTimeout(pongTimer);
-      const was = conn; conn = null; socketId = null; currentSocketId = null;
-      channels.forEach(function (ch) { ch._subscribed = false; });
-      if (was) { try { was.close(); } catch (_) { /* already closed */ } }
-      if (!stopped) schedule(); else setState('offline');
+
+    function handleDisconnect() {
+      clearInterval(pingTimer);
+      clearTimeout(pongTimer);
+      const previous = connection;
+      connection = null;
+      socketId = null;
+      currentSocketId = null;
+      channels.forEach((channel) => { channel._subscribed = false; });
+
+      if (previous) {
+        try {
+          previous.close();
+        } catch (_) {
+          // Connection was already closed.
+        }
+      }
+
+      if (!stopped) scheduleReconnect();
+      else setState('offline');
     }
-    function onMessage(text) {
-      let m;
-      try { m = JSON.parse(text); } catch (_) { return; }
-      if (!m || typeof m.event !== 'string') return;
-      if (m.event === 'kreft:connected') {
-        socketId = m.data && m.data.socket_id; currentSocketId = socketId;
-        activity = (m.data && m.data.activity_timeout) || 25;
-        attempt = 0; setState('connected');
-        if (conn && conn.kind === 'websocket') wsFailures = 0;
+
+    function handleMessage(rawText) {
+      let message;
+      try {
+        message = JSON.parse(rawText);
+      } catch (_) {
+        return;
+      }
+      if (!message || typeof message.event !== 'string') return;
+
+      if (message.event === 'kreft:connected') {
+        socketId = message.data && message.data.socket_id;
+        currentSocketId = socketId;
+        activityIntervalSec = (message.data && message.data.activity_timeout) || 25;
+        reconnectAttempt = 0;
+        setState('connected');
+        if (connection && connection.kind === 'websocket') wsFailures = 0;
+
         clearInterval(pingTimer);
-        pingTimer = setInterval(function () {
-          rawSend({ event: 'kreft:ping', data: {} });
+        pingTimer = setInterval(() => {
+          sendPayload({ event: 'kreft:ping', data: {} });
           clearTimeout(pongTimer);
-          pongTimer = setTimeout(function () { dropped(); }, 10000); // no answer: the connection is dead
-        }, activity * 1000);
-        channels.forEach(function (ch) { ch._subscribe(); });
-        while (outbox.length) rawSend(outbox.shift());
+          // Treat the connection as dead if the server does not reply with pong in 10 seconds.
+          pongTimer = setTimeout(() => handleDisconnect(), 10000);
+        }, activityIntervalSec * 1000);
+
+        channels.forEach((channel) => channel._subscribe());
+        while (outbox.length) sendPayload(outbox.shift());
         return;
       }
-      if (m.event === 'kreft:pong') { clearTimeout(pongTimer); return; }
-      const ch = m.channel && channels.get(m.channel);
-      if (m.event === 'kreft:error') { if (ch) ch._fire('kreft:error', m.data); else if (typeof console !== 'undefined') console.warn('[Kreftjs.echo] ' + (m.data && m.data.message)); return; }
-      if (ch) ch._receive(m);
+
+      if (message.event === 'kreft:pong') {
+        clearTimeout(pongTimer);
+        return;
+      }
+
+      const channel = message.channel && channels.get(message.channel);
+      if (message.event === 'kreft:error') {
+        if (channel) channel._fire('kreft:error', message.data);
+        else if (typeof console !== 'undefined') console.warn('[Kreftjs.echo] ' + (message.data && message.data.message));
+        return;
+      }
+
+      if (channel) channel._receive(message);
     }
-    function open() {
-      if (stopped || conn) return;
-      setState(attempt ? 'reconnecting' : 'connecting');
-      const useWs = cfg.transports.indexOf('websocket') !== -1 && typeof WebSocket !== 'undefined' && (wsFailures < 2 || cfg.transports.indexOf('sse') === -1);
-      if (useWs) {
+
+    function openConnection() {
+      if (stopped || connection) return;
+      setState(reconnectAttempt ? 'reconnecting' : 'connecting');
+
+      const canUseWs = config.transports.includes('websocket') &&
+        typeof WebSocket !== 'undefined' &&
+        (wsFailures < 2 || !config.transports.includes('sse'));
+
+      if (canUseWs) {
         let ws;
-        try { ws = new WebSocket((secure() ? 'wss://' : 'ws://') + origin() + base() + '/ws'); } catch (_) { wsFailures++; return schedule(); }
-        const c = { kind: 'websocket', send: function (t) { if (ws.readyState === 1) ws.send(t); }, close: function () { ws.onclose = null; try { ws.close(); } catch (_) { /* ignore */ } } };
-        conn = c;
-        let ok = false;
-        ws.onmessage = function (e) { if (typeof e.data === 'string') { if (e.data.indexOf('kreft:connected') !== -1) ok = true; onMessage(e.data); } };
-        ws.onclose = function () { if (!ok) wsFailures++; if (conn === c) dropped(); };
-        ws.onerror = function () { /* onclose follows */ };
-        return;
-      }
-      if (cfg.transports.indexOf('sse') !== -1 && typeof EventSource !== 'undefined') {
-        const es = new EventSource(base() + '/sse');
-        const c = {
-          kind: 'sse',
-          send: function (t) {
-            if (!socketId) return;
-            fetch(base() + '/sse/' + socketId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: t, credentials: 'same-origin' }).catch(function () { /* the stream notices */ });
+        try {
+          ws = new WebSocket((isSecure() ? 'wss://' : 'ws://') + getOrigin() + getBasePath() + '/ws');
+        } catch (_) {
+          wsFailures++;
+          return scheduleReconnect();
+        }
+
+        const wsConn = {
+          kind: 'websocket',
+          send(payloadText) {
+            if (ws.readyState === 1) ws.send(payloadText);
           },
-          close: function () { es.onerror = null; es.close(); },
+          close() {
+            ws.onclose = null;
+            try { ws.close(); } catch (_) { /* ignore close error */ }
+          },
         };
-        conn = c;
-        es.onmessage = function (e) { onMessage(e.data); };
-        es.onerror = function () { if (conn === c) dropped(); }; // the stream closed: a new one gets a new socket id
+        connection = wsConn;
+        let receivedConnected = false;
+
+        ws.onmessage = (event) => {
+          if (typeof event.data !== 'string') return;
+          if (event.data.includes('kreft:connected')) receivedConnected = true;
+          handleMessage(event.data);
+        };
+        ws.onclose = () => {
+          if (!receivedConnected) wsFailures++;
+          if (connection === wsConn) handleDisconnect();
+        };
+        ws.onerror = () => { /* onclose always follows */ };
         return;
       }
+
+      if (config.transports.includes('sse') && typeof EventSource !== 'undefined') {
+        const eventSource = new EventSource(getBasePath() + '/sse');
+        const sseConn = {
+          kind: 'sse',
+          send(payloadText) {
+            if (!socketId) return;
+            fetch(getBasePath() + '/sse/' + socketId, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: payloadText,
+              credentials: 'same-origin',
+            }).catch(() => { /* Disconnects are handled by EventSource.onerror. */ });
+          },
+          close() {
+            eventSource.onerror = null;
+            eventSource.close();
+          },
+        };
+        connection = sseConn;
+        eventSource.onmessage = (event) => handleMessage(event.data);
+        eventSource.onerror = () => {
+          if (connection === sseConn) handleDisconnect();
+        };
+        return;
+      }
+
       setState('offline');
     }
-    function ensure() { stopped = false; if (!conn && !retryTimer) open(); }
 
-    async function authorize(name) {
-      const client = cfg.api || api;
-      return client.post(cfg.authEndpoint, { socket_id: socketId, channel_name: name });
+    function ensureConnected() {
+      stopped = false;
+      if (!connection && !retryTimer) openConnection();
+    }
+
+    async function authorizeChannel(channelName) {
+      const client = config.api || api;
+      return client.post(config.authEndpoint, { socket_id: socketId, channel_name: channelName });
     }
 
     function makeChannel(name) {
-      const kind = name.indexOf('presence-') === 0 ? 'presence' : name.indexOf('private-') === 0 ? 'private' : 'public';
+      const kind = name.startsWith('presence-') ? 'presence' : name.startsWith('private-') ? 'private' : 'public';
       const handlers = new Map();
-      const add = function (event, fn) { if (!handlers.has(event)) handlers.set(event, new Set()); handlers.get(event).add(fn); };
-      const ch = {
-        name: name,
-        kind: kind,
+
+      const addHandler = (eventName, fn) => {
+        if (!handlers.has(eventName)) handlers.set(eventName, new Set());
+        handlers.get(eventName).add(fn);
+      };
+
+      const channel = {
+        name,
+        kind,
         members: ref([]),
         _subscribed: false,
-        get subscribed() { return ch._subscribed; },
-        get me() { return ch._me || null; },
-        _fire: function (event, data, extra) {
-          const set = handlers.get(event);
-          if (set) set.forEach(function (fn) { try { fn(data, extra); } catch (e) { if (typeof console !== 'undefined') console.error(e); } });
+        get subscribed() { return channel._subscribed; },
+        get me() { return channel._me || null; },
+
+        _fire(eventName, data, extra) {
+          const listeners = handlers.get(eventName);
+          if (!listeners) return;
+          listeners.forEach((fn) => {
+            try {
+              fn(data, extra);
+            } catch (error) {
+              if (typeof console !== 'undefined') console.error(error);
+            }
+          });
         },
-        _subscribe: async function () {
+
+        async _subscribe() {
           if (!socketId) return;
-          const id = socketId;
-          const msg = { event: 'kreft:subscribe', data: { channel: name } };
+          const activeSocketId = socketId;
+          const payload = { event: 'kreft:subscribe', data: { channel: name } };
+
           if (kind !== 'public') {
             try {
-              const r = await authorize(name);
-              if (id !== socketId) return; // reconnected meanwhile: it is done again
-              msg.data.auth = r && r.auth;
-              if (r && r.channel_data) msg.data.channel_data = r.channel_data;
-            } catch (e) { ch._fire('kreft:error', { message: (e && e.message) || 'Not allowed on this channel.', status: e && e.status }); return; }
+              const authResult = await authorizeChannel(name);
+              if (activeSocketId !== socketId) return; // Socket reconnected while authorizing.
+              payload.data.auth = authResult && authResult.auth;
+              if (authResult && authResult.channel_data) payload.data.channel_data = authResult.channel_data;
+            } catch (error) {
+              channel._fire('kreft:error', {
+                message: (error && error.message) || 'Not allowed on this channel.',
+                status: error && error.status,
+              });
+              return;
+            }
           }
-          rawSend(msg);
+          sendPayload(payload);
         },
-        _receive: function (m) {
-          if (m.event === 'kreft:subscription_succeeded') {
-            ch._subscribed = true;
-            if (kind === 'presence' && m.data) { ch._me = m.data.me; ch.members.value = (m.data.members || []).map(function (x) { return x.user_info || { id: x.user_id }; }); ch._fire('kreft:here', ch.members.value); }
-            ch._fire('kreft:subscribed', m.data);
+
+        _receive(message) {
+          if (message.event === 'kreft:subscription_succeeded') {
+            channel._subscribed = true;
+            if (kind === 'presence' && message.data) {
+              channel._me = message.data.me;
+              channel.members.value = (message.data.members || []).map((member) => member.user_info || { id: member.user_id });
+              channel._fire('kreft:here', channel.members.value);
+            }
+            channel._fire('kreft:subscribed', message.data);
             return;
           }
-          if (m.event === 'kreft:member_added') {
-            const info = m.data && (m.data.user_info || { id: m.data.user_id });
-            ch.members.value = ch.members.value.filter(function (x) { return String(x && x.id) !== String(m.data.user_id); }).concat([info]);
-            ch._fire('kreft:joining', info);
+
+          if (message.event === 'kreft:member_added') {
+            const info = message.data && (message.data.user_info || { id: message.data.user_id });
+            channel.members.value = channel.members.value
+              .filter((member) => String(member && member.id) !== String(message.data.user_id))
+              .concat([info]);
+            channel._fire('kreft:joining', info);
             return;
           }
-          if (m.event === 'kreft:member_removed') {
-            const info = m.data && (m.data.user_info || { id: m.data.user_id });
-            ch.members.value = ch.members.value.filter(function (x) { return String(x && x.id) !== String(m.data.user_id); });
-            ch._fire('kreft:leaving', info);
+
+          if (message.event === 'kreft:member_removed') {
+            const info = message.data && (message.data.user_info || { id: message.data.user_id });
+            channel.members.value = channel.members.value
+              .filter((member) => String(member && member.id) !== String(message.data.user_id));
+            channel._fire('kreft:leaving', info);
             return;
           }
-          ch._fire(m.event, m.data, m);
-          ch._fire('*', m.data, m);
+
+          channel._fire(message.event, message.data, message);
+          channel._fire('*', message.data, message);
         },
-        // listen('OrderShipped', fn) or listen(['a', 'b'], fn); inside a component it stops with the component
-        listen: function (event, fn) {
-          [].concat(event).forEach(function (ev) { add(ev, fn); });
-          if (activeScope) activeScope.cleanups.push(function () { ch.stopListening(event, fn); });
-          return ch;
+
+        // `listen('OrderShipped', fn)` or `listen(['a', 'b'], fn)`; auto-cleans up on component unmount.
+        listen(eventName, fn) {
+          [].concat(eventName).forEach((ev) => addHandler(ev, fn));
+          if (activeScope) activeScope.cleanups.push(() => channel.stopListening(eventName, fn));
+          return channel;
         },
-        listenToAll: function (fn) { return ch.listen('*', function (data, m) { fn(m.event, data); }); },
-        stopListening: function (event, fn) {
-          [].concat(event).forEach(function (ev) { if (!fn) handlers.delete(ev); else if (handlers.has(ev)) handlers.get(ev).delete(fn); });
-          return ch;
+
+        listenToAll(fn) {
+          return channel.listen('*', (data, message) => fn(message.event, data));
         },
-        notification: function (fn) { return ch.listen('kreft:notification', fn); },
-        subscribedTo: function (fn) { return ch.listen('kreft:subscribed', fn); },
-        error: function (fn) { return ch.listen('kreft:error', fn); },
-        // whispers: client events to the others on a private or presence channel (never through your server code)
-        whisper: function (event, data) { rawSend({ event: 'client-' + event, channel: name, data: data }); return ch; },
-        listenForWhisper: function (event, fn) { return ch.listen('client-' + event, fn); },
-        here: function (fn) { if (ch._subscribed) fn(ch.members.value); return ch.listen('kreft:here', fn); },
-        joining: function (fn) { return ch.listen('kreft:joining', fn); },
-        leaving: function (fn) { return ch.listen('kreft:leaving', fn); },
-        leave: function () { echo.leave(name); },
+
+        stopListening(eventName, fn) {
+          [].concat(eventName).forEach((ev) => {
+            if (!fn) handlers.delete(ev);
+            else if (handlers.has(ev)) handlers.get(ev).delete(fn);
+          });
+          return channel;
+        },
+
+        notification: (fn) => channel.listen('kreft:notification', fn),
+        subscribedTo: (fn) => channel.listen('kreft:subscribed', fn),
+        error: (fn) => channel.listen('kreft:error', fn),
+        // Client-to-client whispers on private or presence channels.
+        whisper(eventName, data) {
+          sendPayload({ event: 'client-' + eventName, channel: name, data });
+          return channel;
+        },
+        listenForWhisper: (eventName, fn) => channel.listen('client-' + eventName, fn),
+        here(fn) {
+          if (channel._subscribed) fn(channel.members.value);
+          return channel.listen('kreft:here', fn);
+        },
+        joining: (fn) => channel.listen('kreft:joining', fn),
+        leaving: (fn) => channel.listen('kreft:leaving', fn),
+        leave() { echo.leave(name); },
       };
-      return ch;
+
+      return channel;
     }
+
     function channelFor(name) {
       if (!channels.has(name)) {
-        const ch = makeChannel(name);
-        channels.set(name, ch);
-        ensure();
-        if (socketId) ch._subscribe();
+        const channel = makeChannel(name);
+        channels.set(name, channel);
+        ensureConnected();
+        if (socketId) channel._subscribe();
       }
       return channels.get(name);
     }
-    const strip = function (n) { return String(n).replace(/^(private-|presence-)/, ''); };
+
+    const stripPrefix = (name) => String(name).replace(/^(private-|presence-)/, '');
+
     const echo = {
-      state: state,
-      setup: function (o) { cfg = Object.assign({}, cfg, o || {}); return echo; },
-      connect: function () { ensure(); return echo; },
-      disconnect: function () { stopped = true; clearTimeout(retryTimer); retryTimer = null; dropped(); setState('offline'); return echo; },
-      socketId: function () { return socketId; },
-      channel: function (n) { return channelFor(String(n)); },
-      private: function (n) { return channelFor('private-' + strip(n)); },
-      join: function (n) { return channelFor('presence-' + strip(n)); },
-      leave: function (n) {
-        [String(n), 'private-' + strip(n), 'presence-' + strip(n)].forEach(function (full) {
-          if (!channels.has(full)) return;
-          channels.delete(full);
-          if (socketId) rawSend({ event: 'kreft:unsubscribe', data: { channel: full } });
-        });
+      state: connectionState,
+      setup(opts) {
+        config = Object.assign({}, config, opts || {});
         return echo;
       },
-      leaveAll: function () { Array.from(channels.keys()).forEach(echo.leave); return echo; },
-      channels: function () { return Array.from(channels.keys()); },
-      onState: function (fn) { return watch(function () { return state.value; }, fn); },
+      connect() {
+        ensureConnected();
+        return echo;
+      },
+      disconnect() {
+        stopped = true;
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        handleDisconnect();
+        setState('offline');
+        return echo;
+      },
+      socketId: () => socketId,
+      channel: (name) => channelFor(String(name)),
+      private: (name) => channelFor('private-' + stripPrefix(name)),
+      join: (name) => channelFor('presence-' + stripPrefix(name)),
+      leave(name) {
+        const candidates = [String(name), 'private-' + stripPrefix(name), 'presence-' + stripPrefix(name)];
+        for (const fullName of candidates) {
+          if (!channels.has(fullName)) continue;
+          channels.delete(fullName);
+          if (socketId) sendPayload({ event: 'kreft:unsubscribe', data: { channel: fullName } });
+        }
+        return echo;
+      },
+      leaveAll() {
+        Array.from(channels.keys()).forEach(echo.leave);
+        return echo;
+      },
+      channels: () => Array.from(channels.keys()),
+      onState: (fn) => watch(() => connectionState.value, fn),
     };
+
     if (hasWindow && typeof window.addEventListener === 'function') {
-      window.addEventListener('online', function () { if (!conn && channels.size && !stopped) { clearTimeout(retryTimer); retryTimer = null; attempt = 0; open(); } });
-      window.addEventListener('offline', function () { if (conn) dropped(); });
+      window.addEventListener('online', () => {
+        if (!connection && channels.size && !stopped) {
+          clearTimeout(retryTimer);
+          retryTimer = null;
+          reconnectAttempt = 0;
+          openConnection();
+        }
+      });
+      window.addEventListener('offline', () => {
+        if (connection) handleDisconnect();
+      });
     }
+
     return echo;
   }
+
   let defaultEcho = null;
-  const echoInstance = function () { return defaultEcho || (defaultEcho = createEcho()); };
+  const echoInstance = () => defaultEcho || (defaultEcho = createEcho());
 
   /* ================================================================
    * load — data from an async function, with loading and error built in
    *   .kreft:  load users = api.get('/api/users')
-   *   JS:    const users = Kreftjs.resource(() => Kreftjs.api.get('/api/users'))
-   *   →  users.data · users.loading · users.error · users.loaded · users.reload()
-   * It loads again by itself when a value it reads changes:  load user = api.get('/api/users/' + id)
+   *   JS:      const users = Kreftjs.resource(() => Kreftjs.api.get('/api/users'))
+   *   ->  users.data · users.loading · users.error · users.loaded · users.reload()
+   * Re-runs automatically when any reactive value read inside `fn` changes.
    * ================================================================ */
   function resource(fn, options = {}) {
-    const r = reactive({ data: options.initial === undefined ? null : options.initial, loading: false, error: null, loaded: false });
-    Object.defineProperty(toRaw(r), '__kreftLoad', { value: true }); // k-for can tell the developer to loop over .data
-    let run = 0, quietFirst = !!(currentWait && currentWait.showsErrors);
-    const start = (promise) => {
-      const id = ++run;
-      r.loading = true;
-      r.error = null;
+    const res = reactive({
+      data: options.initial === undefined ? null : options.initial,
+      loading: false,
+      error: null,
+      loaded: false,
+    });
+    // Marker so `k-for` can warn if a developer loops over `users` instead of `users.data`.
+    Object.defineProperty(toRaw(res), '__kreftLoad', { value: true });
+
+    let runId = 0;
+    let suppressFirstErrorWarn = !!(currentWait && currentWait.showsErrors);
+
+    const trackPromise = (promise) => {
+      const currentRun = ++runId;
+      res.loading = true;
+      res.error = null;
       return Promise.resolve(promise).then(
-        (d) => {
-          if (id !== run) return d;
-          r.data = d;
-          r.loaded = true;
-          r.loading = false;
-          return d;
+        (data) => {
+          if (currentRun !== runId) return data;
+          res.data = data;
+          res.loaded = true;
+          res.loading = false;
+          return data;
         },
-        (e) => {
-          if (id !== run) return undefined;
-          r.error = e;
-          r.loading = false;
-          // a <kreft-wait> with k-failed already shows the first failure on the page: no console warning for it
-          if (!quietFirst) warn('load failed:', e && e.message ? e.message : e);
-          quietFirst = false;
+        (error) => {
+          if (currentRun !== runId) return undefined;
+          res.error = error;
+          res.loading = false;
+          // Suppress duplicate console warning when `<kreft-wait>` already renders `k-failed`.
+          if (!suppressFirstErrorWarn) warn('load failed:', error && error.message ? error.message : error);
+          suppressFirstErrorWarn = false;
           return undefined;
         }
       );
     };
-    const call = () => {
-      let p;
-      try { p = fn(); } catch (e) { p = Promise.reject(e); }
-      return p;
+
+    const invokeLoader = () => {
+      try {
+        return fn();
+      } catch (error) {
+        return Promise.reject(error);
+      }
     };
-    r.reload = markRaw(() => {
+
+    res.reload = markRaw(() => {
       pauseTracking();
-      try { return start(call()); } finally { resetTracking(); }
+      try {
+        return trackPromise(invokeLoader());
+      } finally {
+        resetTracking();
+      }
     });
-    let first = true;
+
+    let isFirstRun = true;
     doWatch(() => {
-      const p = call(); // values read here (like an id) are tracked: when they change, it loads again
+      // Any reactive reads inside `invokeLoader()` are tracked so changes trigger a reload.
+      const promise = invokeLoader();
       pauseTracking();
-      try { const done = start(p); if (first && currentWait) waitFor(done.then(() => { if (r.error) throw r.error; })); /* a failed load shows k-failed */ first = false; } finally { resetTracking(); }
+      try {
+        const done = trackPromise(promise);
+        if (isFirstRun && currentWait) {
+          waitFor(done.then(() => { if (res.error) throw res.error; }));
+        }
+        isFirstRun = false;
+      } finally {
+        resetTracking();
+      }
     }, null);
-    return r;
+
+    return res;
   }
 
   /* ================================================================
@@ -4232,32 +7054,45 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *   Listeners added inside a component are removed automatically on unmount.
    * ================================================================ */
   function createBus() {
-    const map = new Map();
-    const b = {
+    const listenersByName = new Map();
+    const eventBus = {
       on(name, fn) {
-        if (!map.has(name)) map.set(name, new Set());
-        map.get(name).add(fn);
-        const off = () => b.off(name, fn);
-        if (activeScope) onScopeDispose(off);
-        return off;
+        if (!listenersByName.has(name)) listenersByName.set(name, new Set());
+        listenersByName.get(name).add(fn);
+        const unsubscribe = () => eventBus.off(name, fn);
+        if (activeScope) onScopeDispose(unsubscribe);
+        return unsubscribe;
       },
       once(name, fn) {
-        const off = b.on(name, (...args) => { off(); fn(...args); });
-        return off;
+        const unsubscribe = eventBus.on(name, (...args) => {
+          unsubscribe();
+          fn(...args);
+        });
+        return unsubscribe;
       },
       off(name, fn) {
-        const set = map.get(name);
-        if (set) fn ? set.delete(fn) : set.clear();
+        const listeners = listenersByName.get(name);
+        if (!listeners) return;
+        if (fn) listeners.delete(fn);
+        else listeners.clear();
       },
       send(name, ...args) {
-        if (devMode() && b === bus) { busLog.push({ name, args, at: Date.now() }); if (busLog.length > 200) busLog.shift(); }
-        [...(map.get(name) || [])].forEach((fn) => {
-          try { fn(...args); } catch (e) { console.error('[Kreft error] in bus listener', e); }
-        });
+        if (devMode() && eventBus === bus) {
+          busLog.push({ name, args, at: Date.now() });
+          if (busLog.length > 200) busLog.shift();
+        }
+        for (const fn of [...(listenersByName.get(name) || [])]) {
+          try {
+            fn(...args);
+          } catch (error) {
+            console.error('[Kreft error] in bus listener', error);
+          }
+        }
       },
     };
-    return b;
+    return eventBus;
   }
+
   const bus = createBus();
 
   /* ================================================================
@@ -4266,24 +7101,28 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *   { templateUrl: '/views/user.html', ... }
    * ================================================================ */
   const lazy = (loader) => ({ __loader: isFunction(loader) ? loader : loader.loader });
+
   function loadDef(def) {
     if (def.__loading) return def.__loading;
-    return (def.__loading = (async () => {
-      let d = def;
+    def.__loading = (async () => {
+      let resolved = def;
       if (def.__loader) {
-        const m = await def.__loader();
-        d = m && m.default ? m.default : m;
-        def.__resolved = d;
+        const mod = await def.__loader();
+        resolved = mod && mod.default ? mod.default : mod;
+        def.__resolved = resolved;
       }
-      if (typeof d === 'string') d = def.__resolved = await loadKreft(d);
-      if (d.templateUrl && !d.__tpl) {
-        const res = await fetch(d.templateUrl);
-        if (!res.ok) throw new Error(`Could not load template "${d.templateUrl}" (${res.status})`);
-        d.template = await res.text();
-        getTemplate(d);
+      if (typeof resolved === 'string') {
+        resolved = def.__resolved = await loadKreft(resolved);
       }
-      return d;
-    })());
+      if (resolved.templateUrl && !resolved.__tpl) {
+        const response = await fetch(resolved.templateUrl);
+        if (!response.ok) throw new Error(`Could not load template "${resolved.templateUrl}" (${response.status})`);
+        resolved.template = await response.text();
+        getTemplate(resolved);
+      }
+      return resolved;
+    })();
+    return def.__loading;
   }
 
   /* ================================================================
@@ -4294,218 +7133,376 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *   derive double = count * 2
    *   action add(n = 1) { count += n }
    *   when count > 10 { alert('Big!') }
-   *   watch count { console.log(old, '→', value) }
-   *   on ready { … }
+   *   watch count { console.log(old, '->', value) }
+   *   on ready { ... }
    *
    *   <view>
-   *     <button @click={add}>{count} × 2 = {double}</button>
+   *     <button @click={add}>{count} x 2 = {double}</button>
    *   </view>
    *
    *   <style scoped> button { color: red } </style>
-   *
-   * Load with app.component('Counter', 'components/Counter.kreft'),
-   * a route { path: '/', component: 'pages/Home.kreft' } or Kreftjs.load(url).
    * ================================================================ */
-  // Component files are `.kreft`. Projects from the 0.0.x betas have `.kreftjs` files:
-  // both are accepted, and a name that is not found with one extension is tried with the other.
+  // Component files use `.kreft` (with `.kreftjs` fallback for 0.0.x projects).
   const EXT = '.kreft';
   const LEGACY_EXTS = ['.kreftjs'];
   const EXT_RE = /\.(?:kreftjs|kreft)$/i;
   const COMPONENT_RE = /\.(?:kreftjs|kreft)(?:[?#].*)?$/i;
-  const isComponent = (s) => COMPONENT_RE.test(s);
+  const isComponent = (url) => COMPONENT_RE.test(url);
   const isKreftUrl = isComponent;
-  // the same address under the other extensions
-  const altExts = (url) => {
-    const m = /^(.*?)(\.(?:kreftjs|kreft))([?#].*)?$/i.exec(url);
-    return m ? [EXT, ...LEGACY_EXTS].filter((e) => e !== m[2].toLowerCase()).map((e) => m[1] + e + (m[3] || '')) : [];
-  };
-  // fetch() the file, or the first of its other-extension names that exists; also tells which address answered
-  async function fetchComponent(abs) {
-    const res = await fetch(abs, { headers: fileHeaders(abs) });
-    if (res.status !== 404) return { res, from: abs };
-    for (const alt of altExts(abs)) {
-      const again = await fetch(alt, { headers: fileHeaders(abs) });
-      if (again.ok) return { res: again, from: alt };
-    }
-    return { res, from: abs };
+
+  // Returns alternative extension variants of a component URL.
+  function altExts(url) {
+    const match = /^(.*?)(\.(?:kreftjs|kreft))([?#].*)?$/i.exec(url);
+    if (!match) return [];
+    const currentExt = match[2].toLowerCase();
+    return [EXT, ...LEGACY_EXTS]
+      .filter((ext) => ext !== currentExt)
+      .map((ext) => match[1] + ext + (match[3] || ''));
   }
+
+  // Fetches the component file, trying legacy/alternate extensions on 404.
+  async function fetchComponent(absoluteUrl) {
+    const response = await fetch(absoluteUrl, { headers: fileHeaders(absoluteUrl) });
+    if (response.status !== 404) return { res: response, from: absoluteUrl };
+    for (const altUrl of altExts(absoluteUrl)) {
+      const retry = await fetch(altUrl, { headers: fileHeaders(absoluteUrl) });
+      if (retry.ok) return { res: retry, from: altUrl };
+    }
+    return { res: response, from: absoluteUrl };
+  }
+
   const kreftCache = new Map();
-  // .kreft files hold code, so they only come from this site: never data:, blob: or another origin
+
+  // `.kreft` files execute code, so they may only load from the same origin (never data:, blob:, or external origins).
   function ownComponentUrl(url) {
     try {
-      const u = new URL(url, document.baseURI);
-      if (/^(?:data|blob|javascript|vbscript|about):$/i.test(u.protocol)) return false;
-      if (typeof location === 'undefined') return /^(?:https?|file):$/.test(u.protocol);
-      if (/^https?:$/.test(location.protocol)) return u.origin === location.origin;
-      return u.protocol === location.protocol && u.host === location.host; // file:// or an app scheme (desktop, mobile)
-    } catch (_) { return false; }
+      const parsed = new URL(url, document.baseURI);
+      if (/^(?:data|blob|javascript|vbscript|about):$/i.test(parsed.protocol)) return false;
+      if (typeof location === 'undefined') return /^(?:https?|file):$/.test(parsed.protocol);
+      if (/^https?:$/.test(location.protocol)) return parsed.origin === location.origin;
+      return parsed.protocol === location.protocol && parsed.host === location.host;
+    } catch (_) {
+      return false;
+    }
   }
+
   function kreftComponent(url) {
     if (!ownComponentUrl(url)) throw new Error(`Refusing to load "${url}": a .kreft file is only loaded from this site (same origin, http or https).`);
-    const abs = new URL(url, document.baseURI).href;
-    if (!kreftCache.has(abs)) {
-      const alt = altExts(abs).find((a) => kreftCache.has(a));
-      if (alt) return kreftCache.get(alt); // built under another extension
-      kreftCache.set(abs, lazy(() => loadKreft(abs)));
+    const absoluteUrl = new URL(url, document.baseURI).href;
+    if (!kreftCache.has(absoluteUrl)) {
+      const altMatch = altExts(absoluteUrl).find((alt) => kreftCache.has(alt));
+      if (altMatch) return kreftCache.get(altMatch);
+      kreftCache.set(absoluteUrl, lazy(() => loadKreft(absoluteUrl)));
     }
-    return kreftCache.get(abs);
+    return kreftCache.get(absoluteUrl);
   }
-  // files of a protected area (like the admin panel in backend/admin) are only sent to a signed-in user:
-  // they go with the same token as the API (Kreftjs.api.setup({ token })), and only to your own site
-  function fileHeaders(abs) {
-    try { if (typeof location === 'undefined' || new URL(abs).origin !== location.origin) return {}; } catch (_) { return {}; }
-    const t = api.config.token;
-    const token = isFunction(t) ? t() : t;
+
+  // Sends the same Bearer token used by `Kreftjs.api` when fetching protected same-origin `.kreft` files.
+  function fileHeaders(absoluteUrl) {
+    try {
+      if (typeof location === 'undefined' || new URL(absoluteUrl).origin !== location.origin) return {};
+    } catch (_) {
+      return {};
+    }
+    const configuredToken = api.config.token;
+    const token = isFunction(configuredToken) ? configuredToken() : configuredToken;
     return token ? { Authorization: 'Bearer ' + token } : {};
   }
-  // Pages built into their own files (kreft build): app.js lists them (Kreftjs.__chunks), a page's file is loaded
-  // the first time it is needed, with a <script> tag (works with a strict Content-Security-Policy)
-  const chunkFiles = new Map(); // absolute .kreft address → absolute .js address
-  function defineChunks(map) { for (const k of Object.keys(map || {})) chunkFiles.set(new URL(k, document.baseURI).href, new URL(map[k], document.baseURI).href); }
+
+  // Maps absolute `.kreft` URL -> absolute prebuilt JS chunk URL (`kreft build` code splitting).
+  const chunkFiles = new Map();
+  function defineChunks(map) {
+    for (const key of Object.keys(map || {})) {
+      chunkFiles.set(new URL(key, document.baseURI).href, new URL(map[key], document.baseURI).href);
+    }
+  }
+
   const loadingScripts = new Map();
   function loadScript(src) {
-    if (typeof window !== 'undefined' && typeof window.__kreftLoadScript === 'function') return window.__kreftLoadScript(src); // the server's renderer
-    if (!loadingScripts.has(src)) loadingScripts.set(src, new Promise((ok, no) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.async = true;
-      s.onload = () => ok();
-      s.onerror = () => { loadingScripts.delete(src); no(new Error('Could not load ' + src)); };
-      document.head.appendChild(s);
-    }));
+    if (typeof window !== 'undefined' && typeof window.__kreftLoadScript === 'function') {
+      return window.__kreftLoadScript(src); // Used by server-side renderer.
+    }
+    if (!loadingScripts.has(src)) {
+      loadingScripts.set(src, new Promise((resolve, reject) => {
+        const scriptEl = document.createElement('script');
+        scriptEl.src = src;
+        scriptEl.async = true;
+        scriptEl.onload = () => resolve();
+        scriptEl.onerror = () => {
+          loadingScripts.delete(src);
+          reject(new Error('Could not load ' + src));
+        };
+        document.head.appendChild(scriptEl);
+      }));
+    }
     return loadingScripts.get(src);
   }
+
   async function loadKreft(url) {
-    const abs = new URL(url, document.baseURI).href;
-    const chunk = chunkFiles.get(abs) || chunkFiles.get(altExts(abs).find((a) => chunkFiles.has(a)));
-    if (chunk) {
-      const before = kreftCache.get(abs);
-      await loadScript(chunk);
-      const got = kreftCache.get(abs);
-      if (!got || got === before) throw new Error(`The page file ${chunk} did not define ${url}`);
-      return got.__loader ? loadDef(got) : got;
+    const absoluteUrl = new URL(url, document.baseURI).href;
+    const chunkUrl = chunkFiles.get(absoluteUrl) || chunkFiles.get(altExts(absoluteUrl).find((alt) => chunkFiles.has(alt)));
+    if (chunkUrl) {
+      const before = kreftCache.get(absoluteUrl);
+      await loadScript(chunkUrl);
+      const loaded = kreftCache.get(absoluteUrl);
+      if (!loaded || loaded === before) throw new Error(`The page file ${chunkUrl} did not define ${url}`);
+      return loaded.__loader ? loadDef(loaded) : loaded;
     }
-    const { res, from } = await fetchComponent(abs);
-    if (from !== abs && kreftCache.has(abs)) kreftCache.set(from, kreftCache.get(abs)); // hot reload finds it under its real name
+
+    const { res, from } = await fetchComponent(absoluteUrl);
+    if (from !== absoluteUrl && kreftCache.has(absoluteUrl)) {
+      kreftCache.set(from, kreftCache.get(absoluteUrl)); // Let hot reload find the component by its actual URL.
+    }
     if (!res.ok) throw new Error(`Could not load "${url}" (${res.status})`);
     return compileKreft(await res.text(), from);
   }
-  const hashString = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+
+  function hashString(input) {
+    let hash = 0;
+    for (let i = 0; i < input.length; i++) {
+      hash = (hash * 31 + input.charCodeAt(i)) | 0;
+    }
+    return (hash >>> 0).toString(36);
+  }
 
   /* ---------- a small scanner that understands strings, comments and brackets ---------- */
-  // the .kreft script part may hold regular expressions like /["']/g; views never do ({/for} must stay a block)
+  // `.kreft` scripts may contain regex literals like `/["']/g`; templates never do (so `{/for}` stays a block).
   let scanScript = false;
   const REGEX_BEFORE = /(?:^|[(,=:[!&|?{};+\-*%<>~^]|\b(?:return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await))\s*$/;
-  function skipLiteral(src, i) {
-    const c = src[i], n = src[i + 1];
-    if (c === '/' && n === '/') { const e = src.indexOf('\n', i); return e < 0 ? src.length : e; }
-    if (c === '/' && n === '*') { const e = src.indexOf('*/', i + 2); return e < 0 ? src.length : e + 2; }
-    if (c === '/' && scanScript && REGEX_BEFORE.test(src.slice(Math.max(0, i - 12), i))) {
-      let j = i + 1, inClass = false;
-      while (j < src.length && src[j] !== '\n') {
-        if (src[j] === '\\') { j += 2; continue; }
-        if (src[j] === '[') inClass = true;
-        else if (src[j] === ']') inClass = false;
-        else if (src[j] === '/' && !inClass) { j++; while (/[a-z]/i.test(src[j] || '')) j++; return j; }
-        j++;
-      }
-      return -1; // not a regex after all (a lone /): read it as normal code
+
+  function skipLiteral(source, index) {
+    const ch = source[index];
+    const next = source[index + 1];
+
+    if (ch === '/' && next === '/') {
+      const lineEnd = source.indexOf('\n', index);
+      return lineEnd < 0 ? source.length : lineEnd;
     }
-    if (c === '"' || c === "'") {
-      let j = i + 1;
-      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
-      return j + 1;
+    if (ch === '/' && next === '*') {
+      const commentEnd = source.indexOf('*/', index + 2);
+      return commentEnd < 0 ? source.length : commentEnd + 2;
     }
-    if (c === '`') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== '`') {
-        if (src[j] === '\\') j += 2;
-        else if (src[j] === '$' && src[j + 1] === '{') j = matchBrace(src, j + 1);
-        else j++;
+    if (ch === '/' && scanScript && REGEX_BEFORE.test(source.slice(Math.max(0, index - 12), index))) {
+      let cursor = index + 1;
+      let inCharClass = false;
+      while (cursor < source.length && source[cursor] !== '\n') {
+        if (source[cursor] === '\\') {
+          cursor += 2;
+          continue;
+        }
+        if (source[cursor] === '[') {
+          inCharClass = true;
+        } else if (source[cursor] === ']') {
+          inCharClass = false;
+        } else if (source[cursor] === '/' && !inCharClass) {
+          cursor++;
+          while (/[a-z]/i.test(source[cursor] || '')) cursor++;
+          return cursor;
+        }
+        cursor++;
       }
-      return j + 1;
+      return -1; // Not a regex literal; let the caller scan it as normal code.
+    }
+    if (ch === '"' || ch === "'") {
+      let cursor = index + 1;
+      while (cursor < source.length && source[cursor] !== ch && source[cursor] !== '\n') {
+        cursor += source[cursor] === '\\' ? 2 : 1;
+      }
+      return cursor + 1;
+    }
+    if (ch === '`') {
+      let cursor = index + 1;
+      while (cursor < source.length && source[cursor] !== '`') {
+        if (source[cursor] === '\\') cursor += 2;
+        else if (source[cursor] === '$' && source[cursor + 1] === '{') cursor = matchBrace(source, cursor + 1);
+        else cursor++;
+      }
+      return cursor + 1;
     }
     return -1;
   }
-  // returns the index just after the bracket that closes the one at `i`
-  function matchBrace(src, i) {
+
+  // Returns the index just after the closing bracket matching `source[index]`.
+  function matchBrace(source, index) {
     let depth = 0;
-    for (let j = i; j < src.length;) {
-      const k = skipLiteral(src, j);
-      if (k >= 0) { j = k; continue; }
-      const c = src[j];
-      if (c === '{' || c === '(' || c === '[') depth++;
-      else if (c === '}' || c === ')' || c === ']') { depth--; if (depth === 0) return j + 1; }
-      j++;
+    for (let cursor = index; cursor < source.length;) {
+      const afterLiteral = skipLiteral(source, cursor);
+      if (afterLiteral >= 0) {
+        cursor = afterLiteral;
+        continue;
+      }
+      const ch = source[cursor];
+      if (ch === '{' || ch === '(' || ch === '[') {
+        depth++;
+      } else if (ch === '}' || ch === ')' || ch === ']') {
+        depth--;
+        if (depth === 0) return cursor + 1;
+      }
+      cursor++;
     }
-    throw new SyntaxError(`Missing closing bracket for "${src[i]}"`);
+    throw new SyntaxError(`Missing closing bracket for "${source[index]}"`);
   }
-  // end of a one-line statement: a newline or ";" outside brackets and strings
-  function readExpr(src, i) {
-    let j = i;
-    while (j < src.length) {
-      if (src[j] === '/' && src[j + 1] === '/') return j;
-      const k = skipLiteral(src, j);
-      if (k >= 0) { j = k; continue; }
-      const c = src[j];
-      if (c === '(' || c === '[' || c === '{') { j = matchBrace(src, j); continue; }
-      if (c === '\n' || c === ';') return j;
-      j++;
+
+  // Finds the end of a statement: a `;`, or a `\n` outside brackets/strings unless continued on the next line.
+  function isExprContinuationBefore(text) {
+    const trimmed = text.trim();
+    if (!trimmed || /\+\+$|--$/.test(trimmed)) return false;
+    return /(?:=>|&&|\|\||\?\?|[=?*,/%^:]|\+(?!\+))$/.test(trimmed);
+  }
+
+  function peekAfterNewlineAndComments(source, index) {
+    let k = index;
+    while (k < source.length) {
+      while (k < source.length && /[ \t\r\n]/.test(source[k])) k++;
+      if (source[k] === '/' && source[k + 1] === '/') {
+        const nl = source.indexOf('\n', k + 2);
+        k = nl < 0 ? source.length : nl + 1;
+        continue;
+      }
+      if (source[k] === '/' && source[k + 1] === '*') {
+        const end = source.indexOf('*/', k + 2);
+        k = end < 0 ? source.length : end + 2;
+        continue;
+      }
+      break;
     }
-    return j;
+    return k;
   }
-  // index of the "{" that opens a block, skipping (…) and […]
-  function findBlock(src, i) {
-    let j = i;
-    while (j < src.length) {
-      const k = skipLiteral(src, j);
-      if (k >= 0) { j = k; continue; }
-      const c = src[j];
-      if (c === '(' || c === '[') { j = matchBrace(src, j); continue; }
-      if (c === '{') return j;
-      if (c === '\n' && !src.slice(i, j).trim()) { j++; continue; }
-      j++;
+
+  function isExprContinuationAfter(source, index) {
+    const nextIdx = peekAfterNewlineAndComments(source, index);
+    if (nextIdx >= source.length) return false;
+    const tail = source.slice(nextIdx, nextIdx + 6);
+    if (/^\.\.\./.test(tail)) return false;
+    return /^(?:\?(?!\.)|\?\.|:|\.(?!\d)|&&|\|\||\?\?|\|(?!\|)|&(?!&))/.test(tail);
+  }
+
+  function readExpr(source, index) {
+    let cursor = index;
+    let lineCodeStart = index;
+    while (cursor < source.length) {
+      if (source[cursor] === '/' && source[cursor + 1] === '/') {
+        const nl = source.indexOf('\n', cursor + 2);
+        if (nl < 0) return cursor;
+        const codeSoFar = source.slice(lineCodeStart, cursor);
+        if (isExprContinuationBefore(codeSoFar) || isExprContinuationAfter(source, nl + 1)) {
+          cursor = nl + 1;
+          lineCodeStart = cursor;
+          continue;
+        }
+        return cursor;
+      }
+      const afterLiteral = skipLiteral(source, cursor);
+      if (afterLiteral >= 0) {
+        cursor = afterLiteral;
+        continue;
+      }
+      const ch = source[cursor];
+      if (ch === '(' || ch === '[' || ch === '{') {
+        cursor = matchBrace(source, cursor);
+        continue;
+      }
+      if (ch === ';') return cursor;
+      if (ch === '\n') {
+        const codeSoFar = source.slice(lineCodeStart, cursor);
+        if (isExprContinuationBefore(codeSoFar) || isExprContinuationAfter(source, cursor + 1)) {
+          cursor++;
+          lineCodeStart = cursor;
+          continue;
+        }
+        return cursor;
+      }
+      cursor++;
+    }
+    return cursor;
+  }
+
+  // Finds the `{` that opens a block, skipping `(...)` and `[...]` groups.
+  function findBlock(source, index) {
+    let cursor = index;
+    while (cursor < source.length) {
+      const afterLiteral = skipLiteral(source, cursor);
+      if (afterLiteral >= 0) {
+        cursor = afterLiteral;
+        continue;
+      }
+      const ch = source[cursor];
+      if (ch === '(' || ch === '[') {
+        cursor = matchBrace(source, cursor);
+        continue;
+      }
+      if (ch === '{') return cursor;
+      if (ch === '\n' && !source.slice(index, cursor).trim()) {
+        cursor++;
+        continue;
+      }
+      cursor++;
     }
     throw new SyntaxError('Expected "{"');
   }
-  const lineOf = (src, i) => src.slice(0, i).split('\n').length;
+
+  const lineOf = (source, index) => source.slice(0, index).split('\n').length;
   const IDENT = /^[A-Za-z_$][\w$]*$/;
 
   /* ---------- TypeScript Support: Zero-Dependency Type Stripper ---------- */
-  // Finds the top-level assignment `=` in a declaration (outside brackets and `<...>` type generics after `:`)
+  // Finds the top-level assignment `=` in a declaration (outside brackets and `<...>` type generics after `:`).
   function findTopLevelEq(text) {
-    let depth = 0, angle = 0, seenColon = false;
+    let depth = 0;
+    let angle = 0;
+    let seenColon = false;
+
     for (let i = 0; i < text.length; i++) {
-      const k = skipLiteral(text, i);
-      if (k >= 0) { i = k - 1; continue; }
-      const c = text[i], prev = text[i - 1], next = text[i + 1];
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') { if (depth > 0) depth--; }
-      else if (c === ':' && depth === 0 && angle === 0) seenColon = true;
-      else if (seenColon && depth === 0 && c === '<' && prev !== '<' && next !== '=') angle++;
-      else if (seenColon && depth === 0 && c === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
-      else if (c === '=' && depth === 0 && angle === 0 && prev !== '=' && prev !== '!' && prev !== '<' && prev !== '>' && next !== '=' && next !== '>') {
+      const afterLiteral = skipLiteral(text, i);
+      if (afterLiteral >= 0) {
+        i = afterLiteral - 1;
+        continue;
+      }
+      const ch = text[i];
+      const prev = text[i - 1];
+      const next = text[i + 1];
+
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+      else if (ch === ':' && depth === 0 && angle === 0) seenColon = true;
+      else if (seenColon && depth === 0 && ch === '<' && prev !== '<' && next !== '=') angle++;
+      else if (seenColon && depth === 0 && ch === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
+      else if (
+        ch === '=' && depth === 0 && angle === 0 &&
+        prev !== '=' && prev !== '!' && prev !== '<' && prev !== '>' &&
+        next !== '=' && next !== '>'
+      ) {
         return i;
       }
     }
     return -1;
   }
 
-  // Splits a parameter list by top-level `,` and removes TypeScript parameter modifiers & type annotations
+  // Splits a parameter list by top-level `,` and removes TypeScript parameter modifiers & type annotations.
   function stripTsParams(paramsInner) {
     if (!paramsInner || !paramsInner.trim()) return paramsInner;
+
     const parts = [];
-    let start = 0, depth = 0, angle = 0, seenColon = false;
+    let start = 0;
+    let depth = 0;
+    let angle = 0;
+    let seenColon = false;
+
     for (let i = 0; i < paramsInner.length; i++) {
-      const k = skipLiteral(paramsInner, i);
-      if (k >= 0) { i = k - 1; continue; }
-      const c = paramsInner[i], prev = paramsInner[i - 1], next = paramsInner[i + 1];
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') { if (depth > 0) depth--; }
-      else if (c === ':' && depth === 0 && angle === 0) seenColon = true;
-      else if (seenColon && depth === 0 && c === '<' && prev !== '<' && next !== '=') angle++;
-      else if (seenColon && depth === 0 && c === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
-      else if (c === ',' && depth === 0 && angle === 0) {
+      const afterLiteral = skipLiteral(paramsInner, i);
+      if (afterLiteral >= 0) {
+        i = afterLiteral - 1;
+        continue;
+      }
+      const ch = paramsInner[i];
+      const prev = paramsInner[i - 1];
+      const next = paramsInner[i + 1];
+
+      if (ch === '(' || ch === '[' || ch === '{') depth++;
+      else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+      else if (ch === ':' && depth === 0 && angle === 0) seenColon = true;
+      else if (seenColon && depth === 0 && ch === '<' && prev !== '<' && next !== '=') angle++;
+      else if (seenColon && depth === 0 && ch === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
+      else if (ch === ',' && depth === 0 && angle === 0) {
         parts.push(paramsInner.slice(start, i));
         start = i + 1;
         seenColon = false;
@@ -4516,80 +7513,104 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     const cleaned = [];
     for (const rawParam of parts) {
       if (!rawParam.trim()) continue;
-      const lead = (rawParam.match(/^\s*/) || [''])[0];
-      let p = rawParam.trim().replace(/^(?:(?:public|private|protected|readonly|override)\s+)+/, '');
-      if (/^this\s*:/.test(p)) continue; // TypeScript fake `this` parameter
-      const eq = findTopLevelEq(p);
-      const lhs = eq < 0 ? p : p.slice(0, eq).trim();
-      const rhs = eq < 0 ? null : stripTypeScript(p.slice(eq + 1).trim());
-      // Find first `:` at depth 0 on `lhs` (outside `{...}` and `[...]` destructuring)
-      let colonIdx = -1, d = 0;
+      const leadingSpace = (rawParam.match(/^\s*/) || [''])[0];
+      const param = rawParam.trim().replace(/^(?:(?:public|private|protected|readonly|override)\s+)+/, '');
+      if (/^this\s*:/.test(param)) continue; // Drop TypeScript's fake `this` parameter.
+
+      const eqIndex = findTopLevelEq(param);
+      const lhs = eqIndex < 0 ? param : param.slice(0, eqIndex).trim();
+      const rhs = eqIndex < 0 ? null : stripTypeScript(param.slice(eqIndex + 1).trim());
+
+      // Find the first `:` at depth 0 on `lhs` (outside `{...}` and `[...]` destructuring).
+      let colonIdx = -1;
+      let braceDepth = 0;
       for (let i = 0; i < lhs.length; i++) {
-        const k = skipLiteral(lhs, i);
-        if (k >= 0) { i = k - 1; continue; }
-        const c = lhs[i];
-        if (c === '(' || c === '[' || c === '{') d++;
-        else if (c === ')' || c === ']' || c === '}') { if (d > 0) d--; }
-        else if (c === ':' && d === 0) { colonIdx = i; break; }
+        const afterLiteral = skipLiteral(lhs, i);
+        if (afterLiteral >= 0) {
+          i = afterLiteral - 1;
+          continue;
+        }
+        const ch = lhs[i];
+        if (ch === '(' || ch === '[' || ch === '{') braceDepth++;
+        else if (ch === ')' || ch === ']' || ch === '}') { if (braceDepth > 0) braceDepth--; }
+        else if (ch === ':' && braceDepth === 0) {
+          colonIdx = i;
+          break;
+        }
       }
+
       const binding = (colonIdx < 0 ? lhs : lhs.slice(0, colonIdx)).replace(/\?\s*$/, '').trim();
-      cleaned.push(lead + (rhs != null ? `${binding} = ${rhs}` : binding));
+      cleaned.push(leadingSpace + (rhs != null ? `${binding} = ${rhs}` : binding));
     }
+
     return cleaned.join(',');
   }
 
-  // Strips TypeScript types, interfaces, type aliases, enums, generics, and `as` assertions from JS/TS code
-  function stripTypeScript(src) {
-    if (!src || typeof src !== 'string') return src;
-    // Fast bail-out if no TypeScript constructs can possibly be present
-    if (!/[:<>!]|interface\b|type\b|enum\b|\bas\b|\bsatisfies\b|\bdeclare\b|\bpublic\b|\bprivate\b|\bprotected\b|\breadonly\b/.test(src)) {
-      return src;
+  // Strips TypeScript types, interfaces, type aliases, enums, generics, and `as` assertions from JS/TS code.
+  function stripTypeScript(source) {
+    if (!source || typeof source !== 'string') return source;
+    // Fast bail-out if no TypeScript syntax can possibly be present.
+    if (!/[:<>!]|interface\b|type\b|enum\b|\bas\b|\bsatisfies\b|\bdeclare\b|\bpublic\b|\bprivate\b|\bprotected\b|\breadonly\b/.test(source)) {
+      return source;
     }
+
     const prevScan = scanScript;
     scanScript = true;
     try {
-      const lits = [];
-      const mask = (str) => {
-        let out = '', i = 0;
+      const literals = [];
+
+      // Replace strings, regexes, and comments with placeholders so regex transforms never touch literal contents.
+      const maskLiterals = (str) => {
+        let output = '';
+        let i = 0;
         while (i < str.length) {
-          const c = str[i], n = str[i + 1];
-          if (c === '/' && (n === '/' || n === '*')) {
+          const ch = str[i];
+          const next = str[i + 1];
+          if (ch === '/' && (next === '/' || next === '*')) {
             const end = skipLiteral(str, i);
-            out += str.slice(i, end).replace(/[^\n]/g, ' ');
+            output += str.slice(i, end).replace(/[^\n]/g, ' ');
             i = end;
             continue;
           }
-          if (c === '`') {
-            let tpl = '`', j = i + 1;
+          if (ch === '`') {
+            let tpl = '`';
+            let j = i + 1;
             while (j < str.length && str[j] !== '`') {
-              if (str[j] === '\\') { tpl += str.slice(j, j + 2); j += 2; }
-              else if (str[j] === '$' && str[j + 1] === '{') {
+              if (str[j] === '\\') {
+                tpl += str.slice(j, j + 2);
+                j += 2;
+              } else if (str[j] === '$' && str[j + 1] === '{') {
                 const close = matchBrace(str, j + 1);
                 tpl += '${' + stripTypeScript(str.slice(j + 2, close - 1)) + '}';
                 j = close;
-              } else { tpl += str[j++]; }
+              } else {
+                tpl += str[j++];
+              }
             }
-            if (j < str.length) { tpl += '`'; j++; }
-            const id = lits.length;
-            lits.push(tpl);
-            out += `__KREFT_LIT_${id}__`;
+            if (j < str.length) {
+              tpl += '`';
+              j++;
+            }
+            const id = literals.length;
+            literals.push(tpl);
+            output += `__KREFT_LIT_${id}__`;
             i = j;
             continue;
           }
-          const k = skipLiteral(str, i);
-          if (k >= 0) {
-            const id = lits.length;
-            lits.push(str.slice(i, k));
-            out += `__KREFT_LIT_${id}__`;
-            i = k;
+          const afterLiteral = skipLiteral(str, i);
+          if (afterLiteral >= 0) {
+            const id = literals.length;
+            literals.push(str.slice(i, afterLiteral));
+            output += `__KREFT_LIT_${id}__`;
+            i = afterLiteral;
             continue;
           }
-          out += str[i++];
+          output += str[i++];
         }
-        return out;
+        return output;
       };
 
-      let code = mask(src);
+      let code = maskLiterals(source);
 
       // 1. Remove `import type ...` and inline `type` specifiers in `import { type X, Y }`
       code = code.replace(/^[ \t]*import\s+type\s+[^\n;]+(?:;|$)/gm, (m) => m.replace(/[^\n]/g, ' '));
@@ -4607,11 +7628,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
       // 3. Remove `(export)? interface Name ... { ... }`
       const ifaceRe = /(?:^|[;\n{])[ \t]*(?:export\s+)?(?:declare\s+)?interface\s+[A-Za-z_$][\w$]*/g;
-      let im;
-      while ((im = ifaceRe.exec(code)) !== null) {
-        const startOffset = /^[;\n{]/.test(im[0]) ? im.index + 1 : im.index;
-        let open = -1, angle = 0;
-        for (let k = im.index + im[0].length; k < code.length; k++) {
+      let ifaceMatch;
+      while ((ifaceMatch = ifaceRe.exec(code)) !== null) {
+        const startOffset = /^[;\n{]/.test(ifaceMatch[0]) ? ifaceMatch.index + 1 : ifaceMatch.index;
+        let open = -1;
+        let angle = 0;
+        for (let k = ifaceMatch.index + ifaceMatch[0].length; k < code.length; k++) {
           if (code[k] === '<') angle++;
           else if (code[k] === '>' && angle > 0) angle--;
           else if (code[k] === '{' && angle === 0) { open = k; break; }
@@ -4626,21 +7648,25 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
       // 4. Remove `(export)? type Name<...> = ...`
       const typeRe = /(?:^|[;\n{])[ \t]*(?:export\s+)?(?:declare\s+)?type\s+[A-Za-z_$][\w$]*\s*(?:<[\s\S]*?>)?\s*=(?!=)/g;
-      let tm;
-      while ((tm = typeRe.exec(code)) !== null) {
-        const startOffset = /^[;\n{]/.test(tm[0]) ? tm.index + 1 : tm.index;
-        let k = tm.index + tm[0].length, depth = 0, angle = 0;
+      let typeMatch;
+      while ((typeMatch = typeRe.exec(code)) !== null) {
+        const startOffset = /^[;\n{]/.test(typeMatch[0]) ? typeMatch.index + 1 : typeMatch.index;
+        let k = typeMatch.index + typeMatch[0].length;
+        let depth = 0;
+        let angle = 0;
         while (k < code.length) {
-          const c = code[k], next = code[k + 1], prev = code[k - 1];
-          if (c === '(' || c === '[' || c === '{') depth++;
-          else if (c === ')' || c === ']' || c === '}') { if (depth > 0) depth--; }
-          else if (c === '<' && prev !== '<' && next !== '=') angle++;
-          else if (c === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
+          const ch = code[k];
+          const next = code[k + 1];
+          const prev = code[k - 1];
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+          else if (ch === '<' && prev !== '<' && next !== '=') angle++;
+          else if (ch === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
           else if (depth === 0 && angle === 0) {
-            if (c === ';') { k++; break; }
-            if (c === '\n') {
-              const rest = code.slice(k + 1).match(/^[ \t]*([|&?:])/);
-              if (!rest) break;
+            if (ch === ';') { k++; break; }
+            if (ch === '\n') {
+              const continuation = code.slice(k + 1).match(/^[ \t]*([|&?:])/);
+              if (!continuation) break;
             }
           }
           k++;
@@ -4654,20 +7680,20 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       code = code.replace(/\b(export\s+)?(?:const\s+)?enum\s+([A-Za-z_$][\w$]*)\s*\{([^{}]*)\}/g, (_, exp, name, body) => {
         const members = body.split(',').map((s) => s.trim()).filter(Boolean);
         let nextVal = 0;
-        const assigns = members.map((m) => {
-          const eq = m.indexOf('=');
+        const assigns = members.map((member) => {
+          const eq = member.indexOf('=');
           if (eq < 0) {
-            const k = m.trim();
-            const v = nextVal++;
-            return `$e[$e[${JSON.stringify(k)}] = ${v}] = ${JSON.stringify(k)};`;
+            const key = member.trim();
+            const val = nextVal++;
+            return `$e[$e[${JSON.stringify(key)}] = ${val}] = ${JSON.stringify(key)};`;
           }
-          const k = m.slice(0, eq).trim();
-          const v = m.slice(eq + 1).trim();
-          if (/^-?\d+$/.test(v)) {
-            nextVal = Number(v) + 1;
-            return `$e[$e[${JSON.stringify(k)}] = ${v}] = ${JSON.stringify(k)};`;
+          const key = member.slice(0, eq).trim();
+          const val = member.slice(eq + 1).trim();
+          if (/^-?\d+$/.test(val)) {
+            nextVal = Number(val) + 1;
+            return `$e[$e[${JSON.stringify(key)}] = ${val}] = ${JSON.stringify(key)};`;
           }
-          return `$e[${JSON.stringify(k)}] = ${v};`;
+          return `$e[${JSON.stringify(key)}] = ${val};`;
         });
         return `${exp || ''}const ${name} = (function () { const $e = {}; ${assigns.join(' ')} return $e; })()`;
       });
@@ -4682,17 +7708,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       code = code.replace(/(\basync\s+)<([A-Za-z_$][\w$]*(?:\s+extends\s+[^>()]+)?(?:\s*,\s*[A-Za-z_$][\w$]*(?:\s+extends\s+[^>()]+)?)*\s*,?)>\s*\(/g, '$1(');
 
       // 8. Strip generic call type arguments `fn<Type>(...)` or `new Map<K, V>(...)`
-      // Only when `<` immediately follows an identifier and `>` is immediately followed by `(`
       const genCallRe = /([A-Za-z_$][\w$]*)<([A-Za-z_$[\]{}\w$.,\s|&?:<>()-]+)>\(/g;
-      code = code.replace(genCallRe, (m, fnName, typeInner) => {
-        if (fnName === 'if' || fnName === 'for' || fnName === 'while' || fnName === 'switch' || fnName === 'return') return m;
-        if (/&&|\|\||===|!==|[+*/]/.test(typeInner)) return m;
-        let bal = 0;
+      code = code.replace(genCallRe, (match, fnName, typeInner) => {
+        if (fnName === 'if' || fnName === 'for' || fnName === 'while' || fnName === 'switch' || fnName === 'return') return match;
+        if (/&&|\|\||===|!==|[+*/]/.test(typeInner)) return match;
+        let balance = 0;
         for (let k = 0; k < typeInner.length; k++) {
-          if (typeInner[k] === '<') bal++;
-          else if (typeInner[k] === '>') { bal--; if (bal < 0) return m; }
+          if (typeInner[k] === '<') balance++;
+          else if (typeInner[k] === '>') {
+            balance--;
+            if (balance < 0) return match;
+          }
         }
-        return bal === 0 ? `${fnName}(` : m;
+        return balance === 0 ? `${fnName}(` : match;
       });
 
       // 9. Strip parameter types and return types on functions, methods, and arrow functions
@@ -4702,39 +7730,55 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         const open = code.indexOf('(', pIdx);
         if (open < 0) break;
         let close;
-        try { close = matchBrace(code, open); } catch (_) { pIdx = open + 1; continue; }
+        try {
+          close = matchBrace(code, open);
+        } catch (_) {
+          pIdx = open + 1;
+          continue;
+        }
+
         const before = code.slice(Math.max(0, open - 80), open);
         const prevWordMatch = before.match(/([A-Za-z_$][\w$]*)\s*$/);
         const prevWord = prevWordMatch ? prevWordMatch[1] : '';
         const afterParen = code.slice(close);
 
-        // Check if followed by `=>` or `: ReturnType =>`
-        let isArrow = false, isFnBody = false, retEnd = close;
-        const directArrow = afterParen.match(/^\s*=>/);
-        const directBrace = afterParen.match(/^\s*\{/);
-        if (directArrow) {
+        let isArrow = false;
+        let isFnBody = false;
+        let retEnd = close;
+
+        if (/^\s*=>/.test(afterParen)) {
           isArrow = true;
-        } else if (directBrace && !NON_FN_KW.has(prevWord) && (/\bfunction\b/.test(before) || prevWord === 'catch' || /^[A-Za-z_$][\w$]*$/.test(prevWord))) {
+        } else if (/^\s*\{/.test(afterParen) && !NON_FN_KW.has(prevWord) && (/\bfunction\b/.test(before) || prevWord === 'catch' || /^[A-Za-z_$][\w$]*$/.test(prevWord))) {
           isFnBody = true;
         } else if (/^\s*:/.test(afterParen) && !NON_FN_KW.has(prevWord)) {
-          // Scan potential `: ReturnType` up to `=>` or `{`
-          let k = close + afterParen.indexOf(':') + 1, d = 0, a = 0;
+          // Scan potential `: ReturnType` up to `=>` or `{`.
+          let k = close + afterParen.indexOf(':') + 1;
+          let depth = 0;
+          let angle = 0;
           while (k < code.length) {
-            const ch = code[k], nx = code[k + 1], pr = code[k - 1];
+            const ch = code[k];
+            const next = code[k + 1];
+            const prev = code[k - 1];
             if (ch === '(' || ch === '[' || ch === '{') {
-              if (ch === '{' && d === 0 && a === 0 && (/\bfunction\b/.test(before) || /^[A-Za-z_$][\w$]*$/.test(prevWord))) {
+              if (ch === '{' && depth === 0 && angle === 0 && (/\bfunction\b/.test(before) || /^[A-Za-z_$][\w$]*$/.test(prevWord))) {
                 const typeSlice = code.slice(close + afterParen.indexOf(':') + 1, k).trim();
-                if (typeSlice && !/[;=\n]/.test(typeSlice)) { isFnBody = true; retEnd = k; break; }
+                if (typeSlice && !/[;=\n]/.test(typeSlice)) {
+                  isFnBody = true;
+                  retEnd = k;
+                  break;
+                }
               }
-              d++;
+              depth++;
             } else if (ch === ')' || ch === ']' || ch === '}') {
-              if (d === 0) break;
-              d--;
-            } else if (ch === '<' && pr !== '<' && nx !== '=') a++;
-            else if (ch === '>' && pr !== '=' && pr !== '-' && a > 0) a--;
-            else if (d === 0 && a === 0) {
-              if (ch === '=' && nx === '>') { isArrow = true; retEnd = k; break; }
-              if (ch === ';' || ch === '\n' || (ch === '=' && nx !== '>')) break;
+              if (depth === 0) break;
+              depth--;
+            } else if (ch === '<' && prev !== '<' && next !== '=') {
+              angle++;
+            } else if (ch === '>' && prev !== '=' && prev !== '-' && angle > 0) {
+              angle--;
+            } else if (depth === 0 && angle === 0) {
+              if (ch === '=' && next === '>') { isArrow = true; retEnd = k; break; }
+              if (ch === ';' || ch === '\n' || (ch === '=' && next !== '>')) break;
             }
             k++;
           }
@@ -4742,9 +7786,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
         if (isArrow || isFnBody) {
           const inner = code.slice(open + 1, close - 1);
-          const strippedInner = (/:|\b(?:public|private|protected|readonly|override|this)\b|\?\s*(?:,|$|=)/.test(inner))
-            ? stripTsParams(inner)
-            : inner;
+          const hasTsParamSyntax = /:|\b(?:public|private|protected|readonly|override|this)\b|\?\s*(?:,|$|=)/.test(inner);
+          const strippedInner = hasTsParamSyntax ? stripTsParams(inner) : inner;
           const retBlank = retEnd > close ? code.slice(close, retEnd).replace(/[^\n]/g, '') : '';
           const replacement = '(' + strippedInner + ')' + retBlank;
           code = code.slice(0, open) + replacement + code.slice(retEnd);
@@ -4756,353 +7799,511 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
       // 10. Strip variable type annotations: `const x: Type = ...`, `let count: number;`
       const varRe = /\b(const|let|var)\s+([A-Za-z_$][\w$]*|\{[^{}]*\}|\[[^[\]]*\])\s*!?\s*:\s*/g;
-      let vm;
-      while ((vm = varRe.exec(code)) !== null) {
-        const cPos = code.indexOf(':', vm.index + vm[1].length + vm[2].length);
-        if (cPos < 0) continue;
-        let k = cPos + 1, d = 0, a = 0;
+      let varMatch;
+      while ((varMatch = varRe.exec(code)) !== null) {
+        const colonPos = code.indexOf(':', varMatch.index + varMatch[1].length + varMatch[2].length);
+        if (colonPos < 0) continue;
+        let k = colonPos + 1;
+        let depth = 0;
+        let angle = 0;
         while (k < code.length) {
-          const ch = code[k], nx = code[k + 1], pr = code[k - 1];
-          if (ch === '(' || ch === '[' || ch === '{') d++;
-          else if (ch === ')' || ch === ']' || ch === '}') { if (d === 0) break; d--; }
-          else if (ch === '<' && pr !== '<' && nx !== '=') a++;
-          else if (ch === '>' && pr !== '=' && pr !== '-' && a > 0) a--;
-          else if (d === 0 && a === 0) {
-            if ((ch === '=' && nx !== '>' && nx !== '=') || ch === ';' || ch === ',' || ch === '\n') break;
-            if ((ch === 'o' && nx === 'f' || ch === 'i' && nx === 'n') && /\s/.test(pr) && /\s/.test(code[k + 2] || '')) break;
+          const ch = code[k];
+          const next = code[k + 1];
+          const prev = code[k - 1];
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') { if (depth === 0) break; depth--; }
+          else if (ch === '<' && prev !== '<' && next !== '=') angle++;
+          else if (ch === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
+          else if (depth === 0 && angle === 0) {
+            if ((ch === '=' && next !== '>' && next !== '=') || ch === ';' || ch === ',' || ch === '\n') break;
+            if ((ch === 'o' && next === 'f' || ch === 'i' && next === 'n') && /\s/.test(prev) && /\s/.test(code[k + 2] || '')) break;
           }
           k++;
         }
-        const bangPos = code[cPos - 1] === '!' ? cPos - 1 : cPos;
+        const bangPos = code[colonPos - 1] === '!' ? colonPos - 1 : colonPos;
         const blank = code.slice(bangPos, k).replace(/[^\n]/g, '');
         code = code.slice(0, bangPos) + blank + code.slice(k);
         varRe.lastIndex = bangPos + blank.length;
       }
 
-      // 11. Strip class member access modifiers (`public`, `private`, `protected`, `readonly`, `override`)
+      // 11. Strip class member access modifiers and class field type annotations
       code = code.replace(/(^[ \t]*)(?:(?:public|private|protected|readonly|override)\s+)+(?=(?:static\s+|async\s+)?[A-Za-z_$][\w$]*\s*[(<:;=])/gm, '$1');
-      // Strip class field type annotations: `  propName?: Type = val` or `  propName: Type;` (never object literal `key: val,` or `key: () =>`)
       code = code.replace(/(^[ \t]*(?:static\s+)?[A-Za-z_$][\w$]*)\s*(?:[?!]\s*:\s*[A-Za-z_$[][^=,;\n{}]*(?=\s*(?:=(?![>=])|;|\n))|:\s*[A-Za-z_$[][^=,;\n{}]*(?=\s*(?:=(?![>=])|;)))/gm, '$1');
 
-      // 12. Strip `as Type` and `satisfies Type` assertions (outside `import { a as b }` / `export { a as b }`)
+      // 12. Strip `as Type` and `satisfies Type` assertions
       for (let pass = 0; pass < 2; pass++) {
         code = code.replace(/([A-Za-z0-9_$)\]}])\s+\b(?:as|satisfies)\s+(?:const\b|unknown\b|any\b|never\b|[A-Za-z_$][\w$.]*(?:\s*<[^>;\n]*>)?(?:\[\])*(?:\s*[|&]\s*[A-Za-z_$][\w$.]*(?:\s*<[^>;\n]*>)?(?:\[\])*)*)/g, '$1');
       }
 
-      // 13. Strip non-null assertions `expr!.prop`, `expr![i]`, `expr!)` (but never `!=` or `!==`)
+      // 13. Strip non-null assertions `expr!.prop`, `expr![i]`, `expr!)` (preserving `!=` and `!==`)
       code = code.replace(/([A-Za-z0-9_$)\]])!(?!=)(\s*(?:\.|\[|\(|,|;|\)|\}|:|\?|\+|-|\*|\/|%|&|\||\n|$))/g, '$1$2');
 
-      // Restore masked literals
-      return code.replace(/__KREFT_LIT_(\d+)__/g, (_, id) => lits[Number(id)]);
+      return code.replace(/__KREFT_LIT_(\d+)__/g, (_, id) => literals[Number(id)]);
     } finally {
       scanScript = prevScan;
     }
   }
 
-  /* ---------- the compiler: .kreft source → component definition ---------- */
-  function parseKreftScript(src, url) {
+  /* ---------- the compiler: .kreft source -> component definition ---------- */
+  function parseKreftScript(source, url) {
     scanScript = true;
-    try { return parseKreftScriptInner(src, url); } finally { scanScript = false; }
+    try {
+      return parseKreftScriptInner(source, url);
+    } finally {
+      scanScript = false;
+    }
   }
-  function parseKreftScriptInner(src, url) {
-    const out = [], imports = [], props = {}, events = [], propTypes = {};
-    // `prop size: 'sm' | 'lg' = 'sm'` keeps its type, to warn when a parent sends something else
+
+  function parseKreftScriptInner(source, url) {
+    const out = [];
+    const imports = [];
+    const props = {};
+    const events = [];
+    const propTypes = {};
+    let layout;
+    let pageTitle;
+    let pageMiddleware;
+
+    // Preserve `prop size: 'sm' | 'lg' = 'sm'` type annotations for runtime prop warnings.
     const notePropType = (lhs, hasDefault) => {
-      const c = lhs.indexOf(':');
-      if (c < 0) return;
-      const raw = lhs.slice(0, c).trim();
-      const name = raw.replace(/\?$/, '').trim();
-      const type = lhs.slice(c + 1).trim();
+      const colonIdx = lhs.indexOf(':');
+      if (colonIdx < 0) return;
+      const rawName = lhs.slice(0, colonIdx).trim();
+      const name = rawName.replace(/\?$/, '').trim();
+      const type = lhs.slice(colonIdx + 1).trim();
       if (!type || !IDENT.test(name)) return;
-      propTypes[name] = { type, required: !hasDefault && !/\?$/.test(raw) && !/(?:^|[|\s])(?:null|undefined|any|unknown)(?:[|\s]|$)/.test(type) };
+      const isNullable = /(?:^|[|\s])(?:null|undefined|any|unknown)(?:[|\s]|$)/.test(type);
+      propTypes[name] = { type, required: !hasDefault && !/\?$/.test(rawName) && !isNullable };
     };
-    const kw = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|load|every|after|layout|title|middleware|interface|type)(?![\w$])/y;
-    let layout, pageTitle, pageMiddleware;
-    // `saved` and `load` are keywords when followed by `name =` or `name: Type =`, so `load(…)` stays a normal call
-    const declares = (at, word) => {
-      const rest = src.slice(at + word.length, at + 300);
-      const m = rest.match(/^\s+([A-Za-z_$][\w$]*)\s*([:=])/);
-      if (!m) return false;
-      if (m[2] === '=') return rest[m.index + m[0].length] !== '=';
-      return findTopLevelEq(rest.slice(m.index)) > 0;
+
+    const keywordRe = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|session|query|load|every|after|layout|title|middleware|interface|type)(?![\w$])/y;
+
+    // `saved`, `session`, `query`, `load`, and `shared` act as keywords only when followed by `name =`
+    // or `name: Type =`, so calls like `load(...)` or `query(...)` remain normal JavaScript.
+    const isKeywordDeclaration = (offset, word) => {
+      const rest = source.slice(offset + word.length, offset + 300);
+      const match = rest.match(/^\s+([A-Za-z_$][\w$]*)\s*([:=])/);
+      if (!match) return false;
+      if (match[2] === '=') return rest[match.index + match[0].length] !== '=';
+      return findTopLevelEq(rest.slice(match.index)) > 0;
     };
-    const fail = (i, msg) => { throw new SyntaxError(`${msg} (${url.split('/').pop()}, line ${lineOf(src, i)})`); };
-    const nameValue = (i, end, keyword) => {
-      const text = src.slice(i, end).trim();
-      const eq = findTopLevelEq(text);
-      const lhs = (eq < 0 ? text : text.slice(0, eq)).trim();
-      const colon = lhs.indexOf(':');
-      const name = (colon < 0 ? lhs : lhs.slice(0, colon)).replace(/\?\s*$/, '').trim();
-      if (!IDENT.test(name)) fail(i, `"${keyword}" needs a name, like: ${keyword} count = 0`);
-      const rawVal = eq < 0 ? null : text.slice(eq + 1).trim();
-      return { name, value: rawVal == null ? null : stripTypeScript(rawVal) };
+
+    const fail = (offset, message) => {
+      throw new SyntaxError(`${message} (${url.split('/').pop()}, line ${lineOf(source, offset)})`);
     };
-    // move past a statement's end: skip its ";" or newline, but not a "//" comment that follows it
-    const after = (end) => (src[end] === ';' || src[end] === '\n' ? end + 1 : end);
-    const block = (i) => { const open = findBlock(src, i); const close = matchBrace(src, open); return { head: src.slice(i, open).trim(), body: src.slice(open + 1, close - 1), end: close }; };
+
+    const parseNameValue = (startOffset, endOffset, keyword) => {
+      const slice = source.slice(startOffset, endOffset).trim();
+      const eqIdx = findTopLevelEq(slice);
+      const lhs = (eqIdx < 0 ? slice : slice.slice(0, eqIdx)).trim();
+      const colonIdx = lhs.indexOf(':');
+      const name = (colonIdx < 0 ? lhs : lhs.slice(0, colonIdx)).replace(/\?\s*$/, '').trim();
+      if (!IDENT.test(name)) fail(startOffset, `"${keyword}" needs a name, like: ${keyword} count = 0`);
+      const rawValue = eqIdx < 0 ? null : slice.slice(eqIdx + 1).trim();
+      return { name, value: rawValue == null ? null : stripTypeScript(rawValue) };
+    };
+
+    // Advance past a statement terminator (`;` or `\n`), but keep any trailing `//` comment for the next step.
+    const afterStmt = (endOffset) => (source[endOffset] === ';' || source[endOffset] === '\n' ? endOffset + 1 : endOffset);
+
+    const readBlock = (startOffset) => {
+      const open = findBlock(source, startOffset);
+      const close = matchBrace(source, open);
+      return {
+        head: source.slice(startOffset, open).trim(),
+        body: source.slice(open + 1, close - 1),
+        end: close,
+      };
+    };
 
     let i = 0;
-    while (i < src.length) {
-      if (/\s/.test(src[i])) { i++; continue; }
-      if (src[i] === '/' && (src[i + 1] === '/' || src[i + 1] === '*')) { i = skipLiteral(src, i); continue; }
-      if (src.startsWith('<!--', i)) { const e = src.indexOf('-->', i); i = e < 0 ? src.length : e + 3; continue; }
-      kw.lastIndex = i;
-      let m = kw.exec(src);
-      if (m && (m[1] === 'saved' || m[1] === 'load' || m[1] === 'shared') && !declares(i, m[1])) m = null;
-      if (m && (m[1] === 'watch' || m[1] === 'when') && /^\w+\s*\(/.test(src.slice(i))) m = null;
-      // `every 30 seconds { … }` / `after 2 seconds { … }`: only like that, so `every(…)` or `after = …` stay code
-      // (a line that looks like one with a wrong time, `every 5 parsecs { … }`, is kept to say how to write it)
-      if (m && (m[1] === 'every' || m[1] === 'after') && !isDurationHead(src.slice(i, i + 200)) && !/^(?:every|after)[ \t]+[^\n{};=]*\{/.test(src.slice(i, i + 200))) m = null;
-      if (m && m[1] === 'interface' && !/^interface\s+[A-Za-z_$][\w$]*/.test(src.slice(i, i + 120))) m = null;
-      if (m && m[1] === 'type' && !/^type\s+[A-Za-z_$][\w$]*(?:\s*<[^>]*>)?\s*=(?!=)/.test(src.slice(i, i + 160))) m = null;
-      // `layout admin` / `layout 'layouts/admin.kreft'` / `layout none`: only like that, so `layout = …` stays code
-      const lm = m && m[1] === 'layout' && src.slice(i).match(/^layout[ \t]+(?:(['"])([^'"\n]+)\1|([\w./-]+))[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
-      if (m && m[1] === 'layout' && !lm) m = null;
-      if (lm) { layout = lm[2] || lm[3]; if (layout === 'none' || layout === 'false') layout = false; i += lm[0].length; continue; }
-      // a page's route, for file-based routing (frontend/pages/): `title 'Users'` and `middleware auth, admin`,
-      // only like that, so `title = …` and `middleware(…)` stay code. The server reads them into the page list.
-      if (m && m[1] === 'title') {
-        const tm = src.slice(i).match(/^title[ \t]+(['"])([^'"\n]*)\1[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
-        if (tm) { pageTitle = tm[2]; i += tm[0].length; continue; }
-        m = null;
-      }
-      if (m && m[1] === 'middleware') {
-        const mm = src.slice(i).match(/^middleware[ \t]+([\w.:-]+(?:[ \t]*,[ \t]*[\w.:-]+)*)[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
-        if (mm) { pageMiddleware = mm[1].split(/[ \t]*,[ \t]*/); i += mm[0].length; continue; }
-        m = null;
-      }
-      if (!m) {
-        const end = readExpr(src, i);
-        const stmt = stripTypeScript(src.slice(i, end)).trim();
-        if (stmt) out.push(stmt + ';');
-        i = after(end);
+    while (i < source.length) {
+      if (/\s/.test(source[i])) { i++; continue; }
+      if (source[i] === '/' && (source[i + 1] === '/' || source[i + 1] === '*')) {
+        i = skipLiteral(source, i);
         continue;
       }
-      const word = m[1];
-      let j = i + word.length;
-      try {
-        if (word === 'interface') {
-          const open = findBlock(src, j);
-          const close = matchBrace(src, open);
-          i = after(close);
+      if (source.startsWith('<!--', i)) {
+        const commentEnd = source.indexOf('-->', i);
+        i = commentEnd < 0 ? source.length : commentEnd + 3;
+        continue;
+      }
+
+      keywordRe.lastIndex = i;
+      let match = keywordRe.exec(source);
+
+      if (match && (match[1] === 'saved' || match[1] === 'session' || match[1] === 'query' || match[1] === 'load' || match[1] === 'shared') && !isKeywordDeclaration(i, match[1])) {
+        match = null;
+      }
+      if (match && (match[1] === 'watch' || match[1] === 'when') && /^\w+\s*\(/.test(source.slice(i))) {
+        match = null;
+      }
+      // `every 30 seconds { ... }` / `after 2 seconds { ... }` — keep normal JS calls like `every(...)` untouched.
+      if (match && (match[1] === 'every' || match[1] === 'after')) {
+        const preview = source.slice(i, i + 200);
+        if (!isDurationHead(preview) && !/^(?:every|after)[ \t]+[^\n{};=]*\{/.test(preview)) match = null;
+      }
+      if (match && match[1] === 'interface' && !/^interface\s+[A-Za-z_$][\w$]*/.test(source.slice(i, i + 120))) {
+        match = null;
+      }
+      if (match && match[1] === 'type' && !/^type\s+[A-Za-z_$][\w$]*(?:\s*<[^>]*>)?\s*=(?!=)/.test(source.slice(i, i + 160))) {
+        match = null;
+      }
+
+      // Page-level metadata directives: `layout admin`, `title 'Users'`, `middleware auth, admin`.
+      const layoutMatch = match && match[1] === 'layout' &&
+        source.slice(i).match(/^layout[ \t]+(?:(['"])([^'"\n]+)\1|([\w./-]+))[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
+      if (match && match[1] === 'layout' && !layoutMatch) match = null;
+      if (layoutMatch) {
+        layout = layoutMatch[2] || layoutMatch[3];
+        if (layout === 'none' || layout === 'false') layout = false;
+        i += layoutMatch[0].length;
+        continue;
+      }
+
+      if (match && match[1] === 'title') {
+        const titleMatch = source.slice(i).match(/^title[ \t]+(['"])([^'"\n]*)\1[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
+        if (titleMatch) {
+          pageTitle = titleMatch[2];
+          i += titleMatch[0].length;
           continue;
         }
+        match = null;
+      }
+
+      if (match && match[1] === 'middleware') {
+        const mwMatch = source.slice(i).match(/^middleware[ \t]+([\w.:-]+(?:[ \t]*,[ \t]*[\w.:-]+)*)[ \t]*;?[ \t]*(?=\n|$|\/\/)/);
+        if (mwMatch) {
+          pageMiddleware = mwMatch[1].split(/[ \t]*,[ \t]*/);
+          i += mwMatch[0].length;
+          continue;
+        }
+        match = null;
+      }
+
+      if (!match) {
+        const end = readExpr(source, i);
+        const stmt = stripTypeScript(source.slice(i, end)).trim();
+        if (stmt) out.push(stmt + ';');
+        i = afterStmt(end);
+        continue;
+      }
+
+      const word = match[1];
+      const afterWord = i + word.length;
+
+      try {
+        if (word === 'interface') {
+          const open = findBlock(source, afterWord);
+          const close = matchBrace(source, open);
+          i = afterStmt(close);
+          continue;
+        }
+
         if (word === 'type') {
-          let k = j + src.slice(j).indexOf('=') + 1, depth = 0, angle = 0;
-          while (k < src.length) {
-            const lit = skipLiteral(src, k);
-            if (lit >= 0) { k = lit; continue; }
-            const c = src[k], nx = src[k + 1], pr = src[k - 1];
-            if (c === '(' || c === '[' || c === '{') depth++;
-            else if (c === ')' || c === ']' || c === '}') { if (depth > 0) depth--; }
-            else if (c === '<' && pr !== '<' && nx !== '=') angle++;
-            else if (c === '>' && pr !== '=' && pr !== '-' && angle > 0) angle--;
+          let k = afterWord + source.slice(afterWord).indexOf('=') + 1;
+          let depth = 0;
+          let angle = 0;
+          while (k < source.length) {
+            const afterLit = skipLiteral(source, k);
+            if (afterLit >= 0) { k = afterLit; continue; }
+            const ch = source[k];
+            const next = source[k + 1];
+            const prev = source[k - 1];
+            if (ch === '(' || ch === '[' || ch === '{') depth++;
+            else if (ch === ')' || ch === ']' || ch === '}') { if (depth > 0) depth--; }
+            else if (ch === '<' && prev !== '<' && next !== '=') angle++;
+            else if (ch === '>' && prev !== '=' && prev !== '-' && angle > 0) angle--;
             else if (depth === 0 && angle === 0) {
-              if (c === ';') { k++; break; }
-              if (c === '\n') {
-                const cont = src.slice(k + 1).match(/^[ \t]*([|&?:])/);
-                if (!cont) break;
-              }
+              if (ch === ';') { k++; break; }
+              if (ch === '\n' && !/^[ \t]*([|&?:])/.test(source.slice(k + 1))) break;
             }
             k++;
           }
-          i = after(k);
+          i = afterStmt(k);
           continue;
         }
+
         if (word === 'import') {
-          const end = readExpr(src, i);
-          const rawImport = src.slice(i, end).trim();
+          const end = readExpr(source, i);
+          const rawImport = source.slice(i, end).trim();
           if (!/^import\s+type\b/.test(rawImport)) {
             const cleanedImport = stripTypeScript(rawImport).trim();
             if (cleanedImport) imports.push(cleanedImport);
           }
-          i = after(end);
+          i = afterStmt(end);
           continue;
         }
+
         if (word === 'prop' || word === 'event' || word === 'use') {
-          const end = readExpr(src, j);
-          const text = src.slice(j, end).trim();
-          const eq = findTopLevelEq(text);
-          if (word === 'prop' && eq > 0) {
-            const { name, value } = nameValue(j, end, 'prop');
+          const end = readExpr(source, afterWord);
+          const body = source.slice(afterWord, end).trim();
+          const eqIdx = findTopLevelEq(body);
+
+          if (word === 'prop' && eqIdx > 0) {
+            const { name, value } = parseNameValue(afterWord, end, 'prop');
             props[name] = value;
-            notePropType(text.slice(0, eq), true);
-          } else if (word === 'use' && eq > 0) { // use mouse = trackMouse() or use mouse: MousePos = trackMouse()
-            const { name, value } = nameValue(j, end, 'use');
+            notePropType(body.slice(0, eqIdx), true);
+          } else if (word === 'use' && eqIdx > 0) {
+            const { name, value } = parseNameValue(afterWord, end, 'use');
             out.push(`$h.use(${JSON.stringify(name)}, () => (${value}));`);
-          } else if ((word === 'prop' || word === 'event') && text.includes(':')) {
-            // Typed prop or event without default: `prop user: User | null` or `event save: (u: User) => void`
-            const colon = text.indexOf(':');
-            const name = text.slice(0, colon).replace(/\?\s*$/, '').trim();
-            if (!IDENT.test(name) && word !== 'event') fail(j, `Invalid name "${name}"`);
-            if (word === 'prop') { props[name] = null; notePropType(text, false); }
-            else events.push(name);
+          } else if ((word === 'prop' || word === 'event') && body.includes(':')) {
+            const colonIdx = body.indexOf(':');
+            const name = body.slice(0, colonIdx).replace(/\?\s*$/, '').trim();
+            if (!IDENT.test(name) && word !== 'event') fail(afterWord, `Invalid name "${name}"`);
+            if (word === 'prop') {
+              props[name] = null;
+              notePropType(body, false);
+            } else {
+              events.push(name);
+            }
           } else {
-            text.split(',').map((s) => s.trim()).filter(Boolean).forEach((rawN) => {
-              const n = rawN.split(':')[0].replace(/\?\s*$/, '').trim();
-              if (!IDENT.test(n) && word !== 'event') fail(j, `Invalid name "${n}"`);
-              if (word === 'prop') props[n] = null;
-              else if (word === 'event') events.push(n);
-              else out.push(`$h.use(${JSON.stringify(n)});`);
-            });
+            for (const rawName of body.split(',').map((s) => s.trim()).filter(Boolean)) {
+              const name = rawName.split(':')[0].replace(/\?\s*$/, '').trim();
+              if (!IDENT.test(name) && word !== 'event') fail(afterWord, `Invalid name "${name}"`);
+              if (word === 'prop') props[name] = null;
+              else if (word === 'event') events.push(name);
+              else out.push(`$h.use(${JSON.stringify(name)});`);
+            }
           }
-          i = after(end); continue;
+          i = afterStmt(end);
+          continue;
         }
+
         if (word === 'state' || word === 'derive' || word === 'derived' || word === 'share' || word === 'receive') {
-          const end = readExpr(src, j);
-          const { name, value } = nameValue(j, end, word);
-          if (value == null && word !== 'receive') fail(j, `"${word} ${name}" needs a value, like: ${word} ${name} = 0`);
-          const fn = `() => (${value == null ? 'undefined' : value})`;
-          const normWord = word === 'derived' ? 'derive' : word;
+          const end = readExpr(source, afterWord);
+          const { name, value } = parseNameValue(afterWord, end, word);
+          if (value == null && word !== 'receive') {
+            fail(afterWord, `"${word} ${name}" needs a value, like: ${word} ${name} = 0`);
+          }
+          const getterFn = `() => (${value == null ? 'undefined' : value})`;
+          const helperName = word === 'derived' ? 'derive' : word;
           out.push(word === 'receive'
-            ? `$h.receive(${JSON.stringify(name)}, ${fn}, ${value != null});`
-            : `$h.${normWord}(${JSON.stringify(name)}, ${fn});`);
-          i = after(end); continue;
+            ? `$h.receive(${JSON.stringify(name)}, ${getterFn}, ${value != null});`
+            : `$h.${helperName}(${JSON.stringify(name)}, ${getterFn});`);
+          i = afterStmt(end);
+          continue;
         }
-        // `shared settings = { … }`: state that this component also shares with everything inside it, the same as
-        // `state settings = { … }` followed by `share settings = settings` (receive it with `receive settings`)
+
+        // `shared settings = { ... }`: reactive state that is also shared with descendant components.
         if (word === 'shared') {
-          const end = readExpr(src, j);
-          const { name, value } = nameValue(j, end, word);
-          if (value == null || !String(value).trim()) fail(j, `"shared ${name}" needs a value, like: shared ${name} = { theme: 'dark' }`);
+          const end = readExpr(source, afterWord);
+          const { name, value } = parseNameValue(afterWord, end, word);
+          if (value == null || !String(value).trim()) {
+            fail(afterWord, `"shared ${name}" needs a value, like: shared ${name} = { theme: 'dark' }`);
+          }
           out.push(`$h.shared(${JSON.stringify(name)}, () => (${value}));`);
-          i = after(end); continue;
+          i = afterStmt(end);
+          continue;
         }
-        if (word === 'saved') {
-          const end = readExpr(src, j);
-          const rawText = src.slice(j, end).trim();
-          const eq = findTopLevelEq(rawText);
-          const lhs = (eq < 0 ? rawText : rawText.slice(0, eq)).trim();
-          const colon = lhs.indexOf(':');
-          const name = (colon < 0 ? lhs : lhs.slice(0, colon)).replace(/\?\s*$/, '').trim();
-          if (!IDENT.test(name)) fail(j, `"saved" needs a name, like: saved count = 0`);
-          const rawVal = eq < 0 ? null : rawText.slice(eq + 1).trim();
-          if (rawVal == null) fail(j, `"saved ${name}" needs a value, like: saved ${name} = []`);
-          const km = rawVal.match(/^([\s\S]*?)\s+as\s+(['"])([^'"]+)\2\s*$/);
-          const cleanVal = stripTypeScript(km ? km[1] : rawVal);
-          out.push(`$h.saved(${JSON.stringify(name)}, () => (${cleanVal}), ${km ? JSON.stringify(km[3]) : 'null'});`);
-          i = after(end); continue;
+
+        if (word === 'saved' || word === 'session' || word === 'query') {
+          const end = readExpr(source, afterWord);
+          const rawText = source.slice(afterWord, end).trim();
+          const eqIdx = findTopLevelEq(rawText);
+          const lhs = (eqIdx < 0 ? rawText : rawText.slice(0, eqIdx)).trim();
+          const colonIdx = lhs.indexOf(':');
+          const name = (colonIdx < 0 ? lhs : lhs.slice(0, colonIdx)).replace(/\?\s*$/, '').trim();
+          if (!IDENT.test(name)) fail(afterWord, `"${word}" needs a name, like: ${word} count = 0`);
+
+          const rawVal = eqIdx < 0 ? null : rawText.slice(eqIdx + 1).trim();
+          if (rawVal == null) fail(afterWord, `"${word} ${name}" needs a value, like: ${word} ${name} = []`);
+
+          const keyMatch = rawVal.match(/^([\s\S]*?)\s+as\s+(['"])([^'"]+)\2\s*$/);
+          const cleanVal = stripTypeScript(keyMatch ? keyMatch[1] : rawVal);
+          const customKey = keyMatch ? JSON.stringify(keyMatch[3]) : 'null';
+          out.push(`$h.${word}(${JSON.stringify(name)}, () => (${cleanVal}), ${customKey});`);
+          i = afterStmt(end);
+          continue;
         }
+
         if (word === 'load') {
-          const end = readExpr(src, j);
-          const { name, value } = nameValue(j, end, 'load');
-          if (value == null) fail(j, `"load ${name}" needs something to load, like: load ${name} = api.get('/api/${name}')`);
+          const end = readExpr(source, afterWord);
+          const { name, value } = parseNameValue(afterWord, end, 'load');
+          if (value == null) fail(afterWord, `"load ${name}" needs something to load, like: load ${name} = api.get('/api/${name}')`);
           out.push(`$h.load(${JSON.stringify(name)}, () => (${value}));`);
-          i = after(end); continue;
+          i = afterStmt(end);
+          continue;
         }
+
         if (word === 'action') {
-          const { head, body, end } = block(j);
+          const { head, body, end } = readBlock(afterWord);
           const cleanHead = head.replace(/^(async\s+)?(function\s+)?/, '').trim();
           const nameMatch = cleanHead.match(/^([A-Za-z_$][\w$]*)/);
-          if (!nameMatch) fail(j, 'Write an action like: action save(item) { … }');
+          if (!nameMatch) fail(afterWord, 'Write an action like: action save(item) { … }');
+
           const actName = nameMatch[1];
           let restHead = cleanHead.slice(actName.length).trim();
-          // Skip optional generic `<T, U>` before `(`
+
+          // Skip optional generic `<T, U>` before `(`.
           if (restHead.startsWith('<')) {
-            let a = 0, k = 0;
+            let angle = 0;
+            let k = 0;
             while (k < restHead.length) {
-              if (restHead[k] === '<') a++;
-              else if (restHead[k] === '>') { a--; if (a === 0) { k++; break; } }
+              if (restHead[k] === '<') angle++;
+              else if (restHead[k] === '>') {
+                angle--;
+                if (angle === 0) { k++; break; }
+              }
               k++;
             }
             restHead = restHead.slice(k).trim();
           }
+
           let paramsCode = '()';
           if (restHead.startsWith('(')) {
             const pClose = matchBrace(restHead, 0);
-            const inner = restHead.slice(1, pClose - 1);
-            paramsCode = '(' + stripTsParams(inner) + ')';
+            paramsCode = '(' + stripTsParams(restHead.slice(1, pClose - 1)) + ')';
           } else if (restHead) {
-            fail(j, 'Write an action like: action save(item) { … }');
+            fail(afterWord, 'Write an action like: action save(item) { … }');
           }
+
           const cleanBody = stripTypeScript(body);
           const isAsync = /\basync\b/.test(head) || /\bawait\b/.test(cleanBody) ? 'async ' : '';
           out.push(`$h.action(${JSON.stringify(actName)}, ${isAsync}function ${actName}${paramsCode} {${cleanBody}\n});`);
-          i = end; continue;
+          i = end;
+          continue;
         }
+
         if (word === 'every' || word === 'after') {
-          const { head, body, end } = block(j);
+          const { head, body, end } = readBlock(afterWord);
           const ms = durationMs(head);
-          if (ms == null) fail(j, `Write it like: ${word} ${word === 'every' ? '30 seconds' : '2 seconds'} { … } or ${word} ${word === 'every' ? 'minute' : 'second'} { … } (ms, seconds, minutes or hours)`);
+          if (ms == null) {
+            const example = word === 'every' ? '30 seconds' : '2 seconds';
+            const unitExample = word === 'every' ? 'minute' : 'second';
+            fail(afterWord, `Write it like: ${word} ${example} { … } or ${word} ${unitExample} { … } (ms, seconds, minutes or hours)`);
+          }
           const cleanBody = stripTypeScript(body);
           const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
           out.push(`$h.${word}(() => (${ms}), ${isAsync}function () {${cleanBody}\n});`);
-          i = end; continue;
+          i = end;
+          continue;
         }
+
         if (word === 'when' || word === 'watch') {
-          const { head, body, end } = block(j);
-          if (!head) fail(j, `"${word}" needs something to check, like: ${word} count > 5 { … }`);
-          // `watch query after 300ms { … }`: runs once the value has stopped changing for that long;
-          // `watch draft after 1 second, at most 5 seconds { … }`: and at the latest that long after the first change
-          const dm = word === 'watch' ? head.match(/^([\s\S]+?)\s+after\s+(\S[\s\S]*)$/) : null;
-          const mm = dm ? dm[2].match(/^([\s\S]*?)\s*,\s*at\s+most\s+([\s\S]+)$/) : null;
-          const delay = dm ? durationMs(mm ? mm[1] : dm[2]) : null;
-          const most = mm ? durationMs(mm[2]) : null;
-          if (dm && delay == null) fail(j, `Write it like: watch ${dm[1].trim()} after 300ms { … } (ms, seconds, minutes or hours)`);
-          if (mm && most == null) fail(j, `Write it like: watch ${dm[1].trim()} after 1 second, at most 5 seconds { … } (ms, seconds, minutes or hours)`);
-          const cleanHead = stripTypeScript(delay != null ? dm[1] : head);
+          const { head, body, end } = readBlock(afterWord);
+          if (!head) fail(afterWord, `"${word}" needs something to check, like: ${word} count > 5 { … }`);
+
+          // Support `watch query after 300ms` and `watch draft after 1 second, at most 5 seconds`.
+          const delayMatch = word === 'watch' ? head.match(/^([\s\S]+?)\s+after\s+(\S[\s\S]*)$/) : null;
+          const maxMatch = delayMatch ? delayMatch[2].match(/^([\s\S]*?)\s*,\s*at\s+most\s+([\s\S]+)$/) : null;
+          const delay = delayMatch ? durationMs(maxMatch ? maxMatch[1] : delayMatch[2]) : null;
+          const maxWait = maxMatch ? durationMs(maxMatch[2]) : null;
+
+          if (delayMatch && delay == null) {
+            fail(afterWord, `Write it like: watch ${delayMatch[1].trim()} after 300ms { … } (ms, seconds, minutes or hours)`);
+          }
+          if (maxMatch && maxWait == null) {
+            fail(afterWord, `Write it like: watch ${delayMatch[1].trim()} after 1 second, at most 5 seconds { … } (ms, seconds, minutes or hours)`);
+          }
+
+          const cleanHead = stripTypeScript(delay != null ? delayMatch[1] : head);
           const cleanBody = stripTypeScript(body);
           const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
-          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n}${delay != null ? `, () => (${delay})` : ''}${most != null ? `, () => (${most})` : ''});`);
-          i = end; continue;
+          const delayArg = delay != null ? `, () => (${delay})` : '';
+          const maxArg = maxWait != null ? `, () => (${maxWait})` : '';
+          out.push(`$h.${word}(() => (${cleanHead}), ${isAsync}function (value, old) {${cleanBody}\n}${delayArg}${maxArg});`);
+          i = end;
+          continue;
         }
+
         if (word === 'on') {
-          const { head, body, end } = block(j);
+          const { head, body, end } = readBlock(afterWord);
           const cleanBody = stripTypeScript(body);
           const isAsync = /\bawait\b/.test(cleanBody) ? 'async ' : '';
           out.push(`$h.on(${JSON.stringify(head)}, ${isAsync}function () {${cleanBody}\n});`);
-          i = end; continue;
+          i = end;
+          continue;
         }
-      } catch (e) {
-        if (e instanceof SyntaxError && /line \d+\)$/.test(e.message)) throw e;
-        fail(i, e.message);
+      } catch (error) {
+        if (error instanceof SyntaxError && /line \d+\)$/.test(error.message)) throw error;
+        fail(i, error.message);
       }
     }
+
     return { code: out.join('\n'), imports, props, propTypes, events, layout, pageTitle, pageMiddleware };
   }
 
-  // a CSS file imported by a .kreft file: one <link> for the whole page, before the components' own styles
+  // Injects a CSS file imported by a `.kreft` component once, placed before component styles.
   function addStylesheet(href) {
     if (typeof document === 'undefined') return;
-    const full = new URL(href, document.baseURI).href;
-    if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => l.href === full)) return;
+    const fullUrl = new URL(href, document.baseURI).href;
+    if ([...document.querySelectorAll('link[rel="stylesheet"]')].some((link) => link.href === fullUrl)) return;
+
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = full;
+    link.href = fullUrl;
     link.setAttribute('data-kreft-import', '');
-    const first = document.head.querySelector('style[data-kreft], link[data-kreft-presets]');
-    document.head.insertBefore(link, first);
+    const firstStyle = document.head.querySelector('style[data-kreft], link[data-kreft-presets]');
+    document.head.insertBefore(link, firstStyle);
   }
 
-  // load `import` lines once per file; .kreft imports become local components
-  async function resolveImports(list, url) {
-    const values = {}, components = {};
-    for (const stmt of list) {
-      const m = stmt.match(/^import\s+(?:([\s\S]+?)\s+from\s+)?(['"])(.+?)\2/);
-      if (!m) { warn(`Can't read import: ${stmt}`); continue; }
-      const [, what, , spec] = m;
-      if (/^(?:kreftjs|kreft)(\.js)?$/.test(spec)) continue; // Kreft's own functions are always available
-      const abs = /^\.{0,2}\//.test(spec) ? new URL(spec, url).href : spec;
-      if (isKreftUrl(spec)) {
-        if (what && IDENT.test(what.trim())) components[what.trim()] = kreftComponent(abs);
-        continue;
-      }
-      if (/\.css(?:[?#].*)?$/i.test(spec)) { // import 'bootstrap/dist/css/bootstrap.min.css' or './theme.css'
-        addStylesheet(abs === spec ? Kreftjs.__npmBase + spec : abs);
-        continue;
-      }
-      const mod = await Kreftjs.__import(abs); // one place to load modules (kreft build uses it too)
-      if (!what) continue;
-      what.split(/,(?![^{]*\})/).map((s) => s.trim()).forEach((part) => {
-        if (part.startsWith('* as ')) values[part.slice(5).trim()] = mod;
-        else if (part[0] === '{') {
-          part.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean).forEach((p) => {
-            const [from, to] = p.split(/\s+as\s+/);
-            values[(to || from).trim()] = mod[from.trim()];
-          });
-        } else values[part] = mod.default;
-      });
+  // Matches local or remote `.json` URLs (excluding bare package specifiers handled by import maps).
+  const isJsonUrl = (url) => /^(?:https?:\/\/|file:\/\/|\.{0,2}\/)/i.test(url) && /\.json(?:[?#].*)?$/i.test(url);
+
+  // Fetches a `.json` file as an ES-module-shaped object so default, named, and namespace imports all work.
+  async function loadJsonModule(url) {
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error(`Could not load JSON "${url}" (HTTP ${response.status}). Check that the file exists and is reachable.`);
     }
+    let data;
+    try {
+      data = await response.json();
+    } catch (err) {
+      throw new Error(`Invalid JSON in "${url}": ${err && err.message ? err.message : err}`);
+    }
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      return { ...data, default: data };
+    }
+    return { default: data };
+  }
+
+  // Loads `import` statements once per `.kreft` file; `.kreft` imports register as local components.
+  async function resolveImports(importList, url) {
+    const values = {};
+    const components = {};
+
+    for (const statement of importList) {
+      const match = statement.match(/^import\s+(?:([\s\S]+?)\s+from\s+)?(['"])(.+?)\2/);
+      if (!match) {
+        warn(`Can't read import: ${statement}`);
+        continue;
+      }
+
+      const [, bindings, , specifier] = match;
+      if (/^(?:kreftjs|kreft)(\.js)?$/.test(specifier)) continue; // Kreft's own APIs are already in scope.
+
+      const resolvedUrl = /^\.{0,2}\//.test(specifier) ? new URL(specifier, url).href : specifier;
+      if (isKreftUrl(specifier)) {
+        if (bindings && IDENT.test(bindings.trim())) {
+          components[bindings.trim()] = kreftComponent(resolvedUrl);
+        }
+        continue;
+      }
+
+      if (/\.css(?:[?#].*)?$/i.test(specifier)) {
+        addStylesheet(resolvedUrl === specifier ? Kreftjs.__npmBase + specifier : resolvedUrl);
+        continue;
+      }
+
+      const mod = await Kreftjs.__import(resolvedUrl);
+      if (!bindings) continue;
+
+      for (const part of bindings.split(/,(?![^{]*\})/).map((s) => s.trim())) {
+        if (part.startsWith('* as ')) {
+          values[part.slice(5).trim()] = mod;
+        } else if (part[0] === '{') {
+          for (const spec of part.slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean)) {
+            const [exportedName, localName] = spec.split(/\s+as\s+/);
+            values[(localName || exportedName).trim()] = mod[exportedName.trim()];
+          }
+        } else {
+          values[part] = mod.default;
+        }
+      }
+    }
+
     return { values, components };
   }
 
@@ -5116,22 +8317,28 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   function createTheme() {
     const isBrowser = typeof window !== 'undefined' && typeof document !== 'undefined';
     const storageKey = 'kreft-theme';
-    const getSaved = () => {
-      try { return isBrowser ? localStorage.getItem(storageKey) || 'auto' : 'auto'; }
-      catch (_) { return 'auto'; }
-    };
-    const getSystemDark = () => {
-      return Boolean(isBrowser && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+
+    const getSavedMode = () => {
+      try {
+        return isBrowser ? localStorage.getItem(storageKey) || 'auto' : 'auto';
+      } catch (_) {
+        return 'auto';
+      }
     };
 
-    const currentRef = ref(getSaved());
+    const getSystemDark = () => Boolean(
+      isBrowser && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+
+    const currentRef = ref(getSavedMode());
     const systemDarkRef = ref(getSystemDark());
 
-    const updateDOM = () => {
+    const syncThemeDom = () => {
       if (!isBrowser) return;
       const mode = currentRef.value;
       const isDark = mode === 'dark' || (mode === 'auto' && systemDarkRef.value);
       const applied = isDark ? 'dark' : 'light';
+
       document.documentElement.setAttribute('data-theme', applied);
       document.documentElement.setAttribute('data-bs-theme', applied);
       if (document.documentElement.classList) {
@@ -5141,23 +8348,26 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (document.documentElement.style.colorScheme !== applied) {
         document.documentElement.style.colorScheme = applied;
       }
+
       try {
         if (mode === 'auto') localStorage.removeItem(storageKey);
         else localStorage.setItem(storageKey, mode);
-      } catch (_) {}
+      } catch (_) {
+        // Storage blocked.
+      }
     };
 
     if (isBrowser) {
       if (window.matchMedia) {
-        const mq = window.matchMedia('(prefers-color-scheme: dark)');
-        const onMQ = (e) => {
-          systemDarkRef.value = !!e.matches;
-          if (currentRef.value === 'auto') updateDOM();
+        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+        const onMediaChange = (event) => {
+          systemDarkRef.value = !!event.matches;
+          if (currentRef.value === 'auto') syncThemeDom();
         };
-        if (mq.addEventListener) mq.addEventListener('change', onMQ);
-        else if (mq.addListener) mq.addListener(onMQ);
+        if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', onMediaChange);
+        else if (mediaQuery.addListener) mediaQuery.addListener(onMediaChange);
       }
-      updateDOM();
+      syncThemeDom();
     }
 
     const themeObj = reactive({
@@ -5170,7 +8380,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       set(mode) {
         if (mode !== 'dark' && mode !== 'light' && mode !== 'auto') mode = 'auto';
         currentRef.value = mode;
-        updateDOM();
+        syncThemeDom();
       },
       toggle() {
         this.set(this.dark ? 'light' : 'dark');
@@ -5179,239 +8389,356 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
     return themeObj;
   }
+
   const theme = createTheme();
 
-  // runs a component's script for one instance
-  function runKreft(run, imports, props, send) {
-    const inst = currentInstance;
-    const ctx = inst ? inst.ctx : {};
-    const globals = (inst && inst.appContext && inst.appContext.config && inst.appContext.config.globals) || {};
-    const st = reactive({});
-    const raw = toRaw(st);
-    for (const k in imports) raw[k] = imports[k]; // imported functions and values can be used in the view too
-    const starts = [];
-    const own = (k) => hasOwn(raw, k);
-    const scope = new Proxy({}, {
-      has: (_, k) => typeof k === 'string' && (own(k) || (inst && hasOwn(inst.propsOptions, k)) || hasOwn(imports, k) ||
-        k === 'send' || k === 'props' || k === 'theme' || hasOwn(publicGetters, k) || hasOwn(globals, k) || hasOwn(Kreftjs, k)),
-      get: (_, k) => {
-        if (typeof k !== 'string') return undefined;
-        if (own(k)) return st[k];
-        if (inst && hasOwn(inst.propsOptions, k)) return props[k];
-        if (hasOwn(imports, k)) return imports[k];
-        if (k === 'send') return send;
-        if (k === 'props') return props;
-        if (k === 'theme') return theme;
-        if (hasOwn(publicGetters, k) || hasOwn(globals, k)) return ctx[k];
-        return Kreftjs[k];
+  function wrapKreftAction(fn) {
+    const loadingRef = ref(false);
+    const errorRef = ref(null);
+    const errorsRef = ref(null);
+
+    const recordError = (error) => {
+      errorRef.value = (error && ((error.data && error.data.message) || error.message)) || String(error);
+      errorsRef.value = (error && ((error.data && error.data.errors) || error.errors)) || null;
+    };
+
+    const wrapped = function wrappedAction(...args) {
+      errorRef.value = null;
+      errorsRef.value = null;
+      let result;
+      try {
+        result = fn.apply(this, args);
+      } catch (error) {
+        recordError(error);
+        throw error;
+      }
+
+      if (result && typeof result.then === 'function') {
+        loadingRef.value = true;
+        return result.then(
+          (val) => {
+            loadingRef.value = false;
+            return val;
+          },
+          (error) => {
+            loadingRef.value = false;
+            recordError(error);
+            throw error;
+          }
+        );
+      }
+      return result;
+    };
+
+    Object.defineProperties(wrapped, {
+      loading: { get: () => loadingRef.value, enumerable: true },
+      pending: { get: () => loadingRef.value, enumerable: true },
+      error: { get: () => errorRef.value, enumerable: true },
+      errors: { get: () => errorsRef.value, enumerable: true },
+      reset: {
+        value: () => {
+          loadingRef.value = false;
+          errorRef.value = null;
+          errorsRef.value = null;
+        },
+        enumerable: false,
       },
-      set: (_, k, v) => {
-        if (own(k)) st[k] = v;
-        else if (inst && hasOwn(inst.propsOptions, k)) warn(`"${k}" is a prop, so it can't be changed here. Send an event to the parent instead.`);
-        else warn(`"${k}" is not a state. Declare it first: state ${k} = …`);
+    });
+    return wrapped;
+  }
+
+  // Runs a compiled `.kreft` component script for a single component instance.
+  function runKreft(runFn, imports, props, send) {
+    const instance = currentInstance;
+    const ctx = instance ? instance.ctx : {};
+    const globals = (instance && instance.appContext && instance.appContext.config && instance.appContext.config.globals) || {};
+    const stateObj = reactive({});
+    const rawState = toRaw(stateObj);
+    // Imported values and functions are exposed directly to the component template.
+    for (const key in imports) rawState[key] = imports[key];
+
+    const startHooks = [];
+    const hasState = (key) => hasOwn(rawState, key);
+
+    const scope = new Proxy({}, {
+      has: (_, key) => typeof key === 'string' && (
+        hasState(key) ||
+        (instance && hasOwn(instance.propsOptions, key)) ||
+        hasOwn(imports, key) ||
+        key === 'send' || key === 'props' || key === 'theme' ||
+        hasOwn(publicGetters, key) || hasOwn(globals, key) || hasOwn(Kreftjs, key)
+      ),
+      get: (_, key) => {
+        if (typeof key !== 'string') return undefined;
+        if (hasState(key)) return stateObj[key];
+        if (instance && hasOwn(instance.propsOptions, key)) return props[key];
+        if (hasOwn(imports, key)) return imports[key];
+        if (key === 'send') return send;
+        if (key === 'props') return props;
+        if (key === 'theme') return theme;
+        if (hasOwn(publicGetters, key) || hasOwn(globals, key)) return ctx[key];
+        return Kreftjs[key];
+      },
+      set: (_, key, value) => {
+        if (hasState(key)) {
+          stateObj[key] = value;
+        } else if (instance && hasOwn(instance.propsOptions, key)) {
+          warn(`"${key}" is a prop, so it can't be changed here. Send an event to the parent instead.`);
+        } else {
+          warn(`"${key}" is not a state. Declare it first: state ${key} = …`);
+        }
         return true;
       },
     });
-    const h = {
-      state: (k, f) => { raw[k] = f(); },
-      derive: (k, f) => { raw[k] = computed(f); },
-      use: (k, f) => { raw[k] = f ? f() : store(k); }, // `use cart` (a store) or `use mouse = trackMouse()` (shared logic)
-      action: (k, fn) => {
-        const loadingRef = ref(false);
-        const errorRef = ref(null);
-        const errorsRef = ref(null);
-        const wrapped = function (...args) {
-          errorRef.value = null;
-          errorsRef.value = null;
-          let res;
-          try {
-            res = fn.apply(this, args);
-          } catch (err) {
-            errorRef.value = (err && ((err.data && err.data.message) || err.message)) || String(err);
-            errorsRef.value = (err && ((err.data && err.data.errors) || err.errors)) || null;
-            throw err;
-          }
-          if (res && typeof res.then === 'function') {
-            loadingRef.value = true;
-            return res.then(
-              (val) => {
-                loadingRef.value = false;
-                return val;
-              },
-              (err) => {
-                loadingRef.value = false;
-                errorRef.value = (err && ((err.data && err.data.message) || err.message)) || String(err);
-                errorsRef.value = (err && ((err.data && err.data.errors) || err.errors)) || null;
-                throw err;
-              }
-            );
-          }
-          return res;
-        };
-        Object.defineProperties(wrapped, {
-          loading: { get: () => loadingRef.value, enumerable: true },
-          pending: { get: () => loadingRef.value, enumerable: true },
-          error: { get: () => errorRef.value, enumerable: true },
-          errors: { get: () => errorsRef.value, enumerable: true },
-          reset: {
-            value: () => {
-              loadingRef.value = false;
-              errorRef.value = null;
-              errorsRef.value = null;
-            },
-            enumerable: false,
-          },
-        });
-        raw[k] = wrapped;
-      },
-      saved: (k, f, key) => {
-        const storeKey = key || `${(inst && inst.def && inst.def.__name) || 'app'}.${k}`;
-        raw[k] = storage.has(storeKey) ? storage.get(storeKey) : f();
-        keepSaved(() => st[k], (v) => { st[k] = v; }, storeKey);
-      },
-      load: (k, f) => { raw[k] = resource(f); },
-      share: (k, f) => share(k, f()),
-      // `shared k = …`: state, shared as a live reference to it (not the value it has now), so a receiver follows the
-      // state even when the whole value is replaced (`settings = { … }`), and a receiver that replaces it changes it here
-      shared: (k, f) => {
-        raw[k] = f();
-        share(k, computed({ get: () => st[k], set: (v) => { st[k] = v; } }));
-      },
-      receive: (k, f, hasFallback) => { raw[k] = hasFallback ? receive(k, f()) : receive(k); },
-      when: (cond, fn) => doWatch(() => !!cond(), (yes) => { if (yes) fn(); }, { immediate: true }),
-      watch: (source, fn, delay, most) => {
-        // A watched object is followed all the way down. Changing it in place leaves the same object, so each run hands the
-        // watcher a new wrapper: that is what tells it something changed (the callback still gets the object itself).
-        let deep;
-        let run = (value, old) => (deep ? fn(value.value, old && old.value) : fn(value, old));
-        if (delay) {
-          // `watch x after 300ms`: once x has stopped changing for 300 ms, with the value from before the changes as `old`.
-          // `…, at most 5 seconds`: never later than 5 seconds after the first of those changes, even if x keeps changing.
-          // A run still waiting when the component goes away runs then, so a change is never lost (a draft being saved),
-          // except while the page is drawn on the server, where nothing is sent.
-          const now = run;
-          let t = null, first, latest, since = 0;
-          const fire = () => { clearTimeout(t); t = null; now(latest, first); };
-          run = (value, old) => {
-            if (t == null) { first = old; since = Date.now(); } else clearTimeout(t);
-            latest = value;
-            let wait = timerWait(delay(), 'watch … after');
-            wait = wait == null ? 0 : wait;
-            if (most) {
-              const cap = timerWait(most(), 'watch … at most');
-              if (cap != null) wait = Math.max(0, Math.min(wait, since + cap - Date.now()));
-            }
-            t = setTimeout(fire, wait);
-          };
-          if (inst && inst.hooks) inst.hooks.destroy.push(() => {
-            if (t == null) return;
-            if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) { clearTimeout(t); t = null; return; }
-            fire();
-          });
+
+    // Validates a timer delay in ms, clamped to the 32-bit browser timer maximum (~24.8 days).
+    function timerWait(value, label) {
+      const ms = Number(value);
+      if (!(ms >= 0)) {
+        warn(`"${label}" needs a time, like 30 seconds, and got ${String(value)}: it does not run.`);
+        return null;
+      }
+      if (ms > 2147483647) {
+        warn(`"${label}": ${ms}ms is longer than a browser timer can wait (about 24.8 days); it waits that long instead.`);
+        return 2147483647;
+      }
+      return ms;
+    }
+
+    function registerTimer(msFn, callback, repeat) {
+      if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) return;
+      if (!instance || !instance.hooks) return warn(`"${repeat ? 'every' : 'after'}" works inside a component.`);
+
+      let timerId = null;
+      let done = false;
+      let busy = false;
+
+      const stop = () => {
+        if (timerId == null) return;
+        (repeat ? clearInterval : clearTimeout)(timerId);
+        timerId = null;
+      };
+
+      const tick = () => {
+        // Prevent overlapping runs if an async callback takes longer than the interval.
+        if (busy) return;
+        const result = safeCall(callback);
+        if (result && typeof result.then === 'function') {
+          busy = true;
+          result.then(() => { busy = false; }, () => { busy = false; });
         }
-        doWatch(() => { const v = source(); if (deep === undefined) deep = isObject(v); return deep ? { value: traverse(v) } : v; }, run);
+      };
+
+      const start = () => {
+        if (timerId != null || done) return;
+        let wait = timerWait(msFn(), repeat ? 'every' : 'after');
+        if (wait == null) return;
+        if (repeat && wait < 10) {
+          warn(`"every ${wait}ms" would run without a pause: it runs every 10ms.`);
+          wait = 10;
+        }
+        if (repeat) {
+          timerId = setInterval(tick, wait);
+        } else {
+          timerId = setTimeout(() => {
+            timerId = null;
+            done = true;
+            safeCall(callback);
+          }, wait);
+        }
+      };
+
+      instance.hooks.ready.push(start);
+      instance.hooks.destroy.push(stop);
+      if (repeat) {
+        instance.hooks.hide.push(stop);
+        instance.hooks.show.push(start);
+      }
+    }
+
+    const helpers = {
+      state: (key, initFn) => { rawState[key] = initFn(); },
+      derive: (key, getterFn) => { rawState[key] = computed(getterFn); },
+      use: (key, factoryFn) => { rawState[key] = factoryFn ? factoryFn() : store(key); },
+      action: (key, fn) => { rawState[key] = wrapKreftAction(fn); },
+      saved: (key, initFn, customKey) => {
+        const storeKey = customKey || `${(instance && instance.def && instance.def.__name) || 'app'}.${key}`;
+        rawState[key] = readStoredValue(storage, storeKey, initFn());
+        keepSaved(() => stateObj[key], (val) => { stateObj[key] = val; }, storeKey);
       },
-      // `every 30 seconds { … }` / `after 2 seconds { … }`: start once the component is on the screen, stop when it goes
-      // (`every` also rests while a kept component is put away). Never while the page is drawn on the server.
-      every: (ms, fn) => timer(ms, fn, true),
-      after: (ms, fn) => timer(ms, fn, false),
-      on: (name, fn) => {
-        if (name === 'start') starts.push(fn);
-        else if (inst && inst.hooks && hasOwn(inst.hooks, name) && name !== 'destroyed') inst.hooks[name].push(fn);
-        else if (inst) warn(`Unknown "on ${name}". Use: on start, ready, update, show, hide or destroy.`);
+      session: (key, initFn, customKey) => {
+        const storeKey = customKey || `${(instance && instance.def && instance.def.__name) || 'app'}.${key}`;
+        rawState[key] = readStoredValue(sessionStore, storeKey, initFn());
+        keepSession(() => stateObj[key], (val) => { stateObj[key] = val; }, storeKey);
+      },
+      query: (key, initFn, customKey) => {
+        const paramName = customKey || key;
+        const fallback = initFn();
+        rawState[key] = readQueryParam(paramName, fallback);
+        keepQuery(() => stateObj[key], (val) => { stateObj[key] = val; }, paramName, fallback);
+      },
+      load: (key, loaderFn) => { rawState[key] = resource(loaderFn); },
+      share: (key, valueFn) => share(key, valueFn()),
+      // `shared key = ...`: local state shared as a live getter/setter so descendants track full replacements.
+      shared: (key, initFn) => {
+        rawState[key] = initFn();
+        share(key, computed({ get: () => stateObj[key], set: (val) => { stateObj[key] = val; } }));
+      },
+      receive: (key, fallbackFn, hasFallback) => {
+        rawState[key] = hasFallback ? receive(key, fallbackFn()) : receive(key);
+      },
+      when: (condFn, fn) => doWatch(() => !!condFn(), (matched) => { if (matched) fn(); }, { immediate: true }),
+      watch: (sourceFn, fn, delayFn, maxWaitFn) => {
+        // Wrap watched objects on each run so in-place mutations still register as changes.
+        let isDeep;
+        let runHandler = (value, old) => (isDeep ? fn(value.value, old && old.value) : fn(value, old));
+
+        if (delayFn) {
+          const baseHandler = runHandler;
+          let debounceTimer = null;
+          let firstOld;
+          let latestValue;
+          let firstChangeAt = 0;
+
+          const fire = () => {
+            clearTimeout(debounceTimer);
+            debounceTimer = null;
+            baseHandler(latestValue, firstOld);
+          };
+
+          runHandler = (value, old) => {
+            if (debounceTimer == null) {
+              firstOld = old;
+              firstChangeAt = Date.now();
+            } else {
+              clearTimeout(debounceTimer);
+            }
+            latestValue = value;
+
+            let wait = timerWait(delayFn(), 'watch … after');
+            wait = wait == null ? 0 : wait;
+            if (maxWaitFn) {
+              const cap = timerWait(maxWaitFn(), 'watch … at most');
+              if (cap != null) wait = Math.max(0, Math.min(wait, firstChangeAt + cap - Date.now()));
+            }
+            debounceTimer = setTimeout(fire, wait);
+          };
+
+          // Flush pending debounced work on unmount (e.g. saving a draft) unless running in SSR.
+          if (instance && instance.hooks) {
+            instance.hooks.destroy.push(() => {
+              if (debounceTimer == null) return;
+              if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) {
+                clearTimeout(debounceTimer);
+                debounceTimer = null;
+                return;
+              }
+              fire();
+            });
+          }
+        }
+
+        doWatch(() => {
+          const val = sourceFn();
+          if (isDeep === undefined) isDeep = isObject(val);
+          return isDeep ? { value: traverse(val) } : val;
+        }, runHandler);
+      },
+      every: (msFn, fn) => registerTimer(msFn, fn, true),
+      after: (msFn, fn) => registerTimer(msFn, fn, false),
+      on: (hookName, fn) => {
+        if (hookName === 'start') {
+          startHooks.push(fn);
+        } else if (instance && instance.hooks && hasOwn(instance.hooks, hookName) && hookName !== 'destroyed') {
+          instance.hooks[hookName].push(fn);
+        } else if (instance) {
+          warn(`Unknown "on ${hookName}". Use: on start, ready, update, show, hide or destroy.`);
+        }
       },
     };
-    // a time for setTimeout / setInterval: a number of milliseconds, at most what browsers keep (about 24.8 days)
-    function timerWait(v, what) {
-      const n = Number(v);
-      if (!(n >= 0)) { warn(`"${what}" needs a time, like 30 seconds, and got ${String(v)}: it does not run.`); return null; }
-      if (n > 2147483647) { warn(`"${what}": ${n}ms is longer than a browser timer can wait (about 24.8 days); it waits that long instead.`); return 2147483647; }
-      return n;
-    }
-    function timer(ms, fn, repeat) {
-      if (typeof window !== 'undefined' && (window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)) return;
-      if (!inst || !inst.hooks) return warn(`"${repeat ? 'every' : 'after'}" works inside a component.`);
-      let id = null, done = false, busy = false;
-      const stop = () => { if (id != null) { (repeat ? clearInterval : clearTimeout)(id); id = null; } };
-      const tick = () => { // a slow run (a request that takes longer than the interval) is not started again on top of itself
-        if (busy) return;
-        const r = safeCall(fn);
-        if (r && typeof r.then === 'function') { busy = true; r.then(() => { busy = false; }, () => { busy = false; }); }
-      };
-      const start = () => {
-        if (id != null || done) return;
-        let wait = timerWait(ms(), repeat ? 'every' : 'after');
-        if (wait == null) return;
-        if (repeat && wait < 10) { warn(`"every ${wait}ms" would run without a pause: it runs every 10ms.`); wait = 10; }
-        id = repeat ? setInterval(tick, wait) : setTimeout(() => { id = null; done = true; safeCall(fn); }, wait);
-      };
-      inst.hooks.ready.push(start);
-      inst.hooks.destroy.push(stop);
-      if (repeat) { inst.hooks.hide.push(stop); inst.hooks.show.push(start); }
-    }
-    run(scope, h);
-    starts.forEach((fn) => waitFor(safeCall(fn))); // `on start` with await is waited for by <kreft-wait>
-    return st;
+
+    runFn(scope, helpers);
+    startHooks.forEach((fn) => waitFor(safeCall(fn))); // Async `on start` hooks are waited for by <kreft-wait>.
+    return stateObj;
   }
 
-  // `30 seconds`, `500ms`, `delay ms`, `(n * 2) minutes` → the JavaScript for that many milliseconds, or null
-  const DURATION_UNITS = { ms: 1, millisecond: 1, milliseconds: 1, s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
-    m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000, h: 3600000, hour: 3600000, hours: 3600000 };
-  // a number and its unit (`300ms`, `1.5 seconds`), a name or (expression) and its unit with a space between (`delay ms`,
-  // `(n * 2) seconds`), or one unit alone, as in English (`every second`, `every minute`, `every hour`)
+  // Parses human durations like `30 seconds`, `500ms`, `delay ms`, or `minute` into JS ms expressions.
+  const DURATION_UNITS = {
+    ms: 1, millisecond: 1, milliseconds: 1,
+    s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
+    m: 60000, min: 60000, mins: 60000, minute: 60000, minutes: 60000,
+    h: 3600000, hour: 3600000, hours: 3600000,
+  };
   const UNIT = '(milliseconds?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|h)';
   const DURATION_RE = new RegExp(`^\\s*(?:(\\d+(?:\\.\\d+)?)\\s*${UNIT}|([A-Za-z_$][\\w$.]*|\\([^()]*\\))\\s+${UNIT}|(millisecond|second|minute|hour))\\s*$`);
-  function durationMs(text) {
-    const m = DURATION_RE.exec(String(text));
-    if (!m) return null;
-    if (m[1]) return String(Number(m[1]) * DURATION_UNITS[m[2]]);
-    if (m[3]) return `(${m[3]}) * ${DURATION_UNITS[m[4]]}`;
-    return String(DURATION_UNITS[m[5]]);
-  }
-  const isDurationHead = (text) => { const m = /^(?:every|after)[ \t]+([^\n{]*)\{/.exec(text); return !!m && durationMs(m[1]) != null; };
 
-  // Pure text work, shared by the browser and `kreft build`: .kreft source → its parts
+  function durationMs(text) {
+    const match = DURATION_RE.exec(String(text));
+    if (!match) return null;
+    if (match[1]) return String(Number(match[1]) * DURATION_UNITS[match[2]]);
+    if (match[3]) return `(${match[3]}) * ${DURATION_UNITS[match[4]]}`;
+    return String(DURATION_UNITS[match[5]]);
+  }
+
+  function isDurationHead(text) {
+    const match = /^(?:every|after)[ \t]+([^\n{]*)\{/.exec(text);
+    return !!match && durationMs(match[1]) != null;
+  }
+
+  // Pure text split shared by the browser compiler and `kreft build`: `.kreft` source -> structured parts.
   function splitKreft(source, url = 'inline.kreft') {
     const name = (url.split('/').pop() || '').replace(/[?#].*$/, '').replace(EXT_RE, '');
     source = source.replace(/\r\n?/g, '\n');
-    // Safe linear extraction of <view> ... </view> to prevent ReDoS catastrophic backtracking
+
+    // Linear extraction of `<view>...</view>` avoids regex backtracking on large files.
     const viewOpenIdx = source.search(/<view(\s[^>]*)?>/i);
     const viewCloseIdx = source.toLowerCase().lastIndexOf('</view>');
     if (viewOpenIdx === -1 || viewCloseIdx === -1 || viewCloseIdx <= viewOpenIdx) {
       throw new SyntaxError(`${name}.kreft has no <view> … </view>`);
     }
+
     const viewOpenTagMatch = source.slice(viewOpenIdx).match(/^<view(\s[^>]*)?>/i);
     const viewContentStart = viewOpenIdx + viewOpenTagMatch[0].length;
     const viewContent = source.slice(viewContentStart, viewCloseIdx);
     const fullViewTag = source.slice(viewOpenIdx, viewCloseIdx + 7);
 
-    const styles = [...source.matchAll(/<style(\s[^>]*)?>([\s\S]*?)<\/style>/gi)];
+    const styleMatches = [...source.matchAll(/<style(\s[^>]*)?>([\s\S]*?)<\/style>/gi)];
     let script = source;
-    [fullViewTag, ...styles.map((s) => s[0])].forEach((part) => { script = script.replace(part, (m) => m.replace(/[^\n]/g, ' ')); });
-    script = script.replace(/<\/?script(\s[^>]*)?>/gi, (m) => m.replace(/[^\n]/g, ' '));
+    // Replace <view> and <style> blocks with spaces (keeping newlines) so line numbers stay accurate.
+    for (const blockText of [fullViewTag, ...styleMatches.map((m) => m[0])]) {
+      script = script.replace(blockText, (segment) => segment.replace(/[^\n]/g, ' '));
+    }
+    script = script.replace(/<\/?script(\s[^>]*)?>/gi, (tag) => tag.replace(/[^\n]/g, ' '));
+
     const parsed = parseKreftScript(script, url);
     return {
       name,
       template: viewContent,
       code: parsed.code,
       imports: parsed.imports,
-      props: parsed.props, // name → default expression (or null)
-      propTypes: parsed.propTypes, // name → { type, required } from `prop name: Type`
+      props: parsed.props,
+      propTypes: parsed.propTypes,
       events: parsed.events,
-      layout: parsed.layout, // undefined: not said; false: none; or a name / path
-      styles: styles.map((m) => ({ css: m[2], scoped: /\bscoped\b/.test(m[1] || '') })),
+      layout: parsed.layout,
+      styles: styleMatches.map((m) => ({ css: m[2], scoped: /\bscoped\b/.test(m[1] || '') })),
     };
   }
-  const propType = (sample) => (typeof sample === 'number' ? Number : typeof sample === 'boolean' ? Boolean : typeof sample === 'string' ? String : undefined);
 
-  // parts (from the browser compiler or from `kreft build`) → component definition
-  function makeKreftDef(parts, values) {
+  function propType(sample) {
+    if (typeof sample === 'number') return Number;
+    if (typeof sample === 'boolean') return Boolean;
+    if (typeof sample === 'string') return String;
+    return undefined;
+  }
+
+  // Builds a runtime component definition from compiled parts (browser compiler or `kreft build`).
+  function makeKreftDef(parts, importedValues) {
     const def = {
       __name: parts.name,
       template: parts.template,
       props: parts.props,
       components: parts.components || {},
-      init: (p, ctx = {}) => runKreft(parts.run, values || {}, p, ctx.send),
+      init: (props, ctx = {}) => runKreft(parts.run, importedValues || {}, props, ctx.send),
     };
     if (parts.events && parts.events.length) def.events = parts.events;
     if (parts.layout !== undefined) def.layout = parts.layout;
@@ -5420,95 +8747,148 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   async function compileKreft(source, url = 'inline.kreft') {
-    const sp = splitKreft(source, url);
-    const { values, components } = await resolveImports(sp.imports, url);
-    let run;
-    try { run = new Function('$scope', '$h', `with ($scope) {\n${sp.code}\n}`); }
-    catch (e) { throw new SyntaxError(`${sp.name}.kreft: ${e.message}`); }
+    const parts = splitKreft(source, url);
+    const { values, components } = await resolveImports(parts.imports, url);
+
+    let runFn;
+    try {
+      runFn = new Function('$scope', '$h', `with ($scope) {\n${parts.code}\n}`);
+    } catch (error) {
+      throw new SyntaxError(`${parts.name}.kreft: ${error.message}`);
+    }
 
     const props = {};
-    for (const p in sp.props) {
-      const expr = sp.props[p];
-      if (expr == null) props[p] = {};
-      else {
-        const make = new Function(`return (${expr})`);
+    for (const propName in parts.props) {
+      const defaultExpr = parts.props[propName];
+      if (defaultExpr == null) {
+        props[propName] = {};
+      } else {
+        const makeDefault = new Function(`return (${defaultExpr})`);
         let sample;
-        try { sample = make(); } catch (_) { /* default uses something only known later */ }
-        props[p] = isFunction(sample) ? { type: Function, default: sample } : { type: propType(sample), default: make };
+        try {
+          sample = makeDefault();
+        } catch (_) {
+          // Default expression depends on runtime values; skip type inference.
+        }
+        props[propName] = isFunction(sample)
+          ? { type: Function, default: sample }
+          : { type: propType(sample), default: makeDefault };
       }
-      if (sp.propTypes && sp.propTypes[p]) typedProp(props[p], sp.propTypes[p]);
+      if (parts.propTypes && parts.propTypes[propName]) {
+        typedProp(props[propName], parts.propTypes[propName]);
+      }
     }
 
     let scopeId = null;
-    sp.styles.forEach(({ css, scoped }) => {
+    for (let { css, scoped } of parts.styles) {
       if (scoped) {
         scopeId = scopeId || 'data-s-' + hashString(url);
         css = scopeCss(css, scopeId);
       }
-      const id = 'kreft-style-' + hashString(url + css);
-      if (!document.getElementById(id)) {
-        const el = document.createElement('style');
-        el.id = id;
-        el.setAttribute('data-kreft', url);
-        el.textContent = css;
-        document.head.appendChild(el);
+      const styleId = 'kreft-style-' + hashString(url + css);
+      if (!document.getElementById(styleId)) {
+        const styleEl = document.createElement('style');
+        styleEl.id = styleId;
+        styleEl.setAttribute('data-kreft', url);
+        styleEl.textContent = css;
+        document.head.appendChild(styleEl);
       }
-    });
-    return makeKreftDef({ name: sp.name, template: sp.template, props, events: sp.events, layout: sp.layout, scopeId, components, run }, values);
+    }
+
+    return makeKreftDef({
+      name: parts.name,
+      template: parts.template,
+      props,
+      events: parts.events,
+      layout: parts.layout,
+      scopeId,
+      components,
+      run: runFn,
+    }, values);
   }
 
-  // Used by the app.js that `kreft build` writes: registers a component that is already compiled
-  function defineCompiled(path, parts) {
-    const abs = new URL(path, document.baseURI).href;
-    kreftCache.set(abs, parts.loadValues
+  // Called by `kreft build` bundles to register precompiled components into the runtime cache.
+  function defineCompiled(filePath, parts) {
+    const absoluteUrl = new URL(filePath, document.baseURI).href;
+    const entry = parts.loadValues
       ? lazy(() => parts.loadValues().then((values) => makeKreftDef(parts, values)))
-      : makeKreftDef(parts, {}));
+      : makeKreftDef(parts, {});
+    kreftCache.set(absoluteUrl, entry);
   }
-  function markScope(frag, attr) {
-    frag.querySelectorAll('*').forEach((el) => {
-      el.setAttribute(attr, '');
-      if (el.tagName === 'TEMPLATE') markScope(el.content, attr);
+
+  function markScope(fragment, scopeAttr) {
+    fragment.querySelectorAll('*').forEach((element) => {
+      element.setAttribute(scopeAttr, '');
+      if (element.tagName === 'TEMPLATE') markScope(element.content, scopeAttr);
     });
   }
-  function scopeSelector(sel, attr) {
-    const deep = sel.match(/^(.*?)\s*:deep\((.*)\)\s*$/); // .card :deep(a) → reach into child components
-    if (deep) return (deep[1] ? scopeSelector(deep[1], attr) : `[${attr}]`) + ' ' + deep[2];
-    const m = sel.match(/^(.*?)((?:::?[\w-]+(?:\([^)]*\))?)*)$/); // insert before trailing pseudo-classes
-    return m[1] + `[${attr}]` + m[2];
+
+  function scopeSelector(selector, scopeAttr) {
+    const deepMatch = selector.match(/^(.*?)\s*:deep\((.*)\)\s*$/); // `.card :deep(a)` targets child components.
+    if (deepMatch) {
+      const prefix = deepMatch[1] ? scopeSelector(deepMatch[1], scopeAttr) : `[${scopeAttr}]`;
+      return `${prefix} ${deepMatch[2]}`;
+    }
+    // Insert the scope attribute before any trailing pseudo-classes/pseudo-elements.
+    const match = selector.match(/^(.*?)((?:::?[\w-]+(?:\([^)]*\))?)*)$/);
+    return match[1] + `[${scopeAttr}]` + match[2];
   }
-  function scopeCss(css, attr) {
-    css = css.replace(/\/\*[\s\S]*?\*\//g, '');
-    const walk = (str) => {
-      let out = '', pos = 0;
-      while (pos < str.length) {
-        const open = str.indexOf('{', pos);
-        if (open < 0) { out += str.slice(pos); break; }
-        let depth = 1, j = open + 1;
-        while (j < str.length && depth) { if (str[j] === '{') depth++; else if (str[j] === '}') depth--; j++; }
-        const sel = str.slice(pos, open).trim(), body = str.slice(open + 1, j - 1);
-        if (/^@(media|supports|container|layer)/.test(sel)) out += `${sel}{${walk(body)}}`;
-        else if (sel[0] === '@') out += `${sel}{${body}}`; // @keyframes, @font-face
-        else out += sel.split(',').map((x) => scopeSelector(x.trim(), attr)).join(', ') + `{${body}}`;
-        pos = j;
+
+  function scopeCss(css, scopeAttr) {
+    const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rewriteBlock = (input) => {
+      let output = '';
+      let pos = 0;
+      while (pos < input.length) {
+        const open = input.indexOf('{', pos);
+        if (open < 0) {
+          output += input.slice(pos);
+          break;
+        }
+        let depth = 1;
+        let cursor = open + 1;
+        while (cursor < input.length && depth) {
+          if (input[cursor] === '{') depth++;
+          else if (input[cursor] === '}') depth--;
+          cursor++;
+        }
+        const selector = input.slice(pos, open).trim();
+        const body = input.slice(open + 1, cursor - 1);
+        if (/^@(media|supports|container|layer)/.test(selector)) {
+          output += `${selector}{${rewriteBlock(body)}}`;
+        } else if (selector[0] === '@') {
+          output += `${selector}{${body}}`; // Leave @keyframes, @font-face untouched.
+        } else {
+          const scopedList = selector.split(',').map((part) => scopeSelector(part.trim(), scopeAttr)).join(', ');
+          output += `${scopedList}{${body}}`;
+        }
+        pos = cursor;
       }
-      return out;
+      return output;
     };
-    return walk(css);
+    return rewriteBlock(cleaned);
   }
+
   const load = (url) => kreftComponent(url);
 
   /* ================================================================
    * Template engine — render a template + data to an HTML string
    *   Kreftjs.render('<li k-each="u in users">{{ u }}</li>', { users: ['Ali'] })
-   * Output is escaped by default ({{ }}); use v-html for trusted HTML.
+   * Output is escaped by default ({{ }}); use k-html for trusted HTML.
    * ================================================================ */
   function render(template, data = {}, options = {}) {
     const container = document.createElement('div');
     const app = createApp({ template, init: () => data });
-    Object.entries(options.components || {}).forEach(([n, c]) => app.component(n, c));
-    Object.entries(options.directives || {}).forEach(([n, c]) => app.directive(n, c));
+    Object.entries(options.components || {}).forEach(([name, comp]) => app.component(name, comp));
+    Object.entries(options.directives || {}).forEach(([name, dir]) => app.directive(name, dir));
+
     renderingString = true;
-    try { app.mount(container); } finally { renderingString = false; }
+    try {
+      app.mount(container);
+    } finally {
+      renderingString = false;
+    }
+
     const html = container.innerHTML;
     app.unmount();
     return html;
@@ -5522,15 +8902,17 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *     { path: '/old', redirect: '/' },
    *     { path: '*', component: NotFound },
    *   ] })
-   *   app.use(router)  →  <kreft-link to="/">, <kreft-view>, $route, $router
+   *   app.use(router)  ->  <kreft-link to="/">, <kreft-view>, $route, $router
    * ================================================================ */
   const ROUTER_KEY = Symbol('router');
 
   function compileRoute(record) {
     const keys = [];
     let pattern;
-    if (record.path === '*' || /\(\.\*\)/.test(record.path)) pattern = '.*';
-    else {
+
+    if (record.path === '*' || /\(\.\*\)/.test(record.path)) {
+      pattern = '.*';
+    } else {
       pattern = record.path
         .replace(/\/$/, '')
         .replace(/[.+^${}|[\]\\]/g, '\\$&')
@@ -5540,43 +8922,68 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         })
         .replace(/\/\*$/, '(?:/.*)?');
     }
-    const comp = record.component;
+
+    const rawComp = record.component;
+    const component = typeof rawComp === 'string'
+      ? kreftComponent(rawComp)
+      : isFunction(rawComp) && !rawComp.template && !rawComp.init
+        ? lazy(rawComp)
+        : rawComp;
+
     return markRaw({
       ...record,
       keys,
       regex: new RegExp(`^${pattern}/?$`, 'i'),
-      component: typeof comp === 'string' ? kreftComponent(comp)
-        : isFunction(comp) && !comp.template && !comp.init ? lazy(comp) : comp,
+      component,
     });
-  }
-  function parseQuery(qs) {
-    const q = {};
-    new URLSearchParams(qs).forEach((v, k) => {
-      if (BAD_PATH_KEYS.has(k)) return;
-      if (hasOwn(q, k)) q[k] = [].concat(q[k], v); else q[k] = v;
-    });
-    return q;
-  }
-  function stringifyQuery(q) {
-    const params = new URLSearchParams();
-    Object.entries(q || {}).forEach(([k, v]) => [].concat(v).forEach((x) => x != null && params.append(k, x)));
-    const s = params.toString();
-    return s ? '?' + s : '';
   }
 
-  // The folder the app lives in: <base href="/demo/"> → '/demo'
+  function parseQuery(queryString) {
+    const query = {};
+    new URLSearchParams(queryString).forEach((value, key) => {
+      if (BAD_PATH_KEYS.has(key)) return;
+      if (hasOwn(query, key)) query[key] = [].concat(query[key], value);
+      else query[key] = value;
+    });
+    return query;
+  }
+
+  function stringifyQuery(query) {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query || {})) {
+      for (const item of [].concat(value)) {
+        if (item != null) params.append(key, item);
+      }
+    }
+    const serialized = params.toString();
+    return serialized ? '?' + serialized : '';
+  }
+
+  // Detects the app base path from `<base href="/demo/">` -> `'/demo'`.
   function detectBase() {
     if (typeof document === 'undefined') return '';
-    const tag = document.querySelector('base[href]');
-    return tag ? new URL(tag.href).pathname.replace(/\/$/, '') : '';
+    const baseTag = document.querySelector('base[href]');
+    return baseTag ? new URL(baseTag.href).pathname.replace(/\/$/, '') : '';
   }
 
-  // mode 'history' (default): clean URLs like /users/5 — the server must send index.html for every path.
-  // mode 'hash': URLs like #/users/5 — works with any server, even file://.
-  // Error pages: errors/404.kreft, errors/403.kreft, errors/500.kreft …
-  // (Kreftjs.router({ errors: 'errors' }) turns them on; `kreft make:errors` writes them into a project)
   const ERROR_PAGES = [401, 402, 403, 404, 419, 429, 500, 503];
-  const ERROR_TITLES = { 400: 'Bad Request', 401: 'Unauthorized', 402: 'Payment Required', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone', 419: 'Page Expired', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Server Error', 502: 'Bad Gateway', 503: 'Service Unavailable', 504: 'Gateway Timeout' };
+  const ERROR_TITLES = {
+    400: 'Bad Request',
+    401: 'Unauthorized',
+    402: 'Payment Required',
+    403: 'Forbidden',
+    404: 'Not Found',
+    405: 'Method Not Allowed',
+    409: 'Conflict',
+    410: 'Gone',
+    419: 'Page Expired',
+    422: 'Unprocessable Content',
+    429: 'Too Many Requests',
+    500: 'Server Error',
+    502: 'Bad Gateway',
+    503: 'Service Unavailable',
+    504: 'Gateway Timeout',
+  };
   let activeRouter = null;
 
   /* ---------- route files: routes/web.kreft ----------
@@ -5584,217 +8991,323 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    *   Route.view('/users/:id', 'pages/User.kreft')                 // :id reaches the page as a prop
    *   Route.middleware('auth').group(() => { Route.view('/dashboard', 'pages/Dashboard.kreft') })
    *   Route.layout('guest').middleware('guest').group(() => { Route.view('/login', 'pages/auth/Login.kreft') })
-   *   Route.prefix('/admin').name('admin.').group(() => { … })
+   *   Route.prefix('/admin').name('admin.').group(() => { ... })
    *   Route.redirect('/home', '/')
    *   Route.view('/settings', 'pages/Settings.kreft').children(() => { Route.view('profile', 'pages/settings/Profile.kreft') })
    */
-  const routeFiles = new Map(); // absolute URL → function (Route) { … }  (kreft build puts them in app.js)
-  function defineRoutes(path, fn) { routeFiles.set(new URL(path, document.baseURI).href, fn); }
-  // kreft build leaves some folders out (docs/, the Kreft manual): a route whose page is in one of them is not added
+  // Absolute URL -> `function (Route) { ... }` (populated by `kreft build`).
+  const routeFiles = new Map();
+  function defineRoutes(filePath, fn) {
+    routeFiles.set(new URL(filePath, document.baseURI).href, fn);
+  }
+
+  // Folders excluded from a build (e.g. `docs/`) have their routes skipped automatically.
   const omittedDirs = [];
-  function omitDirs(list) { omittedDirs.push(...[].concat(list).map((d) => String(d).replace(/^\.?\/+/, ''))); }
-  const isOmitted = (component) => typeof component === 'string' && omittedDirs.some((d) => component.replace(/^\.?\/+/, '').startsWith(d));
+  function omitDirs(list) {
+    omittedDirs.push(...[].concat(list).map((dir) => String(dir).replace(/^\.?\/+/, '')));
+  }
+
+  function isOmitted(component) {
+    return typeof component === 'string' &&
+      omittedDirs.some((dir) => component.replace(/^\.?\/+/, '').startsWith(dir));
+  }
+
   function makeRouteBuilder() {
-    const top = [];
-    let into = top;                                   // where new routes go (children() switches it)
-    const stack = [{ prefix: '', middleware: [], name: '', layout: undefined, meta: {} }];
-    const now = () => stack[stack.length - 1];
-    const joinPath = (a, b) => {
-      if (b === '*') return '*';
-      if (!a) return b;
-      return (a.replace(/\/+$/, '') + '/' + String(b).replace(/^\/+/, '')).replace(/\/+$/, '') || '/';
+    const topRoutes = [];
+    let targetList = topRoutes; // Switched temporarily while inside `.children(...)`.
+    const groupStack = [{ prefix: '', middleware: [], name: '', layout: undefined, meta: {} }];
+    const currentGroup = () => groupStack[groupStack.length - 1];
+
+    const joinPath = (prefix, segment) => {
+      if (segment === '*') return '*';
+      if (!prefix) return segment;
+      return (prefix.replace(/\/+$/, '') + '/' + String(segment).replace(/^\/+/, '')).replace(/\/+$/, '') || '/';
     };
-    function entry(rec) {
-      const g = now();
-      rec.path = into === top ? joinPath(g.prefix, rec.path) : rec.path; // children keep their own (relative) path
-      rec.middleware = [...g.middleware];
-      rec.meta = { ...g.meta };
-      if (g.layout !== undefined && into === top) rec.layout = g.layout;
-      if (/:\w/.test(rec.path)) rec.props = true;      // /users/:id → prop id
-      if (!isOmitted(rec.component)) into.push(rec);
-      const api = {
-        name(n) { rec.name = g.name + n; return api; },
-        title(t) { rec.meta.title = t; return api; },
-        description(d) { rec.meta.description = d; return api; },
-        seo(s) { rec.meta.seo = { ...(rec.meta.seo || {}), ...(typeof s === 'object' ? s : { title: s }) }; if (s && s.title) rec.meta.title = s.title; if (s && s.description) rec.meta.description = s.description; return api; },
-        meta(m) { Object.assign(rec.meta, m); return api; },
-        layout(l) { rec.layout = l === false || l === 'none' ? false : l; return api; },
-        middleware(...m) { rec.middleware.push(...m.flat()); return api; },
-        withoutMiddleware(...m) { const drop = m.flat(); rec.middleware = rec.middleware.filter((x) => !drop.includes(x)); return api; },
-        props(p) { rec.props = p; return api; },
+
+    function createEntry(record) {
+      const group = currentGroup();
+      // Child routes keep their own relative path; top-level routes inherit the group prefix.
+      record.path = targetList === topRoutes ? joinPath(group.prefix, record.path) : record.path;
+      record.middleware = [...group.middleware];
+      record.meta = { ...group.meta };
+      if (group.layout !== undefined && targetList === topRoutes) record.layout = group.layout;
+      if (/:\w/.test(record.path)) record.props = true; // `/users/:id` passes `id` as a prop.
+      if (!isOmitted(record.component)) targetList.push(record);
+
+      const routeApi = {
+        name(name) { record.name = group.name + name; return routeApi; },
+        title(title) { record.meta.title = title; return routeApi; },
+        description(desc) { record.meta.description = desc; return routeApi; },
+        seo(seoConfig) {
+          record.meta.seo = {
+            ...(record.meta.seo || {}),
+            ...(typeof seoConfig === 'object' ? seoConfig : { title: seoConfig }),
+          };
+          if (seoConfig && seoConfig.title) record.meta.title = seoConfig.title;
+          if (seoConfig && seoConfig.description) record.meta.description = seoConfig.description;
+          return routeApi;
+        },
+        meta(extraMeta) { Object.assign(record.meta, extraMeta); return routeApi; },
+        layout(layoutName) { record.layout = layoutName === false || layoutName === 'none' ? false : layoutName; return routeApi; },
+        middleware(...names) { record.middleware.push(...names.flat()); return routeApi; },
+        withoutMiddleware(...names) {
+          const drop = names.flat();
+          record.middleware = record.middleware.filter((item) => !drop.includes(item));
+          return routeApi;
+        },
+        props(propsSpec) { record.props = propsSpec; return routeApi; },
         children(fn) {
-          const saved = into; rec.children = []; into = rec.children;
-          stack.push({ ...now(), prefix: '' });
-          try { fn(Route); } finally { stack.pop(); into = saved; }
-          return api;
+          const savedList = targetList;
+          record.children = [];
+          targetList = record.children;
+          groupStack.push({ ...currentGroup(), prefix: '' });
+          try {
+            fn(Route);
+          } finally {
+            groupStack.pop();
+            targetList = savedList;
+          }
+          return routeApi;
         },
       };
-      return api;
+      return routeApi;
     }
-    // Route.prefix('/admin').middleware('auth').group(() => …): attributes for every route inside
-    function pending(attrs = {}) {
-      const p = {
-        prefix(x) { attrs.prefix = x; return p; },
-        middleware(...m) { attrs.middleware = [...(attrs.middleware || []), ...m.flat()]; return p; },
-        name(n) { attrs.name = n; return p; },
-        layout(l) { attrs.layout = l; return p; },
-        title(t) { attrs.meta = { ...(attrs.meta || {}), title: t }; return p; },
-        description(d) { attrs.meta = { ...(attrs.meta || {}), description: d }; return p; },
-        seo(s) { attrs.meta = { ...(attrs.meta || {}), seo: s }; return p; },
-        meta(m) { attrs.meta = { ...(attrs.meta || {}), ...m }; return p; },
+
+    // Fluent builder for grouped attributes: `Route.prefix('/admin').middleware('auth').group(...)`.
+    function pendingGroup(attrs = {}) {
+      const builder = {
+        prefix(value) { attrs.prefix = value; return builder; },
+        middleware(...names) { attrs.middleware = [...(attrs.middleware || []), ...names.flat()]; return builder; },
+        name(value) { attrs.name = value; return builder; },
+        layout(value) { attrs.layout = value; return builder; },
+        title(value) { attrs.meta = { ...(attrs.meta || {}), title: value }; return builder; },
+        description(value) { attrs.meta = { ...(attrs.meta || {}), description: value }; return builder; },
+        seo(value) { attrs.meta = { ...(attrs.meta || {}), seo: value }; return builder; },
+        meta(value) { attrs.meta = { ...(attrs.meta || {}), ...value }; return builder; },
         group(fn) { return Route.group(attrs, fn); },
         apiResource(name, comp) { return Route.group(attrs, () => Route.apiResource(name, comp)); },
         resource(name, comp) { return Route.group(attrs, () => Route.resource(name, comp)); },
       };
-      return p;
+      return builder;
     }
+
     const Route = {
-      view: (path, component) => entry({ path, component }),
-      get: (path, component) => entry({ path, component }),
-      redirect: (from, to) => { const g = now(); into.push({ path: into === top ? joinPath(g.prefix, from) : from, redirect: to }); },
-      fallback: (component) => entry({ path: '*', component }),
+      view: (path, component) => createEntry({ path, component }),
+      get: (path, component) => createEntry({ path, component }),
+      redirect(from, to) {
+        const group = currentGroup();
+        const fullPath = targetList === topRoutes ? joinPath(group.prefix, from) : from;
+        targetList.push({ path: fullPath, redirect: to });
+      },
+      fallback: (component) => createEntry({ path: '*', component }),
       apiResource(name, component) {
-        const r = entry({ path: '/' + String(name).replace(/^\/+/, ''), component });
-        r.name(String(name).replace(/\//g, '.'));
-        const res = {
-          middleware: (...m) => { r.middleware(...m); return res; },
-          name: (n) => { r.name(n); return res; },
-          names: (n) => { r.name(typeof n === 'string' ? n : Object.values(n)[0]); return res; },
-          title: (t) => { r.title(t); return res; },
-          only: () => res,
-          except: () => res,
+        const entryApi = createEntry({ path: '/' + String(name).replace(/^\/+/, ''), component });
+        entryApi.name(String(name).replace(/\//g, '.'));
+        const resourceApi = {
+          middleware: (...names) => { entryApi.middleware(...names); return resourceApi; },
+          name: (routeName) => { entryApi.name(routeName); return resourceApi; },
+          names: (routeNames) => {
+            entryApi.name(typeof routeNames === 'string' ? routeNames : Object.values(routeNames)[0]);
+            return resourceApi;
+          },
+          title: (title) => { entryApi.title(title); return resourceApi; },
+          only: () => resourceApi,
+          except: () => resourceApi,
         };
-        return res;
+        return resourceApi;
       },
       resource(name, component) { return Route.apiResource(name, component); },
       group(attrs, fn) {
-        if (isFunction(attrs)) { fn = attrs; attrs = {}; }
-        const g = now();
-        stack.push({
-          prefix: joinPath(g.prefix, attrs.prefix || ''),
-          middleware: [...g.middleware, ...[].concat(attrs.middleware || [])],
-          name: g.name + (attrs.name || attrs.as || ''),
-          layout: attrs.layout !== undefined ? attrs.layout : g.layout,
-          meta: { ...g.meta, ...(attrs.meta || {}) },
+        if (isFunction(attrs)) {
+          fn = attrs;
+          attrs = {};
+        }
+        const parentGroup = currentGroup();
+        groupStack.push({
+          prefix: joinPath(parentGroup.prefix, attrs.prefix || ''),
+          middleware: [...parentGroup.middleware, ...[].concat(attrs.middleware || [])],
+          name: parentGroup.name + (attrs.name || attrs.as || ''),
+          layout: attrs.layout !== undefined ? attrs.layout : parentGroup.layout,
+          meta: { ...parentGroup.meta, ...(attrs.meta || {}) },
         });
-        try { fn(Route); } finally { stack.pop(); }
+        try {
+          fn(Route);
+        } finally {
+          groupStack.pop();
+        }
         return Route;
       },
-      prefix: (x) => pending().prefix(x),
-      middleware: (...m) => pending().middleware(...m),
-      name: (n) => pending().name(n),
-      layout: (l) => pending().layout(l),
-      title: (t) => pending().title(t),
-      description: (d) => pending().description(d),
-      seo: (s) => pending().seo(s),
-      // Route.dev(() => { … }): pages for the developer only, such as the error monitor and tests/.
-      // kreft dev shows them; a built app (kreft build) leaves them out, so visitors can never open them.
+      prefix: (value) => pendingGroup().prefix(value),
+      middleware: (...names) => pendingGroup().middleware(...names),
+      name: (value) => pendingGroup().name(value),
+      layout: (value) => pendingGroup().layout(value),
+      title: (value) => pendingGroup().title(value),
+      description: (value) => pendingGroup().description(value),
+      seo: (value) => pendingGroup().seo(value),
+      // Developer-only routes (e.g. error monitor, test pages): active in `kreft dev`, omitted in builds.
       dev(fn) {
         const isBuiltApp = Boolean(BUILD_TARGET);
         if (!isBuiltApp) fn(Route);
         return Route;
       },
     };
-    return { Route, list: top };
+
+    return { Route, list: topRoutes };
   }
-  async function loadRouteFile(path) {
-    const abs = new URL(path, document.baseURI).href;
-    let fn = routeFiles.get(abs) || routeFiles.get(altExts(abs).find((a) => routeFiles.has(a)));
-    if (!fn) {
-      const { res } = await fetchComponent(abs);
-      if (!res.ok) throw new Error(`Could not load the route file "${path}" (${res.status})`);
-      fn = new Function('Route', `${await res.text()}\n//# sourceURL=${abs}`);
+
+  async function loadRouteFile(filePath) {
+    const absoluteUrl = new URL(filePath, document.baseURI).href;
+    let routeFn = routeFiles.get(absoluteUrl) || routeFiles.get(altExts(absoluteUrl).find((alt) => routeFiles.has(alt)));
+    if (!routeFn) {
+      const { res } = await fetchComponent(absoluteUrl);
+      if (!res.ok) throw new Error(`Could not load the route file "${filePath}" (${res.status})`);
+      routeFn = new Function('Route', `${await res.text()}\n//# sourceURL=${absoluteUrl}`);
     }
     const { Route, list } = makeRouteBuilder();
-    fn(Route);
+    routeFn(Route);
     return list;
   }
 
-  // File-based routing: a folder of pages ('pages/') becomes routes by its file names (bin/pages.js makes the list:
-  // kreft build puts it into app.js with Kreftjs.__pages, kreft dev answers /__kreft/pages.json)
-  const pageLists = new Map(); // 'pages/' → [{ path, component, name, title, middleware }]
-  function definePages(dir, list) { pageLists.set(String(dir).replace(/^\.?\/+/, '').replace(/\/*$/, '/'), list); }
+  // File-based routing: a folder of pages ('pages/') becomes routes via `Kreftjs.__pages` or `/__kreft/pages.json`.
+  const pageLists = new Map();
+  function definePages(dir, list) {
+    const key = String(dir).replace(/^\.?\/+/, '').replace(/\/*$/, '/');
+    pageLists.set(key, list);
+  }
+
   async function loadPageDir(dir) {
     const key = String(dir).replace(/^\.?\/+/, '').replace(/\/*$/, '/');
     let list = pageLists.get(key);
     if (!list) {
-      const res = await fetch(new URL('__kreft/pages.json?dir=' + encodeURIComponent(key), document.baseURI).href, { headers: { Accept: 'application/json' } });
-      if (!res.ok) throw new Error(`Could not list the pages of "${key}" (${res.status}): file-based routing works with kreft dev and kreft build`);
-      list = await res.json();
+      const endpoint = new URL('__kreft/pages.json?dir=' + encodeURIComponent(key), document.baseURI).href;
+      const response = await fetch(endpoint, { headers: { Accept: 'application/json' } });
+      if (!response.ok) {
+        throw new Error(`Could not list the pages of "${key}" (${response.status}): file-based routing works with kreft dev and kreft build`);
+      }
+      list = await response.json();
     }
-    const { Route, list: out } = makeRouteBuilder();
-    for (const p of list) {
-      const r = Route.view(p.path, p.component);
-      if (p.name) r.name(p.name);
-      if (p.title) r.title(p.title);
-      if (p.middleware && p.middleware.length) r.middleware(...p.middleware);
+
+    const { Route, list: builtRoutes } = makeRouteBuilder();
+    for (const page of list) {
+      const routeApi = Route.view(page.path, page.component);
+      if (page.name) routeApi.name(page.name);
+      if (page.title) routeApi.title(page.title);
+      if (page.middleware && page.middleware.length) routeApi.middleware(...page.middleware);
     }
-    return out;
+    return builtRoutes;
   }
 
   function createRouter({ routes = [], mode = 'history', base, scrollToTop = true, layout = null, layouts = null, errors = null, middleware = {} } = {}) {
-    // routes: 'routes/web.kreft', or ['routes/web.kreft', 'routes/admin.kreft'], or the route objects themselves;
-    // a folder ending in / ('pages/') adds a route for each page in it (file-based routing), after the ones before it
-    const files = [].concat(routes).filter((r) => typeof r === 'string');
-    const inline = [].concat(routes).filter((r) => r && typeof r === 'object');
+    const routeFilePaths = [].concat(routes).filter((item) => typeof item === 'string');
+    const inlineRoutes = [].concat(routes).filter((item) => item && typeof item === 'object');
     const middlewares = { ...middleware };
     const errorsDir = errors === true ? 'errors' : errors ? String(errors).replace(/\/+$/, '') : null;
+
     if (base == null) base = mode === 'history' ? detectBase() : '';
     base = base.replace(/\/$/, '');
+
     const records = [];
-    // children: [...] become full routes; a page shows its child in its own <kreft-view>
-    function flatten(list, parent) {
-      list.forEach((r) => {
-        let path = r.path;
-        if (parent && path !== '*' && path[0] !== '/') path = (parent.path.replace(/\/$/, '') + '/' + path).replace(/\/$/, '') || '/';
-        const rec = compileRoute({ ...r, path });
-        rec.chain = parent ? [...parent.chain, rec] : [rec];
-        if (r.children) flatten(r.children, rec);
-        records.push(rec); // after its children, so a child with path '' wins
-      });
+    // Flatten nested `children` into full matchable route records, keeping each record's ancestor chain.
+    function flatten(list, parentRecord) {
+      for (const item of list) {
+        let fullPath = item.path;
+        if (parentRecord && fullPath !== '*' && fullPath[0] !== '/') {
+          fullPath = (parentRecord.path.replace(/\/$/, '') + '/' + fullPath).replace(/\/$/, '') || '/';
+        }
+        const record = compileRoute({ ...item, path: fullPath });
+        record.chain = parentRecord ? [...parentRecord.chain, record] : [record];
+        if (item.children) flatten(item.children, record);
+        // Push parent after children so an index child (`path: ''`) matches first.
+        records.push(record);
+      }
     }
-    flatten(inline, null);
+    flatten(inlineRoutes, null);
+
     const routesVersion = ref(0);
-    // the route files load once, before the first page; their routes come after the inline ones, '*' last
-    const loaded = files.length
-      ? Promise.all(files.map((f) => (/\/$/.test(f) ? loadPageDir(f) : loadRouteFile(f)))).then((lists) => {
-        // a page that a route written by hand already shows is not added again by its file name (pages/Home.kreft
-        // routed as '/' in routes/web.kreft does not also become /home)
-        const used = new Set();
-        const mark = (list) => list.forEach((r) => { if (typeof r.component === 'string') used.add(r.component.replace(/^\.?\/+/, '')); if (r.children) mark(r.children); });
-        mark(inline);
-        lists.forEach((l, i) => { if (!/\/$/.test(files[i])) mark(l); });
-        const all = lists.map((l, i) => (/\/$/.test(files[i]) ? l.filter((r) => !used.has(String(r.component).replace(/^\.?\/+/, ''))) : l)).flat();
-        flatten(all.filter((r) => r.path !== '*'), null);
-        flatten(all.filter((r) => r.path === '*'), null);
-        const star = records.filter((r) => r.path === '*');
-        star.forEach((r) => { records.splice(records.indexOf(r), 1); records.push(r); });
-        routesVersion.value++;
-      }, (e) => { console.error('[Kreft error] ' + e.message); })
+    // Load external route files / page directories once before initial navigation, placing `*` fallbacks last.
+    const loaded = routeFilePaths.length
+      ? Promise.all(routeFilePaths.map((file) => (/\/$/.test(file) ? loadPageDir(file) : loadRouteFile(file)))).then((lists) => {
+          // Do not auto-add a file-based page route if an explicit route already points to that component.
+          const explicitlyUsed = new Set();
+          const markUsed = (list) => {
+            for (const item of list) {
+              if (typeof item.component === 'string') explicitlyUsed.add(item.component.replace(/^\.?\/+/, ''));
+              if (item.children) markUsed(item.children);
+            }
+          };
+          markUsed(inlineRoutes);
+          lists.forEach((list, index) => {
+            if (!/\/$/.test(routeFilePaths[index])) markUsed(list);
+          });
+
+          const merged = lists.map((list, index) => {
+            if (!/\/$/.test(routeFilePaths[index])) return list;
+            return list.filter((item) => !explicitlyUsed.has(String(item.component).replace(/^\.?\/+/, '')));
+          }).flat();
+
+          flatten(merged.filter((item) => item.path !== '*'), null);
+          flatten(merged.filter((item) => item.path === '*'), null);
+
+          // Move all wildcard `*` routes to the end so specific routes always win.
+          const wildcards = records.filter((rec) => rec.path === '*');
+          for (const rec of wildcards) {
+            records.splice(records.indexOf(rec), 1);
+            records.push(rec);
+          }
+          routesVersion.value++;
+        }, (error) => {
+          console.error('[Kreft error] ' + error.message);
+        })
       : null;
+
     const levels = shallowRef([]);
-    const route = reactive({ path: '/', fullPath: '/', params: {}, query: {}, hash: '', name: null, meta: {}, matched: null, error: null });
-    const beforeGuards = [], afterHooks = [];
-    let ready, readyResolve;
-    ready = new Promise((r) => (readyResolve = r));
+    const route = reactive({
+      path: '/',
+      fullPath: '/',
+      params: {},
+      query: {},
+      hash: '',
+      name: null,
+      meta: {},
+      matched: null,
+      error: null,
+    });
+    const beforeGuards = [];
+    const afterHooks = [];
+
+    let readyResolve;
+    const ready = new Promise((resolveFn) => { readyResolve = resolveFn; });
 
     function resolve(to) {
-      routesVersion.value; // reactive dependency for computed links
-      if (to == null || to === '') { warn('A link or go() got no address (undefined): check the value given to "to".'); to = route.fullPath || '/'; }
-      let path, query = {}, hash = '';
+      routesVersion.value; // Establish reactive dependency for computed `<kreft-link>` targets.
+      if (to == null || to === '') {
+        warn('A link or go() got no address (undefined): check the value given to "to".');
+        to = route.fullPath || '/';
+      }
+
+      let path;
+      let query = {};
+      let hash = '';
       let targetName = null;
+
       if (typeof to === 'string') {
         const hashIdx = to.indexOf('#');
-        if (hashIdx > -1) { hash = to.slice(hashIdx); to = to.slice(0, hashIdx); }
-        const qIdx = to.indexOf('?');
-        if (qIdx > -1) { query = parseQuery(to.slice(qIdx + 1)); to = to.slice(0, qIdx); }
+        if (hashIdx > -1) {
+          hash = to.slice(hashIdx);
+          to = to.slice(0, hashIdx);
+        }
+        const queryIdx = to.indexOf('?');
+        if (queryIdx > -1) {
+          query = parseQuery(to.slice(queryIdx + 1));
+          to = to.slice(0, queryIdx);
+        }
 
-        const byName = records.find((r) => r.name === to);
+        const byName = records.find((rec) => rec.name === to);
         if (byName) {
           targetName = byName.name;
           path = byName.path.replace(/:(\w+)\??/g, '').replace(/\/+$/, '') || '/';
         } else {
-          const byComp = records.find((r) => r.component === to || r.file === to || r.path === to);
+          const byComp = records.find((rec) => rec.component === to || rec.file === to || rec.path === to);
           if (byComp) {
             targetName = byComp.name || null;
             path = byComp.path.replace(/:(\w+)\??/g, '').replace(/\/+$/, '') || '/';
@@ -5807,140 +9320,230 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         hash = to.hash || '';
         if (to.name) {
           targetName = to.name;
-          const rec = records.find((r) => r.name === to.name);
-          if (!rec) { warn(`No route named "${to.name}".`); path = '/'; }
-          else path = rec.path.replace(/:(\w+)\??/g, (_, k) => encodeURIComponent((to.params || {})[k] == null ? '' : (to.params || {})[k])).replace(/\/+$/, '') || '/';
+          const namedRecord = records.find((rec) => rec.name === to.name);
+          if (!namedRecord) {
+            warn(`No route named "${to.name}".`);
+            path = '/';
+          } else {
+            path = namedRecord.path
+              .replace(/:(\w+)\??/g, (_, key) => encodeURIComponent((to.params || {})[key] == null ? '' : (to.params || {})[key]))
+              .replace(/\/+$/, '') || '/';
+          }
         } else if (to.path == null) {
-          path = route.path || '/'; // { query } or { hash } alone keeps the current page, as in Vue Router
+          // `{ query }` or `{ hash }` alone keeps the current path (same as Vue Router).
+          path = route.path || '/';
         } else {
           path = to.path || '/';
         }
       }
+
       path = '/' + String(path || '').replace(/^\/+/, '');
-      let matched = null, params = {};
-      for (const rec of records) {
-        const m = path.match(rec.regex);
-        if (m) {
-          matched = rec;
-          rec.keys.forEach((k, i) => { if (m[i + 1] !== undefined) params[k] = decodeURIComponent(m[i + 1]); });
+      let matched = null;
+      const params = {};
+
+      for (const record of records) {
+        const match = path.match(record.regex);
+        if (match) {
+          matched = record;
+          record.keys.forEach((key, index) => {
+            if (match[index + 1] !== undefined) params[key] = decodeURIComponent(match[index + 1]);
+          });
           break;
         }
       }
+
       if (!matched && targetName) {
-        const namedRec = records.find((r) => r.name === targetName);
-        if (namedRec) matched = namedRec;
+        matched = records.find((rec) => rec.name === targetName) || null;
       }
+
+      const meta = matched
+        ? Object.assign(
+            {},
+            ...matched.chain.map((rec) => rec.meta || {}),
+            { middleware: [...new Set(matched.chain.flatMap((rec) => rec.middleware || []))] }
+          )
+        : {};
+
       return {
-        path, query, hash, params, matched,
+        path,
+        query,
+        hash,
+        params,
+        matched,
         name: matched ? matched.name || null : targetName,
-        meta: matched ? Object.assign({}, ...matched.chain.map((r) => r.meta || {}), { middleware: [...new Set(matched.chain.flatMap((r) => r.middleware || []))] }) : {},
+        meta,
         fullPath: path + stringifyQuery(query) + hash,
       };
     }
-    const currentLocation = () => {
+
+    function currentLocation() {
       if (mode === 'hash') return location.hash.slice(1) || '/';
       let path = location.pathname;
       if (base && path.startsWith(base)) path = path.slice(base.length);
       path = path.replace(/\/index\.html?$/i, '/') || '/';
       return path + location.search + location.hash;
-    };
-    const href = (fullPath) => (mode === 'hash' ? '#' + fullPath : base + fullPath);
-    function setURL(fullPath, replace) {
-      if (mode === 'hash') { // plain hash changes also work when the page is opened from file://
-        if (replace) location.replace('#' + fullPath); else location.hash = fullPath;
-      } else history[replace ? 'replaceState' : 'pushState']({}, '', href(fullPath));
     }
-    const onBrowserNav = () => { if (currentLocation() !== route.fullPath) navigate(currentLocation(), true, true); };
+
+    const href = (fullPath) => (mode === 'hash' ? '#' + fullPath : base + fullPath);
+
+    function setURL(fullPath, replace) {
+      if (mode === 'hash') {
+        if (replace) location.replace('#' + fullPath);
+        else location.hash = fullPath;
+      } else {
+        history[replace ? 'replaceState' : 'pushState']({}, '', href(fullPath));
+      }
+    }
+
+    const onBrowserNav = () => {
+      if (currentLocation() !== route.fullPath) navigate(currentLocation(), true, true);
+    };
 
     async function navigate(to, replace = false, fromBrowser = false, depth = 0) {
       if (loaded) await loaded;
       if (depth > 10) return warn('Too many redirects.');
+
       const target = resolve(to);
       const from = { ...route };
+
       if (target.matched && target.matched.redirect) {
-        const r = target.matched.redirect;
-        return navigate(isFunction(r) ? r(target) : r, true, false, depth + 1);
+        const redirectTarget = target.matched.redirect;
+        const resolvedRedirect = isFunction(redirectTarget) ? redirectTarget(target) : redirectTarget;
+        return navigate(resolvedRedirect, true, false, depth + 1);
       }
+
       const guards = [...beforeGuards];
-      if (target.matched) target.matched.chain.forEach((r) => { if (r.guard) guards.push(r.guard); });
-      // middleware('auth', 'role:admin') from the routes: the functions given to Kreftjs.router({ middleware })
       if (target.matched) {
-        const names = [...new Set(target.matched.chain.flatMap((r) => r.middleware || []))];
-        names.forEach((m) => {
-          const [name, args = ''] = String(m).split(':');
-          const fn = middlewares[name];
-          if (!fn) { warn(`No middleware "${name}". Add it: Kreftjs.router({ middleware: { ${name}: (to, from) => … } })`); return; }
-          guards.push((t, f) => fn(t, f, ...(args ? args.split(',') : [])));
+        target.matched.chain.forEach((rec) => {
+          if (rec.guard) guards.push(rec.guard);
         });
+        const middlewareNames = [...new Set(target.matched.chain.flatMap((rec) => rec.middleware || []))];
+        for (const entry of middlewareNames) {
+          const [name, rawArgs = ''] = String(entry).split(':');
+          const fn = middlewares[name];
+          if (!fn) {
+            warn(`No middleware "${name}". Add it: Kreftjs.router({ middleware: { ${name}: (to, from) => … } })`);
+            continue;
+          }
+          const args = rawArgs ? rawArgs.split(',') : [];
+          guards.push((toRoute, fromRoute) => fn(toRoute, fromRoute, ...args));
+        }
       }
+
       for (const guard of guards) {
         let result;
-        try { result = await guard(target, from); } catch (e) { console.error('[Kreft error] in route guard', e); return; }
-        if (result === false) {
-          if (fromBrowser) setURL(route.fullPath, true); // undo the URL change
+        try {
+          result = await guard(target, from);
+        } catch (error) {
+          console.error('[Kreft error] in route guard', error);
           return;
         }
-        if (typeof result === 'string' || isObject(result)) return navigate(result, true, false, depth + 1);
+        if (result === false) {
+          if (fromBrowser) setURL(route.fullPath, true); // Revert browser URL change.
+          return;
+        }
+        if (typeof result === 'string' || isObject(result)) {
+          return navigate(result, true, false, depth + 1);
+        }
       }
+
       if (!fromBrowser) setURL(target.fullPath, replace);
       Object.assign(route, target, { error: null });
-      const rec = target.matched;
-      if (!rec && errorsDir) { // no route for this address: errors/404.kreft
+
+      const matchedRecord = target.matched;
+      if (!matchedRecord && errorsDir) {
         showError(404, '');
-        afterHooks.forEach((h) => { try { h(route, from); } catch (e) { console.error(e); } });
+        afterHooks.forEach((hookFn) => { try { hookFn(route, from); } catch (err) { console.error(err); } });
         return readyResolve();
       }
-      const propsOf = (r) => (r.props ? (isFunction(r.props) ? r.props(target) : r.props === true ? { ...target.params } : r.props) : {});
-      const next = rec ? rec.chain.map((r) => ({ component: r.component, props: propsOf(r) })) : [];
-      if (rec) { // the layout from the route: the deepest route that names one
-        const own = [...rec.chain].reverse().find((r) => hasOwn(r, 'layout'));
-        next[0].layout = own ? own.layout : undefined;
+
+      const propsOf = (rec) => {
+        if (!rec.props) return {};
+        if (isFunction(rec.props)) return rec.props(target);
+        return rec.props === true ? { ...target.params } : rec.props;
+      };
+
+      const nextLevels = matchedRecord
+        ? matchedRecord.chain.map((rec) => ({ component: rec.component, props: propsOf(rec) }))
+        : [];
+
+      if (matchedRecord) {
+        // Use the layout declared by the deepest route in the chain that specifies one.
+        const layoutRecord = [...matchedRecord.chain].reverse().find((rec) => hasOwn(rec, 'layout'));
+        nextLevels[0].layout = layoutRecord ? layoutRecord.layout : undefined;
       }
-      levels.value = next;
+
+      levels.value = nextLevels;
       applySEO({
         title: target.meta.title,
         description: target.meta.description,
         ...(target.meta.seo || {}),
       });
+
       if (scrollToTop && !fromBrowser && !target.hash && typeof window.scrollTo === 'function') {
-        try { window.scrollTo(0, 0); } catch (_) { /* not available */ }
+        try {
+          window.scrollTo(0, 0);
+        } catch (_) {
+          // Scroll unavailable in non-visual environments (e.g. jsdom).
+        }
       }
-      afterHooks.forEach((h) => { try { h(route, from); } catch (e) { console.error(e); } });
+
+      afterHooks.forEach((hookFn) => {
+        try {
+          hookFn(route, from);
+        } catch (error) {
+          console.error(error);
+        }
+      });
       readyResolve();
     }
 
-    // shows errors/<status>.kreft in place of the page; the address stays as it is
+    // Renders `errors/<status>.kreft` in place without changing the browser URL.
     function showError(status, message) {
       status = Number(status) || 500;
-      const file = ERROR_PAGES.includes(status) ? status : 'error'; // errors/error.kreft for any other status
-      const component = kreftComponent(`${errorsDir}/${file}${EXT}`);
+      const pageFile = ERROR_PAGES.includes(status) ? status : 'error';
+      const component = kreftComponent(`${errorsDir}/${pageFile}${EXT}`);
       route.error = { status, message: message || '' };
-      levels.value = [{ component, isError: true, props: { status, message: message || '', title: ERROR_TITLES[status] || 'Error' } }];
-      applySEO({ title: `${status} | ${ERROR_TITLES[status] || 'Error'}`, robots: 'noindex' }); // an error page must not be indexed, nor keep the last page's tags
+      levels.value = [{
+        component,
+        isError: true,
+        props: { status, message: message || '', title: ERROR_TITLES[status] || 'Error' },
+      }];
+      // Mark error pages `noindex` so search engines do not index them.
+      applySEO({ title: `${status} | ${ERROR_TITLES[status] || 'Error'}`, robots: 'noindex' });
     }
 
     const router = {
       route: readonly(route),
-      // $router.abort(404) / abort(403, 'Only the owner can see this.')
       abort(status = 500, message = '') {
-        if (!errorsDir) { warn(`abort(${status}): turn error pages on with Kreftjs.router({ errors: 'errors', routes })`); return; }
+        if (!errorsDir) {
+          warn(`abort(${status}): turn error pages on with Kreftjs.router({ errors: 'errors', routes })`);
+          return;
+        }
         showError(status, message);
       },
       __errors: errorsDir,
-      resolve, href: (to) => href(resolve(to).fullPath),
-      // go('/users/5') or go({ name: 'user', params: { id: 5 } }) navigates; go(-1) moves through history
+      resolve,
+      href: (to) => href(resolve(to).fullPath),
       go: (to) => (typeof to === 'number' ? history.go(to) : navigate(to, false)),
-      push: (to) => navigate(to, false), // the same as go(to), for those used to Vue Router and Next
+      push: (to) => navigate(to, false),
       replace: (to) => navigate(to, true),
       back: () => history.back(),
       forward: () => history.forward(),
-      before: (fn) => { beforeGuards.push(fn); return () => beforeGuards.splice(beforeGuards.indexOf(fn), 1); },
-      // router.middleware('auth', (to, from) => …): a name the routes can use; return a path to send the visitor there
-      middleware(name, fn) { middlewares[name] = fn; return router; },
-      after: (fn) => { afterHooks.push(fn); return () => afterHooks.splice(afterHooks.indexOf(fn), 1); },
+      before(fn) {
+        beforeGuards.push(fn);
+        return () => beforeGuards.splice(beforeGuards.indexOf(fn), 1);
+      },
+      middleware(name, fn) {
+        middlewares[name] = fn;
+        return router;
+      },
+      after(fn) {
+        afterHooks.push(fn);
+        return () => afterHooks.splice(afterHooks.indexOf(fn), 1);
+      },
       ready: () => ready,
-      // router.has('tests.index'): is there a route with this name? (A Route.dev page is missing from a built app.)
-      has: (name) => records.some((r) => r.name === name),
+      has: (name) => records.some((rec) => rec.name === name),
       routes: records,
       __levels: levels,
       __layout: layout,
@@ -5958,21 +9561,33 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           },
           init(props) {
             const target = computed(() => resolve(props.to));
-            const exact = computed(() => route.path === target.value.path || (Boolean(target.value.name) && route.name === target.value.name));
-            const active = computed(() => exact.value || (Boolean(target.value.name) && Boolean(route.name) && route.name.startsWith(target.value.name + '.')) || (target.value.path !== '/' && route.path.startsWith(target.value.path + '/')));
+            const exact = computed(() =>
+              route.path === target.value.path || (Boolean(target.value.name) && route.name === target.value.name)
+            );
+            const active = computed(() =>
+              exact.value ||
+              (Boolean(target.value.name) && Boolean(route.name) && route.name.startsWith(target.value.name + '.')) ||
+              (target.value.path !== '/' && route.path.startsWith(target.value.path + '/'))
+            );
             return {
               href: computed(() => href(target.value.fullPath)),
-              classes: computed(() => ({ [props.activeClass]: active.value, [props.exactClass]: exact.value })),
-              navigate(e) {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button > 0) return; // let the browser open a new tab
-                e.preventDefault();
-                props.replace ? router.replace(props.to) : router.go(props.to);
+              classes: computed(() => ({
+                [props.activeClass]: active.value,
+                [props.exactClass]: exact.value,
+              })),
+              navigate(event) {
+                // Allow modifier-clicks and middle-clicks to open in a new tab/window natively.
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button > 0) return;
+                event.preventDefault();
+                if (props.replace) router.replace(props.to);
+                else router.go(props.to);
               },
             };
           },
           template: '<a :href="href" :class="classes" @click="navigate($event)"><slot></slot></a>',
         });
-        // an old hash link like /demo/#/users becomes the clean /demo/users
+
+        // Upgrade legacy hash links like `/demo/#/users` into clean history URLs `/demo/users`.
         if (mode === 'history' && location.hash.startsWith('#/')) {
           history.replaceState(history.state, '', href(location.hash.slice(1)));
         }
@@ -5982,19 +9597,27 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         navigate(currentLocation(), true, true);
       },
     };
+
     return router;
   }
-  // abort(404) in any .kreft file or in JavaScript
-  const abortPage = (status, message) => { if (activeRouter) activeRouter.abort(status, message); else warn('abort() needs a router.'); };
+
+  function abortPage(status, message) {
+    if (activeRouter) activeRouter.abort(status, message);
+    else warn('abort() needs a router.');
+  }
+
   const currentRouter = () => receive(ROUTER_KEY, null);
-  const currentRoute = () => { const r = receive(ROUTER_KEY, null); return r && r.route; };
+  const currentRoute = () => {
+    const active = receive(ROUTER_KEY, null);
+    return active && active.route;
+  };
 
   /* ================================================================
    * Validation — expressive rules, the same in the browser and on the server
    *   Kreftjs.validate({ title: '' }, { title: 'required|min:3' })
-   *     → { title: ['The title field is required.'] }   ({} when everything is fine)
+   *     -> { title: ['The title field is required.'] }   ({} when everything is fine)
    *   const post = Kreftjs.form({ title: '', email: '' }, { title: 'required|min:3', email: 'required|email' })
-   *     k-model="post.title" · {post.$error('title')} · post.$valid · await post.$submit(api.post…)
+   *     k-model="post.title" · {post.$error('title')} · post.$valid · await post.$submit(api.post...)
    * ================================================================ */
   const validationMessages = {
     required: 'The :attribute field is required.',
@@ -6044,59 +9667,106 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     between: { string: 'The :attribute field must be between :min and :max characters.', numeric: 'The :attribute field must be between :min and :max.', array: 'The :attribute field must have between :min and :max items.' },
     size: { string: 'The :attribute field must be :size characters.', numeric: 'The :attribute field must be :size.', array: 'The :attribute field must contain :size items.' },
   };
-  const isEmptyValue = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || (isArray(v) && !v.length);
+
+  function isEmptyValue(value) {
+    return value === undefined || value === null ||
+      (typeof value === 'string' && value.trim() === '') ||
+      (isArray(value) && !value.length);
+  }
+
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  // not_common_password: the passwords people choose most (8+ characters, so they pass `min:8`), one character repeated, a run like
-  // 12345678 or abcdefgh, or the same as the email address. Not a replacement for a long passphrase.
-  const COMMON_PASSWORDS = new Set('00000000 11111111 111111111 123123123 12345678 123456789 1234567890 12345678910 123456789a 123456abc 1q2w3e4r 1q2w3e4r5t 1qaz2wsx 88888888 987654321 abc12345 abcd1234 abcdefg1 abcdefgh admin123 admin1234 administrator asdfghjk asdfghjkl baseball1 changeme changeme1 dragon123 football1 freedom1 google123 hello123 hello1234 iloveyou iloveyou1 kreft123 kreftjs123 letmein1 letmein123 login123 master123 monkey123 p@ssw0rd p@ssword pass1234 passpass passw0rd password password1 password12 password123 password1234 princess1 qazwsxedc qwerty12 qwerty123 qwertyui qwertyuiop secret123 shadow123 starwars1 sunshine1 superman1 test1234 testing123 trustno1 welcome1 welcome123 whatever1 zxcvbnm1'.split(' '));
-  const isCommonPassword = (v, data) => {
-    const p = String(v).toLowerCase();
-    if (COMMON_PASSWORDS.has(p) || /^(.)\1+$/.test(p)) return true;
-    const runs = (s) => { let up = true, down = true; for (let i = 1; i < s.length; i++) { const d = s.charCodeAt(i) - s.charCodeAt(i - 1); if (d !== 1) up = false; if (d !== -1) down = false; } return up || down; };
-    if (p.length >= 6 && runs(p)) return true;
+
+  // Rejects the most common passwords (even 8+ chars), repeated characters, sequential runs,
+  // and passwords matching the user's email address.
+  const COMMON_PASSWORDS = new Set(
+    '00000000 11111111 111111111 123123123 12345678 123456789 1234567890 12345678910 123456789a 123456abc 1q2w3e4r 1q2w3e4r5t 1qaz2wsx 88888888 987654321 abc12345 abcd1234 abcdefg1 abcdefgh admin123 admin1234 administrator asdfghjk asdfghjkl baseball1 changeme changeme1 dragon123 football1 freedom1 google123 hello123 hello1234 iloveyou iloveyou1 kreft123 kreftjs123 letmein1 letmein123 login123 master123 monkey123 p@ssw0rd p@ssword pass1234 passpass passw0rd password password1 password12 password123 password1234 princess1 qazwsxedc qwerty12 qwerty123 qwertyui qwertyuiop secret123 shadow123 starwars1 sunshine1 superman1 test1234 testing123 trustno1 welcome1 welcome123 whatever1 zxcvbnm1'.split(' ')
+  );
+
+  function isSequentialRun(str) {
+    let ascending = true;
+    let descending = true;
+    for (let i = 1; i < str.length; i++) {
+      const diff = str.charCodeAt(i) - str.charCodeAt(i - 1);
+      if (diff !== 1) ascending = false;
+      if (diff !== -1) descending = false;
+    }
+    return ascending || descending;
+  }
+
+  function isCommonPassword(value, data) {
+    const lower = String(value).toLowerCase();
+    if (COMMON_PASSWORDS.has(lower) || /^(.)\1+$/.test(lower)) return true;
+    if (lower.length >= 6 && isSequentialRun(lower)) return true;
     const email = data && typeof data.email === 'string' ? data.email.toLowerCase() : '';
-    return Boolean(email) && (p === email || p === email.split('@')[0]);
-  };
-  const dateOf = (v, data) => { const d = new Date(hasOwn(data, v) ? data[v] : v === 'today' ? new Date().toDateString() : v); return isNaN(d) ? null : d; };
+    return Boolean(email) && (lower === email || lower === email.split('@')[0]);
+  }
+
+  function dateOf(refOrDate, data) {
+    const raw = hasOwn(data, refOrDate)
+      ? data[refOrDate]
+      : refOrDate === 'today'
+        ? new Date().toDateString()
+        : refOrDate;
+    const parsed = new Date(raw);
+    return isNaN(parsed) ? null : parsed;
+  }
+
   function parseRules(rules) {
-    return (isArray(rules) ? rules : String(rules || '').split('|')).filter(Boolean).map((r) => {
-      if (isFunction(r)) return { fn: r };
-      const i = r.indexOf(':');
-      const name = (i < 0 ? r : r.slice(0, i)).trim();
-      const arg = i < 0 ? '' : r.slice(i + 1);
+    const ruleList = isArray(rules) ? rules : String(rules || '').split('|');
+    return ruleList.filter(Boolean).map((rule) => {
+      if (isFunction(rule)) return { fn: rule };
+      const colonIdx = rule.indexOf(':');
+      const name = (colonIdx < 0 ? rule : rule.slice(0, colonIdx)).trim();
+      const arg = colonIdx < 0 ? '' : rule.slice(colonIdx + 1);
       return { name, arg, args: name === 'regex' ? [arg] : arg ? arg.split(',') : [] };
     });
   }
+
+  const PRESENCE_RULES = new Set([
+    'required', 'required_if', 'required_with', 'required_without', 'accepted', 'present', 'filled',
+  ]);
+
   function validate(data, rules, options = {}) {
     data = data || {};
     const errors = {};
-    const msgs = options.messages || {};
-    const names = options.names || {};
-    const only = options.only ? new Set([].concat(options.only)) : null;
+    const customMessages = options.messages || {};
+    const customNames = options.names || {};
+    const onlyFields = options.only ? new Set([].concat(options.only)) : null;
+
     for (const field of Object.keys(rules || {})) {
-      if (only && !only.has(field)) continue;
-      const list = parseRules(rules[field]);
+      if (onlyFields && !onlyFields.has(field)) continue;
+
+      const ruleList = parseRules(rules[field]);
       const value = getPath(data, field);
-      const attribute = names[field] || (hasTranslation(`validation.attributes.${field}`) ? getTranslation(`validation.attributes.${field}`) : field.replace(/[_.]/g, ' '));
-      const numericField = list.some((r) => r.name === 'numeric' || r.name === 'integer') || typeof value === 'number';
-      const kind = isArray(value) ? 'array' : numericField ? 'numeric' : 'string';
-      const sizeOf = (v) => (isArray(v) ? v.length : numericField ? Number(v) : String(v == null ? '' : v).length);
-      const empty = isEmptyValue(value);
-      const has = (n) => list.some((r) => r.name === n);
-      if (empty && !has('required') && !has('required_if') && !has('required_with') && !has('required_without') && !has('accepted') && !has('present') && !has('filled')) continue; // optional and empty: nothing else to check
-      if (has('sometimes') && !hasOwn(data, field)) continue;
-      for (const r of list) {
-        let failed = false, extra = {};
-        if (r.fn) {
-          const res = r.fn(value, data);
-          if (res === true || res === undefined || res === null) continue;
-          (errors[field] || (errors[field] = [])).push(typeof res === 'string' ? res : `The ${attribute} field is invalid.`);
+      const attribute = customNames[field] ||
+        (hasTranslation(`validation.attributes.${field}`) ? getTranslation(`validation.attributes.${field}`) : field.replace(/[_.]/g, ' '));
+      const isNumericField = ruleList.some((r) => r.name === 'numeric' || r.name === 'integer') || typeof value === 'number';
+      const kind = isArray(value) ? 'array' : isNumericField ? 'numeric' : 'string';
+      const sizeOf = (val) => (isArray(val) ? val.length : isNumericField ? Number(val) : String(val == null ? '' : val).length);
+      const isEmpty = isEmptyValue(value);
+
+      if (isEmpty && !ruleList.some((r) => PRESENCE_RULES.has(r.name))) continue;
+      if (ruleList.some((r) => r.name === 'sometimes') && !hasOwn(data, field)) continue;
+
+      for (const rule of ruleList) {
+        if (rule.fn) {
+          const customResult = rule.fn(value, data);
+          if (customResult === true || customResult === undefined || customResult === null) continue;
+          if (!errors[field]) errors[field] = [];
+          errors[field].push(typeof customResult === 'string' ? customResult : `The ${attribute} field is invalid.`);
           break;
         }
-        const [a, b] = r.args;
-        switch (r.name) {
-          case 'required': failed = empty; break;
-          case 'required_if': failed = empty && String(getPath(data, a)) === String(b); extra = { other: a.replace(/_/g, ' '), value: b }; break;
+
+        let failed = false;
+        let extra = {};
+        const [arg1, arg2] = rule.args;
+
+        switch (rule.name) {
+          case 'required': failed = isEmpty; break;
+          case 'required_if':
+            failed = isEmpty && String(getPath(data, arg1)) === String(arg2);
+            extra = { other: arg1.replace(/_/g, ' '), value: arg2 };
+            break;
           case 'accepted': failed = ![true, 'true', 1, '1', 'yes', 'on'].includes(value); break;
           case 'nullable': case 'sometimes': case 'bail': break;
           case 'string': failed = typeof value !== 'string'; break;
@@ -6104,143 +9774,256 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           case 'integer': failed = !/^-?\d+$/.test(String(value)); break;
           case 'boolean': failed = ![true, false, 0, 1, '0', '1', 'true', 'false'].includes(value); break;
           case 'email': failed = !EMAIL_RE.test(String(value)); break;
-          case 'url': try { const u = new URL(String(value)); failed = !/^https?:$/.test(u.protocol); } catch (_) { failed = true; } break;
+          case 'url':
+            try {
+              const parsedUrl = new URL(String(value));
+              failed = !/^https?:$/.test(parsedUrl.protocol);
+            } catch (_) {
+              failed = true;
+            }
+            break;
           case 'alpha': failed = !/^[\p{L}\p{M}]+$/u.test(String(value)); break;
           case 'alpha_num': failed = !/^[\p{L}\p{M}\p{N}]+$/u.test(String(value)); break;
           case 'alpha_dash': failed = !/^[\p{L}\p{M}\p{N}_-]+$/u.test(String(value)); break;
           case 'date': failed = isNaN(new Date(value)); break;
-          case 'after': { const d = dateOf(a, data); failed = !d || !(new Date(value) > d); extra = { date: a }; break; }
-          case 'before': { const d = dateOf(a, data); failed = !d || !(new Date(value) < d); extra = { date: a }; break; }
-          case 'in': failed = !r.args.includes(String(value)); break;
-          case 'not_in': failed = r.args.includes(String(value)); break;
-          case 'same': failed = value !== getPath(data, a); extra = { other: a.replace(/_/g, ' ') }; break;
-          case 'different': failed = value === getPath(data, a); extra = { other: a.replace(/_/g, ' ') }; break;
+          case 'after': {
+            const targetDate = dateOf(arg1, data);
+            failed = !targetDate || !(new Date(value) > targetDate);
+            extra = { date: arg1 };
+            break;
+          }
+          case 'before': {
+            const targetDate = dateOf(arg1, data);
+            failed = !targetDate || !(new Date(value) < targetDate);
+            extra = { date: arg1 };
+            break;
+          }
+          case 'in': failed = !rule.args.includes(String(value)); break;
+          case 'not_in': failed = rule.args.includes(String(value)); break;
+          case 'same':
+            failed = value !== getPath(data, arg1);
+            extra = { other: arg1.replace(/_/g, ' ') };
+            break;
+          case 'different':
+            failed = value === getPath(data, arg1);
+            extra = { other: arg1.replace(/_/g, ' ') };
+            break;
           case 'confirmed': failed = value !== getPath(data, field + '_confirmation'); break;
           case 'not_common_password': failed = isCommonPassword(value, data); break;
-          case 'regex': { const m = r.arg.match(/^\/(.*)\/([a-z]*)$/); failed = !new RegExp(m ? m[1] : r.arg, m ? m[2] : '').test(String(value)); break; }
-          case 'digits': failed = !new RegExp(`^\\d{${Number(a)}}$`).test(String(value)); extra = { digits: a }; break;
-          case 'min': failed = sizeOf(value) < Number(a); extra = { min: a }; break;
-          case 'max': failed = sizeOf(value) > Number(a); extra = { max: a }; break;
-          case 'between': failed = sizeOf(value) < Number(a) || sizeOf(value) > Number(b); extra = { min: a, max: b }; break;
-          case 'size': failed = sizeOf(value) !== Number(a); extra = { size: a }; break;
-          case 'array': failed = !isArray(value) && !(isObject(value) && !r.args.length); break;
-          case 'json': try { JSON.parse(String(value)); } catch (_) { failed = true; } break;
+          case 'regex': {
+            const match = rule.arg.match(/^\/(.*)\/([a-z]*)$/);
+            failed = !new RegExp(match ? match[1] : rule.arg, match ? match[2] : '').test(String(value));
+            break;
+          }
+          case 'digits':
+            failed = !new RegExp(`^\\d{${Number(arg1)}}$`).test(String(value));
+            extra = { digits: arg1 };
+            break;
+          case 'min': failed = sizeOf(value) < Number(arg1); extra = { min: arg1 }; break;
+          case 'max': failed = sizeOf(value) > Number(arg1); extra = { max: arg1 }; break;
+          case 'between':
+            failed = sizeOf(value) < Number(arg1) || sizeOf(value) > Number(arg2);
+            extra = { min: arg1, max: arg2 };
+            break;
+          case 'size': failed = sizeOf(value) !== Number(arg1); extra = { size: arg1 }; break;
+          case 'array': failed = !isArray(value) && !(isObject(value) && !rule.args.length); break;
+          case 'json':
+            try { JSON.parse(String(value)); } catch (_) { failed = true; }
+            break;
           case 'uuid': failed = !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value)); break;
-          case 'ip': case 'ipv4': failed = !/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(String(value)) && (r.name === 'ipv4' || !/^[0-9a-f:]+$/i.test(String(value)) || !String(value).includes(':')); break;
-          case 'starts_with': failed = !r.args.some((p) => String(value).startsWith(p)); extra = { values: r.args.join(', ') }; break;
-          case 'ends_with': failed = !r.args.some((p) => String(value).endsWith(p)); extra = { values: r.args.join(', ') }; break;
+          case 'ip':
+          case 'ipv4': {
+            const isIpv4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(String(value));
+            const isIpv6 = /^[0-9a-f:]+$/i.test(String(value)) && String(value).includes(':');
+            failed = !isIpv4 && (rule.name === 'ipv4' || !isIpv6);
+            break;
+          }
+          case 'starts_with':
+            failed = !rule.args.some((prefix) => String(value).startsWith(prefix));
+            extra = { values: rule.args.join(', ') };
+            break;
+          case 'ends_with':
+            failed = !rule.args.some((suffix) => String(value).endsWith(suffix));
+            extra = { values: rule.args.join(', ') };
+            break;
           case 'lowercase': failed = String(value) !== String(value).toLowerCase(); break;
           case 'uppercase': failed = String(value) !== String(value).toUpperCase(); break;
           case 'gt': case 'gte': case 'lt': case 'lte': {
-            const other = hasOwn(data, a) ? sizeOf(getPath(data, a)) : Number(a), v = sizeOf(value);
-            failed = !(r.name === 'gt' ? v > other : r.name === 'gte' ? v >= other : r.name === 'lt' ? v < other : v <= other);
-            extra = { value: hasOwn(data, a) ? a.replace(/_/g, ' ') : a }; break;
+            const otherSize = hasOwn(data, arg1) ? sizeOf(getPath(data, arg1)) : Number(arg1);
+            const currentSize = sizeOf(value);
+            const passed = rule.name === 'gt'
+              ? currentSize > otherSize
+              : rule.name === 'gte'
+                ? currentSize >= otherSize
+                : rule.name === 'lt'
+                  ? currentSize < otherSize
+                  : currentSize <= otherSize;
+            failed = !passed;
+            extra = { value: hasOwn(data, arg1) ? arg1.replace(/_/g, ' ') : arg1 };
+            break;
           }
-          case 'required_with': failed = empty && r.args.some((f) => !isEmptyValue(getPath(data, f))); extra = { values: r.args.join(', ') }; break;
-          case 'required_without': failed = empty && r.args.some((f) => isEmptyValue(getPath(data, f))); extra = { values: r.args.join(', ') }; break;
-          case 'prohibited': failed = !empty; break;
-          case 'filled': failed = hasOwn(data, field) && empty; break;
+          case 'required_with':
+            failed = isEmpty && rule.args.some((otherField) => !isEmptyValue(getPath(data, otherField)));
+            extra = { values: rule.args.join(', ') };
+            break;
+          case 'required_without':
+            failed = isEmpty && rule.args.some((otherField) => isEmptyValue(getPath(data, otherField)));
+            extra = { values: rule.args.join(', ') };
+            break;
+          case 'prohibited': failed = !isEmpty; break;
+          case 'filled': failed = hasOwn(data, field) && isEmpty; break;
           case 'present': failed = !hasOwn(data, field); break;
-          case 'decimal': failed = !new RegExp(`^-?\\d+(\\.\\d{${a}${b ? ',' + b : ''}})${Number(a) === 0 ? '?' : ''}$`).test(String(value)); extra = { decimal: b ? `${a}-${b}` : a }; break;
-          default: warn(`Unknown validation rule "${r.name}" for ${field}.`);
+          case 'decimal': {
+            const range = arg2 ? `${arg1},${arg2}` : arg1;
+            const optionalPart = Number(arg1) === 0 ? '?' : '';
+            failed = !new RegExp(`^-?\\d+(\\.\\d{${range}})${optionalPart}$`).test(String(value));
+            extra = { decimal: arg2 ? `${arg1}-${arg2}` : arg1 };
+            break;
+          }
+          default:
+            warn(`Unknown validation rule "${rule.name}" for ${field}.`);
         }
+
         if (!failed) continue;
-        let text = msgs[`${field}.${r.name}`] || msgs[r.name];
-        if (!text && hasTranslation(`validation.${field}.${r.name}`)) text = getTranslation(`validation.${field}.${r.name}`);
-        if (!text && hasTranslation(`validation.${r.name}`)) text = getTranslation(`validation.${r.name}`);
-        if (!text) text = validationMessages[r.name] || 'The :attribute field is invalid.';
-        if (isObject(text)) text = text[kind] || text.string || text;
-        text = text.replace(/:attribute/g, attribute).replace(/:(\w+)/g, (m, k) => (hasOwn(extra, k) ? extra[k] : m));
-        (errors[field] || (errors[field] = [])).push(text);
-        if (r.name === 'required' || r.name === 'required_if') break; // nothing else matters when it's missing
+
+        let message = customMessages[`${field}.${rule.name}`] || customMessages[rule.name];
+        if (!message && hasTranslation(`validation.${field}.${rule.name}`)) {
+          message = getTranslation(`validation.${field}.${rule.name}`);
+        }
+        if (!message && hasTranslation(`validation.${rule.name}`)) {
+          message = getTranslation(`validation.${rule.name}`);
+        }
+        if (!message) message = validationMessages[rule.name] || 'The :attribute field is invalid.';
+        if (isObject(message)) message = message[kind] || message.string || message;
+
+        message = message
+          .replace(/:attribute/g, attribute)
+          .replace(/:(\w+)/g, (match, key) => (hasOwn(extra, key) ? extra[key] : match));
+
+        if (!errors[field]) errors[field] = [];
+        errors[field].push(message);
+
+        // Stop running further rules once a field fails required/required_if.
+        if (rule.name === 'required' || rule.name === 'required_if') break;
       }
     }
+
     return errors;
   }
-  validate.messages = validationMessages; // change these to translate the messages
 
-  // a form: its values, its errors, and a submit that never sends a form with mistakes
+  validate.messages = validationMessages;
+
+  // Reactive form helper: tracks values, validation errors, busy state, and safe submission.
   function form(initial = {}, rules = {}, options = {}) {
-    const start = cloneState(initial);
-    const f = reactive(cloneState(initial));
-    const raw = toRaw(f);
+    const initialSnapshot = cloneState(initial);
+    const formState = reactive(cloneState(initial));
+    const raw = toRaw(formState);
     const meta = reactive({ errors: {}, touched: {}, submitted: false, busy: false });
-    const values = () => Object.fromEntries(Object.keys(raw).map((k) => [k, f[k]]));
+
+    const getValues = () => Object.fromEntries(Object.keys(raw).map((key) => [key, formState[key]]));
+
     const recheck = (only) => {
-      const found = validate(values(), rules, { ...options, only });
-      if (!only) { meta.errors = found; return found; }
-      const next = { ...meta.errors };
-      [].concat(only).forEach((k) => { if (found[k]) next[k] = found[k]; else delete next[k]; });
-      meta.errors = next;
+      const found = validate(getValues(), rules, { ...options, only });
+      if (!only) {
+        meta.errors = found;
+        return found;
+      }
+      const nextErrors = { ...meta.errors };
+      for (const key of [].concat(only)) {
+        if (found[key]) nextErrors[key] = found[key];
+        else delete nextErrors[key];
+      }
+      meta.errors = nextErrors;
       return found;
     };
-    const hide = (k, v) => Object.defineProperty(raw, k, isFunction(v) || !v || !v.get ? { value: v, enumerable: false, configurable: true } : { ...v, enumerable: false, configurable: true });
-    hide('$errors', { get: () => meta.errors });
-    hide('$busy', { get: () => meta.busy });
-    hide('$submitted', { get: () => meta.submitted });
-    hide('$valid', { get: () => !Object.keys(validate(values(), rules, options)).length });
-    hide('$error', (k) => (meta.errors[k] && meta.errors[k][0]) || '');
-    hide('$values', values);
-    hide('$check', (k) => { if (!k) meta.submitted = true; const found = recheck(k); return !Object.keys(found).length; });
-    hide('$setErrors', (e) => { meta.errors = { ...((e && e.errors) || e || {}) }; });
-    hide('$reset', (next) => {
-      const fresh = cloneState(next || start);
-      Object.keys(raw).forEach((k) => { f[k] = fresh[k]; });
-      meta.errors = {}; meta.touched = {}; meta.submitted = false;
+
+    const defineHelper = (key, valueOrDescriptor) => {
+      const descriptor = isFunction(valueOrDescriptor) || !valueOrDescriptor || !valueOrDescriptor.get
+        ? { value: valueOrDescriptor, enumerable: false, configurable: true }
+        : { ...valueOrDescriptor, enumerable: false, configurable: true };
+      Object.defineProperty(raw, key, descriptor);
+    };
+
+    defineHelper('$errors', { get: () => meta.errors });
+    defineHelper('$busy', { get: () => meta.busy });
+    defineHelper('$submitted', { get: () => meta.submitted });
+    defineHelper('$valid', { get: () => !Object.keys(validate(getValues(), rules, options)).length });
+    defineHelper('$error', (key) => (meta.errors[key] && meta.errors[key][0]) || '');
+    defineHelper('$values', getValues);
+    defineHelper('$check', (key) => {
+      if (!key) meta.submitted = true;
+      return !Object.keys(recheck(key)).length;
     });
-    // checks first; sends only a form without mistakes; a 422 from the server fills the same errors
-    hide('$submit', async (send) => {
+    defineHelper('$setErrors', (err) => {
+      meta.errors = { ...((err && err.errors) || err || {}) };
+    });
+    defineHelper('$reset', (nextInitial) => {
+      const fresh = cloneState(nextInitial || initialSnapshot);
+      Object.keys(raw).forEach((key) => { formState[key] = fresh[key]; });
+      meta.errors = {};
+      meta.touched = {};
+      meta.submitted = false;
+    });
+
+    // Validates before submitting; server 422 validation errors populate `$errors` automatically.
+    defineHelper('$submit', async (sendFn) => {
       meta.submitted = true;
       if (Object.keys(recheck()).length) return false;
       meta.busy = true;
-      try { const r = send ? await send(values()) : true; return r === undefined ? true : r; } // no error = success
-      catch (e) {
-        if (e && e.errors && isObject(e.errors) && Object.keys(e.errors).length) { meta.errors = { ...e.errors }; return false; }
-        throw e;
-      } finally { meta.busy = false; }
+      try {
+        const result = sendFn ? await sendFn(getValues()) : true;
+        return result === undefined ? true : result;
+      } catch (error) {
+        if (error && error.errors && isObject(error.errors) && Object.keys(error.errors).length) {
+          meta.errors = { ...error.errors };
+          return false;
+        }
+        throw error;
+      } finally {
+        meta.busy = false;
+      }
     });
-    // after the first submit, or once a field has been changed, its errors follow your typing
-    Object.keys(raw).forEach((k) => {
+
+    // Re-validate individual fields live after the first submit or when `options.live` is enabled.
+    for (const key of Object.keys(raw)) {
       doWatch(() => {
-        const v = f[k];
-        if (!isObject(v)) return v;
-        try { return JSON.stringify(v); } catch (_) { return v; }
+        const value = formState[key];
+        if (!isObject(value)) return value;
+        try { return JSON.stringify(value); } catch (_) { return value; }
       }, () => {
-        meta.touched[k] = true;
-        if (meta.submitted || meta.errors[k] || options.live) recheck(k);
+        meta.touched[key] = true;
+        if (meta.submitted || meta.errors[key] || options.live) recheck(key);
       });
-    });
-    return f;
+    }
+
+    return formState;
   }
 
   /* ================================================================
-   * Kreftjs.table('posts') — the rows of a database table that `kreft dev --db` / `kreft serve --db` serve
+   * Kreftjs.table('posts') — CRUD client for tables served by `kreft dev --db` / `kreft serve --db`
    *   const posts = Kreftjs.table('posts')
    *   await posts.all({ userId: 3, _sort: '-id', _limit: 20 })   posts.find(1)   posts.count()
    *   await posts.create({ title })   posts.update(1, row)   posts.patch(1, { title })   posts.remove(1)
    * ================================================================ */
   function table(name, { api: client = api, base = '/api' } = {}) {
     const url = base.replace(/\/+$/, '') + '/' + encodeURIComponent(name);
-    const one = (id) => url + '/' + encodeURIComponent(id);
+    const itemUrl = (id) => url + '/' + encodeURIComponent(id);
+
     return {
       name,
       all: (query, opts) => client.get(url, { ...opts, query: { ...(opts && opts.query), ...query } }),
-      find: (id, opts) => client.get(one(id), opts),
+      find: (id, opts) => client.get(itemUrl(id), opts),
       count: async (query) => {
-        const r = await client.get(url, { query: { ...query, _limit: 1 }, full: true });
-        return Number(r.headers && r.headers.get ? r.headers.get('X-Total-Count') : 0) || 0;
+        const response = await client.get(url, { query: { ...query, _limit: 1 }, full: true });
+        return Number(response.headers && response.headers.get ? response.headers.get('X-Total-Count') : 0) || 0;
       },
       create: (data, opts) => client.post(url, data, opts),
-      update: (id, data, opts) => client.put(one(id), data, opts),
-      patch: (id, data, opts) => client.patch(one(id), data, opts),
-      remove: (id, opts) => client.delete(one(id), opts),
+      update: (id, data, opts) => client.put(itemUrl(id), data, opts),
+      patch: (id, data, opts) => client.patch(itemUrl(id), data, opts),
+      remove: (id, opts) => client.delete(itemUrl(id), opts),
     };
   }
 
-  /* ================================================================
-   * Developer tools (used by `kreft dev`: hot reload and the DevTools panel)
-   * ================================================================ */
-  const isInside = (i, o) => { for (let p = i.parent; p; p = p.parent) if (p === o) return true; return false; };
   /* ================================================================
    * Kreftjs.selection(items, key = 'id') — reactive multi-row selection for tables & bulk actions
    *   use sel = Kreftjs.selection(() => items)
@@ -6256,17 +10039,16 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       get count() { return selected.length; },
       get all() {
         const items = getItems() || [];
-        return items.length > 0 && items.every((i) => selected.includes(getKey(i)));
+        return items.length > 0 && items.every((item) => selected.includes(getKey(item)));
       },
       has(idOrItem) {
-        const k = getKey(idOrItem);
-        return selected.includes(k);
+        return selected.includes(getKey(idOrItem));
       },
       toggle(idOrItem) {
-        const k = getKey(idOrItem);
-        const idx = selected.indexOf(k);
-        if (idx >= 0) selected.splice(idx, 1);
-        else selected.push(k);
+        const itemKey = getKey(idOrItem);
+        const index = selected.indexOf(itemKey);
+        if (index >= 0) selected.splice(index, 1);
+        else selected.push(itemKey);
       },
       toggleAll() {
         const items = getItems() || [];
@@ -6274,135 +10056,197 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           selected.length = 0;
         } else {
           selected.length = 0;
-          for (const i of items) selected.push(getKey(i));
+          for (const item of items) selected.push(getKey(item));
         }
       },
       select(...idOrItems) {
         for (const item of idOrItems) {
-          const k = getKey(item);
-          if (!selected.includes(k)) selected.push(k);
+          const itemKey = getKey(item);
+          if (!selected.includes(itemKey)) selected.push(itemKey);
         }
       },
       deselect(...idOrItems) {
         for (const item of idOrItems) {
-          const k = getKey(item);
-          const idx = selected.indexOf(k);
-          if (idx >= 0) selected.splice(idx, 1);
+          const itemKey = getKey(item);
+          const index = selected.indexOf(itemKey);
+          if (index >= 0) selected.splice(index, 1);
         }
       },
-      clear() { selected.length = 0; },
+      clear() {
+        selected.length = 0;
+      },
     });
   }
 
-  const keepable = (v) => !isFunction(v) && !isRef(v) && !isReactive(v);
-  function stateOf(inst) {
-    const out = {};
-    [inst.setupState, inst.data].forEach((s) => {
-      const raw = toRaw(s);
-      Object.keys(raw).forEach((k) => { if (keepable(raw[k])) out[k] = raw[k]; });
-    });
-    return out;
+  /* ================================================================
+   * Developer tools (used by `kreft dev`: hot reload and the DevTools panel)
+   * ================================================================ */
+  function isInside(instance, ancestor) {
+    for (let parent = instance.parent; parent; parent = parent.parent) {
+      if (parent === ancestor) return true;
+    }
+    return false;
   }
-  // rebuild one live component with its new definition, keeping its state values
-  function remount(inst) {
-    const h = inst.hot;
-    const start = h && h.start(), end = h && h.end();
+
+  const keepable = (value) => !isFunction(value) && !isRef(value) && !isReactive(value);
+
+  function stateOf(instance) {
+    const snapshot = {};
+    for (const bucket of [instance.setupState, instance.data]) {
+      const raw = toRaw(bucket);
+      for (const key of Object.keys(raw)) {
+        if (keepable(raw[key])) snapshot[key] = raw[key];
+      }
+    }
+    return snapshot;
+  }
+
+  // Rebuilds a live component with its updated definition while preserving plain state values.
+  function remount(instance) {
+    const hotInfo = instance.hot;
+    const start = hotInfo && hotInfo.start();
+    const end = hotInfo && hotInfo.end();
     if (!start || !start.parentNode) return;
-    const kept = cloneState(stateOf(inst));
-    const el = h.el.cloneNode(true);
-    end.parentNode.insertBefore(el, end.nextSibling);
-    inst.scope.stop();
+
+    const preservedState = cloneState(stateOf(instance));
+    const hostElement = hotInfo.el.cloneNode(true);
+    end.parentNode.insertBefore(hostElement, end.nextSibling);
+    instance.scope.stop();
     removeRange(start, end);
-    const run = () => mountComponent(el, inst.def, h.parentScope, inst.parent, h.options);
-    const fresh = h.owner && h.owner.active ? h.owner.run(run) : run();
-    if (!fresh) return;
-    [fresh.setupState, fresh.data].forEach((s) => {
-      const raw = toRaw(s);
-      Object.keys(kept).forEach((k) => { if (hasOwn(raw, k) && keepable(raw[k])) s[k] = kept[k]; });
-    });
+
+    const mountFresh = () => mountComponent(hostElement, instance.def, hotInfo.parentScope, instance.parent, hotInfo.options);
+    const freshInstance = hotInfo.owner && hotInfo.owner.active ? hotInfo.owner.run(mountFresh) : mountFresh();
+    if (!freshInstance) return;
+
+    for (const bucket of [freshInstance.setupState, freshInstance.data]) {
+      const raw = toRaw(bucket);
+      for (const key of Object.keys(preservedState)) {
+        if (hasOwn(raw, key) && keepable(raw[key])) bucket[key] = preservedState[key];
+      }
+    }
   }
-  // a .kreft file changed: compile it again and swap every live copy (false = reload the page instead)
+
+  // Recompiles a changed `.kreft` file and swaps every live instance in place (false triggers a full reload).
   async function hotUpdate(url, source) {
-    const abs = new URL(url, document.baseURI).href;
-    const entry = kreftCache.get(abs);
-    if (!entry) return true; // not used yet: it will be loaded fresh
-    const old = entry.__loader ? entry.__resolved : entry;
-    if (!old) return false;
-    const oldStyles = [...document.querySelectorAll('style[data-kreft]')].filter((st) => st.getAttribute('data-kreft') === abs);
-    oldStyles.forEach((st) => { st.id += '-old'; });
-    let fresh;
-    try { fresh = await compileKreft(source, abs); }
-    catch (e) { oldStyles.forEach((st) => { st.id = st.id.replace(/-old$/, ''); }); throw e; }
-    oldStyles.forEach((st) => st.remove());
-    Object.keys(old).forEach((k) => delete old[k]);
-    Object.assign(old, fresh);
-    const list = [...liveInstances].filter((i) => i.def === old);
-    list.filter((i) => !list.some((o) => o !== i && isInside(i, o))).forEach(remount);
+    const absoluteUrl = new URL(url, document.baseURI).href;
+    const entry = kreftCache.get(absoluteUrl);
+    if (!entry) return true; // Not loaded yet; next load will fetch the updated version.
+
+    const oldDef = entry.__loader ? entry.__resolved : entry;
+    if (!oldDef) return false;
+
+    const oldStyles = [...document.querySelectorAll('style[data-kreft]')]
+      .filter((styleEl) => styleEl.getAttribute('data-kreft') === absoluteUrl);
+    oldStyles.forEach((styleEl) => { styleEl.id += '-old'; });
+
+    let freshDef;
+    try {
+      freshDef = await compileKreft(source, absoluteUrl);
+    } catch (error) {
+      oldStyles.forEach((styleEl) => { styleEl.id = styleEl.id.replace(/-old$/, ''); });
+      throw error;
+    }
+
+    oldStyles.forEach((styleEl) => styleEl.remove());
+    Object.keys(oldDef).forEach((key) => delete oldDef[key]);
+    Object.assign(oldDef, freshDef);
+
+    const affected = [...liveInstances].filter((inst) => inst.def === oldDef);
+    // Remount only top-most matching instances; nested children remount with their parent.
+    affected
+      .filter((inst) => !affected.some((other) => other !== inst && isInside(inst, other)))
+      .forEach(remount);
     return true;
   }
-  // register a component definition directly (used by Vite plugin and bundlers)
-  function registerDef(path, def) {
-    if (!path || !def) return def;
-    kreftCache.set(path, def);
+
+  // Registers a compiled component definition directly (used by the Vite plugin and bundlers).
+  function registerDef(filePath, def) {
+    if (!filePath || !def) return def;
+    kreftCache.set(filePath, def);
     if (typeof document !== 'undefined') {
       try {
-        const abs = new URL(path, document.baseURI).href;
-        kreftCache.set(abs, def);
-      } catch (_) {}
+        kreftCache.set(new URL(filePath, document.baseURI).href, def);
+      } catch (_) {
+        // Non-URL module ID; keep the raw key.
+      }
     }
     return def;
   }
-  // a component module was hot-reloaded by Vite/HMR: swap its definition in place
+
+  // Swaps a component definition in place after a Vite/HMR module update.
   function hotDef(id, newDef) {
     if (!id || !newDef) return false;
-    let old = kreftCache.get(id);
-    if (!old && typeof document !== 'undefined') {
-      try { old = kreftCache.get(new URL(id, document.baseURI).href); } catch (_) {}
+    let existing = kreftCache.get(id);
+    if (!existing && typeof document !== 'undefined') {
+      try { existing = kreftCache.get(new URL(id, document.baseURI).href); } catch (_) { /* ignore */ }
     }
+
     const fresh = newDef && newDef.__resolved ? newDef.__resolved : newDef;
-    if (!old) {
+    if (!existing) {
       registerDef(id, fresh);
       return true;
     }
-    const target = old.__loader ? old.__resolved : old;
+
+    const target = existing.__loader ? existing.__resolved : existing;
     if (!target) {
       registerDef(id, fresh);
       return true;
     }
-    Object.keys(target).forEach((k) => delete target[k]);
+
+    Object.keys(target).forEach((key) => delete target[key]);
     Object.assign(target, fresh);
-    const list = [...liveInstances].filter((i) => i.def === target);
-    list.filter((i) => !list.some((o) => o !== i && isInside(i, o))).forEach(remount);
+
+    const affected = [...liveInstances].filter((inst) => inst.def === target);
+    affected
+      .filter((inst) => !affected.some((other) => other !== inst && isInside(inst, other)))
+      .forEach(remount);
     return true;
   }
+
   const busLog = [];
   const devtools = {
     instances: () => [...liveInstances],
-    describe(inst) {
+    describe(instance) {
       const derived = {};
-      [inst.setupState, inst.opts].forEach((s) => {
-        const raw = toRaw(s);
-        Object.keys(raw).forEach((k) => { if (isRef(raw[k])) { try { derived[k] = raw[k].value; } catch (_) { /* skip */ } } });
-      });
+      for (const bucket of [instance.setupState, instance.opts]) {
+        const raw = toRaw(bucket);
+        for (const key of Object.keys(raw)) {
+          if (!isRef(raw[key])) continue;
+          try {
+            derived[key] = raw[key].value;
+          } catch (_) {
+            // Skip computed values that throw during inspection.
+          }
+        }
+      }
       return {
-        uid: inst.uid, name: inst.def.__name || inst.def.__label || inst.def.name || 'Anonymous', parent: inst.parent ? inst.parent.uid : null,
-        props: { ...toRaw(inst.props) }, state: stateOf(inst), derived, kept: !!inst.keep,
+        uid: instance.uid,
+        name: instance.def.__name || instance.def.__label || instance.def.name || 'Anonymous',
+        parent: instance.parent ? instance.parent.uid : null,
+        props: { ...toRaw(instance.props) },
+        state: stateOf(instance),
+        derived,
+        kept: !!instance.keep,
       };
     },
-    set(inst, key, value) { inst.ctx[key] = value; },
-    element: (inst) => inst.getEl(),
-    stores, storeLog, busLog,
+    set(instance, key, value) { instance.ctx[key] = value; },
+    element: (instance) => instance.getEl(),
+    stores,
+    storeLog,
+    busLog,
   };
 
-  const VERSION = '0.0.83-beta';
+  const VERSION = '0.1.12';
   const Kreftjs = {
     version: VERSION,
-    // PUBLIC_ values from .env (kreft dev and kreft build put them here); never secrets
-    get env() { return Object.freeze({ ...((typeof window !== 'undefined' && window.__KREFT_ENV__) || {}) }); },
+
+    // PUBLIC_* values from .env injected by `kreft dev` and `kreft build` (never secrets).
+    get env() {
+      return Object.freeze({ ...((typeof window !== 'undefined' && window.__KREFT_ENV__) || {}) });
+    },
     get isVite() {
       return Boolean(typeof window !== 'undefined' && window.__KREFT_VITE__);
     },
-    // true inside a Tauri window (kreft tauri:dev, or an installed Tauri app)
     get isTauri() {
       return Boolean(typeof window !== 'undefined' && (window.__TAURI__ || window.__TAURI_INTERNALS__));
     },
@@ -6415,18 +10259,26 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         )
       );
     },
-    // window.kreftDesktop: the same functions in Electron and Tauri (dialogs, notify, window, menu, tray, updates, Rust commands)
     get desktop() {
       return (typeof window !== 'undefined' && window.kreftDesktop) || null;
     },
-    // what this app is built for: 'web' (runs anywhere), or 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv'
-    get target() { return appTarget().target; },
-    // the native shell the page runs in: 'electron' | 'tauri' | 'capacitor' | 'harmony' | 'webos' | 'tizen', or null in a browser
-    get shell() { return detectShell(); },
+    get target() {
+      return appTarget().target;
+    },
+    get shell() {
+      return detectShell();
+    },
+
     abort: abortPage,
-    // apps & components
-    app: createApp, lazy, load, compile: compileKreft, render,
-    // used by `kreft build`, Vite plugin and the app.js it writes
+
+    // Apps & components
+    app: createApp,
+    lazy,
+    load,
+    compile: compileKreft,
+    render,
+
+    // Internal build & bundler hooks (used by `kreft build`, Vite plugin, and DevTools)
     __makeDef: makeKreftDef,
     __registerDef: registerDef,
     __hotDef: hotDef,
@@ -6436,59 +10288,156 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     __chunks: defineChunks,
     __omit: omitDirs,
     __fileHeaders: (url) => fileHeaders(new URL(url, document.baseURI).href),
-    __npmBase: '/__kreft/npm/', // where kreft dev serves files from node_modules (CSS imports)
-    __import: (url) => import(url), // how built apps load the .js modules a .kreft file imports
+    __npmBase: '/__kreft/npm/',
+    __import: (url) => (isJsonUrl(url) ? loadJsonModule(url) : import(url)),
     __precompiled: precompiled,
     __hot: hotUpdate,
     __devtools: devtools,
     __presetCss: PRESET_CSS,
-    // reactivity
-    signal: ref, state, derived: computed, readonly, isSignal: isRef, isState: isReactive,
-    read: unref, unwrap: toRaw, raw: markRaw,
-    // saving data, talking to servers
-    saved, storage, api, ApiError, resource,
-    // server actions: Kreftjs.actions.posts.create(input), Kreftjs.action('posts/create')
-    action: serverAction, actions,
-    // real-time: Kreftjs.channel('news').listen('headline', fn), Kreftjs.private('orders.1'), Kreftjs.presence('chat.lobby')
-    // (presence, not join: { list | join } is a pipe, and templates see these names)
+
+    // Reactivity
+    signal: ref,
+    state,
+    derived: computed,
+    readonly,
+    isSignal: isRef,
+    isState: isReactive,
+    read: unref,
+    unwrap: toRaw,
+    raw: markRaw,
+
+    // Persistence, URL query state, browser helpers, HTTP, and server actions
+    saved,
+    session,
+    query,
+    storage,
+    sessionStorage: sessionStore,
+    toggle,
+    copy,
+    online: onlineRef,
+    media,
+    api,
+    ApiError,
+    resource,
+    action: serverAction,
+    actions,
+
+    // Real-time broadcasting (`presence` rather than `join`, since `join` is a template pipe)
     get echo() { return echoInstance(); },
     realtime: createEcho,
     channel: (name) => echoInstance().channel(name),
     private: (name) => echoInstance().private(name),
     presence: (name) => echoInstance().join(name),
-    leaveChannel: (name) => echoInstance().leave(name), table, validate, form, selection, theme, slug, seo: (s) => applySEO(s, false), useSeo: (s) => applySEO(s, false),
-    cleanHtml, sanitizeHtml: cleanHtml, escapeHtml, e: escapeHtml, stripTags,
+    leaveChannel: (name) => echoInstance().leave(name),
+
+    // Data, forms, tables, utilities
+    animate: animateApi,
+    table,
+    validate,
+    form,
+    selection,
+    theme,
+    slug,
+    seo: (seoData) => applySEO(seoData, false),
+    useSeo: (seoData) => applySEO(seoData, false),
+    cleanHtml,
+    sanitizeHtml: cleanHtml,
+    escapeHtml,
+    e: escapeHtml,
+    stripTags,
     stripTypeScript,
-    // localization & i18n
-    locale: getLocale, fallbackLocale: getFallbackLocale, locales: listLocales,
+
+    // Localization & i18n
+    locale: getLocale,
+    fallbackLocale: getFallbackLocale,
+    locales: listLocales,
     translations: registerTranslations,
     dir: (loc) => (isRtlLocale(loc || currentLocaleRef.value) ? 'rtl' : 'ltr'),
     isRtl: (loc) => isRtlLocale(loc || currentLocaleRef.value),
-    __: getTranslation, t: getTranslation, trans: getTranslation,
-    choice: choiceTranslation, transChoice: choiceTranslation, trans_choice: choiceTranslation,
+    __: getTranslation,
+    t: getTranslation,
+    trans: getTranslation,
+    choice: choiceTranslation,
+    transChoice: choiceTranslation,
+    trans_choice: choiceTranslation,
     hasTranslation,
-    formatNumber, formatCurrency, formatDate,
-    // pipes: { price | currency }; add yours with Kreftjs.pipe('name', fn)
-    pipe: definePipe, pipes, __pipe: lookupPipe, __typeCheck: typeCheck,
-    // reacting to changes
-    watch, effect: watchEffect, tick: nextTick, onCleanup: onScopeDispose,
-    // sharing data
-    store, bus, createBus, share, receive,
-    // lifecycle (inside init)
-    onReady, onDestroy, onDestroyed, onUpdate, onShow, onHide,
-    onMounted, onUnmounted, onBeforeUnmount, onUpdated,
-    useInterval, useTimeout, useInactivityTimer,
-    // router
-    router: createRouter, currentRoute, currentRouter,
+    formatNumber,
+    formatCurrency,
+    formatDate,
+
+    // Pipes
+    pipe: definePipe,
+    pipes,
+    __pipe: lookupPipe,
+    __typeCheck: typeCheck,
+    search: searchList,
+
+    // Watchers & scheduling
+    watch,
+    effect: watchEffect,
+    tick: nextTick,
+    onCleanup: onScopeDispose,
+
+    // State sharing & messaging
+    store,
+    bus,
+    createBus,
+    share,
+    receive,
+
+    // Lifecycle & timers
+    onReady,
+    onDestroy,
+    onDestroyed,
+    onUpdate,
+    onShow,
+    onHide,
+    onMounted,
+    onUnmounted,
+    onBeforeUnmount,
+    onUpdated,
+    useInterval,
+    useTimeout,
+    useInactivityTimer,
+
+    // Router
+    router: createRouter,
+    currentRoute,
+    currentRouter,
   };
 
-  // the text-only helpers the build tool reuses, so built code matches the browser exactly
+  // Text-only helpers reused by `kreft build` so prebuilt output matches the browser runtime exactly.
   Object.defineProperty(Kreftjs, '__internal', {
-    value: { expandBlocks, prepareTemplate, splitKreft, splitInterp, exactBrace, stripBrace, interpToExpr, quoteBraceAttrs, expandSelfClosing, scopeCss, hashString, propType, typeCheck, caseCond, simplePathRE, fnExpRE, forAliasRE, makeKreftDef, compileFn, evaluate, stripTypeScript, stripTsParams, bindEvent, makeRouteBuilder },
+    value: {
+      expandBlocks,
+      prepareTemplate,
+      splitKreft,
+      splitInterp,
+      exactBrace,
+      stripBrace,
+      interpToExpr,
+      quoteBraceAttrs,
+      expandSelfClosing,
+      scopeCss,
+      hashString,
+      propType,
+      typeCheck,
+      caseCond,
+      simplePathRE,
+      fnExpRE,
+      forAliasRE,
+      makeKreftDef,
+      compileFn,
+      evaluate,
+      stripTypeScript,
+      stripTsParams,
+      bindEvent,
+      makeRouteBuilder,
+    },
   });
 
   global.Kreftjs = Kreftjs;
-  global.Kreft = Kreftjs; // the shorter name, kept as an alias
+  global.Kreft = Kreftjs; // Shorter alias kept for convenience.
 })(typeof window !== 'undefined' ? window : globalThis);
 }
 const Kreftjs = globalThis.Kreftjs;
@@ -6498,6 +10447,7 @@ export const {
   abort,
   action,
   actions,
+  animate,
   api,
   app,
   bus,
@@ -6505,6 +10455,7 @@ export const {
   choice,
   cleanHtml,
   compile,
+  copy,
   createBus,
   currentRoute,
   currentRouter,
@@ -6527,6 +10478,7 @@ export const {
   load,
   locale,
   locales,
+  media,
   onBeforeUnmount,
   onCleanup,
   onDestroy,
@@ -6538,9 +10490,11 @@ export const {
   onUnmounted,
   onUpdate,
   onUpdated,
+  online,
   pipe,
   pipes,
   presence,
+  query,
   raw,
   read,
   readonly,
@@ -6551,8 +10505,11 @@ export const {
   router,
   sanitizeHtml,
   saved,
+  search,
   selection,
   seo,
+  session,
+  sessionStorage,
   share,
   signal,
   slug,
@@ -6565,6 +10522,7 @@ export const {
   table,
   theme,
   tick,
+  toggle,
   trans,
   transChoice,
   trans_choice,

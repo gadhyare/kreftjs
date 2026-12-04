@@ -384,3 +384,168 @@ test('shared in a component with a <slot> reaches what is put in the slot: a com
     assert.deepStrictEqual(warns, [], kind);
   }
 });
+
+test('saved recovers safely from corrupt or wrong-typed localStorage and persists toggle()', needDom, async () => {
+  const { w, K, warns } = boot();
+  w.localStorage.setItem('kreft:shaafi_favorites', '"not-an-array"');
+  const files = {
+    'App.kreft': `
+saved favorites = [] as 'shaafi_favorites'
+state lastAdded = null
+action toggleFav(id) {
+  lastAdded = toggle(favorites, id)
+}
+<view>
+  <p class="favs">{favorites.join(',')}</p>
+  <span class="added">{String(lastAdded)}</span>
+  <button class="a" @click="toggleFav('latte')">latte</button>
+  <button class="b" @click="toggleFav('mocha')">mocha</button>
+</view>`,
+  };
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  await K.app('App.kreft').mount(root);
+  await sleep(40);
+  assert.strictEqual(root.querySelector('.favs').textContent, '', 'falls back to [] when stored value is not an array');
+
+  root.querySelector('.a').click(); await sleep(20);
+  assert.strictEqual(root.querySelector('.favs').textContent, 'latte');
+  assert.strictEqual(root.querySelector('.added').textContent, 'true');
+  assert.deepStrictEqual(JSON.parse(w.localStorage.getItem('kreft:shaafi_favorites')), ['latte']);
+
+  root.querySelector('.b').click(); await sleep(20);
+  assert.strictEqual(root.querySelector('.favs').textContent, 'latte,mocha');
+
+  root.querySelector('.a').click(); await sleep(20);
+  assert.strictEqual(root.querySelector('.favs').textContent, 'mocha');
+  assert.strictEqual(root.querySelector('.added').textContent, 'false');
+  assert.deepStrictEqual(JSON.parse(w.localStorage.getItem('kreft:shaafi_favorites')), ['mocha']);
+  assert.deepStrictEqual(warns, []);
+});
+
+test('session persists state in sessionStorage and supports custom keys', needDom, async () => {
+  const { w, K, warns } = boot();
+  w.sessionStorage.setItem('kreft:checkout.step', '2');
+  const files = {
+    'App.kreft': `
+session step = 1 as 'checkout.step'
+session note = ''
+<view>
+  <p class="step">{step}</p>
+  <p class="note">{note}</p>
+  <button class="next" @click="step++">next</button>
+  <button class="set" @click="note = 'extra hot'">note</button>
+</view>`,
+  };
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  await K.app('App.kreft').mount(root);
+  await sleep(40);
+  assert.strictEqual(root.querySelector('.step').textContent, '2');
+  root.querySelector('.next').click(); await sleep(20);
+  assert.strictEqual(root.querySelector('.step').textContent, '3');
+  assert.strictEqual(w.sessionStorage.getItem('kreft:checkout.step'), '3');
+  root.querySelector('.set').click(); await sleep(20);
+  assert.strictEqual(w.sessionStorage.getItem('kreft:App.note'), '"extra hot"');
+  assert.deepStrictEqual(warns, []);
+});
+
+test('query syncs reactive state with URL search params and popstate', needDom, async () => {
+  const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
+    runScripts: 'outside-only',
+    pretendToBeVisual: true,
+    url: 'http://localhost/menu?q=espresso&cat=Iced&page=3',
+  });
+  const w = dom.window;
+  const warns = [];
+  w.console.warn = (...a) => warns.push(a.join(' '));
+  w.eval(require('node:fs').readFileSync(path.join(ROOT, 'kreftjs.js'), 'utf8'));
+  const K = w.Kreftjs;
+
+  const files = {
+    'App.kreft': `
+query search = '' as 'q'
+query category = 'All' as 'cat'
+query page = 1
+<view>
+  <p class="state">{search}|{category}|{page}</p>
+  <button class="reset" @click="search = ''; category = 'All'; page = 1">reset</button>
+  <button class="hot" @click="category = 'Hot'; page = 2">hot</button>
+</view>`,
+  };
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  await K.app('App.kreft').mount(root);
+  await sleep(40);
+  assert.strictEqual(root.querySelector('.state').textContent, 'espresso|Iced|3');
+
+  root.querySelector('.hot').click(); await sleep(20);
+  assert.strictEqual(w.location.search, '?q=espresso&cat=Hot&page=2');
+
+  root.querySelector('.reset').click(); await sleep(20);
+  assert.strictEqual(w.location.search, '', 'default values are omitted from the URL');
+
+  // Simulate browser back navigation updating the URL
+  w.history.replaceState(null, '', '/menu?q=latte&cat=Cold&page=4');
+  w.dispatchEvent(new w.PopStateEvent('popstate'));
+  await sleep(20);
+  assert.strictEqual(root.querySelector('.state').textContent, 'latte|Cold|4');
+  assert.deepStrictEqual(warns, []);
+});
+
+test('toggle, copy, online, and media work in .kreft components', needDom, async () => {
+  const { w, K, warns } = boot();
+  let copiedText = '';
+  Object.defineProperty(w.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => { copiedText = text; } },
+  });
+  let mqListener = null;
+  let mqMatches = false;
+  w.matchMedia = () => ({
+    get matches() { return mqMatches; },
+    addEventListener: (_ev, fn) => { mqListener = fn; },
+    removeEventListener: () => { mqListener = null; },
+  });
+
+  const files = {
+    'App.kreft': `
+state compact = media('(max-width: 768px)')
+state items = [{ id: 1 }, { id: 2 }]
+state copyOk = false
+action doCopy() {
+  copyOk = await copy('hello kreft')
+}
+action toggleSecond() {
+  toggle(items, { id: 2 }, 'id')
+}
+<view>
+  <p class="status">{online ? 'up' : 'down'}|{compact ? 'mobile' : 'desktop'}|{items.length}|{copyOk}</p>
+  <button class="cp" @click={doCopy}>copy</button>
+  <button class="tg" @click={toggleSecond}>toggle</button>
+</view>`,
+  };
+  w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
+  const root = w.document.getElementById('app');
+  const app = K.app('App.kreft');
+  await app.mount(root);
+  await sleep(40);
+  assert.strictEqual(root.querySelector('.status').textContent, 'up|desktop|2|false');
+
+  w.dispatchEvent(new w.Event('offline'));
+  mqMatches = true;
+  mqListener({ matches: true });
+  await sleep(20);
+  assert.strictEqual(root.querySelector('.status').textContent, 'down|mobile|2|false');
+
+  root.querySelector('.tg').click(); await sleep(20);
+  assert.strictEqual(root.querySelector('.status').textContent, 'down|mobile|1|false');
+
+  root.querySelector('.cp').click(); await sleep(20);
+  assert.strictEqual(copiedText, 'hello kreft');
+  assert.strictEqual(root.querySelector('.status').textContent, 'down|mobile|1|true');
+
+  app.unmount();
+  assert.strictEqual(mqListener, null, 'media() cleans up its listener on unmount');
+  assert.deepStrictEqual(warns, []);
+});

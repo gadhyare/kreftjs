@@ -75,15 +75,19 @@
     }
     reload();
   }
+  let currentEs = null;
   function connect() {
     if (!window.EventSource) return;
+    if (currentEs && currentEs.readyState !== 2) return;
     const es = new EventSource('/__kreft/events');
+    currentEs = es;
     let wasOpen = false;
     es.onopen = () => { if (wasOpen) reload(); wasOpen = true; }; // the server restarted
     es.onmessage = (e) => { try { onChange(JSON.parse(e.data)); } catch (_) { /* ignore */ } };
     es.onerror = () => { if (es.readyState === 2) setTimeout(connect, 1000); };
   }
   connect();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) connect(); });
 
   /* ---------------- DevTools button ---------------- */
   let loaded = null;

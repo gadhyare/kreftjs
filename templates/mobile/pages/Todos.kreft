@@ -1,0 +1,160 @@
+<!-- Interactive mobile Todo list example: add, toggle, filter, delete, and persist tasks locally. -->
+use edge
+
+const STORAGE_KEY = 'kreft-mobile-todos'
+const defaults = [
+  { id: 1, title: 'Review mobile safe area in light & dark mode', done: true, tag: 'UI' },
+  { id: 2, title: 'Test Share and Browse Any File plugins', done: false, tag: 'Native' },
+  { id: 3, title: 'Customize splash.gif and app icons', done: false, tag: 'Brand' },
+]
+
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) return parsed
+    }
+  } catch (_) {}
+  return defaults
+}
+
+state items = loadSaved()
+state draft = ''
+state filter = 'all'
+state tabs = [
+  { label: 'All', value: 'all' },
+  { label: 'Active', value: 'active' },
+  { label: 'Done', value: 'done' },
+]
+
+derive remaining = items.filter((t) => !t.done).length
+derive completed = items.filter((t) => t.done).length
+derive shown = filter === 'active' ? items.filter((t) => !t.done) : (filter === 'done' ? items.filter((t) => t.done) : items)
+
+action save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)) } catch (_) {}
+}
+
+action addTask() {
+  const text = draft.trim()
+  if (!text) return
+  items = [{ id: Date.now(), title: text, done: false, tag: 'Task' }, ...items]
+  draft = ''
+  save()
+  if (Kreftjs.native) Kreftjs.native.haptics.impact('light')
+}
+
+action toggleTask(id) {
+  items = items.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
+  save()
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+}
+
+action removeTask(id) {
+  items = items.filter((t) => t.id !== id)
+  save()
+  if (Kreftjs.native) Kreftjs.native.haptics.impact('medium')
+}
+
+action clearDone() {
+  items = items.filter((t) => !t.done)
+  save()
+  if (Kreftjs.native) Kreftjs.native.dialog.toast('Cleared completed tasks', { tone: 'success' })
+}
+
+action shareTasks() {
+  if (!Kreftjs.native) return
+  const text = items.map((t) => (t.done ? '[x] ' : '[ ] ') + t.title).join('\n')
+  Kreftjs.native.system.share({ title: 'My Tasks', text })
+}
+
+on ready {
+  edge.setTop({
+    title: 'Tasks',
+    subtitle: remaining + ' left',
+    right: [{ icon: 'share', id: 'share', label: 'Share tasks', onTap: shareTasks }],
+  })
+}
+
+watch remaining {
+  edge.setTop({ subtitle: remaining + ' left' })
+}
+
+<view>
+  <section class="todo-page">
+    <div class="summary">
+      <div class="stat">
+        <span class="snum">{remaining}</span>
+        <span class="slbl">Active</span>
+      </div>
+      <div class="stat">
+        <span class="snum done">{completed}</span>
+        <span class="slbl">Done</span>
+      </div>
+      <div class="stat">
+        <span class="snum">{items.length}</span>
+        <span class="slbl">Total</span>
+      </div>
+    </div>
+
+    <form class="add-row" @submit.prevent="addTask()">
+      <input data-edge type="text" class="add-input" k-model="draft" placeholder="Add a new task…" aria-label="New task">
+      <button data-edge type="submit" class="add-btn" :disabled="!draft.trim()" aria-label="Add task">
+        <edge-icon name="plus" size={20} stroke={2.4}></edge-icon>
+      </button>
+    </form>
+
+    <edge-tab-row k-model="filter" variant="pills" tabs={tabs}></edge-tab-row>
+
+    <div class="list" k-if="shown.length > 0">
+      <div k-each="t in shown" k-key="t.id" class="row" :class="{ checked: t.done }">
+        <button data-edge type="button" class="chk" :class="{ on: t.done }" @click="toggleTask(t.id)" aria-label="Toggle task">
+          <edge-icon k-if="t.done" name="check" size={14} stroke={3}></edge-icon>
+        </button>
+        <div class="copy" @click="toggleTask(t.id)">
+          <span class="ttl">{t.title}</span>
+          <span class="tag">{t.tag}</span>
+        </div>
+        <button data-edge type="button" class="del" @click="removeTask(t.id)" aria-label="Delete task">
+          <edge-icon name="trash" size={16}></edge-icon>
+        </button>
+      </div>
+    </div>
+
+    <div k-else class="empty">
+      <edge-icon name="check-circle" size={32} color="var(--edge-muted)"></edge-icon>
+      <edge-text weight={600}>All clear</edge-text>
+      <edge-text size="sm" muted>Add a task above to get started.</edge-text>
+    </div>
+
+    <edge-button k-if="completed > 0" label={'Clear ' + completed + ' completed'} variant="tonal" full @click="clearDone()"></edge-button>
+  </section>
+</view>
+
+<style scoped>
+.todo-page { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 32px; }
+.summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.stat { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius, 16px); box-shadow: var(--edge-shadow-1, none); }
+.snum { font-size: 22px; font-weight: 800; color: var(--edge-fg); font-variant-numeric: tabular-nums; }
+.snum.done { color: var(--edge-success); }
+.slbl { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--edge-muted); }
+.add-row { display: flex; gap: 8px; align-items: center; padding-block: 6px; padding-inline: 14px 6px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius, 16px); box-shadow: var(--edge-shadow-1, none); }
+.add-input { flex: 1 1 auto; min-width: 0; min-height: 40px; font-size: 16px; text-align: start; color: var(--edge-fg); background: transparent; border: 0; outline: 0; }
+.add-input::placeholder { color: var(--edge-muted); }
+.add-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: var(--edge-brand, #fb5f02); color: #fff; }
+.add-btn:disabled { opacity: .4; }
+.add-btn:active:not(:disabled) { transform: scale(.94); }
+.list { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius, 16px); box-shadow: var(--edge-shadow-1, none); transition: opacity var(--edge-fast) ease; }
+.row.checked { opacity: .65; }
+.chk { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--edge-border); background: transparent; color: #fff; }
+.chk.on { border-color: var(--edge-brand, #fb5f02); background: var(--edge-brand, #fb5f02); }
+.copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.ttl { font-size: 15px; font-weight: 600; color: var(--edge-fg); line-height: 1.3; word-break: break-word; }
+.row.checked .ttl { text-decoration: line-through; color: var(--edge-muted); }
+.tag { align-self: flex-start; padding: 2px 7px; border-radius: 999px; background: var(--edge-surface); color: var(--edge-muted); font-size: 11px; font-weight: 600; }
+.del { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 10px; color: var(--edge-muted); }
+.del:active { background: var(--edge-danger-soft); color: var(--edge-danger); }
+.empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 36px 16px; text-align: center; background: var(--edge-card); border: 1px dashed var(--edge-border); border-radius: var(--edge-radius-lg, 20px); }
+</style>

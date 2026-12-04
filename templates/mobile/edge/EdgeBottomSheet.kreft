@@ -2,7 +2,8 @@
      <edge-bottom-sheet k-model="show" title="Share" size="half"> … </edge-bottom-sheet>
      modelValue (open)   title   subtitle   size: auto | half | full      handle (the little bar, default yes)      closeButton (× in the corner)
      dismissible (tap outside, drag down, Esc, back button)      slots: default, footer (stays at the bottom while the middle scrolls)
-     A slow drag closes it past a third of its height; a quick flick closes it from anywhere. The keyboard focus moves into it and goes back when it closes. -->
+     A slow drag closes it past a third of its height; a quick flick closes it from anywhere. The keyboard focus moves into it and goes back when it closes. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop modelValue = false
 prop title = ''
 prop subtitle = ''
@@ -10,6 +11,9 @@ prop size = 'auto'
 prop handle = true
 prop closeButton = false
 prop dismissible = true
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event update:modelValue
 event close
 
@@ -19,7 +23,8 @@ let start = null
 let offBack = null
 let before = null
 
-derive cls = 'sheet s-' + size + (drag > 0 ? ' dragging' : '')
+derive cls = 'sheet s-' + size + (drag > 0 ? ' dragging' : '') + glassCls
+derive panelCls = cls + ($attrs.class ? ' ' + $attrs.class : '')
 derive st = ({ transform: drag === -1 ? 'translateY(105%)' : (drag > 0 ? 'translateY(' + drag + 'px)' : null) })
 derive shade = ({ opacity: drag > 0 && panel ? Math.max(0.2, 1 - drag / (panel.offsetHeight || 400)) : null })
 
@@ -59,7 +64,7 @@ on destroy { if (offBack) offBack() }
   <kreft-portal to="body">
     <div k-if="modelValue" class="scrim" k-animate="fade">
       <div class="shade" :style="shade" @click="outside()"></div>
-      <section k-ref="panel" class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" @keydown="key($event)">
+      <section k-ref="panel" class={panelCls} id={$attrs.id} :style="[st, $attrs.style]" role="dialog" aria-modal="true" aria-label={title} tabindex="-1" @keydown="key($event)">
         <div class="grab" @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up()" @pointercancel="up()">
           <span k-if="handle" class="bar"></span>
           <div k-if="title || closeButton" class="top">
@@ -75,9 +80,10 @@ on destroy { if (offBack) offBack() }
 </view>
 
 <style scoped>
+@layer components {
 .scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; align-items: flex-end; justify-content: center; font-family: var(--edge-font); }
-.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); transition: opacity var(--edge-normal) ease; }
-.sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: 92%; box-sizing: border-box; outline: 0; background: var(--edge-raised); color: var(--edge-fg); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); padding-bottom: var(--edge-safe-bottom, 0px); transition: transform var(--edge-slow) var(--edge-ease); }
+.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity var(--edge-normal) ease; }
+.sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: 92%; box-sizing: border-box; outline: 0; background: var(--edge-raised); color: var(--edge-fg); border-top: 1px solid var(--edge-border); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); padding-bottom: var(--edge-safe-bottom, 0px); transition: transform var(--edge-slow) var(--edge-ease); }
 .sheet.dragging { transition: none; }
 .s-half { height: 50%; } .s-full { height: 92%; }
 .grab { flex: none; padding: 10px 20px 6px; touch-action: none; cursor: grab; }
@@ -95,4 +101,5 @@ on destroy { if (offBack) offBack() }
 .fade-in-from, .fade-out-to { opacity: 1; }
 .fade-in-from .shade, .fade-out-to .shade { opacity: 0; }
 .fade-in-from .sheet, .fade-out-to .sheet { transform: translateY(105%); }
+}
 </style>

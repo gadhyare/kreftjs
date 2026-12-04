@@ -1,0 +1,10 @@
+<snippet>
+	<content><![CDATA[
+every ${1:30 seconds} {
+  $0
+}
+]]></content>
+	<tabTrigger>every</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Run on a repeating interval while the component is mounted</description>
+</snippet>

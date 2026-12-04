@@ -32,6 +32,23 @@ npm run dev
 
 Open the address in the terminal (normally `http://localhost:8000`). A new project already has sign-in, registration, password reset, a dashboard and a profile page. The development database has a test user, **test@example.com** with the password **password**, for local use only.
 
+## Use inside Laravel or WordPress (Zero Build Step)
+
+Already have a Laravel or WordPress project? Attach KreftJS without creating a new project or installing Composer/Vite packages:
+
+```bash
+cd my-laravel-app
+kreft init                  # auto-detects Laravel or WordPress (or: kreft init laravel / kreft init wordpress)
+kreft laravel:page Users    # scaffolds public/kreft/Users.kreft with filters & Livewire-style pagination
+```
+
+In any Laravel Controller, return a pure `.kreft` SPA page (Inertia-style, with `Kreft::defer`, `Kreft::lazy`, `Kreft::merge`, `Kreft::can`, named routes `kreft.route`/`kreft.call`, forms, dialogs, toasts, and CSV/Excel/PDF exports) — or drop `<x-kreft is="Counter" />` into any Blade/Livewire view:
+
+```php
+use App\Support\Kreft;
+return Kreft::render('Users', ['users' => User::latest()->paginate(10)->withQueryString()], 'Users');
+```
+
 ## What is inside
 
 | | |
@@ -40,8 +57,9 @@ Open the address in the terminal (normally `http://localhost:8000`). A new proje
 | **Router** | Nested routes, layouts, guards, error pages, clean URLs. |
 | **Backend** | `Route`, controllers, form requests, policies, models with relations, soft deletes and scopes, migrations, seeders, factories, jobs, mail, notifications, cache, Redis, file storage, scheduling. |
 | **Authentication** | Cookie sessions with CSRF protection, API tokens with permissions, device list, two-factor codes, email verification, account lockout. |
-| **Phone apps** | iOS and Android apps with Capacitor: `kreft new my-app --mobile`, one command to run on an emulator, a layout whose top and bottom bars never move, 42 phone components, native features (device, files, haptics, share, position), touch events, an animated splash screen, app icons. |
-| **Tooling** | `kreft dev` with hot reload, DevTools, an error monitor, `kreft build` (CSP-safe), prerendering, TypeScript, Vite, Electron, Tauri and HarmonyOS support, a safer `kreft add`, an MCP server for AI agents. |
+| **Phone apps** | Two native paths from `.kreft`: **Capacitor** (`kreft new my-app --mobile`, `--offline`, `--empty`, 44 Edge UI components, automatic tablet/foldable navigation rail, SQLite, maps, animated/GIF splash) **or 100% Native React Native (Expo)** (`kreft new my-app --expo`, `kreft expo:dev`, `kreft expo:build`, `kreft expo:check` — compiles `.kreft` directly to native RN components & `StyleSheet`, no WebView). |
+| **BaaS & Integrations** | One-command clients for **Supabase**, **Firebase**, **Appwrite**, **PocketBase**, **Nhost**, **Convex**, and **Directus** (`kreft add supabase\|firebase\|…`) working across Web, Mobile, and Desktop, plus zero-build **Laravel** and **WordPress** integrations (`kreft init`). |
+| **Tooling** | `kreft dev` with hot reload, DevTools, an error monitor, `kreft build` (CSP-safe, minified, optional `--obfuscate`), prerendering, TypeScript, Vite, Electron, Tauri and HarmonyOS support, a safer `kreft add`, an MCP server for AI agents. |
 
 ## Put it online
 
@@ -61,6 +79,7 @@ One project, every screen. The pages are the same `.kreft` files; each target ad
 | Web | any browser | `kreft new my-app` | Tested |
 | Desktop | macOS, Linux, Windows | Electron or Tauri: `kreft add electron`, `kreft add tauri` | macOS tested; Linux and Windows not tested here |
 | Mobile | iOS, Android | Capacitor: `kreft new my-app --mobile` | Android tested; iOS not tested here |
+| Mobile (Native) | iOS, Android | Expo / React Native (no WebView): `kreft new my-app --expo` | Tested |
 | Mobile | HarmonyOS | ArkTS web view: `kreft new my-app --harmony` | Not tested here |
 | TV | Android TV, tvOS, webOS, Tizen | | **Coming soon** (not available yet) |
 
@@ -111,11 +130,20 @@ The app is a small ArkTS shell with one full-screen web view that loads your bui
 
 ## Phone apps (iOS and Android)
 
+Choose **Capacitor** (shared HTML/CSS WebView with 44 `<edge-*>` components) or **Expo** (100% native React Native JSX & `StyleSheet`, no WebView):
+
 ```bash
+# Option A: Capacitor (WebView + native bridge)
 kreft new my-app --mobile        # or: kreft mobile:init in an existing app
-cd my-app
-npm install
+cd my-app && npm install
 kreft mobile:run --android       # builds, installs and starts the app on an emulator or phone
+
+# Option B: Expo (100% Native React Native, no WebView)
+kreft new my-app --expo          # or: kreft expo:init in an existing app
+cd my-app
+kreft expo:dev                   # live watch + Expo Metro hot reload (press a for Android, i for iOS)
+kreft expo:check --strict        # verify React Native compatibility
+kreft expo:build                 # compile frontend/ into dist-expo/
 ```
 
 `kreft mobile:dev` adds live reload and does the first-run setup (`APP_KEY`, storage link, migrations). Android needs Android Studio and a Java from 21 to 23 (the commands find one by themselves); iOS needs a Mac with Xcode. Details, every component and the native API: [Mobile apps](docs/README.md#mobile-apps-ios-and-android).
@@ -127,6 +155,9 @@ Ready for the stores? One command makes the signed files: `kreft mobile:release 
 | I want to… | Read |
 |---|---|
 | Learn Kreft in Arabic, from basics to advanced tested examples | [كتاب Kreft بالعربية](book/ar/README.md) |
+| Understand KreftJS core architecture & source code (for contributors & investors) | **English:** [Guide](docs/ARCHITECTURE_EN.md) · [Word](docs/kreftjs-architecture-en.docx) · [Slides HTML](docs/kreftjs-slides-en.html) · [Slides PDF](docs/kreftjs-slides-en.pdf) \| **العربية:** [الدليل](docs/ARCHITECTURE_AR.md) · [Word](docs/kreftjs-architecture-ar.docx) · [Slides HTML](docs/kreftjs-slides-ar.html) · [Slides PDF](docs/kreftjs-slides-ar.pdf) |
+| Learn KreftJS + Laravel from A to Z, with a full Task Board application | [KreftJS + Laravel A–Z](book/kreftjs-laravel-a-z.docx) |
+| Build a phone app, the short way | [Mobile guide](docs/MOBILE.md) · [Edge Elements (44 components)](docs/EDGE_ELEMENTS.md), or as Word files: [English](book/kreft-mobile-en.docx) · [العربية](book/kreft-mobile-ar.docx) |
 | Build my first page | [Your first app](docs/README.md#your-first-app) and [Components](docs/README.md#components-and-the-kreft-file) |
 | Fetch data and handle forms | [Fetching data](docs/README.md#fetching-data), [Forms](docs/README.md#forms-and-validation) |
 | Add an API and a database | [Routing](docs/README.md#routing), [Models](docs/README.md#models-and-the-database), [Migrations](docs/README.md#migrations-seeders-and-factories) |

@@ -29,9 +29,27 @@
 const path = require('path');
 const fs = require('fs');
 const { Builder, getConnection, Raw } = require('./query.js');
+const { Tenant, TenantContextError } = require('./tenant.js');
 const { Collection } = require('./collection.js');
 const { plural } = require('./schema.js');
 const { BAD: BAD_KEYS } = require('../safe-json.js');
+const {
+  OptimisticLockError,
+  MultipleRecordsFoundError,
+  LazyLoadingViolationError,
+  generateUuid,
+  generateUlid,
+  registerMorphMap,
+  clearMorphMap,
+  resolveMorphAlias,
+  resolveMorphClass,
+  preventLazyLoading,
+  handleLazyLoadingViolationUsing,
+  checkLazyLoad,
+  onAudit,
+  clearAuditListeners,
+  recordAudit,
+} = require('./model-extras.js');
 
 const snake = (s) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 const studly = (s) => String(s).replace(/(^|[_-])(\w)/g, (_, __, c) => c.toUpperCase());
@@ -119,25 +137,29 @@ function relatedSubquery(C, name, constrain, select = 'COUNT(*)') {
   const R = r.Related;
   const sub = R.query();
   sub._columns = [new Raw(select)];
-  const q = (x) => sub.q(x);
   const parent = C.table;
   if (r.type === 'hasMany' || r.type === 'hasOne') sub.whereColumn(`${R.table}.${r.foreignKey}`, `${parent}.${r.localKey}`);
+  else if (r.type === 'morphMany' || r.type === 'morphOne') sub.where(`${R.table}.${r.morphType}`, r.morphClass).whereColumn(`${R.table}.${r.morphId}`, `${parent}.${r.localKey}`);
   else if (r.type === 'belongsTo') sub.whereColumn(`${R.table}.${r.ownerKey}`, `${parent}.${r.foreignKey}`);
   else if (r.type === 'belongsToMany') sub.join(r.pivot, `${r.pivot}.${r.relatedPivotKey}`, `${R.table}.${r.relatedKey}`).whereColumn(`${r.pivot}.${r.foreignPivotKey}`, `${parent}.${r.parentKey}`);
-  else if (r.type === 'hasManyThrough') sub.join(r.Through.table, `${r.Through.table}.${r.secondLocalKey}`, `${R.table}.${r.secondKey}`).whereColumn(`${r.Through.table}.${r.firstKey}`, `${parent}.${r.localKey}`);
+  else if (r.type === 'hasManyThrough' || r.type === 'hasOneThrough') sub.join(r.Through.table, `${r.Through.table}.${r.secondLocalKey}`, `${R.table}.${r.secondKey}`).whereColumn(`${r.Through.table}.${r.firstKey}`, `${parent}.${r.localKey}`);
   if (constrain) constrain(sub);
-  void q;
   return sub.toSql();
 }
 
 /* ------------------------------------------------------------------ queries that give models */
 class ModelBuilder extends Builder {
-  constructor(model) {
-    super(model.table);
+  constructor(model, connName = null) {
+    super(model.table, connName || model.connection || null);
     this._model = model;
     this._with = [];          // [{ name, constrain, nested: [...] }]
     this._withCounts = [];
+    this._withAggregates = []; // [{ fn, name, column, alias, constrain }]
     this._trashed = 'without';
+    this._tenantOverride = undefined; // undefined = auto, null = withoutTenant, value = explicit forTenant(id)
+    this._removedGlobalScopes = new Set();
+    this._allGlobalScopesRemoved = false;
+    if (Array.isArray(model.defaultWith) && model.defaultWith.length) this.with(...model.defaultWith);
     // scopes: static scopePublished(query, …) → query.published(…)
     for (let C = model; C && C !== Model; C = Object.getPrototypeOf(C)) {
       for (const key of Object.getOwnPropertyNames(C)) {
@@ -153,6 +175,11 @@ class ModelBuilder extends Builder {
     const b = super.clone();
     b._with = [...this._with];
     b._withCounts = [...this._withCounts];
+    b._withAggregates = [...this._withAggregates];
+    b._trashed = this._trashed;
+    b._tenantOverride = this._tenantOverride;
+    b._removedGlobalScopes = new Set(this._removedGlobalScopes);
+    b._allGlobalScopesRemoved = this._allGlobalScopesRemoved;
     return b;
   }
 
@@ -163,6 +190,31 @@ class ModelBuilder extends Builder {
       else if (r && typeof r === 'object') Object.entries(r).forEach(([name, fn]) => this._addWith(name.split('.'), fn));
     }
     return this;
+  }
+  without(...relations) {
+    const drop = new Set(relations.flat());
+    this._with = this._with.filter((w) => !drop.has(w.name));
+    return this;
+  }
+  withoutGlobalScope(...names) {
+    names.flat().forEach((n) => this._removedGlobalScopes.add(n));
+    return this;
+  }
+  withoutGlobalScopes() {
+    this._allGlobalScopesRemoved = true;
+    return this;
+  }
+  _activeGlobalScopes() {
+    if (this._allGlobalScopesRemoved) return [];
+    const scopes = {};
+    for (let C = this._model; C && C !== Model; C = Object.getPrototypeOf(C)) {
+      if (C.globalScopes && typeof C.globalScopes === 'object') {
+        for (const [name, fn] of Object.entries(C.globalScopes)) {
+          if (!(name in scopes) && typeof fn === 'function') scopes[name] = fn;
+        }
+      }
+    }
+    return Object.entries(scopes).filter(([name]) => !this._removedGlobalScopes.has(name));
   }
   _addWith(parts, constrain, list = this._with) {
     const [head, ...rest] = parts;
@@ -179,6 +231,19 @@ class ModelBuilder extends Builder {
     }
     return this;
   }
+  _withAggregate(fn, relation, column = '*', constrain = null) {
+    const m = String(relation).trim().match(/^(\w+)(?:\s+as\s+(\w+))?$/i);
+    if (!m) throw new Error(`Invalid relation name "${relation}" in with${fn[0] + fn.slice(1).toLowerCase()}()`);
+    const [, rel, customAlias] = m;
+    const defaultAlias = fn === 'EXISTS' ? `${snake(rel)}_exists` : `${snake(rel)}_${fn.toLowerCase()}_${snake(String(column))}`;
+    this._withAggregates.push({ fn, name: rel, column, alias: customAlias || defaultAlias, constrain });
+    return this;
+  }
+  withSum(relation, column, constrain = null) { return this._withAggregate('SUM', relation, column, constrain); }
+  withAvg(relation, column, constrain = null) { return this._withAggregate('AVG', relation, column, constrain); }
+  withMin(relation, column, constrain = null) { return this._withAggregate('MIN', relation, column, constrain); }
+  withMax(relation, column, constrain = null) { return this._withAggregate('MAX', relation, column, constrain); }
+  withExists(relation, constrain = null) { return this._withAggregate('EXISTS', relation, '*', constrain); }
   // has('comments'), has('comments', '>=', 3), whereHas('comments', (q) => q.where('approved', true)), doesntHave('comments')
   has(name, op = '>=', count = 1, bool = 'and', constrain = null) {
     if (!['=', '!=', '<>', '<', '>', '<=', '>='].includes(op)) throw new Error(`Unknown operator "${op}" in has()`);
@@ -188,25 +253,65 @@ class ModelBuilder extends Builder {
   orHas(name, op, count) { return this.has(name, op, count, 'or'); }
   whereHas(name, constrain, op = '>=', count = 1) { return this.has(name, op, count, 'and', constrain); }
   orWhereHas(name, constrain, op = '>=', count = 1) { return this.has(name, op, count, 'or', constrain); }
+  withWhereHas(name, constrain = null, op = '>=', count = 1) {
+    this.whereHas(name, constrain, op, count);
+    return this.with(constrain ? { [name]: constrain } : name);
+  }
+  whereRelation(name, column, opOrVal, val) {
+    const hasOp = arguments.length >= 4;
+    return this.whereHas(name, (q) => (hasOp ? q.where(column, opOrVal, val) : q.where(column, opOrVal)));
+  }
+  orWhereRelation(name, column, opOrVal, val) {
+    const hasOp = arguments.length >= 4;
+    return this.orWhereHas(name, (q) => (hasOp ? q.where(column, opOrVal, val) : q.where(column, opOrVal)));
+  }
   doesntHave(name) { return this.has(name, '<', 1); }
   whereDoesntHave(name, constrain) { return this.has(name, '<', 1, 'and', constrain); }
+
+  // ---- multi-tenant scoping
+  withoutTenant() { this._tenantOverride = null; return this; }
+  forTenant(tenantOrId) {
+    this._tenantOverride = tenantOrId && typeof tenantOrId === 'object' ? (tenantOrId.id ?? tenantOrId.tenant_id ?? tenantOrId.team_id) : tenantOrId;
+    return this;
+  }
 
   // ---- soft deletes
   withTrashed() { this._trashed = 'with'; return this; }
   onlyTrashed() { this._trashed = 'only'; return this; }
   withoutTrashed() { this._trashed = 'without'; return this; }
   _whereSql() {
-    const base = super._whereSql();
+    let { sql, params } = super._whereSql();
     const M = this._model;
-    if (!M.softDeletes || this._trashed === 'with') return base;
+    const activeScopes = this._activeGlobalScopes();
+    if (activeScopes.length) {
+      const scopeBuilder = new Builder(M.table, this._db || this._connName);
+      for (const [, fn] of activeScopes) fn(scopeBuilder);
+      const scoped = scopeBuilder._whereSql();
+      if (scoped.sql) {
+        sql = sql ? `(${sql}) AND (${scoped.sql})` : scoped.sql;
+        params = [...params, ...scoped.params];
+      }
+    }
+    if (M.tenantScoped && this._tenantOverride !== null && !Tenant.isBypassed()) {
+      const tid = this._tenantOverride !== undefined ? this._tenantOverride : Tenant.id();
+      if (tid == null) {
+        if (Tenant.isStrict()) throw new TenantContextError(`Tenant context is required when querying ${M.name}. Use Tenant.run(id, fn), Tenant.middleware(), or ${M.name}.withoutTenant().`);
+      } else {
+        const tCol = `${this.q(M.table)}.${this.db.q(M.tenantColumn || 'tenant_id')}`;
+        sql = sql ? `(${sql}) AND ${tCol} = ?` : `${tCol} = ?`;
+        params = [...params, tid];
+      }
+    }
+    if (!M.softDeletes || this._trashed === 'with') return { sql, params };
     const col = `${this.q(M.table)}.${this.db.q(M.deletedAtColumn)}`;
     const cond = this._trashed === 'only' ? `${col} IS NOT NULL` : `${col} IS NULL`;
-    return { sql: base.sql ? `(${base.sql}) AND ${cond}` : cond, params: base.params };
+    return { sql: sql ? `(${sql}) AND ${cond}` : cond, params };
   }
   toSql() {
-    if (!this._withCounts.length) return super.toSql();
+    if (!this._withCounts.length && !this._withAggregates.length) return super.toSql();
     const b = this.clone();
     b._withCounts = [];
+    b._withAggregates = [];
     if (b._columns.length === 1 && b._columns[0] === '*') b._columns = [`${this._model.table}.*`];
     for (const { name, constrain } of this._withCounts) {
       // 'comments as approved_count' names the column itself
@@ -215,6 +320,16 @@ class ModelBuilder extends Builder {
       const [, rel, alias] = m;
       const { sql, params } = relatedSubquery(this._model, rel, constrain);
       b._columns.push(new Raw(`(${sql}) AS ${this.db.q(alias || snake(rel) + '_count')}`, params));
+    }
+    for (const { fn, name, column, alias, constrain } of this._withAggregates) {
+      if (fn === 'EXISTS') {
+        const { sql, params } = relatedSubquery(this._model, name, constrain, '1');
+        b._columns.push(new Raw(`EXISTS (${sql}) AS ${this.db.q(alias)}`, params));
+      } else {
+        const colSql = column === '*' ? '*' : this.q(column);
+        const { sql, params } = relatedSubquery(this._model, name, constrain, `${fn}(${colSql})`);
+        b._columns.push(new Raw(`(${sql}) AS ${this.db.q(alias)}`, params));
+      }
     }
     return Builder.prototype.toSql.call(b);
   }
@@ -237,6 +352,13 @@ class ModelBuilder extends Builder {
     const m = await this.first();
     if (!m) throw new ModelNotFoundError(this._model.name);
     return m;
+  }
+  async firstWhere(...args) { return this.clone().where(...args).first(); }
+  async sole() {
+    const rows = await this.clone().limit(2).get();
+    if (!rows.length) throw new ModelNotFoundError(this._model.name);
+    if (rows.length > 1) throw new MultipleRecordsFoundError(this._model.name, rows.length);
+    return rows[0];
   }
   // paginate() and chunk() come from Builder: their rows come through get() above, so they are models too
 
@@ -280,20 +402,74 @@ class Model {
   static timestamps = true;    // fills created_at / updated_at when the table has them
   static softDeletes = false;  // delete() fills deleted_at instead of removing the row
   static deletedAtColumn = 'deleted_at';
+  static tenantScoped = false; // true: automatically isolates all queries & stamps tenant_id on create
+  static tenantColumn = 'tenant_id';
   static perPage = 15;
+  static defaultWith = [];     // default relations eager-loaded on every query (opt out with .without(...))
+  static globalScopes = null;  // { active: (q) => q.where('active', true) }
+  static versionColumn = null; // optimistic locking column (e.g. 'version')
+  static optimisticLock = false; // true → uses 'version' column for optimistic locking
+  static keyType = 'int';      // 'int' | 'uuid' | 'ulid'
+  static usesUuids = false;    // true → auto-generates UUIDv4 primary keys on create
+  static usesUlids = false;    // true → auto-generates monotonic sortable ULIDs on create
+  static auditable = false;    // true → emits field-level old/new audit entries on create/update/delete/restore
+  static auditExclude = [];
+  static auditTable = 'audit_logs';
 
   // ---- starting a query
-  static query() { return new ModelBuilder(this); }
+  static query(connName = null) { return new ModelBuilder(this, connName); }
+  static on(connName) { return new ModelBuilder(this, connName); }
+  static withoutTenant() { return this.query().withoutTenant(); }
+  static forTenant(id) { return this.query().forTenant(id); }
+  static without(...r) { return this.query().without(...r); }
+  static withoutGlobalScope(...n) { return this.query().withoutGlobalScope(...n); }
+  static withoutGlobalScopes() { return this.query().withoutGlobalScopes(); }
+  static addGlobalScope(name, fn) {
+    if (!Object.prototype.hasOwnProperty.call(this, 'globalScopes') || !this.globalScopes) this.globalScopes = {};
+    this.globalScopes[name] = fn;
+  }
+  static morphMap(map, merge = true) { return registerMorphMap(map, merge); }
+  static clearMorphMap() { return clearMorphMap(); }
+  static preventLazyLoading(disabled = true) { return preventLazyLoading(disabled); }
+  static handleLazyLoadingViolationUsing(fn) { return handleLazyLoadingViolationUsing(fn); }
+  static onAudit(fn) { return onAudit(fn); }
+  static clearAuditListeners() { return clearAuditListeners(); }
   static all() { return this.query().get(); }
   static find(id) { return this.query().find(id); }
   static findMany(ids) { return this.query().findMany(ids); }
   static findOrFail(id) { return this.query().findOrFail(id); }
   static first() { return this.query().first(); }
   static firstOrFail() { return this.query().firstOrFail(); }
+  static firstWhere(...a) { return this.query().firstWhere(...a); }
+  static sole() { return this.query().sole(); }
+  static async prune(chunkSize = 200) {
+    if (typeof this.prunable !== 'function') {
+      throw new Error(`${this.name} must define static prunable(query) to use ${this.name}.prune().`);
+    }
+    let total = 0;
+    while (true) {
+      const q = this.softDeletes ? this.query().withTrashed() : this.query();
+      this.prunable(q);
+      const batch = await q.limit(chunkSize).get();
+      if (!batch.length) break;
+      for (const item of batch) {
+        if (this.softDeletes) await item.forceDelete();
+        else await item.delete();
+        total++;
+      }
+      if (batch.length < chunkSize) break;
+    }
+    return total;
+  }
   static count() { return this.query().count(); }
   static exists() { return this.query().exists(); }
   static paginate(perPage = this.perPage, page) { return this.query().paginate(perPage, page); }
   static simplePaginate(perPage = this.perPage, page) { return this.query().simplePaginate(perPage, page); }
+  static cursorPaginate(perPage = this.perPage, cursor, opts) { return this.query().cursorPaginate(perPage, cursor, opts); }
+  static lazy(size) { return this.query().lazy(size); }
+  static lazyById(size, col) { return this.query().lazyById(size, col || this.primaryKey); }
+  static upsert(rows, uniqueBy, updateCols) { return this.query().upsert(rows, uniqueBy, updateCols); }
+  static insertOrIgnore(rows) { return this.query().insertOrIgnore(rows); }
   static chunk(size, fn) { return this.query().chunk(size, fn); }
   static pluck(column, key) { return this.query().pluck(column, key); }
   static max(c) { return this.query().max(c); }
@@ -302,8 +478,24 @@ class Model {
   static avg(c) { return this.query().avg(c); }
   static with(...r) { return this.query().with(...r); }
   static withCount(...r) { return this.query().withCount(...r); }
+  static withSum(...a) { return this.query().withSum(...a); }
+  static withAvg(...a) { return this.query().withAvg(...a); }
+  static withMin(...a) { return this.query().withMin(...a); }
+  static withMax(...a) { return this.query().withMax(...a); }
+  static withExists(...a) { return this.query().withExists(...a); }
+  static withExpression(...a) { return this.query().withExpression(...a); }
+  static remember(...a) { return this.query().remember(...a); }
+  static search(...a) { return this.query().search(...a); }
+  static whereAny(...a) { return this.query().whereAny(...a); }
+  static whereAll(...a) { return this.query().whereAll(...a); }
+  static whereJson(...a) { return this.query().whereJson(...a); }
+  static whereJsonContains(...a) { return this.query().whereJsonContains(...a); }
+  static whereJsonLength(...a) { return this.query().whereJsonLength(...a); }
   static has(...a) { return this.query().has(...a); }
   static whereHas(...a) { return this.query().whereHas(...a); }
+  static withWhereHas(...a) { return this.query().withWhereHas(...a); }
+  static whereRelation(...a) { return this.query().whereRelation(...a); }
+  static orWhereRelation(...a) { return this.query().orWhereRelation(...a); }
   static doesntHave(...a) { return this.query().doesntHave(...a); }
   static whereDoesntHave(...a) { return this.query().whereDoesntHave(...a); }
   static withTrashed() { return this.query().withTrashed(); }
@@ -394,6 +586,7 @@ class Model {
     Object.defineProperty(this, '__exists', { value: false, writable: true, enumerable: false });
     Object.defineProperty(this, '__relations', { value: {}, writable: true, enumerable: false });
     Object.defineProperty(this, '__original', { value: {}, writable: true, enumerable: false });
+    Object.defineProperty(this, '__changes', { value: {}, writable: true, enumerable: false });
     Object.defineProperty(this, '__extraHidden', { value: null, writable: true, enumerable: false });
     Object.defineProperty(this, 'wasRecentlyCreated', { value: false, writable: true, enumerable: false });
     if (attributes) this.fill(attributes);
@@ -461,6 +654,8 @@ class Model {
   }
   isDirty(...keys) { const d = this.getDirty(); return keys.length ? keys.flat().some((k) => k in d) : Object.keys(d).length > 0; }
   isClean(...keys) { return !this.isDirty(...keys); }
+  getChanges() { return { ...this.__changes }; }
+  wasChanged(...keys) { return keys.length ? keys.flat().some((k) => k in this.__changes) : Object.keys(this.__changes).length > 0; }
 
   async save() {
     const C = this.constructor;
@@ -472,16 +667,49 @@ class Model {
     }
     const cols = await columnsOf(C.table);
     const has = (c) => cols.some((x) => x.name === c);
-    const source = creating ? this.attributes() : this.getDirty();
+    const dirtyBefore = creating ? this.attributes() : this.getDirty();
+    const prevSnapshot = creating ? null : Object.fromEntries(Object.keys(dirtyBefore).map((k) => [k, this.__original[k]]));
     const values = {};
-    for (const [k, v] of Object.entries(source)) if (!cols.length || has(k)) values[k] = castIn(C, k, v);
+    for (const [k, v] of Object.entries(dirtyBefore)) if (!cols.length || has(k)) values[k] = castIn(C, k, v);
     const q = new Builder(C.table);
+    const tCol = C.tenantColumn || 'tenant_id';
+    const versionCol = C.versionColumn || (C.optimisticLock ? 'version' : null);
+
     if (!creating) {
       delete values[C.primaryKey];
-      if (!Object.keys(values).length) { await fire(C, 'saved', this); return this; } // nothing changed
+      if (!Object.keys(values).length) { this.__changes = {}; await fire(C, 'saved', this); return this; } // nothing changed
       if (C.timestamps && has('updated_at')) values.updated_at = now();
-      await q.where(C.primaryKey, this[C.primaryKey]).update(values);
+      q.where(C.primaryKey, this[C.primaryKey]);
+      if (C.tenantScoped && !Tenant.isBypassed() && Tenant.id() != null) q.where(tCol, Tenant.id());
+      if (versionCol && has(versionCol)) {
+        const expectedVersion = this.__original[versionCol] ?? this[versionCol] ?? 1;
+        q.where(versionCol, expectedVersion);
+        values[versionCol] = Number(expectedVersion) + 1;
+        const affected = await q.update(values);
+        if (!affected) throw new OptimisticLockError(C.name, this[C.primaryKey], expectedVersion);
+      } else {
+        await q.update(values);
+      }
     } else {
+      if (this[C.primaryKey] == null) {
+        if (C.usesUuids || C.keyType === 'uuid') {
+          const id = generateUuid();
+          this[C.primaryKey] = id;
+          values[C.primaryKey] = id;
+        } else if (C.usesUlids || C.keyType === 'ulid') {
+          const id = generateUlid();
+          this[C.primaryKey] = id;
+          values[C.primaryKey] = id;
+        }
+      }
+      if (versionCol && has(versionCol) && values[versionCol] == null) values[versionCol] = 1;
+      if (C.tenantScoped && !Tenant.isBypassed()) {
+        const tid = Tenant.id();
+        if (tid != null && values[tCol] == null) values[tCol] = tid;
+        else if (tid == null && values[tCol] == null && Tenant.isStrict()) {
+          throw new TenantContextError(`Tenant context is required when creating ${C.name}. Use Tenant.run(id, fn) or ${C.name}.withoutTenant().`);
+        }
+      }
       if (C.timestamps && has('updated_at') && values.updated_at == null) values.updated_at = now();
       if (C.timestamps && has('created_at') && values.created_at == null) values.created_at = now();
       const id = await q.insert(values);
@@ -490,6 +718,8 @@ class Model {
       this.wasRecentlyCreated = true;
     }
     await this.refresh(); // defaults the database filled in, in their real types
+    this.__changes = creating ? {} : { ...dirtyBefore };
+    await recordAudit(C, creating ? 'created' : 'updated', this, prevSnapshot, creating ? this.attributes() : dirtyBefore, { Builder, tableExists, now });
     await fire(C, creating ? 'created' : 'updated', this);
     await fire(C, 'saved', this);
     return this;
@@ -502,6 +732,7 @@ class Model {
     const C = this.constructor;
     if (!this.__exists) return false;
     if ((await fire(C, 'deleting', this)) === false) return false;
+    const before = this.attributes();
     if (C.softDeletes) {
       await new Builder(C.table).where(C.primaryKey, this[C.primaryKey]).update({ [C.deletedAtColumn]: now() });
       await this.refresh();
@@ -509,14 +740,17 @@ class Model {
       await new Builder(C.table).where(C.primaryKey, this[C.primaryKey]).delete();
       this.__exists = false;
     }
+    await recordAudit(C, 'deleted', this, before, null, { Builder, tableExists, now });
     await fire(C, 'deleted', this);
     return true;
   }
   async forceDelete() {
     const C = this.constructor;
     if ((await fire(C, 'deleting', this)) === false) return false;
+    const before = this.attributes();
     await new Builder(C.table).where(C.primaryKey, this[C.primaryKey]).delete();
     this.__exists = false;
+    await recordAudit(C, 'forceDeleted', this, before, null, { Builder, tableExists, now });
     await fire(C, 'forceDeleted', this);
     await fire(C, 'deleted', this);
     return true;
@@ -527,6 +761,7 @@ class Model {
     if ((await fire(C, 'restoring', this)) === false) return false;
     await new Builder(C.table).where(C.primaryKey, this[C.primaryKey]).update({ [C.deletedAtColumn]: null });
     await this.refresh();
+    await recordAudit(C, 'restored', this, null, this.attributes(), { Builder, tableExists, now });
     await fire(C, 'restored', this);
     return true;
   }
@@ -546,6 +781,12 @@ class Model {
   is(other) { return !!other && other.constructor === this.constructor && other[this.constructor.primaryKey] === this[this.constructor.primaryKey]; }
   isNot(other) { return !this.is(other); }
   async load(...relations) { const b = this.constructor.query().with(...relations); await this.constructor.eagerLoad([this], b._with); return this; }
+  async loadMissing(...relations) {
+    const b = this.constructor.query().without(...Object.keys(this.__relations)).with(...relations);
+    const missing = b._with.filter((w) => !(w.name in this.__relations));
+    if (missing.length) await this.constructor.eagerLoad([this], missing);
+    return this;
+  }
   async loadCount(...relations) {
     const C = this.constructor;
     const row = await C.query().withCount(...relations).where(`${C.table}.${C.primaryKey}`, this[C.primaryKey]).withTrashed().first();
@@ -633,12 +874,74 @@ class Model {
       .select(`${Related.table}.*`);
     return relation(b, { type: 'hasManyThrough', Related, Through, firstKey, secondKey, localKey, secondLocalKey, parent: this });
   }
+  hasOneThrough(Related, Through, firstKey, secondKey, localKey, secondLocalKey) {
+    const r = this.hasManyThrough(Related, Through, firstKey, secondKey, localKey, secondLocalKey);
+    r.__rel.type = 'hasOneThrough';
+    return r;
+  }
+  // polymorphic relations: post.comments() → this.morphMany(Comment, 'commentable')
+  morphMany(Related, name, typeCol, idCol, localKey) {
+    Related = cls(Related);
+    const C = this.constructor;
+    const morphType = typeCol || `${name}_type`;
+    const morphId = idCol || `${name}_id`;
+    const morphClass = resolveMorphAlias(C);
+    localKey = localKey || C.primaryKey;
+    const b = Related.query()
+      .where(`${Related.table}.${morphType}`, morphClass)
+      .where(`${Related.table}.${morphId}`, this[localKey] ?? null);
+    return relation(b, { type: 'morphMany', Related, name, morphType, morphId, morphClass, localKey, parent: this });
+  }
+  morphOne(Related, name, typeCol, idCol, localKey) {
+    const r = this.morphMany(Related, name, typeCol, idCol, localKey);
+    r.__rel.type = 'morphOne';
+    return r;
+  }
+  // inverse polymorphic relation: comment.commentable() → this.morphTo('commentable')
+  morphTo(name, typeCol, idCol) {
+    const morphType = typeCol || `${name}_type`;
+    const morphId = idCol || `${name}_id`;
+    const targetType = this[morphType];
+    const targetId = this[morphId];
+    const Target = resolveMorphClass(targetType);
+    const b = Target
+      ? Target.query().where(`${Target.table}.${Target.primaryKey}`, targetId ?? null)
+      : new Builder(this.constructor.table).whereRaw('1 = 0');
+    return relation(b, { type: 'morphTo', Related: Target, name, morphType, morphId, parent: this });
+  }
 
   // with('user', 'comments.author'): one query per relation for all the models
   static async eagerLoad(models, list) {
     for (const w of list) {
       if (typeof models[0][w.name] !== 'function' && !(w.name in models[0].__relations)) throw new Error(`${this.name} has no relation "${w.name}". Add a method: ${w.name}() { return this.hasMany(…) }`);
       const r = relationInfo(this, w.name);
+      if (r.type === 'morphTo') {
+        const groups = new Map();
+        for (const m of models) {
+          const typeVal = m[r.morphType];
+          const idVal = m[r.morphId];
+          if (typeVal == null || idVal == null) { setRelation(m, w.name, null); continue; }
+          if (!groups.has(typeVal)) groups.set(typeVal, []);
+          groups.get(typeVal).push(m);
+        }
+        const loadedTargets = [];
+        for (const [typeVal, groupModels] of groups.entries()) {
+          const Target = resolveMorphClass(typeVal);
+          if (!Target) {
+            groupModels.forEach((m) => setRelation(m, w.name, null));
+            continue;
+          }
+          const ids = [...new Set(groupModels.map((m) => m[r.morphId]).filter((v) => v != null))];
+          const q = Target.query();
+          if (w.constrain) w.constrain(q);
+          const found = ids.length ? await q.whereIn(`${Target.table}.${Target.primaryKey}`, ids).get() : new Collection();
+          groupModels.forEach((m) => setRelation(m, w.name, found.find((f) => keyEq(f[Target.primaryKey], m[r.morphId])) || null));
+          if (w.nested.length && found.length) await Target.eagerLoad(found, w.nested);
+          loadedTargets.push(...found);
+        }
+        void loadedTargets;
+        continue;
+      }
       const R = r.Related;
       let found;
       const q = R.query();
@@ -654,13 +957,25 @@ class Model {
         q.addSelect(`${r.pivot}.${r.foreignPivotKey} as pivot_${r.foreignPivotKey}`, `${r.pivot}.${r.relatedPivotKey} as pivot_${r.relatedPivotKey}`, ...pivotSelects(r));
         found = ids.length ? await q.get() : new Collection();
         models.forEach((m) => setRelation(m, w.name, found.filter((f) => f.pivot && keyEq(f.pivot[r.foreignPivotKey], m[r.parentKey]))));
-      } else if (r.type === 'hasManyThrough') {
+      } else if (r.type === 'hasManyThrough' || r.type === 'hasOneThrough') {
         const ids = [...new Set(models.map((m) => m[r.localKey]).filter((v) => v != null))];
         q.join(r.Through.table, `${r.Through.table}.${r.secondLocalKey}`, `${R.table}.${r.secondKey}`).whereIn(`${r.Through.table}.${r.firstKey}`, ids);
         if (q._columns.length === 1 && q._columns[0] === '*') q._columns = [`${R.table}.*`];
         q.addSelect(`${r.Through.table}.${r.firstKey} as __kreft_parent`);
         found = ids.length ? await q.get() : new Collection();
-        models.forEach((m) => setRelation(m, w.name, found.filter((f) => keyEq(f.__kreft_parent, m[r.localKey]))));
+        models.forEach((m) => {
+          const mine = found.filter((f) => keyEq(f.__kreft_parent, m[r.localKey]));
+          setRelation(m, w.name, r.type === 'hasOneThrough' ? mine[0] || null : mine);
+        });
+      } else if (r.type === 'morphMany' || r.type === 'morphOne') {
+        const ids = [...new Set(models.map((m) => m[r.localKey]).filter((v) => v != null))];
+        found = ids.length
+          ? await q.where(`${R.table}.${r.morphType}`, r.morphClass).whereIn(`${R.table}.${r.morphId}`, ids).get()
+          : new Collection();
+        models.forEach((m) => {
+          const mine = found.filter((f) => keyEq(f[r.morphId], m[r.localKey]));
+          setRelation(m, w.name, r.type === 'morphOne' ? mine[0] || null : mine);
+        });
       } else {
         const ids = [...new Set(models.map((m) => m[r.localKey]).filter((v) => v != null))];
         found = ids.length ? await q.whereIn(`${R.table}.${r.foreignKey}`, ids).get() : new Collection();
@@ -679,11 +994,23 @@ const pivotSelects = (r) => [...r.pivotColumns, ...(r.pivotTimestamps ? ['create
 // a relation is a query with a little more: post.comments().create({...}) fills in post_id
 function relation(builder, rel) {
   builder.__rel = rel;
+  const relLabel = rel.name || (rel.Related && rel.Related.name) || rel.type;
+  const origGet = builder.get.bind(builder);
+  const origFirst = builder.first.bind(builder);
+  builder.get = async (...a) => { checkLazyLoad(rel.parent, relLabel); return origGet(...a); };
+  builder.first = async (...a) => { checkLazyLoad(rel.parent, relLabel); return origFirst(...a); };
   if (rel.type === 'hasMany' || rel.type === 'hasOne') {
     builder.create = (attributes = {}) => rel.Related.create({ ...attributes, [rel.foreignKey]: rel.parent[rel.localKey] });
     builder.createMany = async (list) => { const out = new Collection(); for (const a of list) out.push(await builder.create(a)); return out; };
     builder.make = (attributes = {}) => new rel.Related({ ...attributes, [rel.foreignKey]: rel.parent[rel.localKey] });
     builder.save = async (model) => { model[rel.foreignKey] = rel.parent[rel.localKey]; return model.save(); };
+  }
+  if (rel.type === 'morphMany' || rel.type === 'morphOne') {
+    const stamp = () => ({ [rel.morphType]: rel.morphClass, [rel.morphId]: rel.parent[rel.localKey] });
+    builder.create = (attributes = {}) => rel.Related.create({ ...attributes, ...stamp() });
+    builder.createMany = async (list) => { const out = new Collection(); for (const a of list) out.push(await builder.create(a)); return out; };
+    builder.make = (attributes = {}) => new rel.Related({ ...attributes, ...stamp() });
+    builder.save = async (model) => { Object.assign(model, stamp()); return model.save(); };
   }
   if (rel.type === 'belongsTo') {
     // comment.post().associate(post) then comment.save()
@@ -739,6 +1066,7 @@ function setRelation(model, name, value) {
 function castOut(C, key, v, cols) {
   const cast = (C.casts || {})[key] || ((cols.find((c) => c.name === key) || {}).bool ? 'boolean' : null);
   if (v == null || !cast) return v;
+  if (typeof cast === 'object' && typeof cast.get === 'function') return cast.get(v, C, key);
   const [kind, arg] = String(cast).split(':');
   switch (kind) {
     case 'boolean': case 'bool': return v === true || v === 1 || v === '1' || v === 't' || v === 'true';
@@ -746,6 +1074,19 @@ function castOut(C, key, v, cols) {
     case 'float': case 'double': case 'real': return Number(v);
     case 'decimal': return arg ? Number(v).toFixed(Number(arg)) : Number(v);
     case 'json': case 'array': case 'object': case 'collection': { const val = typeof v === 'string' ? safeJson(v) : v; return kind === 'collection' && Array.isArray(val) ? Collection.from(val) : val; }
+    case 'encrypted': {
+      const { Crypt } = require('./support.js');
+      const plain = typeof v === 'string' ? Crypt.decryptString(v) : v;
+      if (['json', 'array', 'object', 'collection'].includes(arg)) {
+        const parsed = typeof plain === 'string' ? safeJson(plain) : plain;
+        return arg === 'collection' && Array.isArray(parsed) ? Collection.from(parsed) : parsed;
+      }
+      return plain;
+    }
+    case 'lowercase': return String(v).toLowerCase();
+    case 'uppercase': return String(v).toUpperCase();
+    case 'trim': return String(v).trim();
+    case 'slug': { const { slug } = require('./support.js'); return slug(String(v)); }
     case 'date': return v instanceof Date ? v.toISOString().slice(0, 10) : v;
     // stored as UTC: 2026-10-29T08:30:00.000Z (new Date(…) reads it right in any time zone)
     case 'datetime': case 'timestamp': return toIso(v);
@@ -757,8 +1098,19 @@ function castOut(C, key, v, cols) {
   }
 }
 function castIn(C, key, v) {
-  const cast = String((C.casts || {})[key] || '').split(':')[0];
+  const rawCast = (C.casts || {})[key];
   if (v == null) return v;
+  if (rawCast && typeof rawCast === 'object' && typeof rawCast.set === 'function') return rawCast.set(v, C, key);
+  const [cast, arg] = String(rawCast || '').split(':');
+  if (cast === 'encrypted') {
+    const { Crypt } = require('./support.js');
+    const serialized = ['json', 'array', 'object', 'collection'].includes(arg) || typeof v !== 'string' ? JSON.stringify(v) : v;
+    return Crypt.encryptString(serialized);
+  }
+  if (cast === 'lowercase') return String(v).toLowerCase();
+  if (cast === 'uppercase') return String(v).toUpperCase();
+  if (cast === 'trim') return String(v).trim();
+  if (cast === 'slug') { const { slug } = require('./support.js'); return slug(String(v)); }
   if (['safe_html', 'html'].includes(cast)) { const { cleanHtml } = require('./html.js'); return cleanHtml(String(v)); }
   if (['escape_html', 'escape'].includes(cast)) { const { escapeHtml } = require('./html.js'); return escapeHtml(String(v)); }
   if (['strip_html', 'strip_tags'].includes(cast)) { const { stripTags } = require('./html.js'); return stripTags(String(v)); }
@@ -792,4 +1144,7 @@ function factoryFile(name) {
   return null;
 }
 
-module.exports = { Model, ModelBuilder, ModelNotFoundError, forgetTables, snake, studly, singular, setBaseDir, getBaseDir, factoryFile, castIn, castOut };
+module.exports = {
+  Model, ModelBuilder, ModelNotFoundError, OptimisticLockError, MultipleRecordsFoundError, LazyLoadingViolationError,
+  generateUuid, generateUlid, forgetTables, snake, studly, singular, setBaseDir, getBaseDir, factoryFile, castIn, castOut,
+};

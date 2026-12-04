@@ -237,4 +237,12 @@ action remove(user) {
     width: 100%;
   }
 }
+
+/* on a phone the page sits in the mobile shell, which has no side padding of its own */
+@media (max-width: 640px) {
+  .users-page { padding: 14px 16px 32px; }
+  .page-title { font-size: 24px; }
+  .page-head { margin-bottom: 16px; gap: 12px; }
+  .search-input { width: 100%; min-height: 44px; }
+}
 </style>

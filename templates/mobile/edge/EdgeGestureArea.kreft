@@ -22,5 +22,7 @@ action onTap(e) {
 </view>
 
 <style scoped>
+@layer components {
 .area { touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+}
 </style>

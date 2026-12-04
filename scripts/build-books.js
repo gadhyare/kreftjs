@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /*
- * The two Kreft books, made from their Markdown:
- *   book/kreft-book-ar.docx   from book/ar/README.md and the chapters it lists (grouped by its parts)
- *   book/kreft-book-en.docx   from docs/README.md, the manual
+ * The two Kreft books, the two mobile guides and the Laravel A–Z guide, made from their Markdown:
+ *   book/kreft-book-ar.docx        from book/ar/README.md and the chapters it lists (grouped by its parts)
+ *   book/kreft-book-en.docx        from docs/README.md, the manual
+ *   book/kreft-mobile-ar.docx      from book/ar/19-mobile.md, the phone chapter alone
+ *   book/kreft-mobile-en.docx      from docs/MOBILE.md, the phone guide alone
+ *   book/kreftjs-laravel-a-z.docx  from book/laravel-az, the Laravel integration guide
  *
- *   npm run book              both
- *   npm run book -- ar        only the Arabic one (or: en)
+ *   npm run book               every book
+ *   npm run book:laravel       only the Laravel A–Z guide
+ *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, laravel)
+ *   npm run book -- mobile     only the two mobile guides
  *   BOOK_OUT=/some/folder npm run book   write them elsewhere (the tests do)
  *
  * The version on the cover is the one in package.json. A chapter file in book/ar that the index does not list stops
@@ -15,7 +20,7 @@ const fs = require('fs')
 const path = require('path')
 const {
   Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, Table, TableRow, TableCell,
-  WidthType, ShadingType, BorderStyle, LevelFormat, Footer, PageNumber, ExternalHyperlink,
+  WidthType, ShadingType, BorderStyle, LevelFormat, Footer, PageNumber, ExternalHyperlink, ImageRun,
 } = require('docx')
 
 const REPO = path.join(__dirname, '..')
@@ -125,6 +130,28 @@ function tableFrom(rows) {
   })
 }
 
+// ---------- pictures ----------
+// A picture is one line of Markdown, ![caption](path), with the path relative to the file that has it. PNG only:
+// the size comes from the IHDR header, so the picture keeps its proportions at any width.
+function pngSize(file) {
+  const b = fs.readFileSync(file)
+  if (b.length < 24 || b.readUInt32BE(0) !== 0x89504e47 || b.toString('ascii', 12, 16) !== 'IHDR') return null
+  return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) }
+}
+
+function picture(file, caption) {
+  const size = pngSize(file)
+  if (!size) throw new Error('a picture must be a PNG: ' + file)
+  const width = Math.min(320, size.width)
+  const height = Math.round(size.height * (width / size.width))
+  return [
+    new Paragraph({ alignment: AlignmentType.CENTER, keepNext: Boolean(caption), spacing: { before: 200, after: caption ? 60 : 200 },
+      children: [new ImageRun({ type: 'png', data: fs.readFileSync(file), transformation: { width, height } })] }),
+    ...(caption ? [new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: isAr(caption) ? true : undefined, spacing: { after: 200 },
+      children: [new TextRun({ text: caption, font: BODY_FONT, size: 18, italics: true, color: '666666', rightToLeft: isAr(caption) ? true : undefined })] })] : []),
+  ]
+}
+
 // ---------- markdown -> docx children ----------
 const numberingConfigs = []
 let listSeq = 0
@@ -190,6 +217,22 @@ function convert(md, opts = {}) {
       }))
       continue
     }
+    if (/^\s*-\s+\[[ xX]\]\s+/.test(line)) {
+      while (i < lines.length && /^\s*-\s+\[[ xX]\]\s+/.test(lines[i])) {
+        const checked = /^\s*-\s+\[[xX]\]\s+/.test(lines[i])
+        let t = lines[i].replace(/^\s*-\s+\[[ xX]\]\s+/, '')
+        i++
+        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*```/.test(lines[i]) && !/^\s*-\s+/.test(lines[i])) { t += ' ' + lines[i].trim(); i++ }
+        out.push(new Paragraph({
+          bidirectional: RTL, spacing: { after: 60 }, indent: { left: 720, hanging: 360 },
+          children: [
+            new TextRun({ text: checked ? '☑ ' : '☐ ', font: BODY_FONT, size: 24, rightToLeft: RTL ? true : undefined }),
+            ...inline(t),
+          ],
+        }))
+      }
+      continue
+    }
     if (/^\s*[-*]\s+/.test(line)) {
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
         let t = lines[i].replace(/^\s*[-*]\s+/, '')
@@ -215,10 +258,17 @@ function convert(md, opts = {}) {
       }
       continue
     }
+    // a picture on a line of its own: ![caption](path.png), the path relative to this file
+    let pic
+    if ((pic = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/.exec(line))) {
+      const file = path.resolve(opts.base || REPO, pic[2])
+      if (!fs.existsSync(file)) throw new Error('picture not found: ' + pic[2])
+      out.push(...picture(file, pic[1])); i++; continue
+    }
     // paragraph (join following non-block lines)
     let t = line
     i++
-    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|\s*```|\||>|\s*[-*]\s|\s*\d+\.\s|---)/.test(lines[i])) { t += ' ' + lines[i]; i++ }
+    while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,4}\s|\s*```|\||>|\s*[-*]\s|\s*\d+\.\s|---|!\[)/.test(lines[i])) { t += ' ' + lines[i]; i++ }
     out.push(rtlPara(inline(t), { spacing: { after: 140, line: 300 } }))
   }
   return out
@@ -230,7 +280,7 @@ const H = (size) => ({ run: { font: BODY_FONT, size, bold: true, color: '1F3864'
 const coverLine = (text, size, extra = {}) => new Paragraph({ alignment: AlignmentType.CENTER, bidirectional: RTL, spacing: { after: 240 },
   children: [new TextRun({ text, font: BODY_FONT, size, rightToLeft: isAr(text) ? true : undefined, ...extra })] })
 
-function book({ rtl, title, subtitle, note, contentsTitle, contents, body, footer, out }) {
+function book({ rtl, title, subtitle, note, contentsTitle, contents, body, footer, out, base }) {
   RTL = rtl
   const children = [
     new Paragraph({ spacing: { before: 3600 }, children: [] }),
@@ -246,7 +296,7 @@ function book({ rtl, title, subtitle, note, contentsTitle, contents, body, foote
     else children.push(new Paragraph({ bidirectional: RTL, style: 'ListParagraph', numbering: { reference: 'bullets', level: 0 }, spacing: { after: 60 },
       children: [new TextRun({ text: c.title, font: BODY_FONT, size: 24, rightToLeft: isAr(c.title) ? true : undefined })] }))
   }
-  for (const md of body) children.push(...convert(md, { noBreak: false }))
+  for (const md of body) children.push(...convert(md, { noBreak: false, base }))
   const doc = new Document({
     creator: 'Kreft', title,
     numbering: { config: [
@@ -300,7 +350,7 @@ function arabic() {
     rtl: true, title: 'كتاب Kreft بالعربية', subtitle: 'من الأساسيات إلى الأمثلة المتقدمة جدًا — مقسّمًا حسب المنصة',
     note: 'النسخة العربية: الأساسيات، ثم الويب، ثم الهاتف، ثم سطح المكتب، ثم الأدوات. الأمثلة المتقدمة جُرّبت فعليًا.',
     contentsTitle: 'المحتويات', contents, body: [intro, ...body],
-    footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-book-ar.docx'),
+    footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-book-ar.docx'), base: dir,
   })
 }
 
@@ -314,12 +364,88 @@ function english() {
     rtl: false, title: 'The Kreft Book', subtitle: 'From the basics to the very advanced examples',
     note: 'The English edition. Built from the project documentation; the advanced examples were tested.',
     contentsTitle: 'Contents', contents: parts, body: [md],
-    footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreft-book-en.docx'),
+    footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreft-book-en.docx'), base: path.join(REPO, 'docs'),
   })
 }
 
-const which = process.argv[2] || 'both'
+// ---------- the mobile guides: the phone on its own, in both languages ----------
+// a guide's table of contents is its sections (h2): it has one title, on the cover
+function sectionsOf(md) {
+  const sections = []
+  let inCode = false
+  for (const line of md.split('\n')) {
+    if (/^```/.test(line)) { inCode = !inCode; continue }
+    const m = !inCode && /^##\s+(.+)$/.exec(line)
+    if (m) sections.push({ title: m[1].replace(/`/g, '').replace(/\*\*/g, '') })
+  }
+  return sections
+}
+
+function mobileEnglish() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'MOBILE.md'), 'utf8')
+  return book({
+    rtl: false, title: 'Kreft Mobile Guide', subtitle: 'Android and iOS apps from one .kreft codebase',
+    note: 'The phone guide on its own: the 44 Edge components, the native APIs, the icon, the splash screen and the stores.',
+    contentsTitle: 'Contents', contents: sectionsOf(md), body: [md],
+    footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreft-mobile-en.docx'), base: path.join(REPO, 'docs'),
+  })
+}
+
+function mobileArabic() {
+  // the chapter exactly as the book has it, so a cross-reference in it ("الفصل الحادي والعشرون") still finds its mark
+  const md = fs.readFileSync(path.join(REPO, 'book', 'ar', '19-mobile.md'), 'utf8')
+  return book({
+    rtl: true, title: 'تطبيقات الموبايل (iOS وAndroid)', subtitle: 'من إنشاء المشروع إلى النشر على Google Play وApp Store',
+    note: 'هذا هو فصل تطبيقات الموبايل (التاسع عشر) من كتاب Kreft بالعربية، وحده. أرقام الفصول في النص تشير إلى الكتاب.',
+    contentsTitle: 'المحتويات', contents: sectionsOf(md), body: [md],
+    footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-mobile-ar.docx'), base: path.join(REPO, 'book', 'ar'),
+  })
+}
+
+
+// ---------- the Laravel A–Z guide: book/laravel-az, one chapter per letter ----------
+function laravel() {
+  const dir = path.join(REPO, 'book', 'laravel-az')
+  const files = ['README.md', '01-foundations.md', '02-interaction.md', '03-depth.md', '04-ship.md', '05-appendix.md']
+  const body = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'))
+  const md = body.join('\n\n')
+  const contents = []
+  let inCode = false
+  for (const line of md.split('\n')) {
+    if (/^```/.test(line)) { inCode = !inCode; continue }
+    if (inCode) continue
+    const m = /^# (.+)$/.exec(line)
+    if (!m) continue
+    const title = m[1].replace(/`/g, '').trim()
+    if (/^Part /.test(title)) contents.push({ part: title })
+    else contents.push({ title })
+  }
+  return book({
+    rtl: false, title: 'KreftJS + Laravel A–Z',
+    subtitle: '26 letters, 26 chapters, one complete Task Board application',
+    note: 'Full pages, Blade islands, forms, policies, queues, exports and deployment.',
+    contentsTitle: 'Contents', contents, body: [md],
+    footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreftjs-laravel-a-z.docx'), base: dir,
+  })
+}
+
+// Each document gets its own list numbering: a Word numbering reference cannot be shared by two files.
+const builds = { ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish, laravel }
+const choice = process.argv[2] || 'all'
+const names = {
+  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'laravel'],
+  both: ['ar', 'en'],
+  mobile: ['mobile-ar', 'mobile-en'],
+  laravel: ['laravel'],
+}[choice] || [choice]
+if (!builds[names[0]]) {
+  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en or laravel')
+  process.exit(1)
+}
 ;(async () => {
-  if (which !== 'en') { numberingConfigs.length = 0; await arabic() }
-  if (which !== 'ar') { numberingConfigs.length = 0; await english() }
+  for (const name of names) {
+    numberingConfigs.length = 0
+    listSeq = 0
+    await builds[name]()
+  }
 })().catch((e) => { console.error(e.message); process.exit(1) })

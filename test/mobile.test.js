@@ -255,6 +255,29 @@ test('--app runs a mobile command for an app from any folder, and says so when t
   assert.match(notKreft.stdout + notKreft.stderr, /not a Kreft app/, 'a folder that is not an app is still refused');
 });
 
+test('slim default plugins, Android R8 release shrinking, and instant mobile:preview', () => {
+  const m = require('../bin/mobile.js');
+  assert.ok(m.PLUGINS.length <= 7, 'default Capacitor plugins stay slim for small APKs');
+  assert.ok(!m.PLUGINS.includes('geolocation'), 'heavy geolocation plugin is optional');
+  assert.ok(m.OPTIONAL_PLUGINS.location && m.OPTIONAL_PLUGINS.camera, 'optional plugins remain installable on demand');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-r8-'));
+  const appDir = path.join(dir, 'android', 'app');
+  fs.mkdirSync(appDir, { recursive: true });
+  fs.writeFileSync(path.join(appDir, 'build.gradle'), "buildTypes {\n  release {\n    minifyEnabled false\n    proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'\n  }\n}\n");
+  assert.strictEqual(m.patchAndroidReleaseShrink(dir), true);
+  const gradle = fs.readFileSync(path.join(appDir, 'build.gradle'), 'utf8');
+  assert.match(gradle, /minifyEnabled true/);
+  assert.match(gradle, /shrinkResources true/);
+  assert.match(gradle, /proguard-android-optimize\.txt/);
+  const pro = fs.readFileSync(path.join(appDir, 'proguard-rules.pro'), 'utf8');
+  assert.match(pro, /-keep class com\.getcapacitor\.\*\*/);
+  assert.match(pro, /@android\.webkit\.JavascriptInterface/);
+  assert.strictEqual(m.patchAndroidReleaseShrink(dir), false, 'idempotent on second call');
+  const cli = fs.readFileSync(path.join(__dirname, '..', 'bin', 'kreftjs.js'), 'utf8');
+  assert.match(cli, /'mobile:preview':/);
+  assert.match(cli, /'mobile:jump':/);
+});
+
 test('the Android window background is made dark once, and never over the person\'s own', () => {
   const m = require('../bin/mobile.js');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-bg-'));
@@ -283,4 +306,39 @@ test('freePort skips a port another server already answers on', async () => {
   const got = await m.freePort(busy);
   srv.close();
   assert.notStrictEqual(got, busy);
+});
+
+test('fast Android deploy: tunes gradle.properties once, patches & restores live capacitor.config.json, and uses native adb install', () => {
+  const m = require('../bin/mobile.js');
+  const dir = tmp();
+  const gp = path.join(dir, 'android', 'gradle.properties');
+  const capCfg = path.join(dir, 'android', 'app', 'src', 'main', 'assets', 'capacitor.config.json');
+  fs.mkdirSync(path.dirname(capCfg), { recursive: true });
+  fs.writeFileSync(gp, 'android.useAndroidX=true\n');
+  const manifest = path.join(dir, 'android', 'app', 'src', 'main', 'AndroidManifest.xml');
+  const originalManifest = '<manifest><application android:label="Cars"></application></manifest>\n';
+  fs.writeFileSync(manifest, originalManifest);
+  const originalCfg = JSON.stringify({ appId: 'com.example.cars', appName: 'Cars', webDir: 'dist', server: { androidScheme: 'https' } }, null, 2) + '\n';
+  fs.writeFileSync(capCfg, originalCfg);
+
+  assert.strictEqual(m.tuneGradleProperties(dir), true);
+  const tuned = fs.readFileSync(gp, 'utf8');
+  assert.match(tuned, /org\.gradle\.daemon=true/);
+  assert.match(tuned, /org\.gradle\.parallel=true/);
+  assert.match(tuned, /org\.gradle\.caching=true/);
+  assert.strictEqual(m.tuneGradleProperties(dir), false, 'a second run does not duplicate Gradle flags');
+
+  const restore = m.patchAndroidLiveConfig(dir, 'http://localhost:8000');
+  const patched = JSON.parse(fs.readFileSync(capCfg, 'utf8'));
+  assert.strictEqual(patched.server.url, 'http://localhost:8000');
+  assert.strictEqual(patched.server.cleartext, true);
+  assert.strictEqual(patched.server.androidScheme, undefined, 'drops androidScheme https while live-reloading over http');
+  assert.match(fs.readFileSync(manifest, 'utf8'), /android:usesCleartextTraffic="true"/, 'enables cleartext HTTP in AndroidManifest.xml during live reload');
+  restore();
+  assert.strictEqual(fs.readFileSync(capCfg, 'utf8'), originalCfg, 'restore returns capacitor.config.json to its original bytes');
+  assert.strictEqual(fs.readFileSync(manifest, 'utf8'), originalManifest, 'restore returns AndroidManifest.xml to its original bytes');
+
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bin', 'mobile.js'), 'utf8');
+  assert.match(src, /install', '-r', '-d', apk/, 'uses native adb install instead of slow native-run JS ADB');
+  assert.match(src, /gradlew\/i\.test\(String\(cmd\)\)/, 'passes Java 21 androidEnv() when invoking gradlew');
 });

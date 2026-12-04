@@ -1,0 +1,122 @@
+import KpiCard from '../components/KpiCard.kreft'
+
+// part: filters
+state q = ''
+state status = 'all'
+state sort = 'id'
+state page = 1
+// /part
+saved compact = false
+state showForm = false
+state customer = ''
+state total = ''
+state channel = 'web'
+
+load summary = api.get('/api/dashboard')
+load orders = api.get('/api/orders', { params: { q, status, sort, page } })
+
+derive rows = orders.data?.data || []
+derive lastPage = orders.data?.last_page || 1
+derive stats = summary.data || { revenue: 0, orders: 0, pending: 0, conversionRate: 0 }
+
+// part: filters
+watch q after 300ms { page = 1; orders.reload() }
+watch status { page = 1; orders.reload() }
+watch sort { orders.reload() }
+watch page { orders.reload() }
+// /part
+every 30 seconds { summary.reload(); orders.reload() }
+
+action createOrder() {
+  if (!customer.trim()) return
+  await api.post('/api/orders', {
+    order_number: 'ORD-' + Date.now().toString().slice(-4),
+    customer,
+    total: Number(total) || 0,
+    status: 'pending',
+    channel,
+  })
+  customer = ''; total = ''; showForm = false
+  summary.reload(); orders.reload()
+}
+
+action setStatus(row, next) {
+  await api.patch('/api/orders/' + row.id, { status: next })
+  summary.reload(); orders.reload()
+}
+
+action remove(id) {
+  await api.delete('/api/orders/' + id)
+  summary.reload(); orders.reload()
+}
+
+<view>
+  <section class="kpis">
+    <KpiCard label="Revenue" value={'$' + stats.revenue} hint="Paid orders" />
+    <KpiCard label="Total Orders" value={String(stats.orders)} />
+    <KpiCard label="Pending" value={String(stats.pending)} />
+    <KpiCard label="Conversion" value={stats.conversionRate + '%'} />
+  </section>
+
+  <!-- part: filters -->
+  <section class="toolbar">
+    <input k-model="q" placeholder="Search orders..." />
+    <select k-model="status">
+      <option value="all">All statuses</option>
+      <option value="paid">Paid</option>
+      <option value="pending">Pending</option>
+      <option value="refunded">Refunded</option>
+    </select>
+    <select k-model="sort">
+      <option value="id">Newest</option>
+      <option value="total">Highest total</option>
+    </select>
+    <label><input type="checkbox" k-model="compact" /> Compact</label>
+    <button @click="showForm = !showForm">New order</button>
+  </section>
+  <!-- /part -->
+
+  <form k-if="showForm" @submit.prevent={createOrder}>
+    <input k-model="customer" placeholder="Customer" required />
+    <input type="number" step="0.01" k-model="total" placeholder="Total" required />
+    <select k-model="channel">
+      <option value="web">Web</option>
+      <option value="mobile">Mobile</option>
+      <option value="pos">POS</option>
+    </select>
+    <button>Save</button>
+  </form>
+
+  <p k-if="orders.loading">Loading...</p>
+  <table class={compact ? 'compact' : ''}>
+    <thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th><th>Channel</th><th></th></tr></thead>
+    <tbody>
+      {for row in rows key row.id}
+        <tr>
+          <td>{row.order_number}</td>
+          <td>{row.customer}</td>
+          <td>${row.total}</td>
+          <td>
+            <select value={row.status} @change={setStatus(row, $event.target.value)}>
+              <option value="paid">paid</option>
+              <option value="pending">pending</option>
+              <option value="refunded">refunded</option>
+            </select>
+          </td>
+          <td>{row.channel}</td>
+          <td><button @click={remove(row.id)}>Delete</button></td>
+        </tr>
+      {empty}
+        <tr><td colspan="6">No orders</td></tr>
+      {/for}
+    </tbody>
+  </table>
+
+  <!-- part: filters -->
+  <nav>
+    <button disabled={page <= 1} @click="page--">Prev</button>
+    <span>Page {page} / {lastPage}</span>
+    <button disabled={page >= lastPage} @click="page++">Next</button>
+  </nav>
+  <!-- /part -->
+</view>

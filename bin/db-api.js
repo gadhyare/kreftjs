@@ -39,12 +39,14 @@ function createDbApi(db, { tables: allow = null, production = false, prefix = '/
       let rules = allow ? allow[t.name] : true;
       if (rules == null || rules === false) continue;
       if (rules === true) rules = {};
-      const write = rules.write === undefined ? true : rules.write;
+      const write = rules.write === 'dev' ? !isProd : (rules.write === undefined ? true : rules.write);
+      const maxRows = Number.isInteger(rules.maxRows) && rules.maxRows > 0 ? rules.maxRows : null;
       out.set(t.name, {
         ...t,
         // columns that look like credentials are hidden unless "show": ["token"] lists them (a "hidden" list adds to them)
         hidden: new Set([...t.columns.map((c) => c.name).filter((n) => SECRET_COL_RE.test(n) && !(rules.show || []).includes(n)), ...(rules.hidden || [])]),
         rules: rules.rules || null, // { "title": "required|min:3", "email": "required|email" }
+        maxRows,
         can: {
           read: rules.read !== false,
           create: write === true || (Array.isArray(write) && write.includes('create')),
@@ -191,6 +193,10 @@ function createDbApi(db, { tables: allow = null, production = false, prefix = '/
 
       if (method === 'POST' && !id) {
         if (!t.can.create) return send(res, 403, { message: `New ${name} can't be added here.` });
+        if (t.maxRows) {
+          const [{ n }] = await db.query(`SELECT COUNT(*) AS n FROM ${db.q(t.name)}`);
+          if (Number(n) >= t.maxRows) return send(res, 422, { message: `The ${name} table already has ${t.maxRows} rows (the limit).` });
+        }
         const body = await readBody(req);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { message: 'Send a JSON object.' });
         const { data, errors } = pick(t, body, 'create');

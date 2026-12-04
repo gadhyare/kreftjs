@@ -454,3 +454,286 @@ test('keptOnRebuild: settings and data are kept, build output is not', () => {
   for (const rel of ['.env', '.env.production', 'backend/storage', 'node_modules', 'public/.well-known', 'public/storage', 'backend/database/app.db', 'backend/database/app.db-shm', 'app.sqlite3']) assert.ok(keptOnRebuild(rel, false), rel);
   for (const rel of ['.env.example', 'server.js', 'package.json', 'backend/routes/api.js', 'backend/database/migrations', 'public/index.html', 'public/app.db', '.htaccess']) assert.ok(!keptOnRebuild(rel, rel.endsWith('migrations')), rel);
 });
+
+test('deploy/ omits stale package-lock.json when dependencies differ, and copies it when they match', () => {
+  const dir = project();
+  try {
+    w(path.join(dir, 'package-lock.json'), '{"name":"shop","lockfileVersion":3}');
+    assert.equal(build(dir).status, 0);
+    assert.equal(fs.existsSync(path.join(dir, 'deploy', 'package-lock.json')), false, 'omitted when devDependencies exist or kreftjs/mysql2 are added');
+
+    // exact match: no devDependencies, same kreftjs version, SQLite (no added driver)
+    const ver = require('../package.json').version;
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'shop', version: '1.2.3', private: true, dependencies: { kreftjs: ver } }));
+    fs.writeFileSync(path.join(dir, '.env'), 'APP_NAME=Shop\nAPP_KEY=base64:SECRETSECRETSECRET\nDATABASE_URL=sqlite:backend/database/app.db\n');
+    assert.equal(build(dir).status, 0);
+    assert.equal(fs.existsSync(path.join(dir, 'deploy', 'package-lock.json')), true, 'copied when dependencies match deploy/package.json');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('deploy/package.json has a build script and kreft build inside deploy/ exits cleanly', () => {
+  const dir = project();
+  try {
+    assert.equal(build(dir).status, 0);
+    const dep = path.join(dir, 'deploy');
+    const pkg = JSON.parse(fs.readFileSync(path.join(dep, 'package.json'), 'utf8'));
+    assert.ok(pkg.scripts.build, 'deploy/package.json has a build script for hosts that run npm run build');
+    const ok = spawnSync('npm', ['run', 'build'], { cwd: dep, encoding: 'utf8' });
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+
+    const kBuild = spawnSync(process.execPath, [CLI, 'build'], { cwd: dep, encoding: 'utf8' });
+    assert.equal(kBuild.status, 0, kBuild.stdout + kBuild.stderr);
+    assert.match(kBuild.stdout, /Already built for production/);
+
+    fs.rmSync(path.join(dep, 'public', 'index.html'));
+    const bad = spawnSync('npm', ['run', 'build'], { cwd: dep, encoding: 'utf8' });
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /public\/index\.html is missing/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('deploy/ copies 0600/0700 backend files with readable modes and Dockerfile sets --chown=node:node', () => {
+  const dir = project();
+  try {
+    if (process.platform !== 'win32') {
+      fs.chmodSync(path.join(dir, 'backend', 'routes', 'api.js'), 0o600);
+      fs.chmodSync(path.join(dir, 'backend', 'routes'), 0o700);
+    }
+    assert.equal(build(dir).status, 0);
+    const dep = path.join(dir, 'deploy');
+    assert.match(fs.readFileSync(path.join(dep, 'Dockerfile'), 'utf8'), /COPY --chown=node:node \. \./);
+    if (process.platform !== 'win32') {
+      const fileMode = fs.statSync(path.join(dep, 'backend', 'routes', 'api.js')).mode & 0o777;
+      const dirMode = fs.statSync(path.join(dep, 'backend', 'routes')).mode & 0o777;
+      assert.equal(fileMode & 0o044, 0o044, 'copied file is group/world readable');
+      assert.equal(dirMode & 0o055, 0o055, 'copied directory is group/world traversable');
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('deploy/server.js (CJS and ESM) resolves kreftjs via NODE_PATH and filters launcher/stray args', () => {
+  const dir = project();
+  const venv = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-venv-'));
+  try {
+    w(path.join(venv, 'kreftjs', 'package.json'), '{"name":"kreftjs","version":"0.0.0"}');
+    w(path.join(venv, 'kreftjs', 'bin', 'kreftjs.js'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+
+    for (const isEsm of [false, true]) {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (isEsm) pkg.type = 'module'; else delete pkg.type;
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify(pkg));
+      assert.equal(build(dir).status, 0);
+      const dep = path.join(dir, 'deploy');
+      const env = { ...cleanEnv(), NODE_PATH: venv };
+
+      // stray positional argument `production` is ignored while `--port 9000` is kept
+      const direct = spawnSync(process.execPath, [path.join(dep, 'server.js'), 'production', '--port', '9000', '--share'], { cwd: os.tmpdir(), env, encoding: 'utf8' });
+      assert.equal(direct.status, 0, direct.stdout + direct.stderr);
+      assert.deepEqual(JSON.parse(direct.stdout.trim()), ['serve', 'public', '--port', '9000', '--share']);
+
+      // loaded via require() / import() by Passenger or lsnode: launcher argv is never forwarded
+      const runner = isEsm
+        ? `import(${JSON.stringify(require('node:url').pathToFileURL(path.join(dep, 'server.js')).href)})`
+        : `require(${JSON.stringify(path.join(dep, 'server.js'))})`;
+      const viaHost = spawnSync(process.execPath, [...(isEsm ? ['--input-type=module'] : []), '-e', runner, 'host-launcher-arg', '--port', '9999'], { cwd: os.tmpdir(), env, encoding: 'utf8' });
+      assert.equal(viaHost.status, 0, viaHost.stdout + viaHost.stderr);
+      assert.deepEqual(JSON.parse(viaHost.stdout.trim()), ['serve', 'public']);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(venv, { recursive: true, force: true });
+  }
+});
+
+test('bin/env.js: BOM, password $ preservation, .env.production fallback, empty host placeholders, and quoted host panel values', () => {
+  const envMod = require('../bin/env.js');
+  const parsed = envMod.parse('\uFEFFAPP_NAME="My Shop"\nDB_PASS=MyP$ss123\nREF=${APP_NAME}\nEMPTY_REF=${MISSING:-fallback}\n');
+  assert.equal(parsed.APP_NAME.value, 'My Shop');
+  assert.equal(parsed.DB_PASS.value, 'MyP$ss123');
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-env-'));
+  const saved = { ...process.env };
+  try {
+    fs.writeFileSync(path.join(dir, '.env.production'), '\uFEFFAPP_NAME="Prod App"\nDB_PASSWORD=MyP$ss123\nPUBLIC_APP_NAME="${APP_NAME}"\n');
+    // empty placeholder in process.env does not shadow .env.production
+    process.env.DB_PASSWORD = '';
+    delete process.env.APP_NAME;
+    delete process.env.PUBLIC_APP_NAME;
+    assert.equal(envMod.loadEnv(dir, { production: false }), null, 'without production flag, .env.production is not loaded');
+    const loaded = envMod.loadEnv(dir, { production: true });
+    assert.equal(loaded, path.join(dir, '.env.production'));
+    assert.equal(process.env.APP_NAME, 'Prod App');
+    assert.equal(process.env.DB_PASSWORD, 'MyP$ss123');
+    assert.equal(process.env.PUBLIC_APP_NAME, 'Prod App');
+
+    // hosting panels often store pasted quotes verbatim in process.env
+    const panelEnv = { APP_NAME: '"Panel Shop"', APP_KEY: " 'base64:abc' ", PUBLIC_APP_NAME: '"${APP_NAME}"', CUSTOM_VAR: '"keep-me"' };
+    envMod.normalizeEnv(panelEnv);
+    assert.equal(panelEnv.APP_NAME, 'Panel Shop');
+    assert.equal(panelEnv.APP_KEY, 'base64:abc');
+    assert.equal(panelEnv.PUBLIC_APP_NAME, 'Panel Shop');
+    assert.equal(panelEnv.CUSTOM_VAR, '"keep-me"', 'non-Kreft keys are untouched');
+  } finally {
+    for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+    Object.assign(process.env, saved);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('DB_* env vars and quoted APP_KEY/APP_URL/DATABASE_URL work across urlFromEnv, inspect, and deploy driversFor', () => {
+  const { urlFromEnv, parseUrl } = require('../bin/db.js');
+  const url = urlFromEnv({ DB_CONNECTION: 'mysql', DB_HOST: 'db.host', DB_PORT: '3307', DB_DATABASE: 'my_shop', DB_USERNAME: 'admin@host', DB_PASSWORD: 'p@ss#1$2%3/4' });
+  assert.equal(url, 'mysql://admin%40host:p%40ss%231%242%253%2F4@db.host:3307/my_shop');
+  assert.equal(parseUrl(`"${url}"`).kind, 'mysql');
+
+  const pgUrl = urlFromEnv({ DB_CONNECTION: 'pgsql', DB_HOST: 'pg.host', DB_DATABASE: 'shop', DB_USERNAME: 'u', DB_PASSWORD: 'pw', DB_SSL: 'true' });
+  assert.equal(pgUrl, 'postgres://u:pw@pg.host:5432/shop?sslmode=require');
+
+  const dir = backendDir();
+  try {
+    w(path.join(dir, 'node_modules', 'mysql2', 'package.json'), '{"name":"mysql2","version":"3.11.0","main":"index.js"}');
+    w(path.join(dir, 'node_modules', 'mysql2', 'index.js'), '');
+    const res = prod.inspect({
+      project: dir, backendDir: path.join(dir, 'backend'), hasBackend: true, dbRoot: dir,
+      env: { APP_KEY: `"${KEY}"`, APP_URL: "'https://shop.test'", DB_CONNECTION: 'mysql', DB_HOST: 'localhost', DB_DATABASE: 'shop', DB_USERNAME: 'root' },
+    });
+    assert.deepEqual(res.errors, []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+
+  // deploy/package.json picks up mysql2 from DB_CONNECTION in .env too
+  const proj = project();
+  try {
+    fs.writeFileSync(path.join(proj, '.env'), 'APP_NAME=Shop\nAPP_KEY=base64:SECRETSECRETSECRET\nDB_CONNECTION=mysql\nDB_HOST=db\nDB_DATABASE=shop\n');
+    assert.equal(build(proj).status, 0);
+    const pkg = JSON.parse(fs.readFileSync(path.join(proj, 'deploy', 'package.json'), 'utf8'));
+    assert.match(pkg.dependencies.mysql2, /^\^\d+\./);
+  } finally { fs.rmSync(proj, { recursive: true, force: true }); }
+});
+
+test('isTrustedProxy trusts local Unix domain sockets without trusting external IPs or empty objects', () => {
+  const { isTrustedProxy } = require('../bin/backend/http.js');
+  const saved = process.env.TRUSTED_PROXIES;
+  try {
+    delete process.env.TRUSTED_PROXIES;
+    assert.equal(isTrustedProxy({ socket: { server: { address: () => '/tmp/passenger.sock' } } }), true);
+    assert.equal(isTrustedProxy({ socket: { remoteAddress: '10.0.0.5', server: { address: () => ({ port: 8000 }) } } }), false);
+    assert.equal(isTrustedProxy({}), false);
+  } finally {
+    if (saved === undefined) delete process.env.TRUSTED_PROXIES; else process.env.TRUSTED_PROXIES = saved;
+  }
+});
+
+test('layout() stays inside a project root named src, app, or public', () => {
+  const { layout } = require('../bin/layout.js');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-layout-'));
+  try {
+    w(path.join(base, 'index.html'), '<h1>parent</h1>'); // would previously trick layout() into climbing out
+    for (const folder of ['src', 'app', 'public']) {
+      const proj = path.join(base, folder);
+      w(path.join(proj, 'package.json'), '{"name":"site"}');
+      w(path.join(proj, 'frontend', 'index.html'), '<h1>app</h1>');
+      fs.mkdirSync(path.join(proj, 'backend'), { recursive: true });
+      const lay = layout(proj);
+      assert.equal(fs.realpathSync(lay.project), fs.realpathSync(proj), `${folder}/ keeps its own project root`);
+      assert.equal(fs.realpathSync(lay.frontend), fs.realpathSync(path.join(proj, 'frontend')));
+    }
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('guard.problem() treats EACCES/EPERM from realpathSync as non-fatal', () => {
+  const guard = require('../bin/guard.js');
+  const orig = fs.realpathSync;
+  fs.realpathSync = () => { throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); };
+  try {
+    assert.equal(guard.problem('/restricted/host/app'), null);
+  } finally {
+    fs.realpathSync = orig;
+  }
+});
+
+test('ssr.render() gracefully skips drawing when origin() returns null (e.g. Unix domain socket)', async () => {
+  const ssr = require('../bin/ssr.js').create({ root: ROOT, origin: () => null, cached: false });
+  assert.equal(await ssr.render('/', ''), null);
+});
+
+test('kreft build generates SEO & AI discovery files (sitemap.xml, robots.txt, llms.txt, head tags) and AI-ready deploy/ manifest + AGENTS.md', () => {
+  const dir = project();
+  try {
+    w(path.join(dir, 'frontend', 'index.html'), '<!doctype html><html><head><base href="/"><title>Acme Shop</title><meta name="description" content="Fast handmade goods"></head><body><div id="app"></div><script src="kreftjs.js"></script><script>Kreftjs.app("App.kreft").mount("#app")</script></body></html>');
+    w(path.join(dir, 'frontend', 'routes', 'web.kreft'), [
+      "Route.view('/', 'pages/Home.kreft').title('Home')",
+      "Route.view('/about', 'pages/About.kreft').title('About Us')",
+      "Route.middleware('auth').group(() => { Route.view('/dashboard', 'pages/Dashboard.kreft').title('Dashboard') })",
+      "Route.dev(() => { Route.view('/error-monitor', 'pages/ErrorMonitor.kreft') })",
+    ].join('\n') + '\n');
+    w(path.join(dir, 'frontend', 'pages', 'Home.kreft'), '<view><h1>Home</h1></view>\n');
+    w(path.join(dir, 'frontend', 'pages', 'About.kreft'), '<view><h1>About</h1></view>\n');
+    w(path.join(dir, 'frontend', 'pages', 'Dashboard.kreft'), '<view><h1>Dash</h1></view>\n');
+    w(path.join(dir, 'frontend', 'pages', 'ErrorMonitor.kreft'), '<view><h1>Err</h1></view>\n');
+
+    const r = build(dir, '--url', 'https://acme.example');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+
+    const dist = path.join(dir, 'dist');
+    const dep = path.join(dir, 'deploy');
+
+    // SEO & AI discovery files in dist/ and deploy/public/
+    const sitemap = fs.readFileSync(path.join(dist, 'sitemap.xml'), 'utf8');
+    assert.match(sitemap, /https:\/\/acme\.example\//);
+    assert.match(sitemap, /https:\/\/acme\.example\/about/);
+    assert.doesNotMatch(sitemap, /dashboard|error-monitor/, 'private and dev routes stay out of sitemap.xml');
+
+    const robots = fs.readFileSync(path.join(dist, 'robots.txt'), 'utf8');
+    assert.match(robots, /Allow: \//);
+    assert.match(robots, /Disallow: \/api\//);
+    assert.match(robots, /Sitemap: https:\/\/acme\.example\/sitemap\.xml/);
+
+    const llms = fs.readFileSync(path.join(dist, 'llms.txt'), 'utf8');
+    assert.match(llms, /# Acme Shop/);
+    assert.match(llms, /> Fast handmade goods/);
+    assert.match(llms, /\[About Us\]\(https:\/\/acme\.example\/about\)/);
+    assert.doesNotMatch(llms, /dashboard|error-monitor|SECRETSECRETSECRET|hunter2/);
+
+    // Head SEO enrichment without overwriting existing tags
+    const html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+    assert.match(html, /property="og:title" content="Acme Shop"/);
+    assert.match(html, /name="twitter:card" content="summary"/);
+    assert.match(html, /rel="canonical" href="https:\/\/acme\.example\/"/);
+    assert.match(html, /rel="sitemap"[^>]*href="sitemap\.xml"/);
+    assert.match(html, /href="llms\.txt"/);
+    assert.match(html, /application\/ld\+json[\s\S]*"@type":"WebSite"/);
+
+    // .htaccess compression & security headers
+    const htaccess = fs.readFileSync(path.join(dist, '.htaccess'), 'utf8');
+    assert.match(htaccess, /mod_deflate\.c/);
+    assert.match(htaccess, /X-Content-Type-Options "nosniff"/);
+
+    // AI-accessible deploy/ files (zero secrets, refused by deploy/.htaccess)
+    assert.ok(fs.existsSync(path.join(dep, 'AGENTS.md')));
+    assert.ok(fs.existsSync(path.join(dep, 'CLAUDE.md')));
+    const manifest = JSON.parse(fs.readFileSync(path.join(dep, 'deploy-manifest.json'), 'utf8'));
+    assert.equal(manifest.schema, 'kreft-deploy/v1');
+    assert.equal(manifest.runtime.entry, 'server.js');
+    assert.equal(manifest.seo.sitemap, 'public/sitemap.xml');
+    assert.equal(manifest.seo.llms, 'public/llms.txt');
+    assert.ok(manifest.api.some((a) => a.includes('/api/hello')));
+    assert.ok(manifest.models.some((m) => m.includes('Product')));
+    assert.ok(manifest.envKeys.includes('APP_KEY'));
+    const manifestRaw = JSON.stringify(manifest);
+    for (const secret of ['SECRETSECRETSECRET', 'hunter2', 'u:pw@mail']) assert.ok(!manifestRaw.includes(secret));
+
+    const route = apache(fs.readFileSync(path.join(dep, '.htaccess'), 'utf8'));
+    for (const priv of ['/AGENTS.md', '/CLAUDE.md', '/deploy-manifest.json']) assert.equal(route(priv), 403, `${priv} is refused`);
+
+    // rewriteLocalOrigin replaces local placeholder with live server APP_URL
+    const { rewriteLocalOrigin } = require('../bin/build-seo.js');
+    assert.equal(rewriteLocalOrigin('Sitemap: http://localhost:8000/sitemap.xml', 'https://live.example/'), 'Sitemap: https://live.example/sitemap.xml');
+
+    // --no-seo skips generating sitemap.xml, robots.txt, and llms.txt
+    const noSeo = build(dir, '--no-seo');
+    assert.equal(noSeo.status, 0, noSeo.stdout + noSeo.stderr);
+    assert.equal(fs.existsSync(path.join(dist, 'sitemap.xml')), false);
+    assert.equal(fs.existsSync(path.join(dist, 'robots.txt')), false);
+    assert.equal(fs.existsSync(path.join(dist, 'llms.txt')), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

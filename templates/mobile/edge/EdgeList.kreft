@@ -2,7 +2,8 @@
      <edge-list items={[{ title: 'Profile', subtitle: 'Name, photo', icon: 'user', to: '/profile', badge: 2 }, { title: 'Version', right: '1.0' }]} @select="open"></edge-list>
      item: { title, subtitle, icon | text | src, color (a coloured tile behind the icon), right (text), to, id, badge, chevron, checked (a tick), danger, disabled, onTap }
      inset: a rounded card (margin: the px of room around it, default 12)     divider: lines between rows
-     header / footer: a small title above and a note below     dense: lower rows -->
+     header / footer: a small title above and a note below     dense: lower rows 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop items = []
 prop inset = false
 prop margin = 12
@@ -10,16 +11,20 @@ prop divider = true
 prop dense = false
 prop header = ''
 prop footer = ''
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event select
 
 action pick(it) {
   if (it.disabled) return
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
   if (it.onTap) it.onTap(it)
   if (it.to) $router.go(it.to)
   send('select', it)
 }
 derive wrapSt = ({ margin: inset ? margin + 'px' : null })
-derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '') + (dense ? ' dense' : '')
+derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '') + (dense ? ' dense' : '') + glassCls
 
 <view>
   <div class="lw" :style="wrapSt">
@@ -44,11 +49,13 @@ derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '') + (d
 </view>
 
 <style scoped>
-.lw { font-family: var(--edge-font); }
+@layer components {
+.lw { width: 100%; font-family: var(--edge-font); }
 .lh { padding: 8px 16px 8px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--edge-muted); }
 .lf { padding: 8px 16px 0; font-size: 13px; line-height: 1.4; color: var(--edge-muted); }
 .list { list-style: none; margin: 0; padding: 0; background: transparent; }   /* it takes the colour of what it sits on: the page, a sheet, a card */
-.list.inset { border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); overflow: hidden; }
+.list.inset { border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); box-shadow: var(--edge-shadow-1); overflow: hidden; }
+.list.edge-glass:not(.inset) { border: 1px solid var(--edge-glass-border); border-radius: var(--edge-radius-lg); overflow: hidden; }
 .list.divided li + li::before { content: ''; display: block; height: 1px; margin: 0 16px; background: var(--edge-border); }
 .row { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 16px; box-sizing: border-box; border: 0; background: transparent; color: var(--edge-fg); font: inherit; text-align: left; text-align: start; transition: background var(--edge-fast) ease; }
 .dense .row { min-height: 46px; padding: 4px 16px; }
@@ -63,4 +70,5 @@ derive cls = 'list' + (inset ? ' inset' : '') + (divider ? ' divided' : '') + (d
 .right { color: var(--edge-muted); font-size: 15px; }
 .tick { color: var(--edge-accent); }
 .chev { color: var(--edge-muted); opacity: .7; }
+}
 </style>

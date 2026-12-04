@@ -1,0 +1,55 @@
+use edge
+
+state query = ''
+state filter = 'All'
+state notifications = true
+state progress = 68
+state categories = ['All', 'Design', 'Native', 'Data']
+
+on ready {
+  edge.setTop({ title: 'Explore UI', subtitle: '44 Native Edge Components + Tailwind', menu: true, back: false })
+}
+
+action pickCategory(cat) {
+  filter = cat
+}
+
+action showActions() {
+  edge.sheet({
+    title: 'Quick Actions',
+    message: 'Native Action Sheet triggered via edge.sheet()',
+    actions: [
+      { label: 'Show Toast', icon: 'bell', onTap: () => edge.toast('Hello from Native Edge!') },
+      { label: 'Ask Input', icon: 'edit', onTap: () => edge.prompt({ title: 'Your Note', placeholder: 'Type something...' }).then((v) => { if (v) edge.toast('Saved: ' + v) }) },
+    ],
+  })
+}
+
+<view>
+  <div class="p-4 gap-3">
+    <edge-text-input icon="search" placeholder="Filter components..." k-model="query" />
+
+    <div class="flex-row flex-wrap gap-2">
+      <edge-chip k-each="cat in categories" k-key="cat" :selected="filter === cat" @click={pickCategory(cat)}>{cat}</edge-chip>
+    </div>
+
+    <edge-card title="Native Controls" subtitle="Switch, Progress, and Modals">
+      <edge-toggle label="Push Notifications" :value="notifications" @change="(v) => { notifications = v }" />
+      <edge-divider />
+      <div class="gap-2">
+        <div class="flex-row justify-between">
+          <p class="text-sm font-semibold text-slate-700">Build Progress</p>
+          <p class="text-sm font-bold text-[#FB5F02]">{progress}%</p>
+        </div>
+        <edge-progress-bar :value="progress" />
+      </div>
+      <div class="mt-4">
+        <edge-button variant="outline" icon="menu" @click={showActions}>Open Action Sheet</edge-button>
+      </div>
+    </edge-card>
+
+    <edge-accordion title="Why Kreft Native?" defaultOpen>
+      <p class="text-sm text-slate-600">Every .kreft file compiles ahead of time to pure React Native JSX with zero WebView overhead.</p>
+    </edge-accordion>
+  </div>
+</view>

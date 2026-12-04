@@ -11,6 +11,10 @@ state pass = form(
   { current_password: '', password: '', password_confirmation: '' },
   { current_password: 'required', password: 'required|min:8|confirmed|not_common_password' },
 )
+state delForm = form(
+  { password: '' },
+  { password: 'required' },
+)
 state saved = ''
 state passSaved = ''
 state problem = ''
@@ -38,12 +42,17 @@ action savePassword() {
 action remove() {
   problem = ''
   try {
-    await api.delete('/api/profile')
+    const res = await delForm.$submit((values) => api.delete('/api/profile', { body: values }))
+    if (res === false) return
     $store.auth.signOut()
     $router.replace('/')
   } catch (e) {
     if (e.status !== 423) problem = e.message // 423: the app asks for the password first (index.html)
   }
+}
+action cancelRemove() {
+  sure = false
+  delForm.$reset()
 }
 
 <view>
@@ -87,16 +96,28 @@ action remove() {
       <h2>Delete account</h2>
       <p class="muted">Your account and everything in it are deleted for good. This can't be undone.</p>
       <button k-if="!sure" class="danger" @click="sure = true">Delete account</button>
-      <div k-else class="row">
-        <button class="danger" @click={remove}>Yes, delete my account</button>
-        <button class="ghost" @click="sure = false">Cancel</button>
-      </div>
+      <form k-else @submit.prevent={remove} novalidate>
+        <field label="Confirm your password" error={delForm.$error('password')} hint="Enter your current password to permanently delete your account.">
+          <input type="password" k-model="delForm.password" autocomplete="current-password" placeholder="Current password">
+        </field>
+        <div class="row">
+          <button class="danger" disabled={delForm.$busy || !delForm.password}>Yes, delete my account</button>
+          <button type="button" class="ghost" @click={cancelRemove}>Cancel</button>
+        </div>
+      </form>
     </div>
   </section>
 </view>
 
 <style scoped>
 .page { padding: 40px 0; max-width: 640px; }
+/* on a phone the page sits in the mobile shell, which has no side padding of its own */
+@media (max-width: 640px) {
+  .page { padding: 14px 16px 32px; }
+  .page h1 { margin: 0 0 6px; font-size: 24px; }
+  .page h2 { font-size: 17px; }
+  .card { padding: 16px; }
+}
 form { max-width: 420px; margin-top: 16px; }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .ok { color: var(--success); font-size: 13px; }

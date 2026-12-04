@@ -3,8 +3,9 @@
  * kreft check: finds the mistakes a build or the browser would hit, without building or starting anything.
  *
  *   kreft check            every problem with its file, line and a fix, for people
- *   kreft check --json     the same as JSON, for AI agents and editors: { ok, checked, problems: [{ file, line,
- *                          kind, message, code, fix }] }; exit code 1 when there is a problem
+ *   kreft check --fix      auto-fix common Vue/React→Kreft typos (v-model, v-if, onClick, className, this.<state>)
+ *   kreft check --json     the same as JSON, for AI agents and editors: { ok, checked, fixed?, problems: [...] };
+ *                          exit code 1 when there is a problem
  *   kreft check [folder]   another project (or app folder) than the current one
  *
  * Checked: every .kreft file the way kreft build compiles it (script, template blocks), every expression in the templates
@@ -81,6 +82,130 @@ function fixFor(message, kind, code) {
   return null;
 }
 
+/* ---- Auto-fix & detect common LLM Vue/React typos in .kreft files (saves full agent retry turns) ---- */
+
+const VIEW_TYPOS = [
+  { re: /\bv-model(\s*=)/g, to: 'k-model$1', label: 'v-model → k-model' },
+  { re: /\bv-if(\s*=)/g, to: 'k-if$1', label: 'v-if → k-if' },
+  { re: /\bv-else-if(\s*=)/g, to: 'k-elif$1', label: 'v-else-if → k-elif' },
+  { re: /\bv-else(?=\s|\/?>)/g, to: 'k-else', label: 'v-else → k-else' },
+  { re: /\bv-show(\s*=)/g, to: 'k-show$1', label: 'v-show → k-show' },
+  { re: /\bv-html(\s*=)/g, to: 'k-html$1', label: 'v-html → k-html' },
+  { re: /\bv-text(\s*=)/g, to: 'k-text$1', label: 'v-text → k-text' },
+  { re: /\bv-for(\s*=)/g, to: 'k-each$1', label: 'v-for → k-each' },
+  { re: /\bonClick(\s*=\s*\{)/g, to: '@click$1', label: 'onClick → @click' },
+  { re: /\bonChange(\s*=\s*\{)/g, to: '@change$1', label: 'onChange → @change' },
+  { re: /\bonInput(\s*=\s*\{)/g, to: '@input$1', label: 'onInput → @input' },
+  { re: /\bonSubmit(\s*=\s*\{)/g, to: '@submit$1', label: 'onSubmit → @submit' },
+  { re: /\bclassName(\s*=)/g, to: 'class$1', label: 'className → class' },
+];
+
+// Find declared reactive names in a .kreft script block (before <view>)
+function declaredKreftNames(script) {
+  const names = new Set();
+  const re = /^\s*(?:state|derive|prop|saved|session|query|load|shared|receive)\s+([A-Za-z_$][\w$]*)/gm;
+  let m;
+  while ((m = re.exec(script))) names.add(m[1]);
+  return names;
+}
+
+// Mask k-skip blocks inside <view> so literal examples are never touched
+function maskSkipBlocks(html) {
+  const saved = [];
+  const masked = html.replace(/<([a-zA-Z][\w:-]*)\b[^>]*\bk-skip\b[^>]*>[\s\S]*?<\/\1>/gi, (m) => {
+    const idx = saved.push(m) - 1;
+    return `__KREFT_SKIP_${idx}__`;
+  });
+  return { masked, restore: (s) => s.replace(/__KREFT_SKIP_(\d+)__/g, (_, i) => saved[Number(i)]) };
+}
+
+function fixKreftSource(src) {
+  const viewIdx = src.search(/<view\b/i);
+  const viewEnd = src.search(/<\/view\s*>/i);
+  const fixes = [];
+
+  // 1. Script part (before <view>): replace `this.<declared>` with `<declared>`
+  let script = viewIdx >= 0 ? src.slice(0, viewIdx) : src;
+  const rest = viewIdx >= 0 ? src.slice(viewIdx) : '';
+  const names = declaredKreftNames(script);
+  if (names.size) {
+    const thisRe = new RegExp(`\\bthis\\.(${[...names].join('|')})\\b`, 'g');
+    let count = 0;
+    script = script.replace(thisRe, (_, name) => { count++; return name; });
+    if (count) fixes.push(`this.<state> → <state> (${count})`);
+  }
+
+  // 2. View part (<view>...</view>): fix Vue/React attribute typos inside opening HTML tags
+  let outRest = rest;
+  if (viewIdx >= 0 && viewEnd > viewIdx) {
+    const relEnd = viewEnd - viewIdx;
+    const viewPart = rest.slice(0, relEnd);
+    const tail = rest.slice(relEnd);
+    const { masked, restore } = maskSkipBlocks(viewPart);
+    const fixedView = masked.replace(/<[a-zA-Z][^>]*>/g, (tag) => {
+      let next = tag;
+      for (const rule of VIEW_TYPOS) {
+        rule.re.lastIndex = 0;
+        if (rule.re.test(next)) {
+          rule.re.lastIndex = 0;
+          next = next.replace(rule.re, rule.to);
+          if (!fixes.includes(rule.label)) fixes.push(rule.label);
+        }
+      }
+      return next;
+    });
+    outRest = restore(fixedView) + tail;
+  }
+
+  const next = script + outRest;
+  return { changed: next !== src, source: next, fixes };
+}
+
+function idiomProblems(src, shown) {
+  const problems = [];
+  const viewIdx = src.search(/<view\b/i);
+  const viewEnd = src.search(/<\/view\s*>/i);
+  const lineAt = (idx) => src.slice(0, idx).split('\n').length;
+
+  // Script: this.<declared>
+  const script = viewIdx >= 0 ? src.slice(0, viewIdx) : src;
+  const names = declaredKreftNames(script);
+  if (names.size) {
+    const thisRe = new RegExp(`\\bthis\\.(${[...names].join('|')})\\b`, 'g');
+    let m;
+    while ((m = thisRe.exec(script))) {
+      problems.push({
+        file: shown, line: lineAt(m.index), kind: 'kreft-idiom', code: m[0],
+        message: `Use \`${m[1]}\` directly instead of \`${m[0]}\` in .kreft files`,
+        fix: `Replace \`${m[0]}\` with \`${m[1]}\` (or run \`kreft check --fix\`).`,
+      });
+    }
+  }
+
+  // View: Vue/React attribute typos (skipping k-skip blocks)
+  if (viewIdx >= 0 && viewEnd > viewIdx) {
+    const viewPart = src.slice(viewIdx, viewEnd);
+    const { masked } = maskSkipBlocks(viewPart);
+    const tagRe = /<[a-zA-Z][^>]*>/g;
+    let tm;
+    while ((tm = tagRe.exec(masked))) {
+      const tag = tm[0];
+      for (const rule of VIEW_TYPOS) {
+        rule.re.lastIndex = 0;
+        if (rule.re.test(tag)) {
+          const offset = viewPart.indexOf(tag);
+          problems.push({
+            file: shown, line: lineAt(viewIdx + (offset >= 0 ? offset : 0)), kind: 'kreft-idiom',
+            message: `Found ${rule.label.split(' → ')[0]} in <view> — Kreft uses ${rule.label.split(' → ')[1]}`,
+            fix: `Replace ${rule.label} (or run \`kreft check --fix\`).`,
+          });
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 function checkKreftFile(file, rel, base, rootRel) {
   const { inspectKreft } = require('./build.js');
   const src = fs.readFileSync(file, 'utf8');
@@ -111,6 +236,7 @@ function checkKreftFile(file, rel, base, rootRel) {
     // the parser's own words name the wrapper the build puts around the expression (a ")" nobody wrote): keep them aside
     problems.push({ file: shown, line: lineOf(src, code), kind: 'template-expression', code, message: `\`${code.trim()}\` is not a complete JavaScript expression`, detail: message, fix: fixFor(message, 'template-expression', code) });
   }
+  problems.push(...idiomProblems(src, shown));
   return problems;
 }
 
@@ -120,6 +246,16 @@ function checkBackendFile(file, shown) {
   if (!esm) {
     try { new vm.Script(`(function (exports, require, module, __filename, __dirname) {\n${src.replace(/^#!.*/, '')}\n})`, { filename: shown, lineOffset: -1 }); return []; }
     catch (e) { return [{ file: shown, line: v8Line(e, shown), kind: 'backend', message: e.message, fix: fixFor(e.message, 'backend') }]; }
+  }
+  if (typeof Bun !== 'undefined' && typeof Bun.Transpiler === 'function') {
+    try {
+      new Bun.Transpiler({ loader: /\.ts$/.test(file) ? 'ts' : 'js' }).transformSync(src);
+      return [];
+    } catch (e) {
+      const line = e && e.position && typeof e.position.line === 'number' ? e.position.line : null;
+      const message = String(e && e.message || 'does not parse').trim();
+      return [{ file: shown, line, kind: 'backend', message, fix: fixFor(message, 'backend') }];
+    }
   }
   const r = spawnSync(process.execPath, ['--check', file], { encoding: 'utf8' });
   if (r.status === 0) return [];
@@ -131,6 +267,7 @@ function checkBackendFile(file, shown) {
 
 function check(args = []) {
   const json = args.includes('--json');
+  const doFix = args.includes('--fix');
   const folder = args.find((a) => !a.startsWith('-'));
   const project = path.resolve(folder || '.');
   const lay = require('./layout.js').layout(project);
@@ -143,8 +280,21 @@ function check(args = []) {
   const base = lay.split ? lay.project : project;
   const rootRel = path.relative(base, front);
   const problems = [];
+  const fixed = [];
 
   const kreftFiles = walk(front, (n) => n.endsWith('.kreft'));
+  if (doFix) {
+    for (const f of kreftFiles) {
+      const rel = path.relative(front, f).split(path.sep).join('/');
+      if (/^routes\//.test(rel)) continue;
+      const src = fs.readFileSync(f, 'utf8');
+      const res = fixKreftSource(src);
+      if (res.changed) {
+        fs.writeFileSync(f, res.source);
+        fixed.push({ file: path.join(rootRel, rel).split(path.sep).join('/'), fixes: res.fixes });
+      }
+    }
+  }
   for (const f of kreftFiles) problems.push(...checkKreftFile(f, path.relative(front, f).split(path.sep).join('/'), front, rootRel));
 
   // the backend: backend/ next to frontend/, or the server folders of a flat app (server/, app/, routes/, config/)
@@ -157,22 +307,29 @@ function check(args = []) {
   // the desktop side: the Rust commands and the pages' calls to kreftDesktop (only when the app has src-tauri/)
   problems.push(...require('./desktop/inspect.js').desktopProblems(base, front));
 
-  const result = { ok: problems.length === 0, checked: { kreft: kreftFiles.length, backend: backendFiles.length }, problems };
+  // full-stack contract: frontend calls to Kreftjs.actions / Kreftjs.api checked against backend actions, rules & routes
+  problems.push(...require('./fullstack.js').fullstackProblems(base, front));
+
+  const result = { ok: problems.length === 0, checked: { kreft: kreftFiles.length, backend: backendFiles.length }, ...(doFix ? { fixed } : {}), problems };
   if (json) console.log(JSON.stringify(result, null, 2));
   else print(result);
   if (problems.length) process.exitCode = 1;
   return result;
 }
 
-function print({ checked, problems }) {
+function print({ checked, fixed, problems }) {
   const { bold, green, red, dim } = require('./terminal.js');
   console.log(`\n  ${bold('Kreft check')} ${dim(`— ${checked.kreft} .kreft file${checked.kreft === 1 ? '' : 's'}, ${checked.backend} backend file${checked.backend === 1 ? '' : 's'}`)}\n`);
+  if (fixed && fixed.length) {
+    for (const f of fixed) console.log(`  ${green('✔')} Fixed ${bold(f.file)}: ${f.fixes.join(', ')}`);
+    console.log('');
+  }
   if (!problems.length) { console.log(`  ${green('✔')} No problems found.\n`); return; }
   for (const p of problems) {
     console.log(`  ${red('✖')} ${bold(p.file + (p.line ? ':' + p.line : ''))}  ${p.message}`);
     if (p.fix) console.log(`      ${dim('Fix:')} ${p.fix}`);
   }
-  console.log(`\n  ${problems.length} problem${problems.length === 1 ? '' : 's'}. ${dim('AI agents: kreft check --json')}\n`);
+  console.log(`\n  ${problems.length} problem${problems.length === 1 ? '' : 's'}. ${dim('AI agents: kreft check --json (or --fix)')}\n`);
 }
 
-module.exports = { check, fixFor, lineOf, unclosedBlockLine };
+module.exports = { check, fixFor, fixKreftSource, idiomProblems, lineOf, unclosedBlockLine };

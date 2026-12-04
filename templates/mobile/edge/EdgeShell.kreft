@@ -25,14 +25,20 @@ on destroy {
 <view>
   <div class="shell" :style="st" data-edge-shell>
     <slot name="top"></slot>
-    <main class="content" :class="{ still: !scroll }" data-edge-scroll><slot></slot></main>
+    <div class="shell-body">
+      <slot name="rail"></slot>
+      <main class="content" :class="{ still: !scroll }" data-edge-scroll><slot></slot></main>
+    </div>
     <slot name="bottom"></slot>
     <slot name="overlay"></slot>
   </div>
 </view>
 
 <style scoped>
-.shell { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--edge-bg); color: var(--edge-fg); font-family: var(--edge-font); }
-.content { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding-left: var(--edge-safe-left, 0px); padding-right: var(--edge-safe-right, 0px); }
+@layer components {
+.shell { position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--edge-bg); color: var(--edge-fg); font-family: var(--edge-font); touch-action: pan-x pan-y; }
+.shell-body { position: relative; flex: 1 1 auto; min-height: 0; display: flex; overflow: hidden; }
+.content { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; contain: layout style; padding-left: var(--edge-safe-left, 0px); padding-right: var(--edge-safe-right, 0px); }
 .content.still { overflow: hidden; }
+}
 </style>

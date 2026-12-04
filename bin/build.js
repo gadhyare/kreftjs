@@ -43,25 +43,30 @@ const SERVER_DIRS = new Set();
 // Native app projects and release artifacts never belong to the website: in a flat layout they sit at the app root,
 // next to index.html, and must not be copied into dist (an android/ folder can hold the signing key and its password).
 // what a build is for (--target). Anything but web starts only inside its own shell (see "Where an app may run" in kreftjs.js).
-const TARGETS = ['web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv'];
+const TARGETS = ['web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv', 'expo'];
 const TARGET_LINE = "const BUILD_TARGET = ''; // kreft build writes the build's target here: keep this line as it is";
 function stampTarget(src, target) {
   const at = src.indexOf(TARGET_LINE);
   if (at < 0 || src.indexOf(TARGET_LINE, at + 1) >= 0) fail('Internal error: kreftjs.js has no single BUILD_TARGET line, so the build cannot record its target.');
   return src.slice(0, at) + `const BUILD_TARGET = ${JSON.stringify(target)}; // written by kreft build --target` + src.slice(at + TARGET_LINE.length);
 }
-const SKIP = new Set(['node_modules', 'dist', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
+const SKIP = new Set(['node_modules', 'dist', 'dist-expo', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', 'tests', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
 
 module.exports = function build(args) {
-  let target = 'web', pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, withDocs = false, deploy = true, split = true, verbose = false;
+  let target = 'web', pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, obfuscate = false, stealth = null, withDocs = false, deploy = true, split = true, seo = true, siteUrl = null, verbose = false;
   const include = [];
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--out' || args[i] === '-o') out = args[++i];
     else if (args[i] === '--base') base = args[++i];
+    else if (args[i] === '--url' || args[i] === '--site') siteUrl = args[++i];
     else if (args[i] === '--target' || args[i].startsWith('--target=')) target = String((args[i].includes('=') ? args[i].split('=')[1] : args[++i]) || '').toLowerCase();
     else if (args[i] === '--pwa') pwa = true; // manifest + service worker: installable and works offline
     else if (args[i] === '--no-htaccess') htaccess = false;
+    else if (args[i] === '--no-seo') seo = false; // skip auto sitemap.xml, robots.txt, llms.txt and SEO head enrichment
     else if (args[i] === '--no-minify') minify = false; // keep kreftjs.js readable (for debugging)
+    else if (args[i] === '--obfuscate') obfuscate = true; // encode compiled app/page JS for release bundles
+    else if (args[i] === '--stealth') stealth = true; // rename kreftjs.js to vendor.<hash>.js and strip Kreft banner comments
+    else if (args[i] === '--no-stealth') stealth = false; // keep kreftjs.js filename even if kreftjs.config.json sets build.stealth
     else if (args[i] === '--with-docs') withDocs = true; // keep the Kreft manual (docs/) in the output
     else if (args[i] === '--no-deploy') deploy = false;
     else if (args[i] === '--verbose') verbose = true;
@@ -74,8 +79,13 @@ module.exports = function build(args) {
   if (!TARGETS.includes(target)) fail(`--target must be one of: ${TARGETS.join(', ')} (got "${target}").`);
   // a desktop, phone or TV app is not a website: no search engine or visitor opens its pages in a browser
   if (target !== 'web' && prerender) fail(`--prerender is for websites; a ${target} build does not start in a web browser. Leave out --prerender, or build with --target web.`);
+  if (target === 'expo') return require('./expo/index.js').buildExpoProject(args);
   // a project with frontend/ and backend/: build frontend/ into dist/ at the top (backend/ is never built)
   const lay = require('./layout.js').layout(folder || '.');
+  if (!folder && fs.existsSync(path.join(lay.project, '.kreft-deploy')) && !fs.existsSync(path.join(lay.project, 'frontend', 'index.html')) && fs.existsSync(path.join(lay.project, 'public', 'index.html'))) {
+    console.log('  Already built for production (public/index.html is ready); nothing to build.');
+    return;
+  }
   const root = folder ? path.resolve(folder) : lay.frontend;
   const dist = out ? path.resolve(out) : path.join(lay.split && !folder ? lay.project : root, 'dist'); // --out is read from where you run the command
   const started = Date.now();
@@ -83,6 +93,10 @@ module.exports = function build(args) {
   if (!fs.existsSync(path.join(root, 'index.html'))) fail(`No index.html in ${root}`);
   if (dist === root) fail('The output folder must be different from the app folder.');
   const project = deps.projectDir(root);
+  if (stealth === null) {
+    const cfg = require('./kreftjs-config.js').readConfig(project);
+    stealth = Boolean(cfg && cfg.build && cfg.build.stealth);
+  }
   // The output folder is emptied first. A folder that holds the app, its project or its backend (--out . in a project with
   // frontend/ and backend/) would lose all of them.
   for (const [what, dir] of [['the app folder', root], ['the project', project], ['the backend', lay.backend], ['the project folder', lay.project]]) {
@@ -90,6 +104,7 @@ module.exports = function build(args) {
   }
   const env = require('./env.js');
   env.loadEnv(project); // PUBLIC_ values from .env go into app.js, as Kreftjs.env
+  env.normalizeEnv();
   // server code never goes into the built site: server/, backend app/ and routes/
   if (!lay.split) for (const dir of [root, project]) ['server', 'app', 'routes', 'config'].forEach((d) => SERVER_DIRS.add(path.join(dir, d)));
   SERVER_DIRS.add(lay.backend === lay.project ? path.join(project, 'server') : lay.backend);
@@ -116,7 +131,7 @@ module.exports = function build(args) {
   addRouterTemplates(fns);           // the router's own <kreft-link> and <kreft-view> templates
 
   // .kreft files in --include folders too: they land in the output as <folder>/…, so that is their path there
-  const jobs = kreftFiles.map((file) => [file, toUrlPath(path.relative(root, file)), root]);
+  let jobs = kreftFiles.map((file) => [file, toUrlPath(path.relative(root, file)), root]);
   for (const dir of include) {
     const from = path.resolve(dir);
     if (!fs.existsSync(from)) fail(`--include: ${dir} does not exist.`);
@@ -124,6 +139,9 @@ module.exports = function build(args) {
       jobs.push([file, toUrlPath(path.join(path.basename(from), path.relative(from, file))), path.dirname(from)]);
     }
   }
+  // Tree-shake unused Edge mobile components & split secondary-page-only Edge components into lazy chunks
+  const { keptJobs, lazyEdgeRels, prunedEdgeCount } = analyzeEdgeUsage(jobs, root);
+  jobs = keptJobs;
   const { createProgressBar, renderBox, bold, cyan, green, dim } = require('./terminal.js');
   // without a terminal (an AI agent, CI, a pipe) the build says what it did in one line: no progress bar, no table.
   // Every line costs an agent tokens on each later turn. --verbose (or a terminal) shows it all.
@@ -149,7 +167,7 @@ module.exports = function build(args) {
       out.bare.forEach((b) => bare.add(b));
       out.cssImports.forEach((c) => { if (!cssLinks.some((x) => x.spec === c.spec)) cssLinks.push(c); });
       css += out.css;
-      if (split && base === root && /^pages\//.test(rel)) {
+      if (split && base === root && (/^pages\//.test(rel) || lazyEdgeRels.has(rel))) {
         const chunk = { rel, code: out.code, fns: new Map() };
         collectExpressions(out.template, chunk.fns);
         chunks.push(chunk);
@@ -176,6 +194,10 @@ module.exports = function build(args) {
   if (errors.length) fail('Could not build:\n' + errors.join('\n'));
 
   // ---- 2. write the output folder
+  // Keep the previous valid build as a restore point before replacing dist/
+  if (fs.existsSync(path.join(dist, 'index.html'))) {
+    try { require('./restore.js').saveBuildSnapshot(project, dist, { reason: 'last good build' }); } catch (_) { /* best-effort snapshot */ }
+  }
   fs.rmSync(dist, { recursive: true, force: true });
   fs.mkdirSync(dist, { recursive: true });
 
@@ -188,50 +210,91 @@ module.exports = function build(args) {
   const pageRoutes = require('./pages.js').scan(root, 'pages').filter((r) => kept(path.join(root, r.component)));
   const pagesInject = pageRoutes.length ? `Kreftjs.__pages('pages/', ${JSON.stringify(pageRoutes)});\n` : '';
   const precompiled = [...fns].map(([key, src]) => `F[${JSON.stringify(key)}] = ${src};`).join('\n');
+  const rtGlobal = stealth ? '__appRt' : 'Kreftjs';
   // each page's file: its expressions and its definition; the name carries a hash of its content (cached for a year)
   const chunkFiles = chunks.map((c) => {
-    const body = `/* Built by kreft build — ${c.rel}. Do not edit. */
-(function (Kreftjs) {
-  if (!Kreftjs) throw new Error('Load kreftjs.js before this page');
+    const chunkHeader = stealth ? '' : `/* Built by kreft build — ${c.rel}. Do not edit. */\n`;
+    const body = `${chunkHeader}(function (Kreftjs, Kreft) {
+  if (!Kreftjs) throw new Error(${stealth ? "'Load runtime before this page'" : "'Load kreftjs.js before this page'"});
   var F = Kreftjs.__precompiled;
 ${indent([...c.fns].map(([key, src]) => `F[${JSON.stringify(key)}] = ${src};`).join('\n'))}
 
 ${indent(c.code)}
-})(window.Kreftjs);
+})(window.${rtGlobal}, window.${rtGlobal});
 `;
     try { new Function(body); } catch (e) { fail(`Internal error: the page file of ${c.rel} does not parse: ${e.message}`); }
     const out = c.rel.replace(/\.kreft(?:js)?$/i, '.js');
     return { rel: c.rel, out, body, hash: require('crypto').createHash('sha1').update(body).digest('hex').slice(0, 8) };
   });
   const chunksInject = chunkFiles.length ? `Kreftjs.__chunks(${JSON.stringify(Object.fromEntries(chunkFiles.map((c) => [c.rel, c.out + '?v=' + c.hash])))});\n` : '';
-  const appJs = `/* Built by kreft build — do not edit. Rebuild from your .kreft files instead. */
-${env.envScript(env.publicEnv())}
-(function (Kreftjs) {
-  if (!Kreftjs) throw new Error('Load kreftjs.js before app.js');
+  const appHeader = stealth ? '' : '/* Built by kreft build — do not edit. Rebuild from your .kreft files instead. */\n';
+  const rawEnvLine = env.envScript(env.publicEnv());
+  const envLine = stealth ? rawEnvLine.replace(/window\.__KREFT_ENV__/g, 'window.__APP_ENV__') : rawEnvLine;
+  const appJs = `${appHeader}${envLine}
+(function (Kreftjs, Kreft) {
+  if (!Kreftjs) throw new Error(${stealth ? "'Load runtime before app.js'" : "'Load kreftjs.js before app.js'"});
   var F = Kreftjs.__precompiled;
 ${langInject ? indent(langInject) : ''}${pagesInject ? indent(pagesInject) : ''}${chunksInject ? indent(chunksInject) : ''}${omitted.length ? indent(`Kreftjs.__omit(${JSON.stringify(omitted)}); // left out of this build: routes into these folders are dropped\n`) : ''}
 ${indent(precompiled)}
 
 ${indent(components.join('\n\n'))}
-})(window.Kreftjs);
+})(window.${rtGlobal}, window.${rtGlobal});
 `;
+  // esbuild.transformSync uses a worker_threads bridge that can deadlock under Bun; skip it there and keep the plain copy.
+  const esb = minify && typeof Bun === 'undefined' ? deps.loadEsbuild(root) : null;
+  const minifyJs = (code) => {
+    if (!esb) return code;
+    try { return esb.transformSync(code, { minify: true, target: 'es2018', legalComments: 'none' }).code; }
+    catch (_) { return code; }
+  };
+  const minifyCss = (code) => {
+    if (!esb) return code;
+    try { return esb.transformSync(code, { loader: 'css', minify: true, legalComments: 'none' }).code; }
+    catch (_) { return code; }
+  };
+  const obfuscateJs = (code) => {
+    const key = require('crypto').randomBytes(16);
+    const src = Buffer.from(String(code), 'utf8');
+    const enc = Buffer.alloc(src.length);
+    for (let i = 0; i < src.length; i++) enc[i] = src[i] ^ key[i % key.length];
+    const payload = enc.toString('base64');
+    const kHex = key.toString('hex');
+    return `(function(_p,_k){var _b=atob(_p),_u=new Uint8Array(_b.length),_l=_k.length/2,_a=[];for(var _i=0;_i<_l;_i++)_a.push(parseInt(_k.substr(_i*2,2),16));for(var _j=0;_j<_b.length;_j++)_u[_j]=_b.charCodeAt(_j)^_a[_j%_l];var _s=typeof TextDecoder!=='undefined'?new TextDecoder('utf-8').decode(_u):decodeURIComponent(escape(String.fromCharCode.apply(null,_u)));(0,eval)(_s);})(${JSON.stringify(payload)},${JSON.stringify(kHex)});\n`;
+  };
+  const finalizeJs = (code) => {
+    const min = minifyJs(code);
+    return obfuscate ? obfuscateJs(min) : min;
+  };
+
   // app.js uses `with`, so it must stay a classic (non-module, non-strict) script — check it parses
   try { new Function(appJs); } catch (e) { fail('Internal error: app.js does not parse: ' + e.message); }
-  write(dist, 'app.js', appJs);
-  for (const c of chunkFiles) { fs.mkdirSync(path.dirname(path.join(dist, c.out)), { recursive: true }); fs.writeFileSync(path.join(dist, c.out), c.body); }
+  const appBody = appJs.slice(appJs.indexOf('(function (Kreftjs, Kreft)'));
+  const finalAppJs = minify || obfuscate ? (envLine ? envLine + '\n' : '') + finalizeJs(appBody) : appJs;
+  write(dist, 'app.js', finalAppJs);
+  for (const c of chunkFiles) {
+    fs.mkdirSync(path.dirname(path.join(dist, c.out)), { recursive: true });
+    fs.writeFileSync(path.join(dist, c.out), minify || obfuscate ? finalizeJs(c.body) : c.body);
+  }
   // the ready-made k-animate styles (fade, slide, scale, pop), first so your own CSS wins
-  write(dist, 'app.css', '/* Kreft k-animate presets */\n' + Kreftjs.__presetCss + '\n\n' + css.trim() + '\n');
+  const rawAppCss = (stealth ? '' : '/* Kreft k-animate presets */\n') + Kreftjs.__presetCss + '\n\n' + css.trim() + '\n';
+  write(dist, 'app.css', minify ? minifyCss(rawAppCss) : rawAppCss);
 
   // copy everything else (images, fonts, plain .js files…)
   for (const file of walk(root, dist)) {
     const rel = path.relative(root, file);
     if (isComp(file) || file.endsWith('.d.ts') || rel === 'index.html' || !kept(file)) continue;
+    if (stealth && /^(?:kreftjs|kreft)(?:-native)?(?:\.min)?\.js$/i.test(path.basename(rel))) continue;
     fs.mkdirSync(path.dirname(path.join(dist, rel)), { recursive: true });
     if (/\.ts$/i.test(file)) { // a TypeScript module: its JavaScript, as name.js
       write(path.dirname(path.join(dist, rel)), path.basename(rel).replace(/\.ts$/i, '.js'), tsToJs(file, project));
       continue;
     }
-    fs.copyFileSync(file, path.join(dist, rel));
+    const dest = path.join(dist, rel);
+    if (minify && /\.css$/i.test(file)) {
+      fs.writeFileSync(dest, minifyCss(fs.readFileSync(file, 'utf8')));
+      continue;
+    }
+    fs.copyFileSync(file, dest);
   }
   if (lay.public && lay.public !== root && lay.public !== dist && fs.existsSync(lay.public)) {
     for (const file of walk(lay.public, dist)) {
@@ -245,18 +308,52 @@ ${indent(components.join('\n\n'))}
     }
   }
   // the framework file is minified when esbuild is installed (about 40% smaller); without it, it is copied as it is
-  const runtimeSrc = path.join(__dirname, '..', 'kreftjs.js'), runtimeOut = path.join(dist, 'kreftjs.js');
+  const runtimeSrc = path.join(__dirname, '..', 'kreftjs.js');
   // the build's target goes into the framework file itself: the file that mounts the app is the file that checks where it runs
-  const runtime = stampTarget(fs.readFileSync(runtimeSrc, 'utf8'), target);
-  const esb = minify ? deps.loadEsbuild(root) : null;
-  let minified = false;
+  let runtime = stampTarget(fs.readFileSync(runtimeSrc, 'utf8'), target);
+  if (stealth) {
+    runtime = runtime
+      .replace(/^\s*\/\*![\s\S]*?\*\/\s*/, '')
+      .replace(/const VERSION = '[^']*';/, "const VERSION = '';")
+      .replace(/window\.__KREFT_ENV__/g, 'window.__APP_ENV__')
+      .replace(/data-kreft-/g, 'data-v-')
+      .replace(/data-kreft\b/g, 'data-v')
+      .replace(/global\.Kreftjs\s*=\s*Kreftjs;\s*\n\s*global\.Kreft\s*=\s*Kreftjs;[^\n]*/, 'global.__appRt = Kreftjs;');
+  }
+  let finalRuntime = runtime;
   if (esb) {
     try {
-      fs.writeFileSync(runtimeOut, esb.transformSync(runtime, { minify: true, target: 'es2018', legalComments: 'none' }).code);
-      minified = true;
+      finalRuntime = esb.transformSync(runtime, { minify: true, target: 'es2018', legalComments: 'none' }).code;
     } catch (_) { /* fall back to the plain copy */ }
+    for (const extra of ['kreftjs-native.js', 'offline-auth.js']) {
+      const extraOut = path.join(dist, extra);
+      if (fs.existsSync(extraOut)) {
+        try {
+          const src = fs.readFileSync(extraOut, 'utf8');
+          fs.writeFileSync(extraOut, extra === 'offline-auth.js' ? finalizeJs(src) : minifyJs(src));
+        } catch (_) { /* keep plain copy */ }
+      }
+    }
+  } else if (obfuscate) {
+    const authOut = path.join(dist, 'offline-auth.js');
+    if (fs.existsSync(authOut)) {
+      try { fs.writeFileSync(authOut, obfuscateJs(fs.readFileSync(authOut, 'utf8'))); } catch (_) {}
+    }
   }
-  if (!minified) fs.writeFileSync(runtimeOut, runtime);
+  const runtimeName = stealth
+    ? 'vendor.' + require('crypto').createHash('sha1').update(finalRuntime).digest('hex').slice(0, 8) + '.js'
+    : 'kreftjs.js';
+  fs.writeFileSync(path.join(dist, runtimeName), finalRuntime);
+  // In stealth mode, rename kreftjs-native.js -> bridge.<hash>.js and bind it to window.__appRt
+  let nativeBridgeName = null;
+  if (stealth && fs.existsSync(path.join(root, 'kreftjs-native.js'))) {
+    let nativeSrc = fs.readFileSync(path.join(root, 'kreftjs-native.js'), 'utf8')
+      .replace(/^\s*\/\*[\s\S]*?\*\/\s*/, '')
+      .replace(/\b(window|global)\.Kreftjs\b/g, '$1.__appRt');
+    const finalNative = esb ? minifyJs(nativeSrc) : nativeSrc;
+    nativeBridgeName = 'bridge.' + require('crypto').createHash('sha1').update(finalNative).digest('hex').slice(0, 8) + '.js';
+    fs.writeFileSync(path.join(dist, nativeBridgeName), finalNative);
+  }
   for (const dir of include) {
     const from = path.resolve(dir);
     if (!fs.existsSync(from)) fail(`--include: ${dir} does not exist.`);
@@ -281,7 +378,10 @@ ${indent(components.join('\n\n'))}
     const src = (attrs.match(/\bsrc\s*=\s*["']([^"']+)["']/i) || [])[1];
     if (src && /(^|\/)(?:kreftjs|kreft)(\.min)?\.js$/i.test(src)) {
       sawKreft = true;
-      return '<script src="kreftjs.js"></script>\n  <script src="app.js"></script>';
+      return `<script src="${runtimeName}"></script>\n  <script src="app.js"></script>`;
+    }
+    if (nativeBridgeName && src && /(^|\/)kreftjs-native\.js$/i.test(src)) {
+      return `<script src="${nativeBridgeName}"></script>`;
     }
     if (!src && body.trim() && !/type\s*=\s*["'](?!text\/javascript|module)/i.test(attrs)) {
       if (/type\s*=\s*["']module["']/i.test(attrs)) return tag; // leave modules as they are
@@ -294,7 +394,14 @@ ${indent(components.join('\n\n'))}
   });
   html = html.replace(/(<script\b[^>]*\bsrc=["'][^"']+?)\.ts(["'])/gi, '$1.js$2');
   if (!sawKreft) fail('index.html has no <script src="…kreftjs.js">. Add one so the build knows where to load Kreft.');
-  if (mainJs) write(dist, 'main.js', mainJs);
+  if (mainJs) {
+    let outMain = mainJs;
+    if (stealth) {
+      outMain = `(function (Kreftjs, Kreft) {\n${mainJs.replace(/\bwindow\.(?:Kreftjs|Kreft)\b/g, 'window.__appRt')}\n})(window.__appRt, window.__appRt);\n`;
+      if (minify || obfuscate) outMain = finalizeJs(outMain);
+    }
+    write(dist, 'main.js', outMain);
+  }
   // ---- 4. npm packages: each one bundled into deps/, found through an import map; imported CSS as <link>s
   const map = {};
   for (const spec of [...bare].sort()) {
@@ -322,7 +429,8 @@ ${indent(components.join('\n\n'))}
     } else html = html.replace(/<head[^>]*>/i, (m) => `${m}\n  <script type="importmap">${JSON.stringify({ imports: map })}</script>`);
   }
   const escAttr = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  html = html.replace(/<\/head>/i, () => links.map((l) => `  <link rel="stylesheet" href="${escAttr(l)}">\n`).join('') + '  <link rel="stylesheet" href="app.css" data-kreft-presets>\n</head>');
+  const presetAttr = stealth ? 'data-v-presets' : 'data-kreft-presets';
+  html = html.replace(/<\/head>/i, () => links.map((l) => `  <link rel="stylesheet" href="${escAttr(l)}">\n`).join('') + `  <link rel="stylesheet" href="app.css" ${presetAttr}>\n</head>`);
   if (base != null) {
     const rawBase = base.endsWith('/') ? base : base + '/';
     const b = String(rawBase).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -332,8 +440,16 @@ ${indent(components.join('\n\n'))}
   }
   write(dist, 'index.html', html);
   addCacheBusters(dist);
+  const seoInfo = target === 'web' && seo
+    ? require('./build-seo.js').applyBuildSeo({ dist, root, html: fs.readFileSync(path.join(dist, 'index.html'), 'utf8'), pageRoutes, omitted, siteUrl })
+    : null;
+  if (stealth) {
+    const idxFile = path.join(dist, 'index.html');
+    const idxHtml = fs.readFileSync(idxFile, 'utf8').replace(/\bdata-kreft-/g, 'data-v-').replace(/\bdata-kreft\b/g, 'data-v');
+    fs.writeFileSync(idxFile, idxHtml);
+  }
   if (pwa) require('./pwa.js').apply(dist, root, { project });
-  if (htaccess) writeHtaccess(dist, html);
+  if (htaccess) writeHtaccess(dist, html, stealth);
 
   const report = () => {
     const files = walk(dist, null).map((f) => [path.relative(dist, f), fs.statSync(f).size]);
@@ -356,10 +472,14 @@ ${indent(components.join('\n\n'))}
   };
   // deploy/: a project with a backend gets the whole app in its own folders, ready to upload (bin/deploy.js)
   const withBackend = lay.split && !folder && require('./backend/typescript.js').findFile(path.join(lay.backend, 'routes', 'api'));
+  // Keep full-stack TypeScript contract (kreft-api.d.ts) in sync when a backend exists (never shipped into dist/)
+  if (withBackend) {
+    try { require('./fullstack.js').syncTypes(lay.project); } catch (_) {}
+  }
   const writeDeploy = () => {
     if (!deploy || !withBackend) return;
     try {
-      require('./deploy.js').writeDeploy({ project: lay.project, frontend: root, backend: lay.backend, dist, kreftVersion: require('../package.json').version });
+      require('./deploy.js').writeDeploy({ project: lay.project, frontend: root, backend: lay.backend, dist, kreftVersion: require('../package.json').version, seoInfo });
     } catch (e) { fail('Could not write deploy/: ' + e.message); }
   };
   if (prerender) {
@@ -379,6 +499,7 @@ function addCacheBusters(dist) {
   const html = fs.readFileSync(file, 'utf8');
   const out = html.replace(/(<(?:script|link)\b[^>]*?\b(?:src|href)=)(["'])([^"']+)\2/gi, (m, pre, q, url) => {
     if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(url) || /[?#]/.test(url) || !/\.(?:m?js|css)$/i.test(url)) return m;
+    if (/^(?:vendor|bridge)\.[0-9a-f]{8}\.js$/i.test(url)) return m;
     const target = path.join(dist, url.replace(/^\//, ''));
     if (!target.startsWith(dist + path.sep) || !fs.existsSync(target) || !fs.statSync(target).isFile()) return m;
     const hash = require('crypto').createHash('sha1').update(fs.readFileSync(target)).digest('hex').slice(0, 8);
@@ -393,12 +514,12 @@ function addCacheBusters(dist) {
 // app.js, or an /api/ address the host cannot answer, stays a real 404: sending it index.html would hand the page's HTML to code
 // that expects data (a list, JSON). An .htaccess you keep in public/ is left alone;
 // a relative base (./, as the desktop build uses) has no server and gets no file.
-function writeHtaccess(dist, html) {
+function writeHtaccess(dist, html, stealth = false) {
   const m = /<base\b[^>]*\bhref="([^"]*)"/i.exec(html);
   const base = m ? m[1] : '/';
   if (!base.startsWith('/') || fs.existsSync(path.join(dist, '.htaccess'))) return;
-  write(dist, '.htaccess', `# Written by kreft build: every address that is not a file or a folder opens index.html (turn off: kreft build --no-htaccess)
-<IfModule mod_rewrite.c>
+  const header = stealth ? '' : '# Written by kreft build: every address that is not a file or a folder opens index.html (turn off: kreft build --no-htaccess)\n';
+  write(dist, '.htaccess', `${header}<IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase ${base}
   # mark a request that carries a file hash (works on Apache 2.2 and 2.4)
@@ -421,6 +542,15 @@ function writeHtaccess(dist, html) {
   Header set Cache-Control "public, max-age=31536000, immutable" env=KREFT_HASHED
   # browsers that have seen the site over https go straight to https next time
   Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+</IfModule>
+
+# compress text assets on Apache / Hostinger for faster page loads
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/plain text/xml text/css text/javascript application/javascript application/json application/xml image/svg+xml
 </IfModule>
 
 # never serve hidden files, keys, certificates, databases or dumps (.well-known/ stays open)
@@ -480,6 +610,17 @@ function compileFile(file, rel, root) {
     }
     const local = /^\.{1,2}\//.test(spec);
     if (/\.css(?:[?#].*)?$/i.test(spec)) { cssImports.push({ spec: local ? target : spec, local }); continue; } // becomes a <link> in index.html
+    // JSON is read here and inlined as a value: a browser refuses a .json module (wrong MIME type), and a phone app
+    // must not fetch its own data anyway. import laundry from './data/laundry.json' is a plain object at runtime.
+    if (local && /\.json$/i.test(spec)) {
+      const jsonFile = path.resolve(path.dirname(file), spec);
+      let data;
+      try { data = JSON.parse(fs.readFileSync(jsonFile, 'utf8')); }
+      catch (e) { throw new Error(`${rel}: can't read ${spec}: ${e.message}`); }
+      const literal = `(function (d) { return d && typeof d === 'object' ? Object.assign({ default: d }, d) : { default: d }; })(${JSON.stringify(data)})`;
+      values.push({ what, literal });
+      continue;
+    }
     if (deps.isBare(spec)) bare.push(spec);
     // a module of the app is asked for with its content hash (docs/markdown.js?v=3f2a9c1b), like app.js: a host that keeps
     // .js files for days (cache-control: max-age) would otherwise give returning visitors the old module with the new page
@@ -524,7 +665,7 @@ function compileFile(file, rel, root) {
 
 // `import { a, b as c } from './x.js'` → loaded with import() when the component is first used
 function loadValuesSource(values) {
-  const lines = values.map(({ what, target, local, version }, i) => {
+  const lines = values.map(({ what, target, local, version, literal }, i) => {
     // files in the app resolve from <base href>, like .kreft paths; URLs and package names stay as written
     const url = local ? `new URL(${JSON.stringify(target + (version ? '?v=' + version : ''))}, document.baseURI).href` : JSON.stringify(target);
     const picks = [];
@@ -536,7 +677,8 @@ function loadValuesSource(values) {
       });
       else picks.push(`v[${JSON.stringify(part)}] = m${i}.default;`);
     });
-    return `return Kreftjs.__import(${url}).then(function (m${i}) { ${picks.join(' ')} })`;
+    const source = literal !== undefined ? `Promise.resolve(${literal})` : `Kreftjs.__import(${url})`;
+    return `return ${source}.then(function (m${i}) { ${picks.join(' ')} })`;
   });
   return `function () { var v = {}; return Promise.resolve()${lines.map((l) => `.then(function () { ${l}; })`).join('')}.then(function () { return v; }); }`;
 }
@@ -748,7 +890,7 @@ function copyCss(file, pkgDir, toDir, seen = new Set()) {
 const PUBLIC_DOTFILES = new Set(['.well-known', '.htaccess', '.nojekyll']);
 const secretFile = (name) => (name.startsWith('.') && !PUBLIC_DOTFILES.has(name))
   || /\.(sql|bak|dump|key|pem|crt|p12|pfx)$/i.test(name)
-  || /^(docker-compose.*\.ya?ml|Dockerfile|composer\.(json|lock)|pnpm-lock\.yaml|yarn\.lock|bun\.lockb)$/i.test(name);
+  || /^(docker-compose.*\.ya?ml|Dockerfile|composer\.(json|lock)|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?)$/i.test(name);
 function walk(dir, exclude) {
   const out = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -774,6 +916,72 @@ function walk(dir, exclude) {
   return out;
 }
 const toUrlPath = (p) => p.split(path.sep).join('/');
+
+// Extract Edge component names referenced in a template/HTML/JS string (<edge-top-bar> or EdgeTopBar)
+function extractEdgeRefs(src) {
+  const refs = new Set();
+  for (const m of src.matchAll(/<(edge-[a-z0-9-]+)\b/gi)) {
+    refs.add(m[1].replace(/(^|-)([a-z0-9])/gi, (_, __, c) => c.toUpperCase()));
+  }
+  for (const m of src.matchAll(/\b(Edge[A-Z][A-Za-z0-9]+)\b/g)) refs.add(m[1]);
+  return refs;
+}
+
+// Tree-shake unused components/edge/Edge*.kreft files and split secondary-page-only Edge components into lazy chunks
+function analyzeEdgeUsage(jobs, root) {
+  const edgeRe = /^components\/edge\/(Edge\w+)\.kreft$/i;
+  const edgeByName = new Map();
+  for (const job of jobs) {
+    const [file, rel, base] = job;
+    const m = base === root && edgeRe.exec(rel);
+    if (m) edgeByName.set(m[1], { job, src: fs.readFileSync(file, 'utf8') });
+  }
+  if (!edgeByName.size) return { keptJobs: jobs, lazyEdgeRels: new Set(), prunedEdgeCount: 0 };
+
+  const expand = (seed) => {
+    const out = new Set(seed);
+    const queue = [...out];
+    while (queue.length) {
+      const entry = edgeByName.get(queue.pop());
+      if (!entry) continue;
+      for (const dep of extractEdgeRefs(entry.src)) {
+        if (edgeByName.has(dep) && !out.has(dep)) { out.add(dep); queue.push(dep); }
+      }
+    }
+    return out;
+  };
+
+  const eagerSeeds = new Set();
+  const allSeeds = new Set();
+  const indexPath = path.join(root, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    // Strip legacy .component('Edge...', ...) lines so manual registrations don't defeat tree-shaking
+    const cleanHtml = fs.readFileSync(indexPath, 'utf8').replace(/\.component\('Edge\w+',\s*'components\/edge\/Edge\w+\.kreft'\)/g, '');
+    for (const r of extractEdgeRefs(cleanHtml)) { eagerSeeds.add(r); allSeeds.add(r); }
+  }
+  for (const [file, rel, base] of jobs) {
+    if (base === root && edgeRe.test(rel)) continue;
+    const refs = extractEdgeRefs(fs.readFileSync(file, 'utf8'));
+    const isSecondaryPage = base === root && /^pages\//.test(rel) && !/^pages\/(Home|Index)\w*\.kreft$/i.test(rel);
+    for (const r of refs) {
+      allSeeds.add(r);
+      if (!isSecondaryPage) eagerSeeds.add(r);
+    }
+  }
+
+  const eagerUsed = expand(eagerSeeds);
+  const allUsed = expand(allSeeds);
+  const lazyEdgeRels = new Set();
+  let prunedEdgeCount = 0;
+  const keptJobs = jobs.filter(([, rel, base]) => {
+    const m = base === root && edgeRe.exec(rel);
+    if (!m) return true;
+    if (!allUsed.has(m[1])) { prunedEdgeCount++; return false; }
+    if (!eagerUsed.has(m[1])) lazyEdgeRels.add(rel);
+    return true;
+  });
+  return { keptJobs, lazyEdgeRels, prunedEdgeCount };
+}
 const indent = (s) => s.split('\n').map((l) => (l ? '  ' + l : l)).join('\n');
 function write(dir, name, content) { fs.writeFileSync(path.join(dir, name), content); }
 function fail(msg) {

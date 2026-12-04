@@ -1,4 +1,5 @@
 <!-- /register: make an account (POST /api/register, app/Http/Controllers/Auth/RegisteredUserController.js) -->
+state isOffline = Boolean(typeof window !== 'undefined' && window.__KREFT_LOCAL_API__)
 state f = form(
   { name: '', email: '', password: '', password_confirmation: '' },
   { name: 'required|max:255', email: 'required|email|max:255', password: 'required|min:8|confirmed|not_common_password' },
@@ -11,15 +12,17 @@ action submit() {
     const res = await f.$submit((values) => api.post('/api/register', values))
     if (!res) return
     $store.auth.signIn(res)
-    $router.replace('/verify-email')
+    $router.replace(isOffline ? '/dashboard' : '/verify-email')
   } catch (e) {
     problem = e.message
   }
 }
 
 <view>
+  <div class="auth-page">
   <h1>Create an account</h1>
-  <p class="lead">It takes a minute. We'll send you an email to check the address.</p>
+  <p class="lead" k-if="isOffline">Create your local account — stored privately on this device.</p>
+  <p class="lead" k-else>It takes a minute. We'll send you an email to check the address.</p>
   <p k-if="problem" class="alert danger" role="alert">{problem}</p>
 
   <form @submit.prevent={submit} novalidate>
@@ -39,6 +42,7 @@ action submit() {
   </form>
 
   <p class="links">Already have an account? <kreft-link to="/login">Log in</kreft-link></p>
+  </div>
 </view>
 
 <style scoped>

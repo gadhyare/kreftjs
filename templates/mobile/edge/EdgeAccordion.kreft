@@ -1,13 +1,17 @@
 <!-- Sections that open and close. One section:   <edge-accordion title="Shipping" k-model="open">Text…</edge-accordion>
      Many sections: <edge-accordion items={[{ title: 'Shipping', body: 'Free over 50' }, { title: 'Returns', body: '30 days' }]} single></edge-accordion>
      (draw each body yourself with the `item` slot)      single: opening one closes the others      modelValue: open (one section)
-     items: [{ title, body, icon, id, disabled }]      icon (for one section)      inset: a rounded card around the sections -->
+     items: [{ title, body, icon, id, disabled }]      icon (for one section)      inset: a rounded card around the sections 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop title = ''
 prop icon = ''
 prop modelValue = false
 prop items = []
 prop single = false
 prop inset = false
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event update:modelValue
 event toggle
 
@@ -25,7 +29,7 @@ action flip() {
 }
 
 <view>
-  <div class="acc {inset ? 'inset' : ''}">
+  <div class="acc {inset ? 'inset' : ''} {glassCls}">
     <section k-if="items.length === 0" class="sec">
       <button data-edge type="button" class="head" aria-expanded={modelValue ? 'true' : 'false'} @click="flip()">
         <edge-icon k-if="icon" class="hi" name={icon} size={22}></edge-icon>
@@ -44,11 +48,14 @@ action flip() {
 </view>
 
 <style scoped>
-.acc { font-family: var(--edge-font); }
-.acc.inset { padding: 0 16px; border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); }
+@layer components {
+.acc { width: 100%; box-sizing: border-box; font-family: var(--edge-font); }
+.acc.inset { padding: 0 16px; border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); background: var(--edge-card); box-shadow: var(--edge-shadow-1); }
 .sec + .sec { border-top: 1px solid var(--edge-border); }
+.acc.edge-glass:not(.inset) { padding: 0 16px; border: 1px solid var(--edge-glass-border); border-radius: var(--edge-radius-lg); }
 .acc:not(.inset) .sec:last-child { border-bottom: 1px solid var(--edge-border); }
-.head { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 4px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; font-weight: 600; text-align: left; text-align: start; }
+.head { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 4px; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; font-weight: 600; text-align: left; text-align: start; transition: opacity var(--edge-fast) ease; }
+.head:active { opacity: .7; }
 .head:disabled { opacity: .45; }
 .hi { color: var(--edge-muted); }
 .t { flex: 1; min-width: 0; }
@@ -58,4 +65,5 @@ action flip() {
 .fold.open { grid-template-rows: 1fr; visibility: visible; transition: grid-template-rows var(--edge-normal) var(--edge-ease), visibility 0s; }
 .inner { min-height: 0; overflow: hidden; }
 .body { padding: 0 4px 16px; color: var(--edge-muted); line-height: 1.5; }
+}
 </style>

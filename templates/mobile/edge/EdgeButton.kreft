@@ -1,5 +1,5 @@
 <!-- A button made for thumbs. <edge-button label="Save" icon="check" variant="filled" full @click={save}></edge-button>
-     variant: filled | tonal | soft | outline | text | danger | success     size: sm | md | lg     full (whole width)   round (pill)   loading   disabled
+     variant: filled | tonal | soft | outline | text | danger | success | glass   (glass: the Apple material, on any background)     size: sm | md | lg     full (whole width)   round (pill)   loading   disabled
      icon (before the label)   iconEnd (after it)   square (an icon with no label: as wide as it is high)   badge (a number in the corner)   type: button | submit | reset
      bg / color change the colours. The default slot can replace the label. @click is sent unless it is disabled or loading. -->
 prop label = ''
@@ -20,7 +20,7 @@ prop haptics = true
 event click
 
 derive st = ({ '--b-bg': bg || null, '--b-fg': color || null })
-derive cls = 'eb v-' + variant + ' s-' + size + (full ? ' full' : '') + (round ? ' round' : '') + (square ? ' square' : '') + (loading ? ' loading' : '')
+derive cls = 'eb v-' + variant + ' s-' + size + (full ? ' full' : '') + (round ? ' round' : '') + (square ? ' square' : '') + (loading ? ' loading' : '') + (variant === 'glass' ? ' edge-glass' : '')
 derive icoSize = size === 'sm' ? 18 : (size === 'lg' ? 22 : 20)
 
 action press(e) {
@@ -41,25 +41,28 @@ action press(e) {
 </view>
 
 <style scoped>
+@layer components {
 .eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: var(--edge-tap); padding: 0 20px; border: 1.5px solid transparent; border-radius: var(--edge-radius); font: inherit; font-family: var(--edge-font); font-size: 16px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; cursor: pointer; box-sizing: border-box; transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
-.eb:active { transform: scale(.97); opacity: .86; }
+.eb:active { transform: scale(.965); opacity: .88; }
 .eb:disabled { opacity: .45; cursor: default; transform: none; box-shadow: none; }
 .eb.loading:disabled { opacity: .75; }
 .lbl { overflow: hidden; text-overflow: ellipsis; }
 .s-sm { min-height: 36px; padding: 0 14px; gap: 6px; font-size: 14px; border-radius: var(--edge-radius-sm); }
 .s-sm::before { content: ''; position: absolute; top: -4px; bottom: -4px; left: 0; right: 0; }   /* a small button still has 44px to hit */
-.s-lg { min-height: 54px; padding: 0 28px; font-size: 17px; border-radius: 16px; }
+.s-lg { min-height: 54px; padding: 0 28px; font-size: 17px; border-radius: 18px; }
 .full { display: flex; width: 100%; }
 .round { border-radius: 999px; }
 .square { padding: 0; width: var(--edge-tap); } .square.s-sm { width: 36px; } .square.s-lg { width: 54px; }
-.v-filled { background: var(--b-bg, var(--edge-accent)); color: var(--b-fg, var(--edge-on-accent)); box-shadow: var(--edge-shadow-1); }
-.v-danger { background: var(--b-bg, var(--edge-danger)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1); }
-.v-success { background: var(--b-bg, var(--edge-success)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1); }
+.v-filled { background: var(--b-bg, var(--edge-accent)); color: var(--b-fg, var(--edge-on-accent)); box-shadow: var(--edge-shadow-1), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.v-danger { background: var(--b-bg, var(--edge-danger)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1), inset 0 1px 0 rgba(255, 255, 255, .18); }
+.v-success { background: var(--b-bg, var(--edge-success)); color: var(--b-fg, #fff); box-shadow: var(--edge-shadow-1), inset 0 1px 0 rgba(255, 255, 255, .18); }
 .v-tonal { background: var(--b-bg, var(--edge-surface)); color: var(--b-fg, var(--edge-fg)); }
 .v-soft { background: var(--b-bg, var(--edge-accent-soft)); color: var(--b-fg, var(--edge-accent)); }
 .v-outline { background: var(--b-bg, transparent); color: var(--b-fg, var(--edge-fg)); border-color: var(--edge-border); }
 .v-text { background: var(--b-bg, transparent); color: var(--b-fg, var(--edge-accent)); padding: 0 12px; }
+.v-glass { background: transparent; color: var(--b-fg, var(--edge-fg)); }   /* the material itself is .edge-glass in edge.css */
 .v-outline:active, .v-text:active { background: var(--edge-press); opacity: 1; }
 .pin { position: absolute; top: -6px; right: -6px; }
 [dir="rtl"] .pin { right: auto; left: -6px; }
+}
 </style>

@@ -27,6 +27,7 @@ action flip() {
 </view>
 
 <style scoped>
+@layer components {
 .cb { display: inline-flex; align-items: center; gap: 12px; min-height: var(--edge-tap); padding: 0; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-family: var(--edge-font); font-size: 16px; text-align: left; text-align: start; }
 .cb:disabled { opacity: .45; }
 .box { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid var(--edge-surface-strong); border-radius: 8px; color: var(--edge-on-accent); transition: background var(--edge-fast) ease, border-color var(--edge-fast) ease, transform var(--edge-normal) var(--edge-spring); flex: none; }
@@ -36,4 +37,5 @@ action flip() {
 @keyframes edge-tick { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
 .txt { display: flex; flex-direction: column; min-width: 0; }
 .sb { font-size: 13px; color: var(--edge-muted); }
+}
 </style>

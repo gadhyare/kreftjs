@@ -1,0 +1,24 @@
+state name = ''
+state email = ''
+state password = ''
+state error = ''
+
+action submit() {
+  error = ''
+  try {
+    await api.post('/api/register', { name, email, password })
+    router.push('/')
+  } catch (e) { error = e.message || 'Registration failed' }
+}
+
+<view>
+  <h1>Create account</h1>
+  <p k-if="error">{error}</p>
+  <form @submit.prevent={submit}>
+    <input k-model="name" required />
+    <input type="email" k-model="email" required />
+    <input type="password" k-model="password" required />
+    <button>Create account</button>
+  </form>
+  <kreft-link to="/login">Sign in</kreft-link>
+</view>

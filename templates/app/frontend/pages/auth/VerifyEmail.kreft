@@ -23,7 +23,15 @@ on ready {
 action resend() {
   problem = ''
   busy = true
-  try { status = (await api.post('/api/email/verification-notification')).message }
+  try {
+    const res = await api.post('/api/email/verification-notification')
+    if (res && res.user && $store.auth.user) {
+      Object.assign($store.auth.user, res.user)
+      $router.replace('/dashboard')
+      return
+    }
+    status = res.message
+  }
   catch (e) { problem = e.message }
   finally { busy = false }
 }
@@ -33,6 +41,7 @@ action logout() {
 }
 
 <view>
+  <div class="auth-page">
   <div k-if="checking">
     <h1>Checking your link…</h1>
     <p class="lead">One moment.</p>
@@ -49,6 +58,7 @@ action logout() {
       <button class="ghost" @click={logout}>Log out</button>
     </div>
     <p k-else><kreft-link to="/login">Log in</kreft-link> to get a new link.</p>
+  </div>
   </div>
 </view>
 

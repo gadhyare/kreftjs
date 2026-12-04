@@ -39,7 +39,28 @@
           }
         },
         {
-          "match": "\\b(prop|state|saved|shared|derive|load|use|share|receive|event)\\s+([A-Za-z_$][\\w$]*)",
+          "match": "^\\s*(title)\\s+(['\"][^'\"\\n]*['\"])\\s*;?\\s*$",
+          "captures": {
+            "1": { "name": "keyword.control.kreftjs storage.type.kreftjs" },
+            "2": { "name": "string.quoted.kreftjs" }
+          }
+        },
+        {
+          "match": "^\\s*(middleware)\\s+([\\w.:-]+(?:\\s*,\\s*[\\w.:-]+)*)\\s*;?\\s*$",
+          "captures": {
+            "1": { "name": "keyword.control.kreftjs storage.type.kreftjs" },
+            "2": { "name": "entity.name.tag.kreftjs string.unquoted.kreftjs" }
+          }
+        },
+        {
+          "match": "^\\s*(interface|type)\\s+([A-Za-z_$][\\w$]*)",
+          "captures": {
+            "1": { "name": "storage.type.interface.kreftjs keyword.control.kreftjs" },
+            "2": { "name": "entity.name.type.kreftjs" }
+          }
+        },
+        {
+          "match": "\\b(prop|state|saved|session|query|shared|derive|derived|load|use|share|receive|event)\\s+([A-Za-z_$][\\w$]*)",
           "captures": {
             "1": { "name": "keyword.control.kreftjs storage.type.kreftjs" },
             "2": { "name": "variable.other.readwrite.kreftjs variable.other.property.kreftjs" }
@@ -121,11 +142,15 @@
     "kreft-directives": {
       "patterns": [
         {
-          "match": "\\b(@[a-zA-Z0-9_.:-]+)\\b",
+          "match": "(?<=\\s|^)(@[a-zA-Z0-9_.:-]+)",
           "name": "entity.other.attribute-name.event.kreftjs keyword.operator.kreftjs"
         },
         {
-          "match": "\\b([ks]-(?:if|else-if|else|show|hide|model|animate|html|ref|[a-z-]+))\\b",
+          "match": "(?<=\\s)(:[a-zA-Z][a-zA-Z0-9_.-]*)",
+          "name": "entity.other.attribute-name.bind.kreftjs keyword.operator.kreftjs"
+        },
+        {
+          "match": "\\b([ks]-(?:if|elif|else-if|else|show|hide|model|animate|html|ref|each|for|key|match|case|default|waiting|failed|slot|once|memo|skip|cloak|bind|page|[a-z-]+)(?::[a-zA-Z0-9_-]+)?)\\b",
           "name": "entity.other.attribute-name.directive.kreftjs keyword.control.directive.kreftjs"
         }
       ]

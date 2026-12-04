@@ -20,5 +20,7 @@ derive st = ({ width: (width || size) + 'px', height: (height || size) + 'px', b
 <view><span class="shape" :style="st"><slot></slot></span></view>
 
 <style scoped>
+@layer components {
 .shape { display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; background: var(--edge-accent); color: var(--edge-on-accent); font-weight: 700; }
+}
 </style>

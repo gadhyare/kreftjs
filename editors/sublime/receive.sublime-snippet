@@ -1,0 +1,8 @@
+<snippet>
+	<content><![CDATA[
+receive ${1:settings}
+]]></content>
+	<tabTrigger>receive</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Receive shared state from a parent component</description>
+</snippet>

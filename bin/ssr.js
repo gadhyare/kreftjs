@@ -102,9 +102,11 @@ function create({ root, origin, log = () => { }, cached = true, signal = null })
   }
 
   async function draw(urlPath, search, visitor) {
+    const base = origin();
+    if (!base) return null;
     if (engine === 'light') {
       const { createLightRenderer, composeLight } = require('./ssr/light.js');
-      if (!light) light = createLightRenderer({ origin: origin(), basePath: '/', maxWait: 5000, userAgent, root });
+      if (!light) light = createLightRenderer({ origin: base, basePath: '/', maxWait: 5000, userAgent, root });
       const page = await light(encodePath(urlPath) + search, { headers: visitor || {} });
       if (page.shellStatus !== 200 || !page.html || !page.id) return null;
       if (!page.errorStatus && trimSlash(decode(page.path)) !== trimSlash(urlPath)) return null; // the router sent it elsewhere
@@ -114,7 +116,6 @@ function create({ root, origin, log = () => { }, cached = true, signal = null })
     const jsdomModule = load();
     const { JSDOM } = jsdomModule;
     const { createRenderer, compose } = require('./prerender.js');
-    const base = origin();
     const render = createRenderer({ jsdom: jsdomModule, origin: base, basePath: '/', maxWait: 5000, userAgent, external: false });
     const encoded = encodePath(urlPath) + search;
     const [page, res] = await Promise.all([

@@ -1,0 +1,10 @@
+<snippet>
+	<content><![CDATA[
+<kreft-portal to="${1:body}">
+  $0
+</kreft-portal>
+]]></content>
+	<tabTrigger>kreft-portal</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Render content into another DOM target</description>
+</snippet>

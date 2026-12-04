@@ -1,0 +1,16 @@
+:root {
+  --background: #F8FAFC;
+  --foreground: #09090B;
+  --edge-bg: #F8FAFC;
+  --edge-fg: #09090B;
+  --edge-card: #FFFFFF;
+  --edge-surface: #F1F5F9;
+  --edge-border: rgba(15, 23, 42, 0.09);
+  --edge-muted: #64748B;
+  --edge-brand: #FB5F02;
+  --edge-accent: #FB5F02;
+  --edge-accent-soft: rgba(251, 95, 2, 0.12);
+  --edge-danger: #E11D48;
+  --edge-success: #10B981;
+  --edge-warning: #F59E0B;
+}

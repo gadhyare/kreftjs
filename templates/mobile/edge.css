@@ -6,27 +6,32 @@
  * The tokens, in order: colour, type, radius, spacing, shadow, motion, the bars, the splash.
  * Every component reads them, so one change here changes the whole app.
  */
+
+/* the cascade order Tailwind v4 and DaisyUI v5 use: an element's own look is `components`, and a utility class
+   from the app (`bg-indigo-500`, `border`, …) is `utilities`, which is always last and therefore wins. */
+@layer theme, base, components, utilities;
 :root {
   /* ---- colour ---- */
-  --edge-bg: var(--background, #ffffff);            /* the page */
+  --edge-bg: var(--background, #f8fafc);            /* the page */
   --edge-fg: var(--foreground, #09090b);            /* text */
-  --edge-muted: var(--muted, #71717a);              /* quieter text */
-  --edge-surface: var(--accent, #f4f4f5);           /* a soft fill: chips, tonal buttons, tracks */
-  --edge-surface-strong: var(--accent-strong, #e4e4e7);
+  --edge-muted: var(--muted, #64748b);              /* quieter text */
+  --edge-surface: var(--accent, #f1f5f9);           /* a soft fill: chips, tonal buttons, tracks */
+  --edge-surface-strong: var(--accent-strong, #e2e8f0);
   --edge-card: var(--card, #ffffff);                /* cards and fields */
   --edge-raised: var(--card, #ffffff);              /* what floats over the page: sheets, dialogs, menus, the drawer */
-  --edge-border: var(--border, #e4e4e7);
+  --edge-border: var(--border, rgba(15, 23, 42, .09));
   --edge-accent: #2563eb;
+  --edge-brand: #fb5f02;                            /* Kreft signature ember */
   --edge-on-accent: #ffffff;
-  --edge-danger: #dc2626;
-  --edge-success: #16a34a;
-  --edge-warning: #d97706;
+  --edge-danger: #e11d48;
+  --edge-success: #10b981;
+  --edge-warning: #f59e0b;
   --edge-accent-soft: rgba(37, 99, 235, .12);       /* the tints behind accent, danger, success and warning text */
-  --edge-danger-soft: rgba(220, 38, 38, .12);
-  --edge-success-soft: rgba(22, 163, 74, .14);
-  --edge-warning-soft: rgba(217, 119, 6, .14);
-  --edge-press: rgba(120, 120, 128, .16);           /* laid over anything while a finger is on it */
-  --edge-scrim: rgba(0, 0, 0, .45);                 /* the dark layer behind sheets and dialogs */
+  --edge-danger-soft: rgba(225, 29, 72, .12);
+  --edge-success-soft: rgba(16, 185, 129, .14);
+  --edge-warning-soft: rgba(245, 158, 11, .14);
+  --edge-press: rgba(15, 23, 42, .08);              /* laid over anything while a finger is on it */
+  --edge-scrim: rgba(9, 9, 11, .48);                /* the dark layer behind sheets and dialogs */
   --edge-ring: var(--edge-accent);                  /* the keyboard focus ring */
 
   /* ---- type ---- */
@@ -40,8 +45,8 @@
 
   /* ---- radius ---- */
   --edge-radius-sm: 10px;
-  --edge-radius: 14px;
-  --edge-radius-lg: 20px;
+  --edge-radius: 16px;
+  --edge-radius-lg: 22px;
   --edge-radius-xl: 28px;
   --edge-radius-full: 999px;
 
@@ -52,19 +57,21 @@
   --edge-space-4: 16px;
   --edge-space-5: 24px;
   --edge-space-6: 32px;
+  --edge-page-pad: 0px;            /* .edge-page has no forced padding; set in theme.css or with p-* / .edge-pad */
+  --edge-page-gap: 12px;
   --edge-tap: 44px;               /* the smallest thing a finger should have to hit */
 
   /* ---- shadow: 1 a card, 2 a floating button or bar, 3 a sheet, dialog or menu ---- */
-  --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .08);
-  --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
-  --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .18), 0 2px 8px rgba(0, 0, 0, .08);
+  --edge-shadow-1: 0 1px 2px rgba(15, 23, 42, .05), 0 2px 6px rgba(15, 23, 42, .04);
+  --edge-shadow-2: 0 6px 20px -4px rgba(15, 23, 42, .12), 0 2px 6px rgba(15, 23, 42, .05);
+  --edge-shadow-3: 0 20px 50px -12px rgba(15, 23, 42, .25), 0 4px 12px rgba(15, 23, 42, .08);
 
   /* ---- motion ---- */
-  --edge-fast: .12s;              /* a press, a colour change */
-  --edge-normal: .22s;            /* things that slide or grow */
-  --edge-slow: .36s;              /* sheets, the drawer, pages */
-  --edge-ease: cubic-bezier(.2, .8, .2, 1);
-  --edge-spring: cubic-bezier(.3, 1.4, .6, 1);
+  --edge-fast: .14s;              /* a press, a colour change */
+  --edge-normal: .24s;            /* things that slide or grow */
+  --edge-slow: .38s;              /* sheets, the drawer, pages */
+  --edge-ease: cubic-bezier(.22, 1, .36, 1);
+  --edge-spring: cubic-bezier(.22, 1.28, .36, 1);
 
   /* ---- top bar ---- */
   --edge-top-bg: var(--edge-bg);
@@ -79,46 +86,117 @@
   --edge-bottom-indicator: var(--edge-accent-soft);   /* the pill behind the active icon */
   --edge-bottom-border: var(--edge-border);
   --edge-bottom-height: 64px;
-  /* ---- animated splash ---- */
-  --edge-splash-bg: var(--edge-bg);
-  --edge-splash-fg: var(--edge-fg);
-  --edge-splash-logo: 96px;
+  /* ---- animated splash (KreftJS Editorial palette: warm paper cream, forest green, terracotta) ---- */
+  --edge-splash-bg: radial-gradient(circle at 50% 16%, rgba(31, 58, 46, .16) 0%, rgba(168, 70, 42, .08) 42%, #f4f1ea 78%);
+  --edge-splash-fg: #1c1f1d;
+  --edge-splash-card: rgba(255, 253, 248, .94);
+  --edge-splash-card-border: rgba(31, 58, 46, .16);
+  --edge-splash-glow: rgba(168, 70, 42, .22);
+  --edge-splash-bar: #a8462a;
+  --edge-splash-logo: 92px;
+  /* ---- safe area defaults (updated live by Kreftjs.native.safeArea()) ---- */
+  --edge-safe-top: env(safe-area-inset-top, 0px);
+  --edge-safe-right: env(safe-area-inset-right, 0px);
+  --edge-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-safe-left: env(safe-area-inset-left, 0px);
+  /* ---- Apple Liquid Glass: a translucent material any element can wear (see .edge-glass below) ----
+     real glass takes its colour from what is behind it, so these are tints, not paints. */
+  --edge-glass-blur: 24px;                          /* how far the background is softened */
+  --edge-glass-saturate: 180%;                      /* the colour boost that makes it feel refractive */
+  --edge-glass-brightness: 1.04;
+  --edge-glass-bg: rgba(255, 255, 255, .42);        /* the pane itself */
+  --edge-glass-bg-thin: rgba(255, 255, 255, .28);   /* lighter panes: bars, chips */
+  --edge-glass-bg-thick: rgba(255, 255, 255, .62);  /* heavier panes: dialogs, sheets */
+  --edge-glass-border: rgba(255, 255, 255, .62);    /* the lit rim */
+  --edge-glass-highlight: rgba(255, 255, 255, .9);  /* the top edge catching the light */
+  --edge-glass-shade: rgba(15, 23, 42, .08);        /* the bottom edge turning away */
+  --edge-glass-sheen: rgba(255, 255, 255, .26);     /* the soft light across the top */
+  --edge-glass-tint: transparent;                   /* lay a brand colour into the glass: --edge-glass-tint: rgba(37,99,235,.2) */
+  --edge-glass-shadow: 0 14px 34px -14px rgba(15, 23, 42, .38), 0 2px 8px -2px rgba(15, 23, 42, .16);
+  --edge-glass-fallback: var(--edge-card);          /* used when the device cannot blur, or the reader asked for less transparency */
+  --edge-glass-radius: var(--edge-radius);
 }
 
 /* dark: the colours ui.css does not have */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --edge-raised: var(--accent, #18181b);
+    --edge-bg: var(--background, #09090b);
+    --edge-fg: var(--foreground, #f8fafc);
+    --edge-card: var(--card, #121216);
+    --edge-raised: #1a1a21;
+    --edge-surface: #18181f;
+    --edge-surface-strong: #272732;
+    --edge-border: var(--border, rgba(255, 255, 255, .09));
     --edge-accent: #3b82f6;
-    --edge-danger: #ef4444;
-    --edge-success: #22c55e;
-    --edge-warning: #f59e0b;
+    --edge-brand: #ff7a29;
+    --edge-danger: #f43f5e;
+    --edge-success: #10b981;
+    --edge-warning: #fbbf24;
     --edge-accent-soft: rgba(59, 130, 246, .2);
-    --edge-danger-soft: rgba(239, 68, 68, .2);
-    --edge-success-soft: rgba(34, 197, 94, .2);
-    --edge-warning-soft: rgba(245, 158, 11, .2);
-    --edge-press: rgba(160, 160, 170, .2);
-    --edge-scrim: rgba(0, 0, 0, .62);
-    --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
-    --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .5);
-    --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .6);
+    --edge-danger-soft: rgba(244, 63, 94, .2);
+    --edge-success-soft: rgba(16, 185, 129, .2);
+    --edge-warning-soft: rgba(251, 191, 36, .2);
+    --edge-press: rgba(255, 255, 255, .1);
+    --edge-scrim: rgba(0, 0, 0, .68);
+    --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .04);
+    --edge-shadow-2: 0 6px 20px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .06);
+    --edge-shadow-3: 0 20px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .07);
+    --edge-splash-bg: radial-gradient(circle at 50% 18%, rgba(31, 58, 46, .68) 0%, rgba(168, 70, 42, .18) 44%, #111a16 78%);
+    --edge-splash-fg: #f4f1ea;
+    --edge-splash-card: rgba(28, 44, 36, .92);
+    --edge-splash-card-border: rgba(244, 241, 234, .16);
+    --edge-splash-glow: rgba(168, 70, 42, .38);
+    --edge-splash-bar: #c95d3d;
+    /* glass in the dark: smoke, not milk */
+    --edge-glass-bg: rgba(30, 30, 36, .52);
+    --edge-glass-bg-thin: rgba(30, 30, 36, .38);
+    --edge-glass-bg-thick: rgba(30, 30, 36, .68);
+    --edge-glass-border: rgba(255, 255, 255, .16);
+    --edge-glass-highlight: rgba(255, 255, 255, .22);
+    --edge-glass-shade: rgba(0, 0, 0, .38);
+    --edge-glass-sheen: rgba(255, 255, 255, .07);
+    --edge-glass-shadow: 0 14px 34px -14px rgba(0, 0, 0, .75), 0 2px 8px -2px rgba(0, 0, 0, .5);
+    --edge-glass-fallback: #1b1b21;
   }
 }
 :root[data-theme="dark"], [data-theme="dark"], html.dark, .dark {
-  --edge-raised: var(--accent, #18181b);
+  --edge-splash-bg: radial-gradient(circle at 50% 18%, rgba(31, 58, 46, .68) 0%, rgba(168, 70, 42, .18) 44%, #111a16 78%);
+  --edge-splash-fg: #f4f1ea;
+  --edge-splash-card: rgba(28, 44, 36, .92);
+  --edge-splash-card-border: rgba(244, 241, 234, .16);
+  --edge-splash-glow: rgba(168, 70, 42, .38);
+  --edge-splash-bar: #c95d3d;
+  /* glass in the dark: smoke, not milk */
+  --edge-glass-bg: rgba(30, 30, 36, .52);
+  --edge-glass-bg-thin: rgba(30, 30, 36, .38);
+  --edge-glass-bg-thick: rgba(30, 30, 36, .68);
+  --edge-glass-border: rgba(255, 255, 255, .16);
+  --edge-glass-highlight: rgba(255, 255, 255, .22);
+  --edge-glass-shade: rgba(0, 0, 0, .38);
+  --edge-glass-sheen: rgba(255, 255, 255, .07);
+  --edge-glass-shadow: 0 14px 34px -14px rgba(0, 0, 0, .75), 0 2px 8px -2px rgba(0, 0, 0, .5);
+  --edge-glass-fallback: #1b1b21;
+  --edge-bg: var(--background, #09090b);
+  --edge-fg: var(--foreground, #f8fafc);
+  --edge-card: var(--card, #121216);
+  --edge-raised: #1a1a21;
+  --edge-surface: #18181f;
+  --edge-surface-strong: #272732;
+  --edge-border: var(--border, rgba(255, 255, 255, .09));
   --edge-accent: #3b82f6;
-  --edge-danger: #ef4444;
-  --edge-success: #22c55e;
-  --edge-warning: #f59e0b;
+  --edge-brand: #ff7a29;
+  --edge-danger: #f43f5e;
+  --edge-success: #10b981;
+  --edge-warning: #fbbf24;
   --edge-accent-soft: rgba(59, 130, 246, .2);
-  --edge-danger-soft: rgba(239, 68, 68, .2);
-  --edge-success-soft: rgba(34, 197, 94, .2);
-  --edge-warning-soft: rgba(245, 158, 11, .2);
-  --edge-press: rgba(160, 160, 170, .2);
-  --edge-scrim: rgba(0, 0, 0, .62);
-  --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
-  --edge-shadow-2: 0 4px 14px rgba(0, 0, 0, .5);
-  --edge-shadow-3: 0 16px 40px rgba(0, 0, 0, .6);
+  --edge-danger-soft: rgba(244, 63, 94, .2);
+  --edge-success-soft: rgba(16, 185, 129, .2);
+  --edge-warning-soft: rgba(251, 191, 36, .2);
+  --edge-press: rgba(255, 255, 255, .1);
+  --edge-scrim: rgba(0, 0, 0, .68);
+  --edge-shadow-1: 0 1px 2px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .04);
+  --edge-shadow-2: 0 6px 20px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .06);
+  --edge-shadow-3: 0 20px 50px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .07);
 }
 
 /* people who asked for less motion: nothing slides, things just appear */
@@ -126,11 +204,16 @@
   :root { --edge-fast: 0s; --edge-normal: 0s; --edge-slow: 0s; }
 }
 
-/* ---- an app screen: the bars stay where they are, only the middle scrolls ---- */
-html.edge-app, body.edge-app { height: 100%; overflow: hidden; overscroll-behavior: none; margin: 0; padding: 0; }
-body.edge-app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; touch-action: manipulation; -webkit-font-smoothing: antialiased; }
+/* ---- an app screen: the bars stay where they are, only the middle scrolls; pinch/double-tap zoom is disabled ---- */
+html.edge-app, body.edge-app { height: 100%; overflow: hidden; overscroll-behavior: none; margin: 0; padding: 0; background: var(--edge-bg); touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body.edge-app { position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; font-family: var(--font, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif); -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; -webkit-font-smoothing: antialiased; }
+body.edge-app input, body.edge-app textarea, body.edge-app select { font-size: max(16px, 1em); }
 body.edge-app input, body.edge-app textarea, body.edge-app [contenteditable], body.edge-app .edge-selectable { -webkit-user-select: text; user-select: text; }
 body.edge-app button, body.edge-app a, body.edge-app [role="button"], body.edge-app .edge-pressable { -webkit-user-select: none; user-select: none; }
+.edge-scroll { overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; touch-action: pan-y; contain: layout style; will-change: scroll-position; }
+[data-edge-scroll] > div:has(> form) { max-width: 440px; margin: 0 auto; padding: 20px 18px 36px; box-sizing: border-box; }
+.edge-scroll-x { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: none; }
+.edge-scroll-x::-webkit-scrollbar { display: none; }
 
 .edge-safe-probe { position: fixed; left: 0; top: 0; width: 0; height: 0; visibility: hidden; pointer-events: none;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
@@ -144,12 +227,71 @@ body.edge-app button, body.edge-app a, body.edge-app [role="button"], body.edge-
 .edge-wrap { flex-wrap: wrap; }
 .edge-grow { flex: 1 1 0; min-width: 0; }
 .edge-fill { width: 100%; height: 100%; }
-.edge-pad { padding: 16px; } .edge-pad-sm { padding: 8px; } .edge-pad-lg { padding: 24px; }
-.edge-gap-sm { gap: 4px; } .edge-gap-lg { gap: 16px; }
-.edge-page { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 24px; }                 /* a page: padding, and room between its parts */
-.edge-card { background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius); padding: 16px; }
-.edge-card-raised { border-color: transparent; box-shadow: var(--edge-shadow-2); }                        /* with edge-card: a shadow instead of a line */
-.edge-section-title { margin: 8px 4px 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--edge-muted); }
+@layer base {
+  .edge-pad { padding: 16px; } .edge-pad-sm { padding: 8px; } .edge-pad-lg { padding: 24px; }
+  .edge-gap-sm { gap: 4px; } .edge-gap-lg { gap: 16px; }
+  .edge-page { display: flex; flex-direction: column; gap: var(--edge-page-gap, 12px); padding: var(--edge-page-pad, 0px); box-sizing: border-box; width: 100%; } /* developer controls padding via --edge-page-pad, Tailwind p-*, or .edge-pad */
+}
+.edge-card { background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius); padding: 16px; box-shadow: var(--edge-shadow-1); }
+.edge-card-raised { border-color: var(--edge-border); box-shadow: var(--edge-shadow-2); }                        /* with edge-card: elevated card */
+/* ---- Apple Liquid Glass ----
+   One material, worn by any element: a pane that takes its colour from what is behind it, a lit rim,
+   a soft sheen across the top and a shadow that lifts it off the page. Add `.edge-glass` by hand, or use
+   the `glass` prop every surface component has (`glass`, `glass="thin"`, `glass="thick"`).
+   The class is repeated so its specificity outranks every scoped component style (one class plus the scope attribute,
+   or two classes plus it), so the material always wins;
+   change the tokens above to change the glass everywhere, or set --edge-glass-* on one element inline. */
+.edge-glass.edge-glass.edge-glass.edge-glass {
+  background-color: var(--edge-glass-bg);
+  background-image: linear-gradient(var(--edge-glass-tint, transparent), var(--edge-glass-tint, transparent)),
+    linear-gradient(180deg, var(--edge-glass-sheen) 0%, transparent 42%);
+  -webkit-backdrop-filter: saturate(var(--edge-glass-saturate)) blur(var(--edge-glass-blur)) brightness(var(--edge-glass-brightness));
+  backdrop-filter: saturate(var(--edge-glass-saturate)) blur(var(--edge-glass-blur)) brightness(var(--edge-glass-brightness));
+  border-color: var(--edge-glass-border);
+  box-shadow: var(--edge-glass-shadow), inset 0 1px 0 var(--edge-glass-highlight), inset 0 -1px 0 var(--edge-glass-shade);
+  transform: translateZ(0);
+}
+@media (pointer: coarse) {
+  .edge-glass.edge-glass.edge-glass.edge-glass { --edge-glass-blur: 12px; }
+  .edge-glass-thin.edge-glass-thin.edge-glass-thin { --edge-glass-blur: 10px; }
+  .edge-glass-thick.edge-glass-thick.edge-glass-thick { --edge-glass-blur: 16px; }
+}
+.edge-glass-thin.edge-glass-thin.edge-glass-thin { --edge-glass-blur: 20px; --edge-glass-bg: var(--edge-glass-bg-thin); }
+.edge-glass-thick.edge-glass-thick.edge-glass-thick { --edge-glass-blur: 34px; --edge-glass-bg: var(--edge-glass-bg-thick); }
+/* a plain element that wants to look like a pane: the glass plus the card's padding and corners */
+.edge-glass-pane.edge-glass-pane { border: 1px solid var(--edge-glass-border); border-radius: var(--edge-glass-radius); padding: 16px; box-sizing: border-box; }
+/* a device that cannot blur (older Android WebView) gets a solid pane instead of see-through mud */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .edge-glass.edge-glass.edge-glass.edge-glass { background-color: var(--edge-glass-fallback); background-image: none; }
+}
+/* the reader turned transparency down (iOS Settings > Accessibility > Display & Text Size) */
+@media (prefers-reduced-transparency: reduce) {
+  .edge-glass.edge-glass.edge-glass.edge-glass { background-color: var(--edge-glass-fallback); background-image: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+/* more contrast: keep the rim visible */
+@media (prefers-contrast: more) {
+  .edge-glass.edge-glass.edge-glass.edge-glass { border-color: var(--edge-fg); }
+}
+/* a bare `.border` from Tailwind or DaisyUI sets only a width; the kit's button starts with a transparent border,
+   so give it the theme's line colour. An explicit `border-red-500` in the same layer still wins. */
+@layer utilities {
+  .border { border-color: var(--edge-border); }
+}
+
+/* while a finger (or a wheel) is moving, the blur is the most expensive thing on the page: keep the tint,
+   drop the backdrop blur until the page stops. The bar looks the same, the scroll stays smooth on a phone. */
+html.edge-scrolling .edge-glass.edge-glass.edge-glass.edge-glass,
+html.edge-scrolling .edge-card-glass,
+html.edge-scrolling .bar.frosted,
+html.edge-scrolling .nav.frosted {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* the older one-class helper keeps working, now with the same material */
+.edge-card-glass { background: var(--edge-glass-bg); -webkit-backdrop-filter: saturate(var(--edge-glass-saturate)) blur(var(--edge-glass-blur)); backdrop-filter: saturate(var(--edge-glass-saturate)) blur(var(--edge-glass-blur)); border: 1px solid var(--edge-glass-border); border-radius: var(--edge-radius); padding: 16px; box-shadow: var(--edge-glass-shadow), inset 0 1px 0 var(--edge-glass-highlight); }
+.edge-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--edge-accent-soft); color: var(--edge-accent); }
+.edge-section-title { margin: 8px 4px 0; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--edge-muted); }
 .edge-avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; overflow: hidden; border-radius: 50%; background: var(--edge-accent-soft); color: var(--edge-accent); font-weight: 700; object-fit: cover; }
 .edge-skeleton { border-radius: 8px; color: transparent; background: var(--edge-surface) linear-gradient(90deg, transparent, var(--edge-press), transparent) no-repeat; background-size: 200% 100%; animation: edge-shimmer 1.4s linear infinite; }   /* a grey box that shimmers while the real thing loads */
 @keyframes edge-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -171,59 +313,99 @@ body.edge-app button, body.edge-app a, body.edge-app [role="button"], body.edge-
 .edge-top-start, .edge-top-end { top: 0; } .edge-bottom-start, .edge-bottom-end { bottom: 0; }
 [dir="rtl"] .edge-start, [dir="rtl"] .edge-top-start, [dir="rtl"] .edge-bottom-start { left: auto; right: 0; }
 [dir="rtl"] .edge-end, [dir="rtl"] .edge-top-end, [dir="rtl"] .edge-bottom-end { right: auto; left: 0; }
+[dir="rtl"] body, [dir="rtl"] .edge-page, [dir="rtl"] .edge-card, [dir="rtl"] .edge-dialog:not(.has-ico) { text-align: right; text-align: start; }
+[dir="ltr"] body, [dir="ltr"] .edge-page, [dir="ltr"] .edge-card, [dir="ltr"] .edge-dialog:not(.has-ico) { text-align: left; text-align: start; }
+[dir="rtl"] .edge-section-title, [dir="rtl"] .edge-sheet-title { letter-spacing: 0; }
+[dir="rtl"] .edge-flip-rtl { transform: scaleX(-1); }
+.edge-text-start { text-align: start; } .edge-text-end { text-align: end; }
 .edge-cover { top: 0; right: 0; bottom: 0; left: 0; }
 .edge-z1 { z-index: 10; } .edge-z2 { z-index: 20; } .edge-z3 { z-index: 30; }
 .edge-safe-top { padding-top: var(--edge-safe-top, 0px); } .edge-safe-bottom { padding-bottom: var(--edge-safe-bottom, 0px); }
 @media (prefers-reduced-motion: reduce) { .edge-skeleton { animation: none; } }
 
 /* ---- layers: dialogs, action sheets, toasts (made by Kreftjs.native.dialog) ---- */
-.edge-layer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; display: flex; background: rgba(0, 0, 0, 0); transition: background var(--edge-normal) ease; }
-.edge-layer.on { background: var(--edge-scrim); }
+.edge-layer { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1000; display: flex; background: rgba(0, 0, 0, 0); transition: background var(--edge-normal) ease, backdrop-filter var(--edge-normal) ease; }
+.edge-layer.on { background: var(--edge-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .edge-dialog-layer { align-items: center; justify-content: center; padding: 24px; }
-.edge-dialog { width: 100%; max-width: 340px; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border-radius: var(--edge-radius-xl); padding: 24px 20px 16px; box-shadow: var(--edge-shadow-3); transform: scale(.92); opacity: 0; transition: transform var(--edge-normal) var(--edge-spring), opacity var(--edge-normal) ease; }
+.edge-dialog { width: 100%; max-width: 340px; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-xl); padding: 24px 20px 20px; box-shadow: var(--edge-shadow-3); transform: scale(.92); opacity: 0; transition: transform var(--edge-normal) var(--edge-spring), opacity var(--edge-normal) ease; }
 .edge-layer.on .edge-dialog { transform: none; opacity: 1; }
-.edge-dialog-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.01em; }
+.edge-dialog-ico { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--edge-accent-soft); color: var(--edge-accent); }
+.edge-dialog-ico.brand { background: rgba(251, 95, 2, .14); color: var(--edge-brand); }
+.edge-dialog-ico.danger { background: var(--edge-danger-soft); color: var(--edge-danger); }
+.edge-dialog-ico.success { background: var(--edge-success-soft); color: var(--edge-success); }
+.edge-dialog-ico svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.edge-dialog.has-ico { text-align: center; }
+.edge-dialog-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; letter-spacing: -0.02em; }
 .edge-dialog-text { margin: 0 0 20px; color: var(--edge-muted); font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
-input.edge-dialog-input { width: 100%; box-sizing: border-box; margin: 0 0 20px; padding: 10px 14px; min-height: 48px; font-size: 16px; border: 1.5px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-bg); color: var(--edge-fg); outline: 0; }
-input.edge-dialog-input:focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
-.edge-dialog-actions { display: flex; gap: 8px; }
-button.edge-dialog-btn { flex: 1 1 0; min-height: 46px; padding: 0 16px; font-size: 16px; font-weight: 600; border: 0; border-radius: var(--edge-radius); background: var(--edge-surface); color: var(--edge-fg); transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease; }
-button.edge-dialog-btn:active { transform: scale(.97); opacity: .85; }
-button.edge-dialog-btn.primary { background: var(--edge-accent); color: var(--edge-on-accent); }
-button.edge-dialog-btn.primary.danger { background: var(--edge-danger); color: #fff; }
+html input[data-edge].edge-dialog-input { width: 100%; box-sizing: border-box; margin: 0 0 18px; padding: 12px 14px; min-height: 48px; font-size: 16px; text-align: start; border: 1.5px solid var(--edge-border); border-radius: 14px; background: var(--edge-bg); color: var(--edge-fg); outline: 0; transition: border-color var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
+html input[data-edge].edge-dialog-input:focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
+.edge-dialog-actions { display: flex; gap: 10px; }
+html button[data-edge].edge-dialog-btn { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 16px; font-size: 15px; font-weight: 600; border: 0; border-radius: 14px; background: var(--edge-surface); color: var(--edge-fg); transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease, background var(--edge-fast) ease; }
+html button[data-edge].edge-dialog-btn:active { transform: scale(.96); opacity: .88; }
+html button[data-edge].edge-dialog-btn.primary { background: var(--edge-brand, var(--edge-accent)); color: #fff; box-shadow: 0 4px 12px rgba(251, 95, 2, .25); }
+html button[data-edge].edge-dialog-btn.primary.danger { background: var(--edge-danger); color: #fff; box-shadow: 0 4px 12px rgba(225, 29, 72, .25); }
 .edge-sheet-layer { align-items: flex-end; justify-content: center; }
-.edge-action-sheet { width: 100%; max-width: 520px; box-sizing: border-box; padding: 8px 12px calc(12px + var(--edge-safe-bottom, 0px)); background: var(--edge-raised); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); transform: translateY(100%); transition: transform var(--edge-slow) var(--edge-ease); }
-.edge-action-sheet::before { content: ''; display: block; width: 36px; height: 5px; margin: 0 auto 6px; border-radius: 3px; background: var(--edge-surface-strong); }
+.edge-action-sheet { width: 100%; max-width: 520px; box-sizing: border-box; padding: 10px 14px calc(16px + var(--edge-safe-bottom, 0px)); background: var(--edge-raised); border-radius: var(--edge-radius-xl) var(--edge-radius-xl) 0 0; box-shadow: var(--edge-shadow-3); transform: translateY(100%); transition: transform var(--edge-slow) var(--edge-ease); }
+.edge-action-sheet::before { content: ''; display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--edge-surface-strong); }
 .edge-layer.on .edge-action-sheet { transform: none; }
-.edge-sheet-title { margin: 6px 12px 10px; text-align: center; font-size: 13px; font-weight: 600; color: var(--edge-muted); }
-button.edge-sheet-btn { display: block; width: 100%; min-height: 54px; padding: 0 16px; font-size: 17px; font-weight: 500; text-align: center; border: 0; border-radius: var(--edge-radius); background: transparent; color: var(--edge-fg); }
-button.edge-sheet-btn:active { background: var(--edge-press); }
-button.edge-sheet-btn.danger { color: var(--edge-danger); }
-button.edge-sheet-btn.cancel { margin-top: 8px; background: var(--edge-surface); font-weight: 700; }
+.edge-sheet-title { margin: 4px 12px 12px; text-align: center; font-size: 13px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--edge-muted); }
+html button[data-edge].edge-sheet-btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; padding: 0 16px; font-size: 16px; font-weight: 600; text-align: center; border: 0; border-radius: 14px; background: transparent; color: var(--edge-fg); transition: background var(--edge-fast) ease, transform var(--edge-fast) ease; }
+html button[data-edge].edge-sheet-btn:active { background: var(--edge-press); transform: scale(.98); }
+html button[data-edge].edge-sheet-btn.danger { color: var(--edge-danger); }
+html button[data-edge].edge-sheet-btn.cancel { margin-top: 10px; background: var(--edge-surface); font-weight: 700; }
 .edge-toasts { position: fixed; left: 0; right: 0; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 16px); z-index: 1100; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
 .edge-toasts.top { bottom: auto; top: calc(var(--edge-top-height) + var(--edge-safe-top, 0px) + 12px); }
 .edge-toast { max-width: calc(100% - 32px); box-sizing: border-box; padding: 12px 18px; border-radius: var(--edge-radius-full); background: var(--edge-fg); color: var(--edge-bg); font-size: 14px; font-weight: 600; box-shadow: var(--edge-shadow-2); opacity: 0; transform: translateY(12px) scale(.96); transition: opacity var(--edge-normal) ease, transform var(--edge-normal) var(--edge-spring); }
 .edge-toasts.top .edge-toast { transform: translateY(-12px) scale(.96); }
 .edge-toast.on, .edge-toasts.top .edge-toast.on { opacity: 1; transform: none; }
 .edge-toast.success { background: var(--edge-success); color: #fff; } .edge-toast.error { background: var(--edge-danger); color: #fff; }
+.edge-scan-layer { align-items: stretch; justify-content: stretch; padding: 0; background: #000; }
+.edge-scan-box { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+.edge-scan-video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+.edge-scan-frame { position: relative; z-index: 2; width: min(250px, 68vw); height: min(250px, 68vw); border: 2.5px solid var(--edge-brand, #fb5f02); border-radius: 22px; pointer-events: none; overflow: hidden; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .58); transition: border-color .15s ease, transform .15s ease; }
+.edge-scan-frame.caught { border-color: #16a34a; transform: scale(1.03); }
+.edge-scan-line { position: absolute; left: 10px; right: 10px; top: 10px; height: 2.5px; border-radius: 999px; background: linear-gradient(90deg, transparent, var(--edge-brand, #fb5f02), transparent); box-shadow: 0 0 12px var(--edge-brand, #fb5f02); animation: edge-scan-sweep 2s ease-in-out infinite; }
+.edge-scan-frame.caught .edge-scan-line { background: #16a34a; box-shadow: 0 0 14px #16a34a; animation: none; top: 50%; }
+@keyframes edge-scan-sweep { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(calc(min(250px, 68vw) - 24px)); } }
+.edge-scan-close { position: absolute; z-index: 3; top: calc(16px + var(--edge-safe-top, 0px)); right: calc(16px + var(--edge-safe-right, 0px)); width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: rgba(0, 0, 0, .52); color: #fff; font-size: 26px; line-height: 1; cursor: pointer; user-select: none; }
+[dir="rtl"] .edge-scan-close { right: auto; left: calc(16px + var(--edge-safe-left, 0px)); }
+.edge-scan-hint { position: absolute; z-index: 3; bottom: calc(44px + var(--edge-safe-bottom, 0px)); left: 20px; right: 20px; margin: 0 auto; max-width: 300px; padding: 10px 18px; border-radius: 999px; background: rgba(0, 0, 0, .58); color: #fff; font-size: 13.5px; font-weight: 500; text-align: center; pointer-events: none; }
+.edge-browser-layer { align-items: stretch; justify-content: center; padding: 0; }
+.edge-browser-sheet { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--edge-bg); color: var(--edge-fg); transform: translateY(100%); transition: transform var(--edge-slow) var(--edge-ease); }
+.edge-layer.on .edge-browser-sheet { transform: none; }
+.edge-browser-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: calc(6px + var(--edge-safe-top, 0px)) 10px 6px; background: var(--edge-raised); border-bottom: 1px solid var(--edge-border); }
+.edge-browser-url { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 12px; border-radius: 12px; background: var(--edge-surface); color: var(--edge-fg); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html button[data-edge].edge-browser-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 11px; background: var(--edge-surface); color: var(--edge-fg); font-size: 16px; font-weight: 700; transition: transform var(--edge-fast) ease, background var(--edge-fast) ease; }
+html button[data-edge].edge-browser-btn:active { transform: scale(.92); background: var(--edge-surface-strong); }
+.edge-browser-frame { flex: 1; width: 100%; border: 0; background: #fff; padding-bottom: var(--edge-safe-bottom, 0px); box-sizing: border-box; }
 
 /* ---- keep the starter ui.css (which styles every button, input and select) from leaking into the components ----
    "html button[data-edge]" is a little stronger than ui.css's "button:hover", and a little weaker than a component's own class,
    so a component's colours hold while a finger or a mouse is on it. */
+/* in the base layer, so a component's own look (components layer) and Tailwind/DaisyUI utilities
+   (utilities layer) both win over it, while a plain <button data-edge> still looks like text */
+@layer base {
 html button[data-edge] { display: inline-block; height: auto; min-height: 0; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; letter-spacing: normal; text-transform: none; white-space: normal; box-shadow: none; transform: none; transition: none; justify-content: normal; align-items: normal; user-select: none; -webkit-user-select: none; cursor: pointer; }
 html button[data-edge]:disabled { cursor: default; }
 input[data-edge], select[data-edge], textarea[data-edge] { height: auto; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; box-shadow: none; transition: none; }
 input[data-edge]:focus-visible, select[data-edge]:focus-visible, textarea[data-edge]:focus-visible { border: 0; box-shadow: none; background: transparent; outline: none; }
 button[data-edge]:focus { outline: 0; }
 button[data-edge]:focus-visible { outline: 2px solid var(--edge-ring); outline-offset: 2px; }
+}
 
 /* ---- the animated splash screen: covers the app while it starts, then fades away (phone and desktop app; the browser skips it) ----
    Choose the animation with data-anim on #edge-splash in index.html: pulse (default), zoom, rise or none. Colours: --edge-splash-bg / --edge-splash-fg. */
-.edge-splash { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 2000; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--edge-splash-bg); color: var(--edge-splash-fg); opacity: 1; transition: opacity .35s ease, transform .35s ease; }
+.edge-splash { display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; z-index: 2000; box-sizing: border-box; padding: var(--edge-safe-top, 0px) var(--edge-safe-right, 0px) var(--edge-safe-bottom, 0px) var(--edge-safe-left, 0px); flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: var(--edge-splash-bg); color: var(--edge-splash-fg); opacity: 1; transition: opacity .35s ease, transform .35s ease; }
 html.platform-android .edge-splash, html.platform-ios .edge-splash, html.platform-electron .edge-splash, .edge-splash[data-web="true"] { display: flex; }
 .edge-splash.leaving { opacity: 0; transform: scale(1.06); pointer-events: none; }
-.edge-splash-logo { width: var(--edge-splash-logo); height: var(--edge-splash-logo); object-fit: contain; }
-.edge-splash-name { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; opacity: 0; animation: edge-splash-name .5s .3s ease forwards; }
+.edge-splash-logo { width: var(--edge-splash-logo); height: var(--edge-splash-logo); padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; object-fit: contain; }
+.edge-splash[data-anim="gif"] .edge-splash-logo, .edge-splash-gif { width: min(220px, 60vw); height: min(220px, 60vw); max-width: 260px; max-height: 260px; padding: 0; border: 0; background: transparent; box-shadow: none; object-fit: contain; animation: none; }
+.edge-splash[data-full="true"] { padding: 0; gap: 0; }
+.edge-splash[data-full="true"] .edge-splash-logo { width: 100%; height: 100%; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; object-fit: cover; }
+.edge-splash[data-full="true"] .edge-splash-name { display: none; }
+.edge-splash-name { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.03em; opacity: 0; animation: edge-splash-name .5s .25s ease forwards; }
+.edge-splash:not([data-full="true"])::after { content: ''; width: 42px; height: 4px; border-radius: 999px; background: linear-gradient(90deg, var(--edge-splash-bar, #a8462a), color-mix(in srgb, var(--edge-splash-bar, #a8462a) 30%, transparent)); opacity: .9; animation: edge-splash-bar 1.2s ease-in-out infinite; }
+@keyframes edge-splash-bar { 0%, 100% { transform: scaleX(.65); opacity: .45; } 50% { transform: scaleX(1.2); opacity: 1; } }
 .edge-splash[data-anim="pulse"] .edge-splash-logo { animation: edge-splash-pulse 1.5s ease-in-out infinite; }
 .edge-splash[data-anim="zoom"] .edge-splash-logo { animation: edge-splash-zoom .75s cubic-bezier(.2, .9, .3, 1.25) both; }
 .edge-splash[data-anim="rise"] .edge-splash-logo { animation: edge-splash-rise .7s ease both; }
@@ -232,3 +414,496 @@ html.platform-android .edge-splash, html.platform-ios .edge-splash, html.platfor
 @keyframes edge-splash-rise { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes edge-splash-name { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .edge-splash .edge-splash-logo { animation: none; } .edge-splash .edge-splash-name { animation: none; opacity: 1; } .edge-splash, .edge-splash.leaving { transition: opacity .15s ease; transform: none; } }
+
+/* ---- the account pages that come with a new app (login, register, reset …), on a phone ----
+   They are web pages: inside the phone shell they need their own padding and finger-sized fields. */
+.auth-page { max-width: 560px; margin: 0 auto; padding: 16px 16px 40px; box-sizing: border-box; }
+.auth-page h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.15; letter-spacing: -0.02em; color: var(--edge-fg); }
+.auth-page .lead { margin: 0 0 20px; font-size: 14px; line-height: 1.5; color: var(--edge-muted); }
+.auth-page .field { display: grid; gap: 6px; margin: 0 0 14px; }
+.auth-page .field .label { margin: 0; font-size: 13px; font-weight: 600; color: var(--edge-fg); }
+.auth-page .field small { font-size: 12px; color: var(--edge-muted); }
+.auth-page .field small.err { color: #dc2626; }
+.auth-page input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; min-height: 46px; padding: 0 14px; font-size: 16px; color: var(--edge-fg); background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: 12px; outline: 0; }
+.auth-page input:not([type="checkbox"]):focus { border-color: var(--edge-brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--edge-brand) 16%, transparent); }
+.auth-page button.primary { width: 100%; min-height: 46px; margin-top: 4px; font-size: 15px; font-weight: 700; color: #fff; background: var(--edge-brand); border: 0; border-radius: 12px; }
+.auth-page button.primary:disabled { opacity: .55; }
+.auth-page .check { display: flex; align-items: center; gap: 8px; margin: 2px 0 16px; font-size: 14px; color: var(--edge-fg); }
+.auth-page .links { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 18px 0 0; font-size: 13px; color: var(--edge-muted); }
+.auth-page .links a, .auth-page .link { color: var(--edge-brand); font-weight: 600; background: none; border: 0; padding: 0; }
+.auth-page .alert { margin: 0 0 16px; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.auth-page .alert.danger { background: color-mix(in srgb, #dc2626 10%, transparent); color: #dc2626; }
+.auth-page .alert.success { background: color-mix(in srgb, #16a34a 10%, transparent); color: #15803d; }
+.auth-page .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.auth-page .actions button { min-height: 44px; padding: 0 16px; border-radius: 12px; }
+.auth-page .muted, .auth-page .small { font-size: 13px; color: var(--edge-muted); }
+
+/* ---- tablets & foldables (large screens, split-screen, dual-screen hinges, tabletop posture) ----
+   Kreftjs.native.display sets data-edge-form (phone|tablet), data-edge-size (compact|medium|expanded),
+   data-edge-posture (continuous|folded), data-edge-dual (none|vertical|horizontal), and --edge-hinge-* / --edge-pane-* vars. */
+:root {
+  --edge-content-max: 960px;
+  --edge-rail-width: 84px;
+  --edge-hinge-width: 0px;
+  --edge-hinge-height: 0px;
+  --edge-pane-1: 1fr;
+  --edge-pane-2: 1fr;
+}
+.edge-container { width: 100%; max-width: var(--edge-content-max); margin-inline: auto; box-sizing: border-box; }
+.edge-split { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+.edge-split-pane { min-width: 0; min-height: 0; }
+.edge-grid-adaptive { display: grid; grid-template-columns: 1fr; gap: 14px; }
+@media (min-width: 600px) {
+  .edge-grid-adaptive { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+@media (min-width: 768px) {
+  @layer base {
+    .edge-page { max-width: var(--edge-content-max); margin-inline: auto; padding: var(--edge-page-pad, 0px); box-sizing: border-box; width: 100%; }
+  }
+  .edge-split { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 20px; }
+  .edge-action-sheet { max-width: 520px; margin: 0 auto 18px; border-radius: var(--edge-radius-xl); }
+}
+@media (min-width: 960px) {
+  .edge-grid-adaptive { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+}
+/* Unfolded square/book inner display (iPhone Duo / Galaxy Z Fold / Pixel Fold) */
+[data-edge-unfolded="true"] .edge-split {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+/* Foldable vertical hinge (book mode: iPhone Duo, Galaxy Z Fold, Pixel Fold, Surface Duo) — keep content out of the crease */
+[data-edge-dual="vertical"] .edge-split {
+  grid-template-columns: var(--edge-pane-1, 1fr) var(--edge-pane-2, 1fr);
+  column-gap: max(16px, var(--edge-hinge-width, 0px));
+}
+@media (horizontal-viewport-segments: 2) {
+  .edge-split {
+    grid-template-columns: env(viewport-segment-width 0 0) 1fr;
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+  }
+}
+/* Foldable horizontal hinge (tabletop / flex mode: Galaxy Z Flip) — split top & bottom panes around the fold */
+[data-edge-dual="horizontal"] .edge-split {
+  grid-template-columns: 1fr;
+  grid-template-rows: var(--edge-pane-1, auto) var(--edge-pane-2, 1fr);
+  row-gap: max(16px, var(--edge-hinge-height, 0px));
+}
+@media (vertical-viewport-segments: 2) {
+  .edge-split {
+    grid-template-columns: 1fr;
+    grid-template-rows: env(viewport-segment-height 0 0) 1fr;
+    row-gap: calc(env(viewport-segment-top 1 0) - env(viewport-segment-bottom 0 0));
+  }
+}
+/* Tablet / unfolded navigation rail (automatic on >= 840px screens: iPad, Android tablets, unfolded Fold / Apple Duo) */
+.edge-rail {
+  display: none; flex: none; width: var(--edge-rail-width); box-sizing: border-box;
+  padding: 14px 8px calc(14px + var(--edge-safe-bottom, 0px)) calc(8px + var(--edge-safe-left, 0px));
+  background: var(--edge-bottom-bg); color: var(--edge-bottom-fg); border-inline-end: 1px solid var(--edge-bottom-border);
+  flex-direction: column; align-items: center; gap: 8px;
+}
+.edge-rail-btn {
+  width: 64px; min-height: 54px; padding: 6px 4px; border-radius: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: inherit; font-size: 11px; font-weight: 500; transition: background var(--edge-fast) ease, color var(--edge-fast) ease;
+}
+.edge-rail-btn.on { background: var(--edge-bottom-indicator); color: var(--edge-bottom-active); font-weight: 700; }
+.edge-rail-btn.main { width: 52px; min-height: 52px; border-radius: 16px; background: var(--edge-bottom-active); color: #ffffff; box-shadow: var(--edge-shadow-2); }
+.edge-rail-hide-bottom { display: block; }
+@media (min-width: 840px) {
+  .edge-rail { display: flex; }
+  .edge-rail-hide-bottom { display: none; }
+}
+
+/* ---- everyday utilities: a Tailwind-sized subset that works with no CDN and no build step ----
+   The same names as Tailwind and DaisyUI (bg-red-900, text-sm, p-4, gap-2, rounded-lg …), so a class in a page
+   does something in a phone app even offline. Add Tailwind or DaisyUI for the full list; its utilities load later
+   in the same layer and win where both exist. */
+@layer utilities {
+.bg-slate-50{background-color:#f8fafc}
+.text-slate-50{color:#f8fafc}
+.border-slate-50{border-color:#f8fafc}
+.bg-slate-100{background-color:#f1f5f9}
+.text-slate-100{color:#f1f5f9}
+.border-slate-100{border-color:#f1f5f9}
+.bg-slate-300{background-color:#cbd5e1}
+.text-slate-300{color:#cbd5e1}
+.border-slate-300{border-color:#cbd5e1}
+.bg-slate-500{background-color:#64748b}
+.text-slate-500{color:#64748b}
+.border-slate-500{border-color:#64748b}
+.bg-slate-700{background-color:#334155}
+.text-slate-700{color:#334155}
+.border-slate-700{border-color:#334155}
+.bg-slate-900{background-color:#0f172a}
+.text-slate-900{color:#0f172a}
+.border-slate-900{border-color:#0f172a}
+.bg-gray-50{background-color:#f9fafb}
+.text-gray-50{color:#f9fafb}
+.border-gray-50{border-color:#f9fafb}
+.bg-gray-100{background-color:#f3f4f6}
+.text-gray-100{color:#f3f4f6}
+.border-gray-100{border-color:#f3f4f6}
+.bg-gray-300{background-color:#d1d5db}
+.text-gray-300{color:#d1d5db}
+.border-gray-300{border-color:#d1d5db}
+.bg-gray-500{background-color:#6b7280}
+.text-gray-500{color:#6b7280}
+.border-gray-500{border-color:#6b7280}
+.bg-gray-700{background-color:#374151}
+.text-gray-700{color:#374151}
+.border-gray-700{border-color:#374151}
+.bg-gray-900{background-color:#111827}
+.text-gray-900{color:#111827}
+.border-gray-900{border-color:#111827}
+.bg-zinc-50{background-color:#fafafa}
+.text-zinc-50{color:#fafafa}
+.border-zinc-50{border-color:#fafafa}
+.bg-zinc-100{background-color:#f4f4f5}
+.text-zinc-100{color:#f4f4f5}
+.border-zinc-100{border-color:#f4f4f5}
+.bg-zinc-300{background-color:#d4d4d8}
+.text-zinc-300{color:#d4d4d8}
+.border-zinc-300{border-color:#d4d4d8}
+.bg-zinc-500{background-color:#71717a}
+.text-zinc-500{color:#71717a}
+.border-zinc-500{border-color:#71717a}
+.bg-zinc-700{background-color:#3f3f46}
+.text-zinc-700{color:#3f3f46}
+.border-zinc-700{border-color:#3f3f46}
+.bg-zinc-900{background-color:#18181b}
+.text-zinc-900{color:#18181b}
+.border-zinc-900{border-color:#18181b}
+.bg-red-50{background-color:#fef2f2}
+.text-red-50{color:#fef2f2}
+.border-red-50{border-color:#fef2f2}
+.bg-red-100{background-color:#fee2e2}
+.text-red-100{color:#fee2e2}
+.border-red-100{border-color:#fee2e2}
+.bg-red-300{background-color:#fca5a5}
+.text-red-300{color:#fca5a5}
+.border-red-300{border-color:#fca5a5}
+.bg-red-500{background-color:#ef4444}
+.text-red-500{color:#ef4444}
+.border-red-500{border-color:#ef4444}
+.bg-red-700{background-color:#b91c1c}
+.text-red-700{color:#b91c1c}
+.border-red-700{border-color:#b91c1c}
+.bg-red-900{background-color:#7f1d1d}
+.text-red-900{color:#7f1d1d}
+.border-red-900{border-color:#7f1d1d}
+.bg-orange-50{background-color:#fff7ed}
+.text-orange-50{color:#fff7ed}
+.border-orange-50{border-color:#fff7ed}
+.bg-orange-100{background-color:#ffedd5}
+.text-orange-100{color:#ffedd5}
+.border-orange-100{border-color:#ffedd5}
+.bg-orange-300{background-color:#fdba74}
+.text-orange-300{color:#fdba74}
+.border-orange-300{border-color:#fdba74}
+.bg-orange-500{background-color:#f97316}
+.text-orange-500{color:#f97316}
+.border-orange-500{border-color:#f97316}
+.bg-orange-700{background-color:#c2410c}
+.text-orange-700{color:#c2410c}
+.border-orange-700{border-color:#c2410c}
+.bg-orange-900{background-color:#7c2d12}
+.text-orange-900{color:#7c2d12}
+.border-orange-900{border-color:#7c2d12}
+.bg-amber-50{background-color:#fffbeb}
+.text-amber-50{color:#fffbeb}
+.border-amber-50{border-color:#fffbeb}
+.bg-amber-100{background-color:#fef3c7}
+.text-amber-100{color:#fef3c7}
+.border-amber-100{border-color:#fef3c7}
+.bg-amber-300{background-color:#fcd34d}
+.text-amber-300{color:#fcd34d}
+.border-amber-300{border-color:#fcd34d}
+.bg-amber-500{background-color:#f59e0b}
+.text-amber-500{color:#f59e0b}
+.border-amber-500{border-color:#f59e0b}
+.bg-amber-700{background-color:#b45309}
+.text-amber-700{color:#b45309}
+.border-amber-700{border-color:#b45309}
+.bg-amber-900{background-color:#78350f}
+.text-amber-900{color:#78350f}
+.border-amber-900{border-color:#78350f}
+.bg-yellow-50{background-color:#fefce8}
+.text-yellow-50{color:#fefce8}
+.border-yellow-50{border-color:#fefce8}
+.bg-yellow-100{background-color:#fef9c3}
+.text-yellow-100{color:#fef9c3}
+.border-yellow-100{border-color:#fef9c3}
+.bg-yellow-300{background-color:#fde047}
+.text-yellow-300{color:#fde047}
+.border-yellow-300{border-color:#fde047}
+.bg-yellow-500{background-color:#eab308}
+.text-yellow-500{color:#eab308}
+.border-yellow-500{border-color:#eab308}
+.bg-yellow-700{background-color:#a16207}
+.text-yellow-700{color:#a16207}
+.border-yellow-700{border-color:#a16207}
+.bg-yellow-900{background-color:#713f12}
+.text-yellow-900{color:#713f12}
+.border-yellow-900{border-color:#713f12}
+.bg-green-50{background-color:#f0fdf4}
+.text-green-50{color:#f0fdf4}
+.border-green-50{border-color:#f0fdf4}
+.bg-green-100{background-color:#dcfce7}
+.text-green-100{color:#dcfce7}
+.border-green-100{border-color:#dcfce7}
+.bg-green-300{background-color:#86efac}
+.text-green-300{color:#86efac}
+.border-green-300{border-color:#86efac}
+.bg-green-500{background-color:#22c55e}
+.text-green-500{color:#22c55e}
+.border-green-500{border-color:#22c55e}
+.bg-green-700{background-color:#15803d}
+.text-green-700{color:#15803d}
+.border-green-700{border-color:#15803d}
+.bg-green-900{background-color:#14532d}
+.text-green-900{color:#14532d}
+.border-green-900{border-color:#14532d}
+.bg-emerald-50{background-color:#ecfdf5}
+.text-emerald-50{color:#ecfdf5}
+.border-emerald-50{border-color:#ecfdf5}
+.bg-emerald-100{background-color:#d1fae5}
+.text-emerald-100{color:#d1fae5}
+.border-emerald-100{border-color:#d1fae5}
+.bg-emerald-300{background-color:#6ee7b7}
+.text-emerald-300{color:#6ee7b7}
+.border-emerald-300{border-color:#6ee7b7}
+.bg-emerald-500{background-color:#10b981}
+.text-emerald-500{color:#10b981}
+.border-emerald-500{border-color:#10b981}
+.bg-emerald-700{background-color:#047857}
+.text-emerald-700{color:#047857}
+.border-emerald-700{border-color:#047857}
+.bg-emerald-900{background-color:#064e3b}
+.text-emerald-900{color:#064e3b}
+.border-emerald-900{border-color:#064e3b}
+.bg-teal-50{background-color:#f0fdfa}
+.text-teal-50{color:#f0fdfa}
+.border-teal-50{border-color:#f0fdfa}
+.bg-teal-100{background-color:#ccfbf1}
+.text-teal-100{color:#ccfbf1}
+.border-teal-100{border-color:#ccfbf1}
+.bg-teal-300{background-color:#5eead4}
+.text-teal-300{color:#5eead4}
+.border-teal-300{border-color:#5eead4}
+.bg-teal-500{background-color:#14b8a6}
+.text-teal-500{color:#14b8a6}
+.border-teal-500{border-color:#14b8a6}
+.bg-teal-700{background-color:#0f766e}
+.text-teal-700{color:#0f766e}
+.border-teal-700{border-color:#0f766e}
+.bg-teal-900{background-color:#134e4a}
+.text-teal-900{color:#134e4a}
+.border-teal-900{border-color:#134e4a}
+.bg-blue-50{background-color:#eff6ff}
+.text-blue-50{color:#eff6ff}
+.border-blue-50{border-color:#eff6ff}
+.bg-blue-100{background-color:#dbeafe}
+.text-blue-100{color:#dbeafe}
+.border-blue-100{border-color:#dbeafe}
+.bg-blue-300{background-color:#93c5fd}
+.text-blue-300{color:#93c5fd}
+.border-blue-300{border-color:#93c5fd}
+.bg-blue-500{background-color:#3b82f6}
+.text-blue-500{color:#3b82f6}
+.border-blue-500{border-color:#3b82f6}
+.bg-blue-700{background-color:#1d4ed8}
+.text-blue-700{color:#1d4ed8}
+.border-blue-700{border-color:#1d4ed8}
+.bg-blue-900{background-color:#1e3a8a}
+.text-blue-900{color:#1e3a8a}
+.border-blue-900{border-color:#1e3a8a}
+.bg-indigo-50{background-color:#eef2ff}
+.text-indigo-50{color:#eef2ff}
+.border-indigo-50{border-color:#eef2ff}
+.bg-indigo-100{background-color:#e0e7ff}
+.text-indigo-100{color:#e0e7ff}
+.border-indigo-100{border-color:#e0e7ff}
+.bg-indigo-300{background-color:#a5b4fc}
+.text-indigo-300{color:#a5b4fc}
+.border-indigo-300{border-color:#a5b4fc}
+.bg-indigo-500{background-color:#6366f1}
+.text-indigo-500{color:#6366f1}
+.border-indigo-500{border-color:#6366f1}
+.bg-indigo-700{background-color:#4338ca}
+.text-indigo-700{color:#4338ca}
+.border-indigo-700{border-color:#4338ca}
+.bg-indigo-900{background-color:#312e81}
+.text-indigo-900{color:#312e81}
+.border-indigo-900{border-color:#312e81}
+.bg-violet-50{background-color:#f5f3ff}
+.text-violet-50{color:#f5f3ff}
+.border-violet-50{border-color:#f5f3ff}
+.bg-violet-100{background-color:#ede9fe}
+.text-violet-100{color:#ede9fe}
+.border-violet-100{border-color:#ede9fe}
+.bg-violet-300{background-color:#c4b5fd}
+.text-violet-300{color:#c4b5fd}
+.border-violet-300{border-color:#c4b5fd}
+.bg-violet-500{background-color:#8b5cf6}
+.text-violet-500{color:#8b5cf6}
+.border-violet-500{border-color:#8b5cf6}
+.bg-violet-700{background-color:#6d28d9}
+.text-violet-700{color:#6d28d9}
+.border-violet-700{border-color:#6d28d9}
+.bg-violet-900{background-color:#4c1d95}
+.text-violet-900{color:#4c1d95}
+.border-violet-900{border-color:#4c1d95}
+.bg-purple-50{background-color:#faf5ff}
+.text-purple-50{color:#faf5ff}
+.border-purple-50{border-color:#faf5ff}
+.bg-purple-100{background-color:#f3e8ff}
+.text-purple-100{color:#f3e8ff}
+.border-purple-100{border-color:#f3e8ff}
+.bg-purple-300{background-color:#d8b4fe}
+.text-purple-300{color:#d8b4fe}
+.border-purple-300{border-color:#d8b4fe}
+.bg-purple-500{background-color:#a855f7}
+.text-purple-500{color:#a855f7}
+.border-purple-500{border-color:#a855f7}
+.bg-purple-700{background-color:#7e22ce}
+.text-purple-700{color:#7e22ce}
+.border-purple-700{border-color:#7e22ce}
+.bg-purple-900{background-color:#581c87}
+.text-purple-900{color:#581c87}
+.border-purple-900{border-color:#581c87}
+.bg-pink-50{background-color:#fdf2f8}
+.text-pink-50{color:#fdf2f8}
+.border-pink-50{border-color:#fdf2f8}
+.bg-pink-100{background-color:#fce7f3}
+.text-pink-100{color:#fce7f3}
+.border-pink-100{border-color:#fce7f3}
+.bg-pink-300{background-color:#f9a8d4}
+.text-pink-300{color:#f9a8d4}
+.border-pink-300{border-color:#f9a8d4}
+.bg-pink-500{background-color:#ec4899}
+.text-pink-500{color:#ec4899}
+.border-pink-500{border-color:#ec4899}
+.bg-pink-700{background-color:#be185d}
+.text-pink-700{color:#be185d}
+.border-pink-700{border-color:#be185d}
+.bg-pink-900{background-color:#831843}
+.text-pink-900{color:#831843}
+.border-pink-900{border-color:#831843}
+.bg-rose-50{background-color:#fff1f2}
+.text-rose-50{color:#fff1f2}
+.border-rose-50{border-color:#fff1f2}
+.bg-rose-100{background-color:#ffe4e6}
+.text-rose-100{color:#ffe4e6}
+.border-rose-100{border-color:#ffe4e6}
+.bg-rose-300{background-color:#fda4af}
+.text-rose-300{color:#fda4af}
+.border-rose-300{border-color:#fda4af}
+.bg-rose-500{background-color:#f43f5e}
+.text-rose-500{color:#f43f5e}
+.border-rose-500{border-color:#f43f5e}
+.bg-rose-700{background-color:#be123c}
+.text-rose-700{color:#be123c}
+.border-rose-700{border-color:#be123c}
+.bg-rose-900{background-color:#881337}
+.text-rose-900{color:#881337}
+.border-rose-900{border-color:#881337}
+.p-1{padding:4px}
+.px-1{padding-left:4px;padding-right:4px}
+.py-1{padding-top:4px;padding-bottom:4px}
+.p-2{padding:8px}
+.px-2{padding-left:8px;padding-right:8px}
+.py-2{padding-top:8px;padding-bottom:8px}
+.p-3{padding:12px}
+.px-3{padding-left:12px;padding-right:12px}
+.py-3{padding-top:12px;padding-bottom:12px}
+.p-4{padding:16px}
+.px-4{padding-left:16px;padding-right:16px}
+.py-4{padding-top:16px;padding-bottom:16px}
+.p-5{padding:20px}
+.px-5{padding-left:20px;padding-right:20px}
+.py-5{padding-top:20px;padding-bottom:20px}
+.p-6{padding:24px}
+.px-6{padding-left:24px;padding-right:24px}
+.py-6{padding-top:24px;padding-bottom:24px}
+.p-7{padding:28px}
+.px-7{padding-left:28px;padding-right:28px}
+.py-7{padding-top:28px;padding-bottom:28px}
+.p-8{padding:32px}
+.px-8{padding-left:32px;padding-right:32px}
+.py-8{padding-top:32px;padding-bottom:32px}
+.m-1{margin:4px}
+.mt-1{margin-top:4px}
+.mb-1{margin-bottom:4px}
+.mx-1{margin-left:4px;margin-right:4px}
+.m-2{margin:8px}
+.mt-2{margin-top:8px}
+.mb-2{margin-bottom:8px}
+.mx-2{margin-left:8px;margin-right:8px}
+.m-3{margin:12px}
+.mt-3{margin-top:12px}
+.mb-3{margin-bottom:12px}
+.mx-3{margin-left:12px;margin-right:12px}
+.m-4{margin:16px}
+.mt-4{margin-top:16px}
+.mb-4{margin-bottom:16px}
+.mx-4{margin-left:16px;margin-right:16px}
+.gap-1{gap:4px}
+.gap-2{gap:8px}
+.gap-3{gap:12px}
+.gap-4{gap:16px}
+.gap-5{gap:20px}
+.gap-6{gap:24px}
+.flex{display:flex}
+.grid{display:grid}
+.hidden{display:none}
+.block{display:block}
+.inline-flex{display:inline-flex}
+.flex-col{flex-direction:column}
+.flex-wrap{flex-wrap:wrap}
+.flex-1{flex:1 1 0}
+.grow{flex-grow:1;min-width:0}
+.shrink-0{flex-shrink:0}
+.items-start{align-items:flex-start}
+.items-center{align-items:center}
+.items-end{align-items:flex-end}
+.justify-start{justify-content:flex-start}
+.justify-center{justify-content:center}
+.justify-end{justify-content:flex-end}
+.justify-between{justify-content:space-between}
+.w-full{width:100%}
+.h-full{height:100%}
+.mx-auto{margin-left:auto;margin-right:auto}
+.rounded{border-radius:var(--edge-radius-sm)}
+.rounded-md{border-radius:var(--edge-radius-sm)}
+.rounded-lg{border-radius:var(--edge-radius)}
+.rounded-xl{border-radius:var(--edge-radius-lg)}
+.rounded-full{border-radius:999px}
+.text-xs{font-size:12px}
+.text-sm{font-size:14px}
+.text-base{font-size:16px}
+.text-lg{font-size:20px}
+.text-xl{font-size:26px}
+.font-medium{font-weight:500}
+.font-semibold{font-weight:600}
+.font-bold{font-weight:700}
+.text-center{text-align:center}
+.opacity-50{opacity:.5}
+.opacity-70{opacity:.7}
+.shadow-sm{box-shadow:var(--edge-shadow-1)}
+.shadow{box-shadow:var(--edge-shadow-2)}
+.shadow-lg{box-shadow:var(--edge-shadow-2)}
+.shadow-xl{box-shadow:var(--edge-shadow-3)}
+.text-md{font-size:16px}
+.text-2xl{font-size:34px}
+.border-2{border-width:2px}
+.border-0{border-width:0}
+.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.whitespace-nowrap{white-space:nowrap}
+.select-none{user-select:none}
+.relative{position:relative}
+.absolute{position:absolute}
+.sticky{position:sticky}
+.overflow-hidden{overflow:hidden}
+.cursor-pointer{cursor:pointer}
+}

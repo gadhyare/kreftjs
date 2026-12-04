@@ -138,6 +138,7 @@ test('android: the plan builds the site, signs, runs Gradle with the tasks asked
     assert.deepStrictEqual(p(['--apk']).find((s) => s.kind === 'run').args, ['assembleRelease', '--no-daemon']);
     assert.deepStrictEqual(p(['--aab']).find((s) => s.kind === 'run').args, ['bundleRelease', '--no-daemon']);
     assert.deepStrictEqual(p(['--apk', '--aab']).find((s) => s.kind === 'run').args, ['assembleRelease', 'bundleRelease', '--no-daemon']);
+    assert.deepStrictEqual(p(['--obfuscate'])[0].args, ['--android', '--api-url', 'https://a.test', '--obfuscate']);
     assert.deepStrictEqual(steps.map((s) => s.kind), ['site', 'android-config', 'run', 'android-collect']);
     assert.strictEqual(steps[3].outDir, path.join(dir, 'release', 'android'));
   } finally { cleanup(dir); }
@@ -251,8 +252,9 @@ test('the command: --dry-run shows every step and changes nothing; mistakes stop
 
 test('the command is wired in, listed in the help, and documented', () => {
   const cli = fs.readFileSync(path.join(__dirname, '..', 'bin', 'kreftjs.js'), 'utf8');
+  const helpText = fs.readFileSync(path.join(__dirname, '..', 'bin', 'cli', 'help.js'), 'utf8');
   assert.match(cli, /'mobile:release': \(a\) => require\('\.\/release\.js'\)\.main\(a\)/);
-  assert.match(cli, /kreft mobile:release +A signed release/);
+  assert.match(helpText, /kreft mobile:release +A signed release/);
   const docs = fs.readFileSync(path.join(__dirname, '..', 'docs', 'README.md'), 'utf8');
   const guide = docs.split('### Publishing your app to Google Play and the App Store')[1].split('### Writing your own edge components')[0];
   for (const t of ['kreft mobile:release', '--create-keystore', '--bump', '--dry-run', '--team', '--method', 'release/android', 'SHA-256']) assert.ok(guide.includes(t), 'the release guide mentions ' + t);

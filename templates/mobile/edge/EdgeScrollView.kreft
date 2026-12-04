@@ -20,6 +20,7 @@ action onScroll(e) { send('scroll', { top: e.target.scrollTop, left: e.target.sc
 <view><div k-ref="box" class={cls} :style="st" @scroll.passive="onScroll($event)"><slot></slot></div></view>
 
 <style scoped>
+@layer components {
 .sv { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; box-sizing: border-box; }
 .sv.v { overflow-y: auto; overflow-x: hidden; }
 .sv.h { display: flex; overflow-x: auto; overflow-y: hidden; }
@@ -27,4 +28,5 @@ action onScroll(e) { send('scroll', { top: e.target.scrollTop, left: e.target.sc
 .sv.snap.v { scroll-snap-type: y mandatory; }
 .sv.nobar { scrollbar-width: none; }
 .sv.nobar::-webkit-scrollbar { display: none; }
+}
 </style>

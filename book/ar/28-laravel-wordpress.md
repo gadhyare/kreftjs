@@ -1,0 +1,167 @@
+# الفصل الثامن والعشرون: التكامل مع Laravel وWordPress
+
+يفصل Kreft بوضوح بين حالتين مختلفتين تمامًا:
+
+- **إنشاء مشروع Kreft كامل جديد** (واجهة أمامية + خادم Node.js): `kreft new my-app`.
+- **إضافة Kreft إلى مشروع قائم** مثل **Laravel** أو **WordPress**: `kreft init`.
+
+عند تشغيل `kreft init` داخل مجلد مشروعك الحالي، يكتشف الإطار تلقائيًا نوع المشروع (`artisan` لـ Laravel أو `wp-config.php` / `wp-content` لـ WordPress) ويثبّت ملفات التكامل المناسبة فقط، دون إنشاء خادم Node.js إضافي أو تغيير بنية مشروعك.
+
+```bash
+kreft init                  # اكتشاف تلقائي لـ Laravel أو WordPress
+kreft init laravel          # تثبيت Kreft داخل مشروع Laravel
+kreft init wordpress        # تثبيت إضافة Kreft داخل WordPress
+```
+
+## التكامل مع Laravel: صفحات `.kreft` كاملة (SPA) بدون بناء
+
+عند تشغيل `kreft init laravel` داخل مشروع Laravel، تُنشأ الملفات التالية:
+
+| الملف | الوظيفة |
+|---|---|
+| `app/Support/Kreft.php` | مساعد الخادم (`Kreft::render` و`share` و`defer` و`lazy` و`merge` و`can` و`routes` و`location`). |
+| `public/js/kreftjs.js` | محرك Kreft التفاعلي في المتصفح (ملف واحد بلا خطوة بناء). |
+| `public/js/kreft-bridge.js` | الجسر التفاعلي `window.kreft` (التنقل، النماذج، الفلاتر، الترقيم، التنبيهات، النوافذ). |
+| `resources/views/kreft.blade.php` | صفحة الاستضافة (تحمّل `@vite(['resources/css/app.css'])` وتغلف تلقائيًا بـ `<x-layouts.app>` أو `<x-app-layout>`). |
+| `resources/views/components/kreft.blade.php` | مكوّن `<x-kreft>` لدمج جُزر تفاعلية داخل Blade وLivewire. |
+| `public/kreft/Counter.kreft` | مكوّن بداية جاهز للتجربة. |
+| `public/kreft/AGENTS.md` | دليل مختصر لوكلاء الذكاء الاصطناعي داخل مشروع Laravel. |
+
+لإنشاء صفحة `.kreft` جديدة داخل Laravel في أي وقت:
+
+```bash
+kreft laravel:page Users/Index
+kreft laravel:help
+```
+
+### إرجاع صفحات `.kreft` من المتحكمات (`Kreft::render`)
+
+تمامًا مثل Inertia، لكن بملفات `.kreft` مباشرة دون الحاجة لبناء JavaScript عبر Vite:
+
+```php
+use App\Support\Kreft;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+class UserController extends Controller
+{
+    public function index(Request $request)
+    {
+        $users = User::query()
+            ->when($request->search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
+            ->paginate(15)
+            ->withQueryString();
+
+        return Kreft::render('Users/Index', [
+            'users' => $users,
+            'stats' => Kreft::defer(fn () => ['total' => User::count()]),
+            'can'   => Kreft::can(['create' => User::class]),
+        ]);
+    }
+}
+```
+
+- `Kreft::share([...])`: مشاركة بيانات عامة مع كل الصفحات (مثل المستخدم الحالي ورسائل الجلسة `flash`).
+- `Kreft::defer(fn)` و`Kreft::lazy(fn)`: تحميل البيانات الثقيلة بعد عرض الصفحة أو عند الطلب الجزئي فقط.
+- `Kreft::merge($items)`: دمج العناصر الجديدة مع القائمة الحالية (للتمرير اللانهائي).
+- `Kreft::routes()`: تصدير المسارات المسماة إلى المتصفح لاستعمالها عبر `kreft.route(...)`.
+- `Kreft::location($url)`: إعادة توجيه كاملة وآمنة (تمنع الروابط غير الآمنة مثل `javascript:`).
+
+## جسر `window.kreft` داخل صفحات Laravel
+
+داخل أي ملف `.kreft` في Laravel، يتوفر الكائن `kreft` مباشرة مع أدوات جاهزة للتنقل والبحث والترقيم والنماذج والتنبيهات:
+
+```html
+<!-- public/kreft/Users/Index.kreft -->
+prop users = {}
+state f = kreft.filters({ search: '', sort: '' }, { only: ['users'], debounce: 300 })
+derive pg = kreft.paginate(users, { only: ['users'] })
+
+action editUser(u) {
+  const res = await kreft.prompt('تعديل المستخدم', [u.name, u.email], { labels: ['الاسم', 'البريد'] })
+  if (!res) return
+  const [name, email] = res
+  if ((await kreft.put(`/users/${u.id}`, { name, email }, { toast: 'تم التحديث' })).ok) {
+    kreft.reload({ only: ['users'] })
+  }
+}
+
+action deleteUser(id) {
+  if ((await kreft.delete(`/users/${id}`, { confirm: 'هل تريد حذف هذا المستخدم؟', toast: 'تم الحذف' })).ok) {
+    kreft.reload({ only: ['users'] })
+  }
+}
+
+<view>
+  <input k-model="f.search" placeholder="ابحث عن مستخدم..." />
+  <ul>
+    {for u, i of pg.items key u.id}
+      <li>
+        {u.name} — {u.email}
+        <button @click={editUser(u)}>تعديل</button>
+        <button @click={deleteUser(u.id)}>حذف</button>
+      </li>
+    {/for}
+  </ul>
+  <div k-html="pg.render()"></div>
+</view>
+```
+
+### أهم دوال `window.kreft`
+
+| الدالة | الوظيفة |
+|---|---|
+| `kreft.visit(url, opts)` / `kreft.prefetch(url)` | تنقل SPA سريع يحفظ موضع التمرير والتركيز، مع تحميل مسبق عند تمرير المؤشر. |
+| `kreft.route(name, params)` | بناء رابط لمسار مسمّى في Laravel. |
+| `kreft.call` / `submit` / `put` / `patch` / `delete` | طلبات تحميها ترويسة CSRF مع خيارات `{ confirm, toast, only }`. |
+| `kreft.form(initial)` | نموذج تفاعلي يعرض أخطاء التحقق `errors` وحالة الإرسال `processing` ويدعم رفع الملفات بـ `FormData` تلقائيًا. |
+| `kreft.filters(initial, opts)` | فلاتر تفاعلية مرتبطة بمعاملات الرابط (`query string`) مع تأخير `debounce` وإعادة تحميل جزئية `only`. |
+| `kreft.paginate(paginator, opts)` | ترقيم صفحات بأسلوب Livewire (`pg.items` و`pg.links` و`pg.next()` و`pg.prev()` و`pg.render()` لوضعه في أي مكان بالصفحة). |
+| `kreft.toast` / `confirm` / `prompt` | تنبيهات (6 مواضع و4 أنواع) ونوافذ تأكيد وإدخال متعدد الحقول. |
+| `kreft.config({ toast, confirm, prompt, pagination })` | تخصيص مظهر التنبيهات والنوافذ والترقيم بأصناف Tailwind أو CSS خاص بك. |
+| `kreft.modal` / `optimistic` / `exportCsv` / `exportExcel` / `exportJson` / `exportPdf` / `dnd` / `poll` / `shortcut` / `copy` | أدوات واجهة وتصدير واختصارات لوحة مفاتيح تُنظَّف تلقائيًا عند مغادرة الصفحة. |
+
+## جُزر Blade وLivewire (`<x-kreft>`)
+
+إذا كان لديك صفحات Blade أو Livewire قائمة وتريد إضافة مكوّن `.kreft` تفاعلي داخلها فقط:
+
+```blade
+<x-kreft component="Counter" :props="['start' => 5]" />
+```
+
+## التكامل مع WordPress
+
+ينشئ `kreft init wordpress` إضافة WordPress جاهزة (`kreftjs-widgets.php` و`assets/kreft-wp-mount.js`) مع عميل REST (`wordpress.js`)، لتضمين مكوّنات `.kreft` داخل المقالات والصفحات باستخدام shortcode:
+
+```text
+[kreft component="Counter" props='{"start":1}']
+```
+
+## التكامل مع Supabase وFirebase وبدائل BaaS (الويب والموبايل وسطح المكتب)
+
+اربط أي تطبيق Kreft على **الويب** أو **الموبايل (Capacitor)** أو **سطح المكتب (Tauri / Electron)** بخدمة خلفية جاهزة دون أي حزم npm إضافية:
+
+```bash
+kreft add supabase      # المصادقة، PostgREST، التخزين، Edge Functions ← frontend/lib/supabase.js
+kreft add firebase      # المصادقة، Firestore، Realtime DB، التخزين     ← frontend/lib/firebase.js
+kreft add appwrite      # الحسابات، قواعد البيانات، التخزين             ← frontend/lib/appwrite.js
+kreft add pocketbase    # المصادقة، المجموعات، الملفات                  ← frontend/lib/pocketbase.js
+kreft add nhost         # مصادقة Hasura، GraphQL، التخزين               ← frontend/lib/nhost.js
+kreft add convex        # استعلامات وتحولات وإجراءات HTTP               ← frontend/lib/convex.js
+kreft add directus      # المصادقة، العناصر CRUD، الأصول                ← frontend/lib/directus.js
+```
+
+- على **الموبايل** تُمرَّر الطلبات تلقائيًا عبر `Kreftjs.native.api` (بلا قيود CORS) وتُحفظ رموز الجلسة في `Kreftjs.native.secure`.
+- على **الويب وسطح المكتب** يُستخدم `fetch` و`localStorage` مع قراءة متغيرات `PUBLIC_*` من `.env` (تُضاف تلقائيًا إلى `.env.example`).
+
+```js
+import { supabase } from './lib/supabase.js'
+await supabase.auth.signIn('ada@example.com', 'secret')
+const rows = await supabase.from('todos').select('*')
+```
+
+## تمارين
+
+1. داخل مشروع Laravel، نفّذ `kreft init laravel` ثم أنشئ صفحة جديدة بـ `kreft laravel:page Tasks/Index`.
+2. أضف بحثًا حيًا باستعمال `kreft.filters` وترقيم صفحات في أسفل الجدول باستعمال `pg.render()`.
+3. خصّص ألوان التنبيهات ونافذة التأكيد باستخدام `kreft.config({ toast: ..., confirm: ... })`.

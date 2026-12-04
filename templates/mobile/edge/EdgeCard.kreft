@@ -1,0 +1,108 @@
+<!-- A ready-made mobile card (standard item row, titled panel, or rich hero banner) with zero boilerplate CSS.
+     <edge-card title="Yaanyo" subtitle="1 kg · $1.50" badge="Fresh">
+       <template k-slot:trailing><edge-button label="Add" size="sm" @click="add()"></edge-button></template>
+     </edge-card>
+     <edge-card hero kicker="FRESH MARKET" title="Khudrad" subtitle="Daily produce" logo="logo-mark.svg" bg="#183B2F" color="#fff"></edge-card>
+     title / subtitle / kicker   text lines        badge / badgeTone   soft status pill next to title
+     logo / icon                 leading mark      bg / color          custom surface and text colour
+     hero                        larger banner card (accented kicker, bigger title)
+     pad / radius                padding & corner radius in px         bordered (default true)     clickable (tap feedback + @click)
+     slots                       default (body), trailing (right-side control), footer 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
+prop title = ''
+prop subtitle = ''
+prop kicker = ''
+prop badge = ''
+prop badgeTone = 'success'
+prop icon = ''
+prop logo = ''
+prop bg = ''
+prop color = ''
+prop hero = false
+prop pad = 16
+prop radius = 0
+prop bordered = true
+prop clickable = false
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
+event click
+
+derive cls = 'ec' + (hero ? ' ec-hero' : '') + (bordered && !hero ? ' ec-bordered' : '') + (clickable ? ' ec-tap' : '') + glassCls
+derive st = ({
+  '--ec-bg': bg || null,
+  '--ec-fg': color || null,
+  '--ec-pad': pad !== null && pad !== undefined && pad !== '' ? (typeof pad === 'number' ? pad + 'px' : pad) : null,
+  '--ec-rad': radius ? (typeof radius === 'number' ? radius + 'px' : radius) : null,
+})
+
+action onTap(e) {
+  if (!clickable) return
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  send('click', e)
+}
+
+<view>
+  <section class={cls} :style="st" @click="onTap($event)">
+    <div class="ec-main">
+      <div class="ec-lead" k-if="logo || icon">
+        <img k-if="logo" class="ec-logo" src={logo} alt={title || ''}>
+        <edge-icon k-elif="icon" name={icon} size={hero ? 28 : 22}></edge-icon>
+      </div>
+      <div class="ec-copy">
+        <p k-if="kicker" class="ec-kicker">{kicker}</p>
+        <div class="ec-head" k-if="title || badge">
+          <h3 k-if="title" class="ec-title">{title}</h3>
+          <edge-badge k-if="badge" value={badge} tone={badgeTone} soft></edge-badge>
+        </div>
+        <p k-if="subtitle" class="ec-sub">{subtitle}</p>
+        <div class="ec-body"><slot></slot></div>
+      </div>
+      <div class="ec-trail"><slot name="trailing"></slot></div>
+    </div>
+    <div class="ec-foot"><slot name="footer"></slot></div>
+  </section>
+</view>
+
+<style scoped>
+@layer components {
+.ec {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: stretch;
+  padding: var(--ec-pad, 16px);
+  background: var(--ec-bg, var(--edge-card));
+  color: var(--ec-fg, var(--edge-fg));
+  border-radius: var(--ec-rad, var(--edge-radius));
+  box-shadow: var(--edge-shadow-1);
+  font-family: var(--edge-font);
+  box-sizing: border-box;
+  transition: transform var(--edge-fast) ease, opacity var(--edge-fast) ease;
+}
+.ec-bordered { border: 1px solid var(--edge-border); }
+.ec-hero {
+  background: var(--ec-bg, linear-gradient(135deg, var(--edge-accent) 0%, color-mix(in srgb, var(--edge-accent) 76%, #000) 100%));
+  color: var(--ec-fg, #ffffff);
+  border-radius: var(--ec-rad, var(--edge-radius-lg));
+  box-shadow: var(--edge-shadow-2);
+}
+.ec-tap { cursor: pointer; }
+.ec-tap:active { transform: scale(.985); opacity: .94; }
+.ec-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ec-lead { flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.ec-logo { width: 42px; height: 42px; border-radius: 11px; object-fit: contain; display: block; }
+.ec-copy { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ec-kicker { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .82; }
+.ec-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ec-title { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; color: inherit; }
+.ec-hero .ec-title { font-size: 20px; }
+.ec-sub { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--edge-muted); }
+.ec-hero .ec-sub { color: inherit; opacity: .84; }
+.ec-body:empty, .ec-trail:empty, .ec-foot:empty { display: none; }
+.ec-trail { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+.ec-foot { padding-top: 10px; border-top: 1px solid var(--edge-border); }
+.ec-hero .ec-foot { border-top-color: rgba(255, 255, 255, .18); }
+}
+</style>

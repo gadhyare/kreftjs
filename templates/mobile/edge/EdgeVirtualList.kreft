@@ -18,10 +18,21 @@ derive st = ({ height: height ? height + 'px' : null })
 derive inner = ({ height: items.length * itemHeight + 'px' })
 derive lift = ({ transform: 'translateY(' + first * itemHeight + 'px)' })
 
+state ticking = false
 action measure() { if (box) viewport = box.clientHeight || 400 }
+// A scroll fires many times a second. Work once per frame, and only re-slice the rows when the first visible row
+// changes: between those moments the browser moves the rows itself, with no JavaScript and no re-render.
 action onScroll() {
-  top = box.scrollTop
-  if (top + viewport >= items.length * itemHeight - itemHeight * 2) send('end')
+  if (ticking) return
+  ticking = true
+  requestAnimationFrame(() => {
+    ticking = false
+    if (!box) return
+    const y = box.scrollTop
+    const nextFirst = Math.max(0, Math.floor(y / itemHeight) - overscan)
+    if (nextFirst !== first) top = y
+    if (y + viewport >= items.length * itemHeight - itemHeight * 2) send('end')
+  })
 }
 on ready {
   measure()
@@ -40,8 +51,10 @@ on destroy { window.removeEventListener('resize', measure) }
 </view>
 
 <style scoped>
-.vl { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; height: 100%; }
+@layer components {
+.vl { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; height: 100%; touch-action: pan-y; }
 .inner { position: relative; }
 .lift { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
-.cell { overflow: hidden; box-sizing: border-box; }
+.cell { display: flex; align-items: center; gap: 12px; overflow: hidden; box-sizing: border-box; contain: layout; }
+}
 </style>

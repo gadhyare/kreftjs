@@ -23,14 +23,13 @@ const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
 
 function mobileSource(f, { standalone = false } = {}) {
   const tiles = [
-    f.dashboard && { icon: 'grid', label: 'Dashboard', to: '/dashboard' },
-    f.users && { icon: 'users', label: 'Users', to: '/users' },
-    f.profile && { icon: 'user', label: 'Profile', to: '/profile' },
-    f.docs && { icon: 'book', label: 'Docs', to: '/docs' },
-    { icon: 'warning', label: 'Errors', to: '/error-monitor' },
-    { icon: 'code', label: 'Components', to: '/edge' },
-  ].filter(Boolean).map((t, i) => ({ ...t, color: ['#2563eb', '#7c3aed', '#059669', '#ea580c', '#dc2626', '#0891b2'][i % 6] }));
-  const tabs = [{ icon: 'home', label: 'Home', to: '/' }, ...tiles.filter((t) => !['/error-monitor', '/edge'].includes(t.to)).slice(0, 3)];
+    f.dashboard && { icon: 'grid', label: 'Dashboard', sub: 'Metrics & overview', to: '/dashboard', tint: 'rgba(37, 99, 235, .12)', color: '#2563eb' },
+    f.users && { icon: 'users', label: 'Users', sub: 'Team directory', to: '/users', tint: 'rgba(124, 58, 237, .12)', color: '#7c3aed' },
+    f.profile && { icon: 'user', label: 'Profile', sub: 'Account & security', to: '/profile', tint: 'rgba(5, 150, 105, .12)', color: '#059669' },
+    { icon: 'code', label: 'Components', sub: '44 native UI parts', to: '/edge', tint: 'rgba(251, 95, 2, .12)', color: '#fb5f02' },
+    { icon: 'check-circle', label: 'Tasks', sub: 'Todo list example', to: '/todos', tint: 'rgba(16, 185, 129, .12)', color: '#10b981' },
+  ].filter(Boolean);
+  const tabs = [{ icon: 'home', label: 'Home', to: '/' }, ...tiles.filter((t) => !['/edge'].includes(t.to)).slice(0, 3)];
   const bars = standalone ? {
     top: '\n    <template k-slot:top><edge-top-bar title={app} center></edge-top-bar></template>',
     bottom: '\n    <template k-slot:bottom><edge-bottom-nav items={tabs}></edge-bottom-nav></template>',
@@ -43,63 +42,140 @@ function mobileSource(f, { standalone = false } = {}) {
 state app = Kreftjs.env.PUBLIC_APP_NAME || 'My app'
 state tiles = ${js(tiles)}${standalone ? `\nstate tabs = ${js(tabs)}` : ''}
 state taps = 0
-state note = 'Tap the card. Swipe left to reset. Hold to double.'
+state note = 'Tap to count · Swipe left to reset · Hold to double'
+state status = ''
 state hour = new Date().getHours()
 derive greeting = hour < 5 ? 'Good night' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 derive platform = Kreftjs.native ? Kreftjs.native.platform() : 'web'
 
-action hit() { taps++; note = 'Tapped ' + taps + (taps === 1 ? ' time' : ' times') }
-action reset() { taps = 0; note = 'Reset by swipe' }
-action boost() { taps = taps * 2; note = 'Doubled by long press' }
+action hit() {
+  taps++
+  note = 'Tapped ' + taps + (taps === 1 ? ' time' : ' times')
+  if (Kreftjs.native) Kreftjs.native.haptics.impact('light')
+}
+action reset() {
+  taps = 0
+  note = 'Reset by swipe'
+  if (Kreftjs.native) Kreftjs.native.haptics.notification('warning')
+}
+action boost() {
+  taps = taps ? taps * 2 : 2
+  note = 'Doubled by long press'
+  if (Kreftjs.native) Kreftjs.native.haptics.impact('heavy')
+}
+action shareApp() {
+  if (!Kreftjs.native) return
+  Kreftjs.native.system.share({ title: app, text: 'Built with Kreft', url: 'https://kreftjs.com' }).then((ok) => {
+    status = ok ? 'Shared successfully' : 'Share cancelled'
+  })
+}
+action browseAnyFile() {
+  if (!Kreftjs.native) return
+  Kreftjs.native.file.browse().then((list) => {
+    if (!list.length) { status = 'No file selected'; return }
+    const f = list[0]
+    const kb = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : (f.size / 1024).toFixed(1) + ' KB'
+    status = f.name + ' (' + kb + ', ' + (f.ext || f.type) + ')'
+  })
+}
+action checkDevice() {
+  if (!Kreftjs.native) return
+  Kreftjs.native.device.info().then((i) => {
+    status = (i.manufacturer ? i.manufacturer + ' ' : '') + (i.model || i.platform) + ' · ' + i.operatingSystem + ' ' + (i.osVersion || '')
+  })
+}
 
 <view>
   ${bars.open}${bars.top}
     <section class="page">
       <div class="hero">
+        <div class="hero-top">
+          <span class="pill"><i class="dot"></i>{platform}</span>
+          <span class="ver">Kreft Mobile</span>
+        </div>
         <p class="hi">{greeting}<span k-if="$store.auth && $store.auth.user">, {$store.auth.user.name}</span></p>
-        <h2>What do you want to do?</h2>
-        <span class="chip">Running on <b>{platform}</b></span>
+        <h2>{app}</h2>
+        <p class="sub">One codebase for web, Android, iOS, and desktop.</p>
+        <div class="hero-actions">
+          <button data-edge type="button" class="cta" @click="$router.go('/edge')">Explore UI <edge-icon name="chevron-right" size={16}></edge-icon></button>
+          <button data-edge type="button" class="ghost" @click="shareApp()"><edge-icon name="share" size={16}></edge-icon> Share</button>
+        </div>
       </div>
 
+      <div class="sec-head"><span>Quick Actions</span></div>
+      <div class="quick-strip">
+        <button data-edge type="button" class="qbtn" @click="browseAnyFile()"><span class="qico"><edge-icon name="folder" size={18}></edge-icon></span><span>Browse file</span></button>
+        <button data-edge type="button" class="qbtn" @click="shareApp()"><span class="qico"><edge-icon name="share" size={18}></edge-icon></span><span>Share</span></button>
+        <button data-edge type="button" class="qbtn" @click="checkDevice()"><span class="qico"><edge-icon name="phone" size={18}></edge-icon></span><span>Device</span></button>
+        <button data-edge type="button" class="qbtn" @click="$router.go('/edge')"><span class="qico"><edge-icon name="grid" size={18}></edge-icon></span><span>Components</span></button>
+      </div>
+      <div k-if="status" class="status-bar"><edge-icon name="check-circle" size={16}></edge-icon><span>{status}</span></div>
+
+      <div class="sec-head"><span>Workspace</span></div>
       <div class="grid">
         <edge-pressable k-each="(t, i) in tiles" k-key="t.to" feedback="scale" haptics @press="$router.go(t.to)">
-          <div class="tile" :style="{ animationDelay: (i * 60) + 'ms' }"><span class="tico" :style="{ background: t.color }"><edge-icon name={t.icon} size={22} stroke={2.2}></edge-icon></span><edge-text weight={600}>{t.label}</edge-text></div>
+          <div class="tile" :style="{ animationDelay: (i * 50) + 'ms' }">
+            <div class="tile-top">
+              <span class="tico" :style="{ background: t.tint, color: t.color }"><edge-icon name={t.icon} size={20} stroke={2.2}></edge-icon></span>
+              <edge-icon name="chevron-right" size={16} color="var(--edge-muted)"></edge-icon>
+            </div>
+            <div class="tile-copy">
+              <span class="tlabel">{t.label}</span>
+              <span class="tsub">{t.sub}</span>
+            </div>
+          </div>
         </edge-pressable>
       </div>
 
+      <div class="sec-head"><span>Interactive Gestures</span></div>
       <edge-gesture-area @tap="hit()" @swipeleft="reset()" @longpress="boost()">
         <div class="card try">
-          <edge-text size="sm" muted>Touch events</edge-text>
-          <edge-text size="2xl" weight={800}>{taps}</edge-text>
-          <edge-text size="sm" muted>{note}</edge-text>
+          <div class="try-num">{taps}</div>
+          <div class="try-copy">
+            <span class="try-title">Touch &amp; Haptics</span>
+            <span class="try-note">{note}</span>
+          </div>
         </div>
       </edge-gesture-area>
-
-      <div class="card">
-        <edge-text size="sm" muted>This app</edge-text>
-        <edge-text>One Kreft codebase: the website, the phone app and the desktop app.</edge-text>
-      </div>
     </section>${bars.bottom}
   ${bars.close}
 </view>
 
 <style scoped>
-.page { display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 24px; }
-.hero { position: relative; overflow: hidden; padding: 24px 20px; border-radius: var(--edge-radius-xl, 28px); color: #fff; background: linear-gradient(135deg, var(--edge-accent, #2563eb), #7c3aed); box-shadow: var(--edge-shadow-2, none); }
-.hero::before, .hero::after { content: ''; position: absolute; border-radius: 50%; background: rgba(255, 255, 255, .13); }
-.hero::before { width: 150px; height: 150px; right: -40px; top: -50px; }
-.hero::after { width: 90px; height: 90px; right: 50px; bottom: -45px; }
-.hero > * { position: relative; }
-.hi { margin: 0 0 4px; font-size: 14px; color: rgba(255, 255, 255, .85); }
-.hero h2 { margin: 0 0 16px; color: #fff; font-size: 26px; line-height: 1.15; letter-spacing: -0.03em; }
-.chip { display: inline-block; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, .2); font-size: 12px; font-weight: 500; }
-.chip b { font-weight: 700; text-transform: capitalize; }
-.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
-.tile { animation: tile-in .45s ease both; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; min-height: 108px; padding: 16px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); }
-.tico { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 13px; color: #fff; }
-.card { display: flex; flex-direction: column; gap: 4px; padding: 18px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); }
-.try { align-items: center; text-align: center; user-select: none; -webkit-user-select: none; }
-@keyframes tile-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+.page { display: flex; flex-direction: column; gap: 14px; padding: 14px 16px 32px; }
+.hero { position: relative; overflow: hidden; padding: 20px; border-radius: var(--edge-radius-xl, 24px); color: #f8fafc; background: radial-gradient(circle at 88% 12%, rgba(251, 95, 2, .42), transparent 52%), linear-gradient(145deg, #0f172a 0%, #1e293b 100%); box-shadow: var(--edge-shadow-2, none); }
+.hero-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .12); font-size: 12px; font-weight: 600; text-transform: capitalize; color: #f8fafc; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, .25); }
+.ver { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: rgba(248, 250, 252, .55); }
+.hi { margin: 0 0 2px; font-size: 13px; color: rgba(248, 250, 252, .72); }
+.hero h2 { margin: 0 0 6px; color: #fff; font-size: 26px; font-weight: 800; line-height: 1.15; letter-spacing: -0.03em; }
+.sub { margin: 0 0 18px; font-size: 13px; line-height: 1.45; color: rgba(248, 250, 252, .72); }
+.hero-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cta { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 999px; background: #fb5f02; color: #fff; font-size: 14px; font-weight: 600; }
+.cta:active { transform: scale(.96); opacity: .9; }
+.ghost { display: inline-flex; align-items: center; gap: 6px; padding: 10px 14px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 14px; font-weight: 600; }
+.ghost:active { transform: scale(.96); background: rgba(255, 255, 255, .2); }
+.sec-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 2px 0; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--edge-muted); }
+.quick-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 2px 0; }
+.qbtn { display: inline-flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 14px; border-radius: var(--edge-radius, 16px); background: var(--edge-card); border: 1px solid var(--edge-border); color: var(--edge-fg); font-size: 13px; font-weight: 600; box-shadow: var(--edge-shadow-1, none); }
+.qbtn:active { transform: scale(.96); background: var(--edge-surface); }
+.qico { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--edge-surface); color: var(--edge-fg); }
+.status-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: var(--edge-radius, 14px); background: var(--edge-accent-soft); color: var(--edge-accent); font-size: 13px; font-weight: 600; word-break: break-word; }
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tile { animation: tile-in .4s ease both; display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 112px; padding: 14px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); box-shadow: var(--edge-shadow-1, none); }
+.tile-top { display: flex; align-items: center; justify-content: space-between; }
+.tico { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 12px; }
+.tile-copy { display: flex; flex-direction: column; gap: 2px; }
+.tlabel { font-size: 15px; font-weight: 700; color: var(--edge-fg); letter-spacing: -0.01em; }
+.tsub { font-size: 12px; color: var(--edge-muted); }
+.card { display: flex; align-items: center; gap: 16px; padding: 16px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg, 20px); box-shadow: var(--edge-shadow-1, none); }
+.try { user-select: none; -webkit-user-select: none; }
+.try-num { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 56px; height: 56px; padding: 0 12px; border-radius: 16px; background: var(--edge-surface); color: var(--edge-fg); font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.try-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.try-title { font-size: 15px; font-weight: 700; color: var(--edge-fg); }
+.try-note { font-size: 12px; color: var(--edge-muted); line-height: 1.4; }
+@keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .tile { animation: none; } }
 </style>
 `;

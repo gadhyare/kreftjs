@@ -96,19 +96,19 @@ function formatKreft(text, options = {}) {
 
     if (inView) {
       const startsWithCloseTag = /^<\/[A-Za-z0-9_-]+>/.test(trimmed);
-      const startsWithCloseLoop = /^\{\/(?:for|if)\}/.test(trimmed);
-      const startsWithEmpty = /^\{empty\}/.test(trimmed);
+      const startsWithCloseBlock = /^\{\/(?:for|if)\}/.test(trimmed);
+      const startsWithMidBlock = /^\{(?:empty|else|elif\b[^}]*)\}/.test(trimmed);
 
-      if (startsWithCloseTag || startsWithCloseLoop || startsWithEmpty) {
+      if (startsWithCloseTag || startsWithCloseBlock || startsWithMidBlock) {
         viewIndent = Math.max(1, viewIndent - 1);
       }
 
       result.push(indentStr.repeat(viewIndent) + trimmed);
 
-      if (startsWithEmpty) {
+      if (startsWithMidBlock) {
         viewIndent++;
       } else {
-        const tagRegex = /<([A-Za-z0-9_-]+)(?:\s[^>]*)?(\/?)>|<\/([A-Za-z0-9_-]+)>|\{(for\b[^}]*|\/for|empty)\}/gi;
+        const tagRegex = /<([A-Za-z0-9_-]+)(?:\s[^>]*)?(\/?)>|<\/([A-Za-z0-9_-]+)>|\{((?:for|if)\b[^}]*|\/(?:for|if)|empty|else|elif\b[^}]*)\}/gi;
         let openCount = 0;
         let closeCount = 0;
 
@@ -116,11 +116,11 @@ function formatKreft(text, options = {}) {
         for (const t of tagTokens) {
           if (t[0].startsWith('</')) {
             closeCount++;
-          } else if (t[4] === '/for') {
+          } else if (t[4] === '/for' || t[4] === '/if') {
             closeCount++;
-          } else if (t[4] === 'empty') {
+          } else if (t[4] === 'empty' || t[4] === 'else' || (t[4] && t[4].startsWith('elif'))) {
             // no net change
-          } else if (t[4] && t[4].startsWith('for')) {
+          } else if (t[4] && (t[4].startsWith('for') || t[4].startsWith('if'))) {
             openCount++;
           } else if (t[1]) {
             const tagName = t[1].toLowerCase();
@@ -130,7 +130,7 @@ function formatKreft(text, options = {}) {
         }
 
         const netChange = openCount - closeCount;
-        if (!startsWithCloseTag && !startsWithCloseLoop) {
+        if (!startsWithCloseTag && !startsWithCloseBlock) {
           viewIndent = Math.max(1, viewIndent + netChange);
         } else {
           viewIndent = Math.max(1, viewIndent + openCount);
@@ -163,14 +163,14 @@ function formatKreft(text, options = {}) {
 
     let formattedLine = trimmed;
     // Normalize spacing on single-line declaration keywords
-    const declMatch = trimmed.match(/^(state|prop|saved|derive|load|use|share)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/);
+    const declMatch = trimmed.match(/^(state|prop|saved|session|query|shared|derive|derived|load|use|share|receive)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/);
     if (declMatch) {
       formattedLine = `${declMatch[1]} ${declMatch[2]} = ${declMatch[3]}`;
     }
 
-    // Format action/when/watch opening braces with consistent space before brace
+    // Format action/when/watch/every/after/on opening braces with consistent space before brace
     formattedLine = formattedLine.replace(/^(\s*action\s+[A-Za-z_$][\w$]*\s*(?:\([^)]*\))?)\s*\{/, '$1 {');
-    formattedLine = formattedLine.replace(/^(\s*(?:when|watch|on\s+\w+)\s*[^{]*?)\s*\{/, '$1 {');
+    formattedLine = formattedLine.replace(/^(\s*(?:when|watch|every|after|on\s+\w+)\s*[^{]*?)\s*\{/, '$1 {');
 
     result.push(indentStr.repeat(scriptBraceDepth) + formattedLine);
 

@@ -236,7 +236,7 @@ async function install(targets, options = {}, injected = {}) {
   try {
     write(path.join(stage, 'package.json'), manifest);
     if (previousLock) {
-      for (const n of nodes(JSON.parse(previousLock))) if (n.link || !/^https:\/\//.test(n.resolved || '')) throw Error(`Unsupported existing lockfile source: ${n.location}`);
+      for (const n of nodes(JSON.parse(previousLock))) if (!n.inBundle && (n.link || !/^https:\/\//.test(n.resolved || ''))) throw Error(`Unsupported existing lockfile source: ${n.location}`);
       fs.writeFileSync(path.join(stage, 'package-lock.json'), previousLock);
     }
     const npmrc = path.join(project, '.npmrc');
@@ -245,8 +245,8 @@ async function install(targets, options = {}, injected = {}) {
     npm(['install', '--package-lock-only', '--save-exact', '--audit=false', ...(options.dev ? ['--save-dev'] : []), '--', ...requested.map(x => x.raw)]);
     let lock = read(path.join(stage, 'package-lock.json'));
     const graph = nodes(lock);
-    // Reject unsafe sources before invoking metadata lookups or fetching any package bodies.
-    for (const n of graph) if (n.link || !/^https:\/\//.test(n.resolved || '')) throw Error(`Unsupported dependency source: ${n.location}`);
+    // Reject unsafe sources before invoking metadata lookups or fetching any package bodies (bundled deps live inside their parent tarball).
+    for (const n of graph) if (!n.inBundle && (n.link || !/^https:\/\//.test(n.resolved || ''))) throw Error(`Unsupported dependency source: ${n.location}`);
     const { inspectMetadata, viewPackage } = require('./metadata.js');
     const metadata = await inspectMetadata(graph, {
       progress,

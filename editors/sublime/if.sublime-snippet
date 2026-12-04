@@ -1,0 +1,12 @@
+<snippet>
+	<content><![CDATA[
+{if ${1:condition}}
+  $0
+{else}
+  
+{/if}
+]]></content>
+	<tabTrigger>if</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Conditional block in &lt;view&gt;</description>
+</snippet>

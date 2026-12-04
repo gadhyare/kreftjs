@@ -6,5 +6,12 @@
   "[kreftjs]": {
     "editor.defaultFormatter": "kreft.kreftjs",
     "editor.formatOnSave": true
+  },
+  "files.exclude": {
+    "**/kreftjs.js": true,
+    "**/kreftjs.d.ts": true,
+    "**/kreftjs-native.js": true,
+    "**/kreft-api.d.ts": true,
+    "**/web-demo.html": true
   }
 }

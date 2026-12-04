@@ -240,6 +240,15 @@ await User.factory().count(10).has(Post.factory().count(3), 'posts').create()
 
 > **ملاحظة:** `migrate:fresh` و`db:wipe` يدمّران البيانات. هما لقواعد التطوير فقط.
 
+## قدرات متقدمة لقواعد البيانات وتعدد المستأجرين (Teams & Multi-Tenant)
+
+يدعم محرك قواعد البيانات في Kreft (`DB` و`Model`) عبر SQLite وMySQL وPostgreSQL:
+
+- **اتصالات متعددة ونسخ القراءة والكتابة:** `DB.addConnection('analytics', url)` و`DB.on('analytics')` و`Model.on('analytics')` و`DB.configureReadWrite({ write, read })`.
+- **استعلامات عالية الأداء:** `upsert()` و`insertOrIgnore()` و`cursorPaginate()` و`lazyById()` للقراءة المتدفقة، و`whereJson()` و`search()` و`withExpression()` (CTEs) و`union()` و`lockForUpdate()` و`remember(60, key)` للتخزين المؤقت، ومجاميع العلاقات `withSum` و`withAvg` و`withMin` و`withMax` و`withExists`.
+- **إعادة محاولة المعاملات ومراقبة البطء:** `DB.transaction(fn, { retries: 3 })` و`DB.onSlowQuery(100, fn)` و`explain()`.
+- **الفرق وتعدد المستأجرين:** نفّذ `kreft make:teams` لتوليد بنية الفرق والصلاحيات (`TeamRoles`) والعزل التلقائي للصفوف عبر `Tenant.middleware()` و`static tenantScoped = true`.
+
 ## تمارين
 
 1. أنشئ مشروعًا بـ `--db sqlite`، ثم `kreft make:model Product -mfsc` وعدّل الترحيل بإضافة `price` و`stock`.

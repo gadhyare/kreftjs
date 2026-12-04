@@ -1,6 +1,6 @@
 // Products: the public list and the administrator's changes.
 // A product has its installers in product_downloads; a click on one adds to its download count.
-const { response, noContent, abort, stripTags, uniqueSlug, ValidationError, DB } = require('kreftjs/server')
+const { response, noContent, abort, stripTags, uniqueSlug, ValidationError, DB, Cache, Hash } = require('kreftjs/server')
 const Product = require('../../Models/Product')
 const ProductDownload = require('../../Models/ProductDownload')
 
@@ -203,13 +203,18 @@ class ProductController {
     return noContent()
   }
 
-  // POST /api/downloads/{id}/count: the public page calls this when a download starts
+  // POST /api/downloads/{id}/count: the public page calls this when a download starts.
+  // One visitor address counts once per installer every ten minutes, so repeat clicks do not inflate totals.
   async countDownload(req, id) {
     const download = await ProductDownload.findOrFail(id)
-    await DB.transaction(async () => {
-      await ProductDownload.where('id', download.id).increment('download_count')
-      await Product.where('id', download.product_id).increment('download_count')
-    })
+    const visitor = Hash.sha256(String(req.ip() || 'unknown'))
+    const firstClick = await Cache.add(`download-count:${download.id}:${visitor}`, 1, 600)
+    if (firstClick) {
+      await DB.transaction(async () => {
+        await ProductDownload.where('id', download.id).increment('download_count')
+        await Product.where('id', download.product_id).increment('download_count')
+      })
+    }
     const [fresh, product] = await Promise.all([
       ProductDownload.find(download.id),
       Product.find(download.product_id),

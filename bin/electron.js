@@ -84,6 +84,14 @@ function init(args = []) {
   if (!pkg.devDependencies['electron']) pkg.devDependencies['electron'] = ELECTRON_VERSION;
   if (!pkg.devDependencies['electron-builder']) pkg.devDependencies['electron-builder'] = BUILDER_VERSION;
   fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
+  // Enable stealth frontend builds automatically for desktop apps unless explicitly turned off
+  const cfgPath = path.join(root, 'kreftjs.config.json');
+  let cfg = {};
+  if (fs.existsSync(cfgPath)) { try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch (_) {} }
+  if (!cfg.build || cfg.build.stealth === undefined) {
+    cfg.build = Object.assign({ stealth: true }, cfg.build);
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+  }
 
   // The app icon: replace build/icon.png with your own (square PNG, 512x512 or bigger)
   if (require('./app-icon.js').ensureIcon(root).made) created.push('build/icon.png  (the app icon: replace it with your own, square PNG 512x512 or bigger)');
@@ -259,7 +267,7 @@ async function startDev(args, port) {
   adapter.writeRuntimeFiles(root, r.config);
 
   // Load .env if present
-  try { require('./env.js').load(root); } catch (_) {}
+  try { const env = require('./env.js'); env.loadEnv(root); env.normalizeEnv(); } catch (_) {}
 
   const ensured = ensureElectronBinary(root);
   if (ensured.reason === 'failed') {

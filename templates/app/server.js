@@ -14,20 +14,39 @@ if (major < 22 || (major === 22 && minor < 5)) {
   console.error('\n  This app needs Node.js 22.5 or newer, and the server runs ' + process.version + '.\n  Choose a newer Node.js version in the host\'s Node.js settings.\n');
   process.exit(1);
 }
-process.chdir(dir); // .env, dist/ and backend/ are found from here, whatever folder the host started in
+try { process.chdir(dir); } catch (_) {} // .env, dist/ and backend/ are found from here, whatever folder the host started in
 
-if (!fs.existsSync(path.join(dir, 'dist', 'index.html'))) {
+const webDir = ['dist', 'public'].find((d) => fs.existsSync(path.join(dir, d, 'index.html')));
+if (!webDir) {
   console.error('\n  dist/ is missing: run `npm run build` first (on a host: set the build command to npm run build).\n' +
     '  While developing, use npm run dev.\n');
   process.exit(1);
 }
 
+const searchPaths = [dir, ...String(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)];
 let cli;
 try {
-  cli = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: [dir] })), 'bin', 'kreftjs.js');
+  cli = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: searchPaths })), 'bin', 'kreftjs.js');
 } catch (_) {
   console.error('\n  The kreftjs package is not installed in ' + dir + '.\n  Run: npm install   (on a host: its install step, or the "Run NPM Install" button)\n');
   process.exit(1);
 }
-process.argv = [process.argv[0], cli, 'serve', 'dist', ...process.argv.slice(2)];
+
+const samePath = (a, b) => {
+  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch (_) { return path.resolve(a) === path.resolve(b); }
+};
+const serveArgs = (raw) => {
+  const withVal = new Set(['--port', '-p', '--db', '--migrations', '--server', '--backend', '--host']);
+  const flags = new Set(['--share', '--force', '--no-hot']);
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    if (withVal.has(a) && raw[i + 1] != null) { out.push(a, raw[++i]); continue; }
+    if (/^--(port|db|migrations|server|backend|host)=/i.test(a) || flags.has(a) || /^\d+$/.test(a)) out.push(a);
+  }
+  return out;
+};
+const extra = require.main === module ? serveArgs(process.argv.slice(2)) : [];
+const serveDir = samePath(process.cwd(), dir) ? webDir : path.join(dir, webDir);
+process.argv = [process.argv[0], cli, 'serve', serveDir, ...extra];
 require(cli);

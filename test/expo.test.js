@@ -1,0 +1,1328 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const esbuild = require('esbuild');
+const { compileKreftToExpo } = require('../bin/expo/index.js');
+const { rewriteScopeIdentifiers } = require('../bin/expo/compile-script.js');
+const { EDGE_COMPONENT_MAP } = require('../bin/expo/compile-view.js');
+const { edgeNativeSource } = require('../bin/expo/edge-native-template.js');
+
+const ROOT = path.join(__dirname, '..');
+const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
+
+function assertValidJsx(code, label) {
+  const res = esbuild.transformSync(code, { loader: 'jsx', format: 'esm', sourcefile: label });
+  assert.ok(res.code.length > 0, `${label} transforms cleanly with esbuild JSX loader`);
+}
+
+test('the Expo script compiler rewrites state references without using with($scope)', () => {
+  const src = `
+prop step = 1
+state count = 0
+derive doubled = count * 2
+action add() {
+  const payload = { count: 99 };
+  count = count + step;
+  return payload.count;
+}
+
+<view>
+  <button @click={add}>{count} x 2 = {doubled}</button>
+</view>
+`;
+  const result = compileKreftToExpo(src, 'Counter.kreft');
+  assert.doesNotMatch(result.code, /\bwith\s*\(/, 'Hermes forbids with()');
+  assert.match(result.code, /\$\.count = \$\.count \+ \$\.step;/);
+  assert.match(result.code, /const payload = \{ count: 99 \};/, 'object keys are not rewritten');
+  assert.match(result.code, /return payload\.count;/, 'property accesses are not rewritten');
+  assert.match(result.code, /<Pressable onPress=\{\$\.add\}>/);
+  assert.match(result.code, /<Text>\{\$\.count\} x 2 = \{\$\.doubled\}<\/Text>/);
+  assertValidJsx(result.code, 'Counter.js');
+});
+
+test('the Expo view compiler supports k-if, k-each, k-model, pipes, and native Edge components', () => {
+  const src = `
+state draft = ''
+state price = 100
+state items = [{ id: 1, title: 'Build Kreft Cloud' }]
+
+action addItem() {
+  if (!draft.trim()) return;
+  items = [...items, { id: Date.now(), title: draft }];
+  draft = '';
+}
+
+<view>
+  <edge-header title="Tasks" />
+  <edge-card title="New Task">
+    <edge-input placeholder="Task name" k-model="draft" />
+    <edge-button @click={addItem}>Add</edge-button>
+  </edge-card>
+  <p k-if="items.length === 0">Empty list</p>
+  <div k-else>
+    <edge-card k-each="item in items" k-key="item.id">
+      <p>{item.title}</p>
+      <edge-badge>{price | currency:'USD'}</edge-badge>
+    </edge-card>
+  </div>
+</view>
+
+<style>
+.card-box {
+  padding: 12px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 1rem;
+  background-color: #ffffff;
+}
+</style>
+`;
+  const result = compileKreftToExpo(src, 'Todos.kreft');
+  assert.equal(result.warnings.length, 0, 'clean mobile component produces no warnings');
+  assert.deepEqual(result.edgeImports, ['EdgeBadge', 'EdgeButton', 'EdgeCard', 'EdgeHeader', 'EdgeInput']);
+  assert.match(result.code, /\[\.\.\.\$\.items,/);
+  assert.match(result.code, /value=\{String\(\$\.draft \?\? ''\)\}/);
+  assert.match(result.code, /onChangeText=\{\(__val\) => \{ \$\.draft = __val; \}\}/);
+  assert.match(result.code, /\(\$\.items \|\| \[\]\)\.map\(\(item, __idx\) =>/);
+  assert.match(result.code, /key=\{item\.id\}/, 'loop variable is not prefixed with $.');
+  assert.match(result.code, /__pipes\["currency"\]\(\$\.price, 'USD'\)/);
+  assert.match(result.code, /"paddingVertical": 12/);
+  assert.match(result.code, /"paddingHorizontal": 16/);
+  assert.match(result.code, /"borderRadius": 16/);
+  assertValidJsx(result.code, 'Todos.js');
+});
+
+test('the Expo style compiler parses leading-dot units and drops non-numeric strings on numeric RN props', () => {
+  const src = `
+<view><p class="hero">Hi</p></view>
+<style>
+.hero {
+  letter-spacing: -.03em;
+  font-size: clamp(1rem, 2vw, 2rem);
+  line-height: 1.5;
+}
+</style>
+`;
+  const result = compileKreftToExpo(src, 'NumericProps.kreft');
+  assert.doesNotMatch(result.code, /"-.03em"/);
+  assert.doesNotMatch(result.code, /clamp\(/);
+  assert.match(result.code, /"lineHeight": 23/);
+  assertValidJsx(result.code, 'NumericProps.js');
+});
+
+test('the Expo compiler warns on web-only DOM APIs and unsupported CSS features', () => {
+  const src = `
+state x = 1
+action bad() {
+  document.querySelector('#app');
+  window.localStorage.setItem('a', '1');
+}
+
+<view>
+  <div class="grid">Hello</div>
+</view>
+
+<style>
+.grid {
+  display: grid;
+  position: fixed;
+  width: calc(100% - 20px);
+}
+.grid:hover { color: red; }
+</style>
+`;
+  const result = compileKreftToExpo(src, 'WebOnly.kreft');
+  const joined = result.warnings.join('\n');
+  assert.match(joined, /document\.\*/);
+  assert.match(joined, /window\.localStorage/);
+  assert.match(joined, /display: grid/);
+  assert.match(joined, /position: fixed/);
+  assert.match(joined, /calc\(100% - 20px\)/);
+  assert.match(joined, /:hover/);
+  assertValidJsx(result.code, 'WebOnly.js');
+});
+
+test('rewriteScopeIdentifiers handles template literals without rewriting plain strings or comments', () => {
+  const scope = new Set(['name', 'count', 'size']);
+  const out = rewriteScopeIdentifiers('const s = `Hi ${name} (${count})`; const lit = "name"; // count', scope);
+  assert.equal(out, 'const s = `Hi ${$.name} (${$.count})`; const lit = "name"; // count');
+  assert.equal(rewriteScopeIdentifiers('cart.push({ id: 1, size, count })', scope), 'cart.push({ id: 1, size: $.size, count: $.count })');
+});
+
+test('the Expo view compiler expands {if}/{for} blocks and turns k-animate into EdgeAnimate', () => {
+  const src = `
+state show = true
+state rows = ['a', 'b']
+<view>
+  <div k-animate.after="fade">
+    {if show}
+      <p>Visible</p>
+    {/if}
+    {for row, idx in rows}
+      <p>{idx}: {row}</p>
+    {/for}
+  </div>
+</view>
+`;
+  const result = compileKreftToExpo(src, 'Blocks.kreft');
+  assert.doesNotMatch(result.code, /k-animate/);
+  assert.match(result.code, /<EdgeAnimate preset="fade">/);
+  assert.ok(result.edgeImports.includes('EdgeAnimate'));
+  assertValidJsx(result.code, 'Blocks.js');
+});
+
+test('k-animate wraps the element in EdgeAnimate, keeps list keys on the wrapper, and accepts a dynamic preset', () => {
+  const src = `
+state open = true
+state kind = 'slide-up'
+<view>
+  <div k-if="open" k-animate="fade">A</div>
+  <edge-card k-animate.after="slide-left">B</edge-card>
+  <p k-each="i in [1, 2]" k-animate={kind} k-key="i">row</p>
+</view>
+`;
+  const result = compileKreftToExpo(src, 'Animated.kreft');
+  assert.match(result.code, /<EdgeAnimate preset="fade">/);
+  assert.match(result.code, /<EdgeAnimate preset="slide-left">/, 'modifiers like .after are accepted');
+  assert.match(result.code, /<EdgeAnimate preset=\{\$\.kind\} key=\{i\}>/, 'the React key moves to the wrapper');
+  assert.ok(result.edgeImports.includes('EdgeAnimate'));
+  assert.doesNotMatch(result.code, /k-animate/);
+  assertValidJsx(result.code, 'Animated.js');
+
+  const plain = compileKreftToExpo('<view>\n  <div>plain</div>\n</view>', 'Plain.kreft');
+  assert.doesNotMatch(plain.code, /EdgeAnimate/);
+  assert.ok(!plain.edgeImports.includes('EdgeAnimate'));
+});
+
+test('EdgeAnimate plays the Kreft presets with the native driver', () => {
+  const vm = require('node:vm');
+  const cjs = esbuild.transformSync(edgeNativeSource({ used: new Set(['EdgeAnimate']) }), {
+    loader: 'jsx',
+    format: 'cjs',
+    sourcefile: '_kreft/edge.js',
+  }).code;
+
+  const timing = [];
+  const spring = [];
+  const ranges = [];
+  let reduceChecked = false;
+  class AnimatedValue {
+    constructor(v) { this.v = v; }
+    setValue(v) { this.v = v; }
+    stopAnimation() {}
+    interpolate(cfg) { ranges.push([...cfg.outputRange]); return 0; }
+  }
+  const h = (type, props, ...children) => ({ type, props: props || {}, children });
+  const react = {
+    createElement: h,
+    Fragment: 'Fragment',
+    isValidElement: (el) => Boolean(el && typeof el === 'object' && el.type),
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useEffect: (fn) => { fn(); },
+    useRef: (init) => ({ current: init }),
+    Children: { toArray: (c) => (Array.isArray(c) ? c : c ? [c] : []) },
+  };
+  const rn = {
+    AccessibilityInfo: {
+      isReduceMotionEnabled: () => { reduceChecked = true; return Promise.resolve(false); },
+    },
+    Animated: {
+      Value: AnimatedValue,
+      View: 'Animated.View',
+      timing: (value, cfg) => { timing.push(cfg); return { start: () => {}, stop: () => {} }; },
+      spring: (value, cfg) => { spring.push(cfg); return { start: () => {}, stop: () => {} }; },
+    },
+    Easing: { out: (fn) => fn, cubic: () => {} },
+    StyleSheet: { create: (obj) => obj },
+    ActivityIndicator: 'ActivityIndicator',
+    FlatList: 'FlatList',
+    Image: 'Image',
+    Linking: { openURL: () => {} },
+    Modal: 'Modal',
+    Pressable: 'Pressable',
+    RefreshControl: 'RefreshControl',
+    ScrollView: 'ScrollView',
+    Switch: 'Switch',
+    Text: 'Text',
+    TextInput: 'TextInput',
+    View: 'View',
+  };
+  const stubs = {
+    react: { __esModule: true, default: react, ...react },
+    'react-native': rn,
+    '@expo/vector-icons/Ionicons': 'Ionicons',
+    './assets.js': { LOCAL_ASSETS: {} },
+    './runtime.js': {
+      __modals: { current: {}, subscribe: () => () => {} },
+      __resolveClass: () => null,
+      __scaffold: { theme: {} },
+    },
+    './theme-styles.js': { themeStyles: {} },
+  };
+  const exportsObj = {};
+  const moduleObj = { exports: exportsObj };
+  const context = vm.createContext({
+    module: moduleObj,
+    exports: exportsObj,
+    require: (id) => stubs[id] || {},
+    console,
+    Promise,
+    Object,
+    Array,
+    String,
+    Number,
+    Boolean,
+    Math,
+    JSON,
+    RegExp,
+    setTimeout,
+    clearTimeout,
+  });
+  vm.runInContext(cjs, context, { filename: '_kreft/edge.js' });
+
+  const EdgeAnimate = moduleObj.exports.EdgeAnimate;
+  assert.equal(typeof EdgeAnimate, 'function', 'EdgeAnimate is exported');
+
+  const el = EdgeAnimate({ preset: 'slide-up', children: 'x' });
+  assert.equal(el.type, 'Animated.View');
+  assert.equal(timing.length, 1);
+  assert.equal(timing[0].useNativeDriver, true, 'opacity/transform run on the native driver');
+  assert.equal(timing[0].duration, 250);
+  assert.deepEqual(ranges[ranges.length - 1], [18, 0], 'slide-up moves up from 18px');
+  assert.ok(reduceChecked, 'asks the platform about reduced motion');
+
+  ranges.length = 0;
+  EdgeAnimate({ preset: 'pulse', children: 'x' });
+  assert.deepEqual(ranges[ranges.length - 1], [1, 1.06, 1]);
+
+  spring.length = 0;
+  EdgeAnimate({ preset: 'pop', children: 'x' });
+  assert.equal(spring.length, 1);
+  assert.equal(spring[0].useNativeDriver, true);
+
+  timing.length = 0;
+  EdgeAnimate({ preset: 'not-a-preset', children: 'x' });
+  assert.equal(timing.length, 1, 'an unknown preset falls back to fade');
+});
+
+test('kreft build --target expo generates a complete, valid React Native Expo project', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'routes'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'routes', 'web.kreft'), [
+      "Route.view('/', 'pages/Home.kreft')",
+      "Route.view('/profile', 'pages/Profile.kreft')",
+    ].join('\n'));
+    fs.writeFileSync(path.join(dir, 'pages', 'Home.kreft'), `
+state count = 0
+action inc() { count++ }
+<view>
+  <edge-header title="Home" />
+  <edge-card title="Counter">
+    <p>Count: {count}</p>
+    <edge-button @click={inc}>Increment</edge-button>
+  </edge-card>
+</view>
+`);
+    fs.writeFileSync(path.join(dir, 'pages', 'Profile.kreft'), `
+state user = 'Mohamoud'
+<view>
+  <edge-header title="Profile" />
+  <edge-avatar name="Mohamoud" />
+  <p>{user}</p>
+</view>
+`);
+
+    const outDir = path.join(dir, 'dist-expo');
+    const buildRes = spawnSync(
+      process.execPath,
+      [CLI, 'build', dir, '--target', 'expo', '--out', outDir, '--name', 'KreftDemo'],
+      { encoding: 'utf8' }
+    );
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+
+    for (const rel of ['package.json', 'app.json', 'App.js', '_kreft/runtime.js', '_kreft/edge.js', 'src/pages/Home.js', 'src/pages/Profile.js']) {
+      const full = path.join(outDir, rel);
+      assert.ok(fs.existsSync(full), `generated ${rel}`);
+      if (rel.endsWith('.js')) assertValidJsx(fs.readFileSync(full, 'utf8'), rel);
+    }
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(outDir, 'package.json'), 'utf8'));
+    assert.equal(pkg.name, 'kreftdemo');
+    assert.ok(pkg.dependencies.expo);
+    assert.ok(pkg.dependencies['expo-asset']);
+    assert.ok(pkg.dependencies['react-native']);
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', dir], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    assert.match(checkRes.stdout, /2 file\(s\), 0 error\(s\), 0 warning\(s\)/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('all 44 official Edge components have Native React Native implementations and tag mappings', () => {
+  const edgeDir = path.join(ROOT, 'templates', 'mobile', 'edge');
+  const official = fs.readdirSync(edgeDir)
+    .filter((f) => /^Edge\w+\.kreft$/.test(f))
+    .map((f) => f.replace(/\.kreft$/, ''))
+    .sort();
+  assert.equal(official.length, 44, 'templates/mobile/edge contains 44 official Edge components');
+
+  const nativeSrc = edgeNativeSource();
+  assertValidJsx(nativeSrc, '_kreft/edge.js');
+
+  const mappedValues = new Set(Object.values(EDGE_COMPONENT_MAP));
+  for (const comp of official) {
+    assert.ok(mappedValues.has(comp), `${comp} is mapped in EDGE_COMPONENT_MAP`);
+    assert.match(nativeSrc, new RegExp(`export (?:function|const) ${comp}\\b`), `${comp} is exported by _kreft/edge.js`);
+  }
+});
+
+test('the Expo compiler resolves Tailwind utility classes natively with zero dependencies', () => {
+  const src = `
+state active = true
+<view>
+  <div class="flex-row items-center justify-between p-4 bg-[#FFF6EB] rounded-2xl border border-slate-200 gap-3">
+    <p class="text-lg font-bold text-orange-600">Shaafi</p>
+    <button class={active ? 'bg-orange-600 px-4 py-2 rounded-full' : 'bg-white px-4 py-2 rounded-full'}>Go</button>
+  </div>
+</view>
+`;
+  const result = compileKreftToExpo(src, 'TailwindScreen.kreft');
+  assert.match(result.code, /React\.memo\(/, 'compiled screen is automatically memoized');
+  assert.match(result.code, /style=\{styles\.__s0\}/, 'static Tailwind styles are hoisted into StyleSheet.create');
+  assert.match(result.code, /"flexDirection": "row"/);
+  assert.match(result.code, /"padding": 16/);
+  assert.match(result.code, /"backgroundColor": "#FFF6EB"/);
+  assert.match(result.code, /"borderRadius": 16/);
+  assert.match(result.code, /"color": "#EA580C"/);
+  assert.match(result.code, /__resolveClass\(styles,/);
+  assertValidJsx(result.code, 'TailwindScreen.js');
+});
+
+test('kreft new --expo scaffolds a clean 100% Native project with zero errors and zero warnings', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-new-expo-'));
+  const appDir = path.join(base, 'native-starter');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    // Must not ship web-only files like ui.css or ErrorMonitor.kreft.
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'ui.css')), false);
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'ErrorMonitor.kreft')), false);
+    assert.ok(fs.existsSync(path.join(appDir, 'AGENTS.md')));
+
+    // Strict JSON check must report ok: true with 0 errors and 0 warnings.
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    const report = JSON.parse(checkRes.stdout.trim());
+    assert.equal(report.ok, true);
+    assert.equal(report.files, 3);
+    assert.equal(report.errors.length, 0);
+    assert.equal(report.warnings.length, 0);
+
+    // Every generated file in dist-expo/ must be valid JSX.
+    for (const rel of [
+      'App.js', '_kreft/runtime.js', '_kreft/edge.js', '_kreft/theme-styles.js', '_kreft/assets.js',
+      'src/pages/Home.js', 'src/pages/Explore.js', 'src/pages/Profile.js',
+    ]) {
+      const full = path.join(appDir, 'dist-expo', rel);
+      assert.ok(fs.existsSync(full), `generated ${rel}`);
+      assertValidJsx(fs.readFileSync(full, 'utf8'), rel);
+    }
+
+    // Verify fixed-slot runtime (no Proxy) and Edge tree-shaking removed unused components.
+    const runtimeJs = fs.readFileSync(path.join(appDir, 'dist-expo', '_kreft', 'runtime.js'), 'utf8');
+    assert.doesNotMatch(runtimeJs, /\bnew Proxy\b/, 'runtime uses fixed-slot array instead of Proxy');
+    assert.match(runtimeJs, /async open\(/, 'nativeDb exposes open() for Kreftjs.native.db.open()');
+    assert.match(runtimeJs, /async migrations\(/, 'nativeDb exposes migrations()');
+    assert.match(runtimeJs, /async reset\(/, 'nativeDb exposes reset()');
+    const edgeJs = fs.readFileSync(path.join(appDir, 'dist-expo', '_kreft', 'edge.js'), 'utf8');
+    assert.match(edgeJs, /tree-shook \d+ unused/, 'Edge kit reports tree-shaken components');
+    assert.doesNotMatch(edgeJs, /export function EdgeMap\b/, 'unused EdgeMap is stripped');
+    assert.doesNotMatch(edgeJs, /export function EdgeWebView\b/, 'unused EdgeWebView is stripped');
+    assert.match(edgeJs, /export function EdgeCard\b/, 'used EdgeCard is kept');
+    const expoPkg = JSON.parse(fs.readFileSync(path.join(appDir, 'dist-expo', 'package.json'), 'utf8'));
+    assert.equal(expoPkg.overrides && expoPkg.overrides.minimatch, '>=11.0.8', 'pins minimatch to patched version');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('expo:dev --android lists all running devices and AVDs via promptAvdChoice', async () => {
+  const { promptAvdChoice } = require('../bin/expo/index.js');
+  const picked1 = await promptAvdChoice(['emulator-5554'], ['Pixel_10_Pro', 'Pixel_8']);
+  assert.deepEqual(picked1, { kind: 'running', id: 'emulator-5554', label: 'emulator-5554 (already running)' });
+  const pickedObj = await promptAvdChoice(
+    [{ serial: 'emulator-5554', state: 'device', avd: 'Pixel_10_Pro' }],
+    ['Pixel_10_Pro', 'Pixel_8']
+  );
+  assert.deepEqual(pickedObj, {
+    kind: 'running',
+    id: 'emulator-5554',
+    avd: 'Pixel_10_Pro',
+    label: 'Pixel_10_Pro (emulator-5554) (already running)',
+  });
+  const picked2 = await promptAvdChoice([], ['Pixel_10_Pro', 'Pixel_8']);
+  assert.deepEqual(picked2, { kind: 'avd', id: 'Pixel_10_Pro', label: 'Pixel_10_Pro' });
+  const pickedNone = await promptAvdChoice([], []);
+  assert.equal(pickedNone, null);
+});
+
+test('parseAdbDevices parses ready and offline devices while skipping daemon messages', () => {
+  const { parseAdbDevices } = require('../bin/expo/index.js');
+  const output = [
+    '* daemon not running; starting now at tcp:5037',
+    '* daemon started successfully',
+    'List of devices attached',
+    'emulator-5554\tdevice',
+    'emulator-5556\toffline',
+    'R5CT12345\tunauthorized',
+    '',
+  ].join('\n');
+  assert.deepEqual(parseAdbDevices(output), [
+    { serial: 'emulator-5554', state: 'device' },
+    { serial: 'emulator-5556', state: 'offline' },
+  ]);
+});
+
+test('ensureExpoAndroidAvd checks active devices first and skips AVD list when one is already running', async () => {
+  const { ensureExpoAndroidAvd } = require('../bin/expo/index.js');
+  let listedAvds = false;
+  let prompted = false;
+  let booted = false;
+
+  const serial = await ensureExpoAndroidAvd(['--android'], {
+    listActive: () => [{ serial: 'emulator-5554', state: 'device', avd: 'Pixel_10_Pro' }],
+    listAvds: () => { listedAvds = true; return ['Pixel_10_Pro', 'Pixel_9_Pro']; },
+    isBooted: () => true,
+    promptChoice: async () => { prompted = true; return null; },
+    bootAvd: async () => { booted = true; return null; },
+  });
+
+  assert.equal(serial, 'emulator-5554');
+  assert.equal(listedAvds, false, 'should not list AVDs when an active device is already running');
+  assert.equal(prompted, false, 'should not prompt when a single active device is running');
+  assert.equal(booted, false, 'should not boot a new emulator when one is already running');
+});
+
+test('ensureExpoAndroidAvd waits for an active offline emulator instead of launching a second one', async () => {
+  const { ensureExpoAndroidAvd } = require('../bin/expo/index.js');
+  let waitedFor = null;
+  let booted = false;
+
+  const serial = await ensureExpoAndroidAvd(['--android'], {
+    listActive: () => [{ serial: 'emulator-5554', state: 'offline', avd: null }],
+    listAvds: () => ['Pixel_10_Pro'],
+    isBooted: () => false,
+    waitBoot: async (label, opts) => {
+      waitedFor = { label, targetSerial: opts.targetSerial };
+      return opts.targetSerial;
+    },
+    bootAvd: async () => { booted = true; return null; },
+  });
+
+  assert.equal(serial, 'emulator-5554');
+  assert.deepEqual(waitedFor, { label: 'emulator-5554', targetSerial: 'emulator-5554' });
+  assert.equal(booted, false);
+});
+
+test('ensureExpoAndroidAvd matches --avd against an already active emulator by AVD name', async () => {
+  const { ensureExpoAndroidAvd } = require('../bin/expo/index.js');
+  let booted = false;
+
+  const serial = await ensureExpoAndroidAvd(['--android', '--avd', 'Pixel_10_Pro'], {
+    listActive: () => [{ serial: 'emulator-5554', state: 'device', avd: 'Pixel_10_Pro' }],
+    listAvds: () => ['Pixel_10_Pro', 'Pixel_9_Pro'],
+    isBooted: () => true,
+    bootAvd: async () => { booted = true; return null; },
+  });
+
+  assert.equal(serial, 'emulator-5554');
+  assert.equal(booted, false);
+});
+
+test('ensureExpoAndroidAvd prompts from AVD list only when no Android device is active', async () => {
+  const { ensureExpoAndroidAvd } = require('../bin/expo/index.js');
+  let promptArgs = null;
+  let bootedAvd = null;
+
+  const serial = await ensureExpoAndroidAvd(['--android'], {
+    listActive: () => [],
+    listAvds: () => ['Pixel_10_Pro', 'Pixel_9_Pro'],
+    promptChoice: async (running, avds) => {
+      promptArgs = { running, avds };
+      return { kind: 'avd', id: 'Pixel_9_Pro', label: 'Pixel_9_Pro' };
+    },
+    bootAvd: async (avd) => {
+      bootedAvd = avd;
+      return 'emulator-5554';
+    },
+  });
+
+  assert.equal(serial, 'emulator-5554');
+  assert.deepEqual(promptArgs, { running: [], avds: ['Pixel_10_Pro', 'Pixel_9_Pro'] });
+  assert.equal(bootedAvd, 'Pixel_9_Pro');
+});
+
+test('kreft new --mobile --expo --offline without --empty scaffolds the full native Expo template', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-mobile-expo-offline-'));
+  const appDir = path.join(base, 'iibso-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--mobile', '--expo', '--offline'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    assert.equal(fs.existsSync(path.join(appDir, 'backend')), false, 'no backend/ folder in offline Expo app');
+    assert.equal(fs.existsSync(path.join(appDir, 'server.js')), false, 'no server.js in offline Expo app');
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Home.kreft')), 'Home.kreft installed');
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Explore.kreft')), 'Explore.kreft template page installed');
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Profile.kreft')), 'Profile.kreft template page installed');
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(appDir, 'package.json'), 'utf8'));
+    assert.equal(pkg.scripts['expo:dev'], 'kreft expo:dev');
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    const report = JSON.parse(checkRes.stdout.trim());
+    assert.equal(report.ok, true);
+    assert.equal(report.files, 3);
+    assert.equal(report.errors.length, 0);
+    assert.equal(report.warnings.length, 0);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft new --mobile --expo --offline --empty scaffolds a clean minimal native Expo starter', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-mobile-expo-empty-'));
+  const appDir = path.join(base, 'blank-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--mobile', '--expo', '--offline', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Home.kreft')));
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Explore.kreft')), false);
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'Profile.kreft')), false);
+
+    // The offline starter must describe what Expo really provides: no server, on-device `saved` state.
+    // Kreftjs.native.db is an in-memory store in the Expo runtime, so "SQLite" here would be a false promise.
+    const homeKreft = fs.readFileSync(path.join(appDir, 'frontend', 'pages', 'Home.kreft'), 'utf8');
+    assert.doesNotMatch(homeKreft, /SQLite/i, 'offline Expo starter must not promise SQLite');
+    assert.match(homeKreft, /on-device/i, 'offline Expo starter says data stays on the device');
+    assert.doesNotMatch(homeKreft, /Kreftjs\.native\.db/, 'offline Expo starter does not open the in-memory db stub');
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    const report = JSON.parse(checkRes.stdout.trim());
+    assert.equal(report.ok, true);
+    assert.equal(report.files, 1);
+    assert.equal(report.errors.length, 0);
+    assert.equal(report.warnings.length, 0);
+
+    // Single-route Expo apps still generate the scaffold shell so edge.setup() renders top/bottom bars.
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(appJs, 'App.js');
+    assert.match(appJs, /__scaffold\.subscribe/, 'single-route App.js subscribes to __scaffold');
+    assert.match(appJs, /<EdgeHeader\b/, 'single-route App.js renders EdgeHeader');
+    assert.match(appJs, /<EdgeTabBar\b/, 'single-route App.js renders EdgeTabBar');
+    assert.match(appJs, /topBar\.bg/, 'App.js respects topBar.bg');
+    assert.match(appJs, /bottomBar\.variant === 'floating'/, 'App.js supports bottom.variant = floating');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft expo:build warns when the app shell sits in routes/web.kreft, which Expo never compiles', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-route-shell-'));
+  const appDir = path.join(base, 'shell-in-routes');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    // routes/*.kreft is read for Route.* calls only; a <view>/<edge-tabs> there silently never renders.
+    fs.writeFileSync(
+      path.join(appDir, 'frontend', 'routes', 'web.kreft'),
+      "use edge\n\n<view>\n  <edge-tabs tabs={[{ to: 'home', label: 'Home' }]}>\n    <slot />\n  </edge-tabs>\n</view>\n"
+    );
+
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+    assert.match(buildRes.stdout, /routes\/web\.kreft uses <edge-tabs>/, 'the build names the ignored file and tag');
+    assert.match(buildRes.stdout, /layouts\/expo\.kreft/, 'the warning says where the shell belongs');
+    assert.ok(fs.existsSync(path.join(appDir, 'dist-expo', 'App.js')), 'a route-file mistake is a warning, not a failed build');
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--json'], { encoding: 'utf8' });
+    const report = JSON.parse(checkRes.stdout.trim());
+    assert.ok(report.warnings.some((w) => /routes\/web\.kreft uses <edge-tabs>/.test(w)), 'expo:check reports it too');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('an app whose only screens are nested pages is still recognised and built', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-nested-pages-'));
+  const appDir = path.join(base, 'nested-app');
+  try {
+    fs.mkdirSync(path.join(appDir, 'frontend', 'pages', 'auth'), { recursive: true });
+    fs.writeFileSync(path.join(appDir, 'package.json'), '{"name":"nested-app","private":true}\n');
+    fs.writeFileSync(path.join(appDir, 'frontend', 'pages', 'auth', 'Login.kreft'),
+      '<view><div class="p-4"><edge-card title="Login"><p>Sign in</p></edge-card></div></view>\n');
+
+    const res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assert.match(appJs, /Screen0 from "\.\/src\/pages\/auth\/Login\.js"/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft expo:build refuses a folder that is not a Kreft app instead of scanning all of it', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-not-app-'));
+  try {
+    // The framework repo looks like this: a package.json, but no frontend/routes/pages of an app.
+    fs.writeFileSync(path.join(base, 'package.json'), '{"name":"not-an-app"}\n');
+    fs.mkdirSync(path.join(base, 'some-folder'));
+    fs.writeFileSync(path.join(base, 'some-folder', 'photo.jpg'), 'not really a jpg');
+
+    const res = spawnSync(process.execPath, [CLI, 'expo:build', base], { encoding: 'utf8' });
+    assert.equal(res.status, 1, 'a non-app folder fails instead of building');
+    assert.match(res.stderr, /no Kreft app found/);
+    assert.match(res.stderr, /cd my-app/, 'the error says to run inside an app');
+    assert.equal(fs.existsSync(path.join(base, 'dist-expo')), false, 'nothing is generated for a non-app folder');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft expo:build rebuilds when an app asset is read-only (mode 400)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-readonly-asset-'));
+  const appDir = path.join(base, 'readonly-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    const assetDir = path.join(appDir, 'frontend', 'assets');
+    fs.mkdirSync(assetDir, { recursive: true });
+    const asset = path.join(assetDir, 'photo.png');
+    fs.writeFileSync(asset, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    fs.chmodSync(asset, 0o400); // a read-only asset used to make its copied output read-only too
+
+    const first = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(first.status, 0, first.stdout + first.stderr);
+    const copied = path.join(appDir, 'dist-expo', 'src', 'assets', 'photo.png');
+    assert.ok(fs.existsSync(copied), 'the asset is copied into dist-expo/src');
+    assert.ok((fs.statSync(copied).mode & 0o200) !== 0, 'the copied asset stays writable');
+
+    const second = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(second.status, 0, second.stdout + second.stderr);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('theme.css --edge-* tokens including var() chains seed Expo BASE_THEME for toast, sidebar, and bottom bar', () => {
+  const { compileExternalCss } = require('../bin/expo/compile-style.js');
+  const css = `
+:root {
+  --edge-danger: #E11D48;
+  --edge-success: #10B981;
+  --edge-toast: #ff0e0e;
+  --edge-sidebar: var(--edge-danger);
+  --edge-bottom: var(--edge-success);
+}
+`;
+  const compiled = compileExternalCss(css, 'theme.css');
+  const edgeSrc = edgeNativeSource({ cssVars: compiled.vars });
+  assertValidJsx(edgeSrc, '_kreft/edge.js');
+  assert.match(edgeSrc, /"toastBg": "#ff0e0e"/);
+  assert.match(edgeSrc, /"sideBg": "#E11D48"/);
+  assert.match(edgeSrc, /"bottomBg": "#10B981"/);
+  assert.match(edgeSrc, /__resolveClass\(null, name, themeStyles\)/, 'edge.js resolves Tailwind + theme.css classes');
+});
+
+test('a page can declare its own layout, Livewire-style', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-page-layout-'));
+  const appDir = path.join(base, 'page-layout-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    const front = path.join(appDir, 'frontend');
+    fs.mkdirSync(path.join(front, 'layouts'), { recursive: true });
+    fs.writeFileSync(path.join(front, 'layouts', 'app.kreft'), '<view><edge-scroll-view class="flex-1"><slot /></edge-scroll-view></view>\n');
+    fs.writeFileSync(path.join(front, 'layouts', 'auth.kreft'), '<view><div class="p-6"><slot /></div></view>\n');
+    fs.writeFileSync(path.join(front, 'pages', 'Home.kreft'), "layout 'app'\n<view><p>Home</p></view>\n");
+    fs.writeFileSync(path.join(front, 'pages', 'Login.kreft'), "layout 'auth'\n<view><p>Login</p></view>\n");
+    fs.writeFileSync(path.join(front, 'routes', 'web.kreft'),
+      "Route.view('/', 'pages/Home.kreft').name('home')\nRoute.view('/login', 'pages/Login.kreft').name('login')\n");
+
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(appJs, 'App.js (page layouts)');
+    assert.match(appJs, /import Layout0 from "\.\/src\/layouts\/app\.js"/);
+    assert.match(appJs, /import Layout1 from "\.\/src\/layouts\/auth\.js"/);
+    assert.match(appJs, /path: "\/", name: "home", Screen: Screen0, Layout: Layout0/);
+    assert.match(appJs, /path: "\/login", name: "login", Screen: Screen1, Layout: Layout1/);
+    assert.doesNotMatch(appJs, /CustomLayout/, 'different layouts use the per-route entry');
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    assert.equal(JSON.parse(checkRes.stdout.trim()).ok, true);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('pages with the same layout keep the single-layout keep-alive entry', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-same-layout-'));
+  const appDir = path.join(base, 'same-layout-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    const front = path.join(appDir, 'frontend');
+    fs.mkdirSync(path.join(front, 'layouts'), { recursive: true });
+    fs.writeFileSync(path.join(front, 'layouts', 'app.kreft'), '<view><edge-scroll-view class="flex-1"><slot /></edge-scroll-view></view>\n');
+    fs.writeFileSync(path.join(front, 'pages', 'Home.kreft'), "layout 'app'\n<view><p>Home</p></view>\n");
+    fs.writeFileSync(path.join(front, 'pages', 'Login.kreft'), "layout 'app'\n<view><p>Login</p></view>\n");
+    fs.writeFileSync(path.join(front, 'routes', 'web.kreft'),
+      "Route.view('/', 'pages/Home.kreft').name('home')\nRoute.view('/login', 'pages/Login.kreft').name('login')\n");
+
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assert.match(appJs, /import CustomLayout from "\.\/src\/layouts\/app\.js"/);
+    assert.match(appJs, /visited/, 'the visited-tab keep-alive entry is still used');
+    assert.doesNotMatch(appJs, /Layout: Layout/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('layout none renders a page bare, and a missing layout fails with the page name', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-none-layout-'));
+  const appDir = path.join(base, 'none-layout-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    const front = path.join(appDir, 'frontend');
+    fs.mkdirSync(path.join(front, 'layouts'), { recursive: true });
+    fs.writeFileSync(path.join(front, 'layouts', 'app.kreft'), '<view><edge-scroll-view class="flex-1"><slot /></edge-scroll-view></view>\n');
+    fs.writeFileSync(path.join(front, 'pages', 'Home.kreft'), "layout 'app'\n<view><p>Home</p></view>\n");
+    fs.writeFileSync(path.join(front, 'pages', 'Login.kreft'), "layout none\n<view><p>Login</p></view>\n");
+    fs.writeFileSync(path.join(front, 'routes', 'web.kreft'),
+      "Route.view('/', 'pages/Home.kreft').name('home')\nRoute.view('/login', 'pages/Login.kreft').name('login')\n");
+
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assert.match(appJs, /path: "\/login", name: "login", Screen: Screen1, Layout: null/);
+
+    fs.writeFileSync(path.join(front, 'pages', 'Login.kreft'), "layout 'nope/missing'\n<view><p>Login</p></view>\n");
+    const badRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(badRes.status, 1);
+    assert.match(badRes.stderr, /pages\/Login\.kreft declares layout 'nope\/missing'/);
+    assert.match(badRes.stderr, /layouts\/app\.kreft/, 'the error lists available layouts');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft new --expo --auth scaffolds device-local auth pages and routes', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-auth-'));
+  const appDir = path.join(base, 'amina-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--mobile', '--expo', '--offline', '--empty', '--auth'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    assert.match(createRes.stdout, /Offline auth:/, 'the CLI says auth was added');
+
+    const auth = path.join(appDir, 'frontend', 'auth', 'auth.js');
+    assert.ok(fs.existsSync(auth), 'frontend/auth/auth.js exists');
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'auth', 'Login.kreft')));
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'auth', 'Register.kreft')));
+
+    const routes = fs.readFileSync(path.join(appDir, 'frontend', 'routes', 'web.kreft'), 'utf8');
+    assert.match(routes, /Route\.view\('\/login', 'pages\/auth\/Login\.kreft'\)/);
+    assert.match(routes, /Route\.view\('\/register', 'pages\/auth\/Register\.kreft'\)/);
+
+    const home = fs.readFileSync(path.join(appDir, 'frontend', 'pages', 'Home.kreft'), 'utf8');
+    assert.match(home, /currentUser\(\)/, 'Home checks the session');
+    assert.match(home, /\$router\.go\('\/login'\)/, 'Home sends a signed-out visitor to /login');
+
+    const store = fs.readFileSync(auth, 'utf8');
+    assert.match(store, /AsyncStorage/, 'accounts are stored on the device');
+    assert.match(store, /hashPassword/, 'passwords are hashed, not stored raw');
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    assert.equal(JSON.parse(checkRes.stdout.trim()).ok, true);
+    assert.equal(fs.existsSync(path.join(appDir, 'dist-expo', 'src', 'pages', 'auth', 'Login.js')), true, 'auth pages compile');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft new --expo without --auth does not add auth files', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-no-auth-'));
+  const appDir = path.join(base, 'plain-app');
+  try {
+    const res = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'auth')), false);
+    assert.equal(fs.existsSync(path.join(appDir, 'frontend', 'pages', 'auth')), false);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('the generated offline auth store hashes passwords and keeps a session', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-auth-logic-'));
+  const appDir = path.join(base, 'auth-logic-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty', '--auth'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    const source = fs.readFileSync(path.join(appDir, 'frontend', 'auth', 'auth.js'), 'utf8');
+    const cjs = esbuild.transformSync(source, { loader: 'js', format: 'cjs', sourcefile: 'auth.js' }).code;
+
+    const data = new Map();
+    const AsyncStorage = {
+      async getItem(k) { return data.has(k) ? data.get(k) : null; },
+      async setItem(k, v) { data.set(k, String(v)); },
+      async removeItem(k) { data.delete(k); },
+    };
+    const moduleObj = { exports: {} };
+    const context = require('node:vm').createContext({
+      module: moduleObj,
+      exports: moduleObj.exports,
+      require: (id) => {
+        if (id === '@react-native-async-storage/async-storage') return { __esModule: true, default: AsyncStorage };
+        throw new Error('unexpected import ' + id);
+      },
+      console, Date, JSON, Math, Array, Object, String, Number, Uint8Array, parseInt, encodeURIComponent,
+    });
+    require('node:vm').runInContext(cjs, context, { filename: 'auth.js' });
+    const auth = moduleObj.exports;
+
+    assert.equal(await auth.currentUser(), null);
+    assert.equal((await auth.register({ name: '', email: 'a@b.com', password: '12345678' })).ok, false, 'name is required');
+    assert.equal((await auth.register({ name: 'Amina', email: 'nope', password: '12345678' })).ok, false, 'email is validated');
+    assert.equal((await auth.register({ name: 'Amina', email: 'a@b.com', password: 'short' })).ok, false, '8+ characters');
+
+    const first = await auth.register({ name: 'Amina', email: 'A@B.com', password: 'correct horse' });
+    assert.equal(first.ok, true);
+    assert.equal(first.user.email, 'a@b.com', 'email is normalised');
+    assert.equal((await auth.currentUser()).name, 'Amina', 'the session is saved');
+    assert.equal((await auth.register({ name: 'Other', email: 'a@b.com', password: 'another pass' })).ok, false, 'duplicate email rejected');
+
+    assert.equal((await auth.login('a@b.com', 'wrong pass')).ok, false, 'wrong password rejected');
+    assert.equal((await auth.login('a@b.com', 'correct horse')).ok, true, 'right password signs in');
+
+    const usersKey = [...data.keys()].find((k) => k.endsWith('.users'));
+    const users = JSON.parse(data.get(usersKey));
+    assert.equal(users.length, 1);
+    assert.ok(users[0].hash && users[0].salt, 'salt + hash are stored');
+    assert.equal(JSON.stringify(users[0]).includes('correct horse'), false, 'the raw password is not stored');
+
+    await auth.logout();
+    assert.equal(await auth.currentUser(), null, 'logout clears the session');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('an explicit Route.layout never falls back to layouts/expo.kreft', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-layout-typo-'));
+  const appDir = path.join(base, 'typo-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    fs.mkdirSync(path.join(appDir, 'frontend', 'layouts'), { recursive: true });
+    fs.writeFileSync(path.join(appDir, 'frontend', 'layouts', 'expo.kreft'),
+      'use edge\n<view><edge-scroll-view class="flex-1"><slot /></edge-scroll-view></view>\n');
+    fs.writeFileSync(path.join(appDir, 'frontend', 'routes', 'web.kreft'),
+      "Route.layout('does-not-exist')\nRoute.view('/', 'pages/Home.kreft')\n");
+
+    const res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(res.status, 1, 'a wrong explicit layout fails instead of using layouts/expo.kreft');
+    assert.match(res.stderr, /did not match a compiled \.kreft file/);
+    assert.match(res.stderr, /layouts\/does-not-exist\.kreft/);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assert.doesNotMatch(appJs, /CustomLayout/, 'the automatic layouts/expo.kreft is not used behind the typo');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft publish expo-bars creates ordinary bar files that are not auto-imported', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-custom-shell-'));
+  const appDir = path.join(base, 'shell-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--mobile', '--expo', '--offline', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    const pubBars = spawnSync(process.execPath, [CLI, 'publish', 'expo-bars'], { cwd: appDir, encoding: 'utf8' });
+    assert.equal(pubBars.status, 0, pubBars.stdout + pubBars.stderr);
+    assert.ok(fs.existsSync(path.join(appDir, 'frontend', 'components', 'TopBar.kreft')));
+    assert.match(pubBars.stdout, /import them in frontend\/layouts\/expo\.kreft/, 'publish says bars are imported, not wired');
+
+    const checkBars = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkBars.status, 0, checkBars.stdout + checkBars.stderr);
+    assert.equal(JSON.parse(checkBars.stdout.trim()).ok, true);
+
+    const buildBars = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildBars.status, 0, buildBars.stdout + buildBars.stderr);
+    assert.match(buildBars.stdout, /no longer auto-imports bars/, 'the build warns instead of wiring fixed filenames');
+    const appWithBars = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(appWithBars, 'App.js (bars published, not imported)');
+    assert.doesNotMatch(appWithBars, /CustomTopBar|CustomBottomBar|CustomSideBar/, 'no bar is imported by filename');
+
+    // A layout is still picked up (and owns the shell); bars become unused files until it imports them.
+    const pubLayout = spawnSync(process.execPath, [CLI, 'publish', 'expo-layout'], { cwd: appDir, encoding: 'utf8' });
+    assert.equal(pubLayout.status, 0, pubLayout.stdout + pubLayout.stderr);
+
+    const checkLayout = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkLayout.status, 0, checkLayout.stdout + checkLayout.stderr);
+    assert.equal(JSON.parse(checkLayout.stdout.trim()).ok, true);
+
+    const buildLayout = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildLayout.status, 0, buildLayout.stdout + buildLayout.stderr);
+    const appWithLayout = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(appWithLayout, 'App.js (custom layout)');
+    assert.match(appWithLayout, /import CustomLayout from "\.\/src\/layouts\/expo\.js"/);
+    assert.match(appWithLayout, /<CustomLayout[\s\S]*<ActiveScreen/);
+    const compiledLayout = fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'layouts', 'expo.js'), 'utf8');
+    assertValidJsx(compiledLayout, 'layouts/expo.js');
+    assert.match(compiledLayout, /\{props\.children\}/, '<slot /> compiles to {props.children}');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('a shell split into top/sidebar/bottom files with any names is imported by its layout', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-split-shell-'));
+  const appDir = path.join(base, 'split-app');
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+
+    const ui = path.join(appDir, 'frontend', 'ui');
+    fs.mkdirSync(ui, { recursive: true });
+    fs.mkdirSync(path.join(appDir, 'frontend', 'layouts'), { recursive: true });
+    // Deliberately unusual names and folders: nothing here is a framework convention.
+    fs.writeFileSync(path.join(ui, 'head.kreft'), `
+prop title = 'App'
+prop onMenu = null
+
+<view>
+  <edge-top-bar title={title} menu={true} onMenu={onMenu} bg="#fff" fg="#111" border={false} />
+</view>
+`);
+    fs.writeFileSync(path.join(ui, 'drawer.kreft'), `
+prop open = false
+prop items = []
+prop onClose = null
+
+<view>
+  <edge-side-nav open={open} title="Menu" items={items} onClose={onClose} />
+</view>
+`);
+    fs.writeFileSync(path.join(ui, 'dock.kreft'), `
+prop items = []
+prop active = '/'
+
+<view>
+  <edge-bottom-nav items={items} active={active} onSelect={(path) => $router.go(path)} />
+</view>
+`);
+    fs.writeFileSync(path.join(appDir, 'frontend', 'layouts', 'app.kreft'), `
+use edge
+
+import Head from '../ui/head.kreft'
+import Drawer from '../ui/drawer.kreft'
+import Dock from '../ui/dock.kreft'
+
+prop active = '/'
+prop top = {}
+prop bottom = {}
+prop side = {}
+
+state menuOpen = false
+
+<view>
+  <Head title={top.title || 'My App'} onMenu={() => { menuOpen = true }} />
+  <Drawer open={menuOpen} items={side.items || []} onClose={() => { menuOpen = false }} />
+  <edge-scroll-view class="flex-1"><slot /></edge-scroll-view>
+  <Dock items={bottom.items || []} active={active} />
+</view>
+`);
+    fs.writeFileSync(path.join(appDir, 'frontend', 'routes', 'web.kreft'), "Route.layout('app')\nRoute.view('/', 'pages/Home.kreft')\n");
+
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+    assert.doesNotMatch(buildRes.stdout, /no longer auto-imports bars/, 'a layout that imports the bars is clean');
+
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(appJs, 'App.js (split shell)');
+    assert.match(appJs, /import CustomLayout from "\.\/src\/layouts\/app\.js"/);
+    assert.doesNotMatch(appJs, /CustomTopBar|CustomBottomBar|CustomSideBar/, 'App.js imports only the layout');
+
+    const layoutJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'layouts', 'app.js'), 'utf8');
+    assertValidJsx(layoutJs, 'layouts/app.js');
+    assert.match(layoutJs, /import Head from '\.\.\/ui\/head\.js'/, 'the layout imports the top bar by its own name');
+    assert.match(layoutJs, /import Drawer from '\.\.\/ui\/drawer\.js'/);
+    assert.match(layoutJs, /import Dock from '\.\.\/ui\/dock\.js'/);
+    assert.match(layoutJs, /<Head[\s\S]*onMenu=/);
+    assert.match(layoutJs, /<Dock[\s\S]*active=/);
+    assert.match(layoutJs, /\{props\.children\}/);
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    assert.equal(JSON.parse(checkRes.stdout.trim()).ok, true);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('multiline derive/state expressions, named routes, kept tabs, and <edge-tabs> compile cleanly', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-tabs-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'layouts'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'routes'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'routes', 'web.kreft'), [
+      "Route.view('/', 'Home').name('home')",
+      "Route.view('/schedule', 'Schedule').name('schedule')",
+    ].join('\n'));
+    fs.writeFileSync(path.join(dir, 'layouts', 'expo.kreft'), `
+<view>
+  <edge-tabs
+    variant="capsule"
+    user="Maxamuud"
+    tabs={[
+      { to: 'home', label: 'Home', icon: 'home-outline' },
+      { to: 'schedule', label: 'Schedule', icon: 'calendar-outline' },
+    ]}
+  >
+    <slot />
+  </edge-tabs>
+</view>
+`);
+    fs.writeFileSync(path.join(dir, 'pages', 'Home.kreft'), `
+prop active = '/'
+derive label = active === '/schedule'
+  ? 'Lesson schedule'
+  : 'Start Your Journey'
+<view>
+  <p>{label}</p>
+  <a k-link="schedule">Open Schedule</a>
+</view>
+`);
+    fs.writeFileSync(path.join(dir, 'pages', 'Schedule.kreft'), `<view><p>Schedule</p></view>`);
+
+    const outDir = path.join(dir, 'dist-expo');
+    const buildRes = spawnSync(process.execPath, [CLI, 'expo:build', dir, '--out', outDir], { encoding: 'utf8' });
+    assert.equal(buildRes.status, 0, buildRes.stdout + buildRes.stderr);
+
+    const checkRes = spawnSync(process.execPath, [CLI, 'expo:check', dir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(checkRes.status, 0, checkRes.stdout + checkRes.stderr);
+    assert.equal(JSON.parse(checkRes.stdout.trim()).ok, true);
+
+    const appJs = fs.readFileSync(path.join(outDir, 'App.js'), 'utf8');
+    assertValidJsx(appJs, 'App.js');
+    assert.match(appJs, /\$router\.registerRoutes\(ROUTES\)/, 'registers named routes');
+    assert.match(appJs, /name: "schedule"/, 'preserves .name("schedule")');
+    assert.match(appJs, /display: visible \? 'flex' : 'none'/, 'preserves visited tab screen state');
+
+    const homeJs = fs.readFileSync(path.join(outDir, 'src', 'pages', 'Home.js'), 'utf8');
+    assertValidJsx(homeJs, 'Home.js');
+    assert.match(homeJs, /<KreftLink to="schedule">/, '<a k-link="schedule"> compiles to KreftLink');
+
+    const edgeJs = fs.readFileSync(path.join(outDir, '_kreft', 'edge.js'), 'utf8');
+    assertValidJsx(edgeJs, '_kreft/edge.js');
+    assert.match(edgeJs, /export function EdgeTabs\b/, 'EdgeTabs is included when <edge-tabs> is used');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('bare true/false attributes compile to booleans, while quoted "false" stays a string', () => {
+  const { code } = compileKreftToExpo(`
+<view>
+  <edge-tabs
+    floating=false
+    menu=true
+    topBack="false"
+    labels="always"
+    tabs={[]}
+  />
+</view>
+`, 'pages/Flags.kreft');
+
+  assert.match(code, /<EdgeTabs[^>]*floating=\{false\}/, 'floating=false is the boolean false, not the truthy string "false"');
+  assert.match(code, /menu=\{true\}/);
+  assert.match(code, /topBack="false"/, 'a quoted "false" is still a string prop');
+  assert.match(code, /labels="always"/);
+});
+
+test('every Native Edge component executes cleanly in a strict VM without undeclared identifiers', () => {
+  const vm = require('node:vm');
+  const cjs = esbuild.transformSync(edgeNativeSource(), {
+    loader: 'jsx',
+    format: 'cjs',
+    sourcefile: '_kreft/edge.js',
+  }).code;
+
+  const h = (type, props, ...children) => ({ type, props: props || {}, children });
+  const stubReact = {
+    createElement: h,
+    Fragment: 'Fragment',
+    isValidElement: (el) => Boolean(el && typeof el === 'object' && el.type),
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useEffect: () => {},
+    useRef: (init) => ({ current: init }),
+    Children: { toArray: (c) => (Array.isArray(c) ? c : c ? [c] : []) },
+  };
+  class AnimatedValue {
+    constructor(v) { this.v = v; }
+    setValue(v) { this.v = v; }
+    interpolate() { return 0; }
+  }
+  const stubRn = {
+    ActivityIndicator: 'ActivityIndicator',
+    Animated: {
+      Value: AnimatedValue,
+      View: 'Animated.View',
+      spring: () => ({ start: () => {} }),
+    },
+    FlatList: 'FlatList',
+    Image: 'Image',
+    Linking: { openURL: () => {} },
+    Modal: 'Modal',
+    Pressable: 'Pressable',
+    RefreshControl: 'RefreshControl',
+    ScrollView: 'ScrollView',
+    StyleSheet: { create: (obj) => obj },
+    Switch: 'Switch',
+    Text: 'Text',
+    TextInput: 'TextInput',
+    View: 'View',
+  };
+  const stubs = {
+    react: { __esModule: true, default: stubReact, ...stubReact },
+    'react-native': stubRn,
+    '@expo/vector-icons/Ionicons': 'Ionicons',
+    './assets.js': { LOCAL_ASSETS: {} },
+    './runtime.js': {
+      __modals: { current: {}, subscribe: () => () => {} },
+      __resolveClass: () => null,
+      __scaffold: { theme: {} },
+    },
+    './theme-styles.js': { themeStyles: {} },
+  };
+
+  const exportsObj = {};
+  const moduleObj = { exports: exportsObj };
+  const context = vm.createContext({
+    module: moduleObj,
+    exports: exportsObj,
+    require: (id) => {
+      if (!(id in stubs)) throw new Error(`Unexpected import in _kreft/edge.js: ${id}`);
+      return stubs[id];
+    },
+    Object, Array, String, Number, Boolean, Math, RegExp, JSON,
+  });
+  vm.runInContext(cjs, context, { filename: '_kreft/edge.js' });
+
+  const edgeMod = moduleObj.exports;
+  const sampleItems = [
+    { label: 'Home', icon: 'home', to: '/', badge: 2 },
+    { section: 'Account' },
+    { divider: true },
+    { label: 'Sign out', icon: 'close', danger: true },
+  ];
+
+  // Exercise all exported components with default props and populated/non-array list props
+  for (const [name, fn] of Object.entries(edgeMod)) {
+    assert.equal(typeof fn, 'function', `${name} is a callable component`);
+    assert.doesNotThrow(() => fn({}), `${name}({}) renders without ReferenceError or TypeError`);
+  }
+
+  // A developer's own top bar can show the drawer button itself (menu/onMenu) or a back button.
+  const pressables = (node, found = []) => {
+    if (Array.isArray(node)) { node.forEach((child) => pressables(child, found)); return found; }
+    if (!node || typeof node !== 'object') return found;
+    if (node.type === 'Pressable') found.push(node);
+    for (const child of node.children || []) pressables(child, found);
+    return found;
+  };
+  const menuCalls = [];
+  const menuButtons = pressables(edgeMod.EdgeTopBar({ title: 'Hi', menu: true, onMenu: () => menuCalls.push('menu') }));
+  assert.equal(menuButtons.length, 1, '<edge-top-bar menu> renders one button');
+  menuButtons[0].props.onPress();
+  assert.deepEqual(menuCalls, ['menu'], 'the menu button calls onMenu');
+
+  const backCalls = [];
+  const backButtons = pressables(edgeMod.EdgeTopBar({ title: 'Hi', back: true, onBack: () => backCalls.push('back') }));
+  assert.equal(backButtons.length, 1, '<edge-top-bar back> renders one button');
+  backButtons[0].props.onPress();
+  assert.deepEqual(backCalls, ['back'], 'the back button calls onBack');
+
+  assert.equal(pressables(edgeMod.EdgeTopBar({ title: 'Hi' })).length, 0, 'no button unless menu/back is asked for');
+
+  const actionCalls = [];
+  const actionButtons = pressables(edgeMod.EdgeTopBar({ title: 'Hi', actions: [{ icon: 'bell', onTap: () => actionCalls.push('bell') }] }));
+  assert.equal(actionButtons.length, 1, '<edge-top-bar actions> renders one button per action');
+  actionButtons[0].props.onPress();
+  assert.deepEqual(actionCalls, ['bell'], 'the action button calls onTap');
+  assert.doesNotThrow(() => edgeMod.EdgeTopBar({ title: 'Hi', actions: [null, { icon: 'bell' }] }), 'a null action is ignored, not a crash');
+
+  assert.doesNotThrow(() => edgeMod.EdgeSideNav({ open: true, user: 'Maxamuud', userSubtitle: 'Tukaan Pro', items: sampleItems }), 'the sidebar renders a user header');
+
+  assert.doesNotThrow(() => edgeMod.EdgeSideNav({ open: true, title: 'Menu', subtitle: 'Sub', items: sampleItems, active: '/' }));
+  assert.doesNotThrow(() => edgeMod.EdgeSideNav({ open: true, items: null }));
+  for (const variant of ['', 'capsule', 'curved', 'center-action']) {
+    assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: sampleItems, active: '/', variant, back: true }));
+    assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: null, variant, back: true }));
+  }
+  assert.doesNotThrow(() => edgeMod.EdgeTabRow({ tabs: null, items: sampleItems, active: 'Home' }));
+  assert.doesNotThrow(() => edgeMod.EdgeActionSheet({ open: true, actions: null }));
+  assert.doesNotThrow(() => edgeMod.EdgeMenu({ open: true, items: null }));
+  assert.doesNotThrow(() => edgeMod.EdgeRadioGroup({ options: null }));
+  assert.doesNotThrow(() => edgeMod.EdgeSelect({ options: null }));
+});
+
+test('tree-shaking keeps EdgeAvatar for the EdgeSideNav user header', () => {
+  const source = edgeNativeSource({ used: new Set(['EdgeSideNav']) });
+  assert.match(source, /function EdgeSideNav\b/);
+  assert.match(source, /function EdgeAvatar\b/, 'EdgeSideNav\'s user header needs EdgeAvatar even when <edge-tabs> is absent');
+});
+
+test('loadExpoCompiler refreshes cached bin/expo modules when file mtimes change', () => {
+  const { loadExpoCompiler } = require('../bin/expo/index.js');
+  const layoutPath = path.join(ROOT, 'bin', 'expo', 'edge-native-layout.js');
+  const templatePath = path.join(ROOT, 'bin', 'expo', 'edge-native-template.js');
+
+  const first = loadExpoCompiler();
+  const second = loadExpoCompiler();
+  assert.equal(first, second, 'returns cached compiler object when mtimes are unchanged');
+
+  const origStat = fs.statSync(layoutPath);
+  try {
+    const bumped = new Date(origStat.mtimeMs + 2000);
+    fs.utimesSync(layoutPath, origStat.atime, bumped);
+    assert.ok(require.cache[templatePath], 'template module is in require.cache before reload');
+    const reloaded = loadExpoCompiler();
+    assert.notEqual(reloaded, first, 'reloads compiler modules when a bin/expo file mtime changes');
+    assert.equal(typeof reloaded.edgeNativeSource, 'function');
+  } finally {
+    fs.utimesSync(layoutPath, origStat.atime, origStat.mtime);
+    loadExpoCompiler();
+  }
+});

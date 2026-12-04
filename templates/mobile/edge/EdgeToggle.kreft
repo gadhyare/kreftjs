@@ -26,6 +26,7 @@ action flip() {
 </view>
 
 <style scoped>
+@layer components {
 .tg { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--edge-tap); padding: 0; border: 0; background: transparent; color: var(--edge-fg); font: inherit; font-family: var(--edge-font); font-size: 16px; text-align: left; text-align: start; }
 .tg:disabled { opacity: .45; }
 .ldi { color: var(--edge-muted); }
@@ -41,4 +42,5 @@ action flip() {
 [dir="rtl"] .knob { left: auto; right: 3px; }
 [dir="rtl"] .track.on .knob { transform: translateX(-20px); }
 [dir="rtl"] .tg:active .track.on .knob { transform: translateX(-16px); }
+}
 </style>

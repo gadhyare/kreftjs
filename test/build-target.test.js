@@ -217,3 +217,19 @@ test('the shell builds and dev servers say their target', () => {
 test('the template runtime is the same file', () => {
   assert.equal(fs.readFileSync(path.join(ROOT, 'kreftjs.js'), 'utf8'), fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'kreftjs.js'), 'utf8'));
 });
+
+test('a JSON import is inlined at build time, because a browser refuses a JSON module', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-json-'));
+  fs.copyFileSync(path.join(ROOT, 'kreftjs.js'), path.join(d, 'kreftjs.js'));
+  w(path.join(d, 'index.html'), '<!doctype html><html><body><div id="app"></div><script src="kreftjs.js"></script><script>Kreftjs.app("App.kreft").mount("#app")</script></body></html>');
+  w(path.join(d, 'data', 'goods.json'), '{"title":"Market","items":[{"name":"Tomato"}]}');
+  w(path.join(d, 'App.kreft'), "import goods from './data/goods.json'\n\n<view><h1>{goods.title} · {goods.items.length}</h1></view>\n");
+  const out = path.join(d, 'dist');
+  const r = spawnSync(process.execPath, [CLI, 'build', d, '--out', out, '--no-minify'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const code = fs.readFileSync(path.join(out, 'App.js'), 'utf8');
+  assert.match(code, /Object\.assign\(\{ default: /, 'the JSON is a value in the page module');
+  assert.ok(!/__import\(.*goods\.json/.test(code), 'no JSON module import is left for the browser');
+  assert.ok(code.includes('Market') && code.includes('Tomato'), 'the data itself is inside the build');
+  fs.rmSync(d, { recursive: true, force: true });
+});

@@ -33,7 +33,8 @@ action done(e) { send('change', Number(e.target.value)) }
 </view>
 
 <style scoped>
-.sl { display: flex; flex-direction: column; gap: 2px; font-family: var(--edge-font); }
+@layer components {
+.sl { display: flex; flex-direction: column; gap: 2px; width: 100%; font-family: var(--edge-font); }
 .head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 500; color: var(--edge-muted); } .head b { color: var(--edge-fg); font-variant-numeric: tabular-nums; }
 .line { display: flex; align-items: center; gap: 10px; }
 .ei { color: var(--edge-muted); }
@@ -47,4 +48,5 @@ input::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--
 input::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .28); }
 input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--edge-accent-soft), 0 2px 6px rgba(0, 0, 0, .28); }
 input:disabled { opacity: .45; }
+}
 </style>

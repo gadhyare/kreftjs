@@ -1,0 +1,11 @@
+prop label = ''
+prop value = ''
+prop hint = ''
+
+<view>
+  <article class="kpi">
+    <small>{label}</small>
+    <strong>{value}</strong>
+    <span k-if="hint">{hint}</span>
+  </article>
+</view>

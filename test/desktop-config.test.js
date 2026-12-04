@@ -296,8 +296,8 @@ test('an existing config file is never replaced without a yes', async () => {
 
 test('kreft add electron is wired into the add command and its help', () => {
   const add = fs.readFileSync(path.join(__dirname, '..', 'bin', 'add.js'), 'utf8');
-  assert.match(add, /\['electron', 'tauri'\]\.filter/);
-  assert.match(add, /kreft add electron tauri/);
+  assert.match(add, /\['tauri', 'electron'\]\.filter/);
+  assert.match(add, /kreft add tauri/);
   assert.match(add, /--no-install/);
 });
 

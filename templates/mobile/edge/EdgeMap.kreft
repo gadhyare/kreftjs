@@ -1,0 +1,183 @@
+<!-- Interactive mobile map card: OpenStreetMap raster tiles drawn by Kreft itself — no key, no library, no iframe,
+     no WebGL. Works on every Android/iOS device and emulator, and on the web preview.
+     Supports touch drag to pan, zoom controls, GPS locate, directions, and optional provider="google" iframe mode.
+     <edge-map lat={2.0469} lng={45.3182} zoom={14} label="Mogadishu"></edge-map>
+     lat / lng (coordinates)   zoom (3..19, default 14)   height (px, default 260)   label (optional caption)
+     provider: 'osm' (default tiles from tile.openstreetmap.org, no key) | 'google'   showControls (default true)
+     Tiles are OpenStreetMap's free service: keep the attribution, and for a busy app use your own tile server. -->
+prop lat = 2.0469
+prop lng = 45.3182
+prop zoom = 14
+prop height = 260
+prop label = ''
+prop provider = 'osm'
+prop showControls = true
+event locate
+event directions
+
+state curLat = Number(lat) || 2.0469
+state curLng = Number(lng) || 45.3182
+state curZoom = Math.max(3, Math.min(18, Number(zoom) || 14))
+state curLabel = label || ''
+state locating = false
+state offline = false
+state panX = 0
+state panY = 0
+let dragStart = null
+
+watch lat { curLat = Number(lat) || 0 }
+watch lng { curLng = Number(lng) || 0 }
+watch zoom { curZoom = Math.max(3, Math.min(18, Number(zoom) || 14)) }
+watch label { curLabel = label || '' }
+
+function latLngToTile(la, ln, z) {
+  const n = Math.pow(2, z)
+  const clamped = Math.max(-85, Math.min(85, Number(la) || 0))
+  const rad = (clamped * Math.PI) / 180
+  const xf = ((Number(ln) + 180) / 360) * n
+  const yf = ((1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2) * n
+  return { n, xf, yf }
+}
+
+function buildTiles(la, ln, z, dx, dy) {
+  const { n, xf, yf } = latLngToTile(la, ln, z)
+  const cx = Math.floor(xf)
+  const cy = Math.floor(yf)
+  const ox = (xf - cx) * 256
+  const oy = (yf - cy) * 256
+  const list = []
+  for (let row = -1; row <= 1; row++) {
+    const ty = cy + row
+    if (ty < 0 || ty >= n) continue
+    for (let col = -1; col <= 1; col++) {
+      const tx = ((cx + col) % n + n) % n
+      const left = Math.round(col * 256 - ox + dx)
+      const top = Math.round(row * 256 - oy + dy)
+      list.push({
+        key: z + '/' + tx + '/' + ty,
+        url: 'https://tile.openstreetmap.org/' + z + '/' + tx + '/' + ty + '.png',
+        style: { transform: 'translate(' + left + 'px,' + top + 'px)' },
+      })
+    }
+  }
+  return list
+}
+
+derive useGoogle = String(provider || 'osm').toLowerCase() === 'google'
+derive googleSrc = useGoogle && Kreftjs.native && Kreftjs.native.map ? Kreftjs.native.map.embedUrl({ lat: curLat, lng: curLng, zoom: curZoom, provider: 'google' }) : ''
+derive tiles = useGoogle ? [] : buildTiles(curLat, curLng, curZoom, panX, panY)
+derive boxStyle = ({ height: height + 'px' })
+derive coordsText = Number(curLat).toFixed(4) + ', ' + Number(curLng).toFixed(4)
+
+action onDown(e) {
+  if (useGoogle) return
+  dragStart = { x: e.clientX, y: e.clientY }
+}
+action onMove(e) {
+  if (!dragStart) return
+  panX = e.clientX - dragStart.x
+  panY = e.clientY - dragStart.y
+}
+action onUp() {
+  if (!dragStart) return
+  const dx = panX
+  const dy = panY
+  dragStart = null
+  panX = 0
+  panY = 0
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return
+  const { n, xf, yf } = latLngToTile(curLat, curLng, curZoom)
+  const nx = xf - dx / 256
+  const ny = Math.max(0.01, Math.min(n - 0.01, yf - dy / 256))
+  curLng = ((nx / n) * 360 - 180 + 540) % 360 - 180
+  curLat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * ny) / n))) * 180) / Math.PI
+}
+
+action zoomIn() {
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  curZoom = Math.min(18, curZoom + 1)
+}
+action zoomOut() {
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  curZoom = Math.max(3, curZoom - 1)
+}
+action locateMe() {
+  if (!Kreftjs.native || locating) return
+  locating = true
+  Kreftjs.native.haptics.selection()
+  Kreftjs.native.position.get().then((p) => {
+    locating = false
+    if (!p || !p.coords) { Kreftjs.native.dialog.toast('Location unavailable'); return }
+    curLat = p.coords.latitude
+    curLng = p.coords.longitude
+    curZoom = Math.max(curZoom, 15)
+    curLabel = 'My Location'
+    send('locate', { lat: curLat, lng: curLng })
+  })
+}
+action openDirections() {
+  if (Kreftjs.native) {
+    Kreftjs.native.haptics.selection()
+    Kreftjs.native.map.directions({ toLat: curLat, toLng: curLng })
+  }
+  send('directions', { lat: curLat, lng: curLng })
+}
+
+<view>
+  <div class="emap">
+    <div class="emap-stage" :style="boxStyle" @pointerdown="onDown($event)" @pointermove="onMove($event)" @pointerup="onUp()" @pointercancel="onUp()">
+      <iframe k-if="useGoogle && googleSrc" class="emap-frame" src={googleSrc} title={label || 'Map'} loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+      <div k-else class="emap-canvas">
+        <div class="emap-origin">
+          <img k-each="t in tiles" k-key="t.key" class="emap-tile" src={t.url} :style="t.style" alt="" draggable="false" @load="offline = false" @error="offline = true">
+        </div>
+        <div class="emap-pin" aria-hidden="true">
+          <span class="emap-pin-dot"></span>
+          <span class="emap-pin-stem"></span>
+        </div>
+        <span class="emap-attr">{offline ? 'Offline · OpenStreetMap' : '© OpenStreetMap contributors'}</span>
+      </div>
+      <div k-if="showControls" class="emap-ctrl">
+        <button data-edge type="button" class="emap-btn" aria-label="Zoom in" @click="zoomIn()"><edge-icon name="plus" size={16}></edge-icon></button>
+        <button data-edge type="button" class="emap-btn" aria-label="Zoom out" @click="zoomOut()"><edge-icon name="minus" size={16}></edge-icon></button>
+        <button data-edge type="button" class="emap-btn" aria-label="My location" disabled={locating} @click="locateMe()"><edge-icon name="pin" size={16}></edge-icon></button>
+      </div>
+    </div>
+    <div class="emap-foot">
+      <div class="emap-meta">
+        <span class="emap-title">{curLabel || 'Location'}</span>
+        <span class="emap-coords">{coordsText}</span>
+      </div>
+      <button data-edge type="button" class="emap-go" @click="openDirections()">
+        <edge-icon name="navigation" size={15}></edge-icon>
+        <span>Directions</span>
+      </button>
+    </div>
+  </div>
+</view>
+
+<style scoped>
+@layer components {
+.emap { overflow: hidden; border-radius: var(--edge-radius-lg, 20px); background: var(--edge-card); border: 1px solid var(--edge-border); box-shadow: var(--edge-shadow-1, none); font-family: var(--edge-font); }
+.emap-stage { position: relative; width: 100%; overflow: hidden; background-color: #e6eef5; background-image: linear-gradient(rgba(15, 23, 42, .05) 1px, transparent 1px), linear-gradient(90deg, rgba(15, 23, 42, .05) 1px, transparent 1px); background-size: 28px 28px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.emap-frame { display: block; width: 100%; height: 100%; border: 0; }
+.emap-canvas { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; }
+.emap-canvas:active { cursor: grabbing; }
+.emap-origin { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.emap-tile { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.emap-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; pointer-events: none; z-index: 2; }
+.emap-pin-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--edge-brand, #fb5f02); border: 3px solid #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+.emap-pin-stem { width: 3px; height: 8px; border-radius: 0 0 3px 3px; background: var(--edge-brand, #fb5f02); margin-top: -2px; }
+.emap-attr { position: absolute; bottom: 6px; inset-inline-start: 8px; padding: 2px 6px; border-radius: 6px; background: rgba(255, 255, 255, .82); color: #334155; font-size: 10px; font-weight: 600; pointer-events: none; z-index: 2; }
+.emap-ctrl { position: absolute; top: 10px; inset-inline-end: 10px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.emap-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 11px; background: color-mix(in srgb, var(--edge-raised) 92%, transparent); color: var(--edge-fg); border: 1px solid var(--edge-border); box-shadow: var(--edge-shadow-2, none); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: transform var(--edge-fast) ease; }
+.emap-btn:active { transform: scale(.92); }
+.emap-btn:disabled { opacity: .45; }
+.emap-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--edge-border); }
+.emap-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.emap-title { font-size: 14px; font-weight: 700; color: var(--edge-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.emap-coords { font-size: 12px; color: var(--edge-muted); font-variant-numeric: tabular-nums; }
+.emap-go { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px; background: var(--edge-brand, var(--edge-accent)); color: #fff; font-size: 13px; font-weight: 600; transition: transform var(--edge-fast) ease; }
+.emap-go:active { transform: scale(.95); }
+}
+</style>

@@ -1,0 +1,8 @@
+<snippet>
+	<content><![CDATA[
+<kreft-link to="${1:/path}">${2:Link}</kreft-link>
+]]></content>
+	<tabTrigger>kreft-link</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Client-side navigation link</description>
+</snippet>

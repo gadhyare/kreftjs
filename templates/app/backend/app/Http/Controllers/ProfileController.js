@@ -52,10 +52,14 @@ class ProfileController {
     return { message: 'Password updated.' }
   }
 
-  // DELETE /api/profile   ('password.confirm': the password was typed again in the last 3 hours)
+  // DELETE /api/profile   (requires the user's current password to confirm account deletion)
   async destroy(req) {
     if (req.accessToken && req.accessToken.type !== 'session' && !req.accessToken.can('*')) {
       abort(403, 'Deleting the account requires a browser session.')
+    }
+    const data = await req.validate({ password: 'required|string|max:255' })
+    if (!Hash.check(data.password, req.user.password)) {
+      throw new ValidationError({ password: ['The password is incorrect.'] })
     }
     await PersonalAccessToken.where('user_id', req.user.id).delete()
     await req.user.delete()

@@ -19,14 +19,46 @@
  */
 const path = require('path');
 const fs = require('fs');
+const { cleanValue } = require('./env.js');
 
 function parseUrl(url) {
-  if (!url) throw new Error('No database given. Use for example: --db sqlite:database/app.db');
-  if (/^sqlite:/i.test(url)) return { kind: 'sqlite', file: url.replace(/^sqlite:(\/\/)?/i, '') || ':memory:' };
-  if (/\.(db|sqlite3?)$/i.test(url) || url === ':memory:') return { kind: 'sqlite', file: url };
-  const m = url.match(/^(mysql|mariadb|postgres|postgresql|pg):\/\//i);
-  if (!m) throw new Error(`Unknown database "${url}". Use sqlite:file.db, mysql://… or postgres://…`);
-  return { kind: /^(mysql|mariadb)$/i.test(m[1]) ? 'mysql' : 'postgres', url: url.replace(/^(mariadb|pg|postgresql):/i, (x) => (/^mariadb/i.test(x) ? 'mysql:' : 'postgres:')) };
+  const cleaned = cleanValue(url);
+  if (!cleaned) throw new Error('No database given. Use for example: --db sqlite:database/app.db');
+  if (/^sqlite:/i.test(cleaned)) return { kind: 'sqlite', file: cleaned.replace(/^sqlite:(\/\/)?/i, '') || ':memory:' };
+  if (/\.(db|sqlite3?)$/i.test(cleaned) || cleaned === ':memory:') return { kind: 'sqlite', file: cleaned };
+  const m = cleaned.match(/^(mysql|mariadb|postgres|postgresql|pg):\/\//i);
+  if (!m) throw new Error(`Unknown database "${cleaned}". Use sqlite:file.db, mysql://… or postgres://…`);
+  return { kind: /^(mysql|mariadb)$/i.test(m[1]) ? 'mysql' : 'postgres', url: cleaned.replace(/^(mariadb|pg|postgresql):/i, (x) => (/^mariadb/i.test(x) ? 'mysql:' : 'postgres:')) };
+}
+
+// Build a database URL from DATABASE_URL or Laravel-style DB_CONNECTION / DB_HOST / DB_PORT / DB_DATABASE / DB_USERNAME / DB_PASSWORD.
+function urlFromEnv(env = process.env) {
+  const direct = cleanValue(env.DATABASE_URL || '');
+  if (direct) return direct;
+  const rawKind = cleanValue(env.DB_CONNECTION || '').toLowerCase();
+  const host = cleanValue(env.DB_HOST || '');
+  const database = cleanValue(env.DB_DATABASE || '');
+  if (!rawKind && !database && !host) return null;
+  const kind = rawKind || (host && database ? 'mysql' : '');
+  if (!kind) return null;
+  if (kind === 'sqlite' || kind === 'sqlite3') {
+    if (!database) return null;
+    return /^sqlite:/i.test(database) || database === ':memory:' ? database : `sqlite:${database}`;
+  }
+  const isMysql = kind === 'mysql' || kind === 'mariadb';
+  const isPg = kind === 'postgres' || kind === 'postgresql' || kind === 'pgsql' || kind === 'pg';
+  if (!isMysql && !isPg) return `${kind}://`;
+  if (!database && !host) return null;
+  const user = cleanValue(env.DB_USERNAME || env.DB_USER || '');
+  const pass = cleanValue(env.DB_PASSWORD || '');
+  const port = cleanValue(env.DB_PORT || '');
+  const ssl = cleanValue(env.DB_SSL || '').toLowerCase() === 'true';
+  const auth = user ? `${encodeURIComponent(user)}${pass ? ':' + encodeURIComponent(pass) : ''}@` : '';
+  const rawHost = host || '127.0.0.1';
+  const dbHost = rawHost.includes(':') && !rawHost.startsWith('[') ? `[${rawHost}]` : rawHost;
+  const portPart = `:${port || (isMysql ? '3306' : '5432')}`;
+  const dbPath = database ? '/' + encodeURIComponent(database) : '';
+  return `${isMysql ? 'mysql' : 'postgres'}://${auth}${dbHost}${portPart}${dbPath}${isPg && ssl ? '?sslmode=require' : ''}`;
 }
 
 // load a driver from the project first (that's where `npm i mysql2` puts it), then from here
@@ -54,29 +86,49 @@ function hintMissingTable(e) {
   return e;
 }
 
-async function connect(url, { root } = {}) {
+async function connect(url, opts = {}) {
+  const { root } = opts;
   const cfg = parseUrl(url);
-  const db = cfg.kind === 'sqlite' ? await sqlite(cfg, root) : cfg.kind === 'mysql' ? await mysql(cfg, root) : await postgres(cfg, root);
+  const db = cfg.kind === 'sqlite' ? await sqlite(cfg, root, opts) : cfg.kind === 'mysql' ? await mysql(cfg, root, opts) : await postgres(cfg, root, opts);
   for (const m of ['query', 'run']) {
     const fn = db[m];
     if (typeof fn === 'function') db[m] = async (...a) => { try { return await fn.apply(db, a); } catch (e) { throw hintMissingTable(e); } };
   }
+  if (typeof db.ping !== 'function') {
+    db.ping = async () => { await db.query('SELECT 1 AS ok'); return true; };
+  }
   return db;
 }
 
-/* ---------------------------------------------------------------- SQLite (node:sqlite) */
-function sqlite(cfg, root) {
-  let DatabaseSync;
+const RETRYABLE_DB_ERR = /SQLITE_BUSY|database is locked|deadlock|ER_LOCK_DEADLOCK|40P01|40001|could not serialize/i;
+function isRetryableDbError(err) {
+  if (!err) return false;
+  const code = String(err.code || err.errno || '');
+  if (code === 'SQLITE_BUSY' || code === 'ER_LOCK_DEADLOCK' || code === '1213' || code === '40P01' || code === '40001') return true;
+  return RETRYABLE_DB_ERR.test(String(err.message || ''));
+}
+
+/* ---------------------------------------------------------------- SQLite (node:sqlite / bun:sqlite) */
+function sqlite(cfg, root, opts = {}) {
+  let DatabaseCtor;
   // node:sqlite prints an "experimental" warning once; Kreft users don't need to see it
   const emit = process.emitWarning;
   process.emitWarning = (w, ...a) => (String(w).includes('SQLite') ? undefined : emit.call(process, w, ...a));
-  try { ({ DatabaseSync } = require('node:sqlite')); }
-  catch (_) { throw new Error(`SQLite needs Node.js 22.5 or newer (you have ${process.version}).`); }
-  finally { process.emitWarning = emit; }
+  try {
+    if (typeof Bun !== 'undefined') {
+      try { ({ Database: DatabaseCtor } = require('bun:sqlite')); } catch (_) {}
+    }
+    if (!DatabaseCtor) ({ DatabaseSync: DatabaseCtor } = require('node:sqlite'));
+  } catch (_) {
+    throw new Error(`SQLite needs Node.js 22.5+ or Bun (you have ${process.version}).`);
+  } finally {
+    process.emitWarning = emit;
+  }
   const file = cfg.file === ':memory:' ? ':memory:' : path.resolve(root || process.cwd(), cfg.file);
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
-  const conn = new DatabaseSync(file);
-  conn.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 3000;');
+  const conn = new DatabaseCtor(file);
+  const busyTimeout = Math.max(0, Number(opts.busyTimeout ?? process.env.DB_BUSY_TIMEOUT ?? 5000) || 5000);
+  conn.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000; PRAGMA busy_timeout = ${busyTimeout};`);
   const bind = (params = []) => params.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v === undefined ? null : v instanceof Date ? dateOut(v) : v));
   const db = {
     kind: 'sqlite', file,
@@ -137,9 +189,11 @@ function sqlite(cfg, root) {
 }
 
 /* ---------------------------------------------------------------- MySQL / MariaDB (mysql2) */
-async function mysql(cfg, root) {
+async function mysql(cfg, root, opts = {}) {
   const m = driver('mysql2/promise', root);
-  const pool = m.createPool({ uri: cfg.url, connectionLimit: 10, dateStrings: true, supportBigNumbers: true, bigNumberStrings: false });
+  const connectionLimit = Math.max(1, Number(opts.poolMax ?? process.env.DB_POOL_MAX ?? 15) || 15);
+  const connectTimeout = Math.max(1000, Number(opts.connectTimeout ?? process.env.DB_CONNECT_TIMEOUT ?? 10000) || 10000);
+  const pool = m.createPool({ uri: cfg.url, connectionLimit, connectTimeout, waitForConnections: true, queueLimit: 0, enableKeepAlive: true, dateStrings: true, supportBigNumbers: true, bigNumberStrings: false });
   const conv = (params = []) => params.map((v) => (v instanceof Date ? dateOut(v) : v !== null && typeof v === 'object' && !Buffer.isBuffer(v) ? JSON.stringify(v) : v === undefined ? null : v));
   const db = {
     kind: 'mysql',
@@ -186,7 +240,7 @@ async function mysql(cfg, root) {
 }
 
 /* ---------------------------------------------------------------- PostgreSQL (pg) */
-async function postgres(cfg, root) {
+async function postgres(cfg, root, opts = {}) {
   const pg = driver('pg', root);
   // the same values as SQLite and MySQL give: big ids as numbers (when they fit), times as written ('2026-10-28 21:05:00')
   const base = pg.types;
@@ -195,7 +249,10 @@ async function postgres(cfg, root) {
     if (oid === 1114 || oid === 1082 || oid === 1083) return (v) => v;                                // TIMESTAMP, DATE, TIME
     return base.getTypeParser(oid, format);
   } };
-  const pool = new pg.Pool({ connectionString: cfg.url, max: 10, types });
+  const max = Math.max(1, Number(opts.poolMax ?? process.env.DB_POOL_MAX ?? 15) || 15);
+  const idleTimeoutMillis = Math.max(1000, Number(opts.idleTimeout ?? process.env.DB_IDLE_TIMEOUT ?? 30000) || 30000);
+  const connectionTimeoutMillis = Math.max(1000, Number(opts.connectTimeout ?? process.env.DB_CONNECT_TIMEOUT ?? 10000) || 10000);
+  const pool = new pg.Pool({ connectionString: cfg.url, max, idleTimeoutMillis, connectionTimeoutMillis, types });
   // write ? placeholders everywhere; turn them into $1, $2 … here (not inside quotes)
   const numbered = (sql) => { let i = 0; return sql.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"|\?/g, (m) => (m === '?' ? '$' + ++i : m)); };
   const conv = (params = []) => params.map((v) => (v instanceof Date ? dateOut(v) : v !== null && typeof v === 'object' && !Buffer.isBuffer(v) ? JSON.stringify(v) : v === undefined ? null : v));
@@ -303,4 +360,4 @@ async function migrate(db, dir, log = () => {}) {
   return ran;
 }
 
-module.exports = { connect, parseUrl, migrate, splitSql };
+module.exports = { connect, parseUrl, urlFromEnv, migrate, splitSql, isRetryableDbError };

@@ -24,6 +24,8 @@ state phones = [
     note: 'Same project as Android. Not run by Kreft: its tests need an Android emulator.' },
   { id: 'android', name: 'Android', how: 'Capacitor', needs: 'Android Studio, Java 21 to 23', run: 'kreft mobile:run --android', ship: 'Google Play (.aab) or testers (.apk)', release: 'kreft mobile:release --android --create-keystore', status: 'tested',
     note: 'Run on the emulator, and a signed release bundle and APK were built.' },
+  { id: 'expo', name: 'Expo (Native)', how: '100% Native React Native (no WebView)', needs: 'Node.js, Expo Go or Android Studio / Xcode', run: 'kreft expo:dev', ship: 'Standalone React Native JSX & StyleSheet in dist-expo/', release: 'kreft expo:check --strict && kreft expo:build', status: 'tested',
+    note: 'Compiles .kreft files directly into native React Native components, StyleSheet, and Hermes-safe state.' },
   { id: 'harmony', name: 'HarmonyOS', how: 'ArkTS web view', needs: 'DevEco Studio', run: 'kreft harmony:build', ship: 'AppGallery, a signed .hap and .app', release: 'kreft mobile:release --harmony', status: 'untested',
     note: 'The project and the site are checked on a computer. Not opened in DevEco Studio yet.' },
 ]
@@ -125,7 +127,7 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
         <div class="step"><span class="n">2</span><div><strong>Run it</strong><p>Opens the app in its own window, with hot reload.</p>
           <div class="term"><code>{current.dev}</code><button class="sm" @click="copy(current.dev)">{copied === current.dev ? 'Copied' : 'Copy'}</button></div></div></div>
         <div class="step"><span class="n">3</span><div><strong>Change it in one file</strong><p>Window, menu, DevTools, security, tray, updates and installers are all in <code>{current.file}</code>.</p>
-          <kreft-link to="/docs" class="more">Read the desktop configuration</kreft-link></div></div>
+          <kreft-link to="/docs/desktop#desktop-configuration" class="more">Read the desktop configuration</kreft-link></div></div>
       </div>
 
       <div class="defaults">
@@ -141,7 +143,7 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
 
     <!-- MOBILE -->
     <section k-if="tab === 'mobile'" class="panel" role="tabpanel">
-      <p class="pitch">The same pages run inside a native shell. iOS and Android use Capacitor; HarmonyOS uses a native ArkTS project with a full-screen web view. Add a phone UI kit of 42 components and the native API (camera, files, share, haptics) when you want it.</p>
+      <p class="pitch">The same pages run inside a native shell on phones, foldables, Apple Duo, and tablets. iOS and Android use Capacitor; HarmonyOS uses a native ArkTS project with a full-screen web view. Add the 44-component Edge UI kit (with automatic tablet/foldable navigation rail) and the native API (camera, files, share, haptics, SQLite) when you want it.</p>
       <div class="phones">
         {for p in phones key p.id}
           <article class="phone-card">
@@ -160,7 +162,8 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
       <div class="defaults">
         <h3>Start a phone app</h3>
         <div class="term"><code>kreft new my-app --mobile</code><button class="sm" @click="copy('kreft new my-app --mobile')">{copied === 'kreft new my-app --mobile' ? 'Copied' : 'Copy'}</button></div>
-        <p>Or add it later: <code>kreft mobile:init</code> for iOS and Android, <code>kreft harmony:init</code> for HarmonyOS. <kreft-link to="/docs" class="more">Read the release guide for Google Play and the App Store</kreft-link></p>
+        <div class="term"><code>kreft new my-app --expo</code><button class="sm" @click="copy('kreft new my-app --expo')">{copied === 'kreft new my-app --expo' ? 'Copied' : 'Copy'}</button></div>
+        <p>Or add it later: <code>kreft mobile:init</code> (Capacitor), <code>kreft expo:init</code> (100% Native React Native), or <code>kreft harmony:init</code> (HarmonyOS). <kreft-link to="/docs/mobile#publishing-your-app-to-google-play-and-the-app-store" class="more">Read the release guide for Google Play and the App Store</kreft-link></p>
       </div>
     </section>
 

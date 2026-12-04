@@ -72,7 +72,8 @@
         { path: '/', component: 'pages/Start.kreft', meta: { title: 'Kreft · components in plain words' } },
         // …unless a route names another one (Start.kreft says `layout plain` itself)
         { path: '/platforms', component: 'pages/Platforms.kreft', layout: 'plain', meta: { title: 'Platforms · Kreft' } },
-        { path: '/products', component: 'pages/Products.kreft', layout: 'plain', meta: { title: 'Products · Kreft', description: 'macOS and Windows builds of tools made with Kreft: Kudo, KreftDB and DevStore, with download counts.' } },
+        // Products section is hidden for now; re-enable this route and the menu links when ready to publish.
+        // { path: '/products', component: 'pages/Products.kreft', layout: 'plain', meta: { title: 'Products · Kreft', description: 'macOS and Windows builds of tools made with Kreft: Kudo, KreftDB and DevStore, with download counts.' } },
         { path: '/news', component: 'pages/News.kreft', layout: 'plain', meta: { title: 'News · Kreft', description: 'Release notes and product news from the Kreft workshop.' } },
         { path: '/docs', component: '../docs/Docs.kreft', layout: 'plain', meta: { title: 'Documentation · Kreft' } },
         { path: '/docs/web', component: '../docs/Docs.kreft', layout: 'plain', meta: { title: 'Web docs · Kreft' } },

@@ -51,6 +51,7 @@ watch modelValue {
 </view>
 
 <style scoped>
+@layer components {
 .pager { position: relative; display: flex; flex-direction: column; min-height: 0; }
 .track { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .track::-webkit-scrollbar { display: none; }
@@ -59,4 +60,5 @@ watch modelValue {
 .dot::after { content: ''; position: absolute; left: 4px; right: 4px; top: 8px; height: 8px; border-radius: 4px; background: var(--edge-surface-strong); transition: background var(--edge-normal) ease; }
 .dot.on { width: 30px; }
 .dot.on::after { background: var(--edge-accent); }
+}
 </style>

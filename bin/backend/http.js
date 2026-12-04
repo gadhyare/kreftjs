@@ -583,6 +583,10 @@ function isTrustedProxy(req) {
   const strip = (a) => String(a).replace(/^::ffff:/, '');
   const direct = strip((req.socket && req.socket.remoteAddress) || '');
   if (direct === '127.0.0.1' || direct === '::1') return true;
+  // Passenger / LiteSpeed lsnode may hand requests to Node over a local Unix domain socket (remoteAddress is empty)
+  if (!direct && req.socket && req.socket.server && typeof req.socket.server.address === 'function' && typeof req.socket.server.address() === 'string') {
+    return true;
+  }
   const trusted = String(process.env.TRUSTED_PROXIES || '').split(',').map((x) => strip(x.trim())).filter(Boolean);
   return trusted.includes('*') || trusted.includes(direct);
 }

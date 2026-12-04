@@ -52,7 +52,7 @@ that says what it does; read that first.
 
 | Area             | Files                                                                                     |
 | ---------------- | ----------------------------------------------------------------------------------------- |
-| dev server       | `kreftjs.js` (serving, hot reload), `env.js` (`.env`), `layout.js` (where a project's parts are), `project-check.js` (which folders may be served), `share.js` (`--share`) |
+| dev server       | `kreftjs.js` (serving, hot reload), `cli/` (`help.js`, `vscode.js`, `mock-api.js`), `env.js` (`.env`), `layout.js` (where a project's parts are), `project-check.js` (which folders may be served), `share.js` (`--share`) |
 | new projects     | `kreftjs.js` (`kreft new`), `no-auth.js`, `home-variants.js`, `templates/app/`             |
 | build            | `build.js`, `prerender.js`, `pwa.js`, `deploy.js`, `esm.js`                               |
 | checking         | `check.js` (`kreft check`), `map.js` (`kreft map`), `production.js` (production settings) |
@@ -60,7 +60,8 @@ that says what it does; read that first.
 | backend commands | `artisan.js`, `artisan-more.js` (migrate, make:*, cache:clear …)                           |
 | database         | `db.js` (SQLite, MySQL, PostgreSQL), `db-api.js`, `kreftjs-config.js`                      |
 | npm packages     | `deps.js` (packages in the browser), `add.js`, `update.js`, `security/` (install review)  |
-| other platforms  | `electron.js`, `tauri.js`, `desktop/`, `mobile.js`, `mobile-ui.js`, `harmony.js`, `release.js` |
+| other platforms  | `electron.js`, `tauri.js`, `desktop/` (`tauri-env.js`, `tauri-adapter.js`, `config.js`, `validate.js`), `mobile.js`, `mobile-ui.js`, `harmony.js`, `release.js` |
+| integrations     | `integrations.js`, `integrations/` (`laravel.js`, `wordpress.js`, `shared.js`) and `templates/integrations/` |
 | editors          | `editors.js` and the plugins in `editors/`                                                |
 | helpers          | `terminal.js` (colours, output), `safe-json.js`, `win-spawn.js`, `guard.js`               |
 
@@ -72,7 +73,7 @@ turns errors into safe answers. The other files are the pieces an app uses:
 | Piece                         | Files                                                     |
 | ----------------------------- | --------------------------------------------------------- |
 | routes, requests, responses   | `http.js`, `actions.js` (server actions)                  |
-| database                      | `query.js`, `model.js`, `schema.js`, `migrator.js`, `factory.js`, `fake.js` |
+| database                      | `query.js`, `model.js`, `model-extras.js` (optimistic locking, ULID/UUID, morphMap, auditing, N+1 guard), `schema.js`, `migrator.js`, `factory.js`, `fake.js` |
 | validation, forms, permissions | `form.js`, `gate.js`                                     |
 | security                      | `html.js` (escaping, `cleanHtml`), `shield.js` (floods), `support.js` (hashing, signed URLs) |
 | background work               | `queue.js`, `schedule.js`, `events.js`, `command.js`      |
@@ -85,7 +86,8 @@ turns errors into safe answers. The other files are the pieces an app uses:
 
 | Folder            | What is in it                                                                 |
 | ----------------- | ----------------------------------------------------------------------------- |
-| `templates/app/`  | the project `kreft new` creates. Its `AGENTS.md` teaches AI agents the framework |
+| `templates/app/`          | the project `kreft new` creates. Its `AGENTS.md` teaches AI agents the framework |
+| `templates/integrations/` | real PHP, Blade, JS and `.kreft` template files copied by `kreft add laravel` / `kreft add wordpress` |
 | `tools/`          | the hot reload client, DevTools, the Vite plugin                              |
 | `editors/`        | `.kreft` support for VS Code, Sublime, Zed, JetBrains and Vim                 |
 | `docs/`           | the manual (`README.md`) and its viewer                                       |
@@ -106,3 +108,10 @@ document it, test it.
 
 **A backend feature**: add it to the right file in `bin/backend/`, export it from `server.js`, add types in `server.d.ts`,
 document and test it.
+
+## Deep-dive architecture guides & slides (English & Arabic)
+
+For a line-by-line walkthrough of the runtime (`kreftjs.js`), CLI & AOT build pipeline (`bin/`), and backend Enterprise ORM (`bin/backend/`), see:
+
+- **English**: [docs/ARCHITECTURE_EN.md](docs/ARCHITECTURE_EN.md) · [Word](docs/kreftjs-architecture-en.docx) · [Slides HTML](docs/kreftjs-slides-en.html) · [Slides PDF](docs/kreftjs-slides-en.pdf)
+- **Arabic**: [docs/ARCHITECTURE_AR.md](docs/ARCHITECTURE_AR.md) · [Per-file code walkthrough](docs/code-ar/README.md) · [Word](docs/kreftjs-architecture-ar.docx) · [Slides HTML](docs/kreftjs-slides-ar.html) · [Slides PDF](docs/kreftjs-slides-ar.pdf)

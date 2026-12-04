@@ -36,6 +36,7 @@ action submitCode() {
 }
 
 <view>
+  <div class="auth-page">
   <div k-if="step === 'password'">
     <h1>Log in</h1>
     <p class="lead">Welcome back. Log in to your account.</p>
@@ -77,6 +78,7 @@ action submitCode() {
       <button class="link" @click={toggleRecovery}>{useRecovery ? 'Use a code from the app' : 'Use a recovery code'}</button>
       <button class="link" @click={back}>Back</button>
     </p>
+  </div>
   </div>
 </view>
 

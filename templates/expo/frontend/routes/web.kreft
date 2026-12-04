@@ -1,0 +1,3 @@
+Route.view('/', 'pages/Home.kreft')
+Route.view('/explore', 'pages/Explore.kreft')
+Route.view('/profile', 'pages/Profile.kreft')

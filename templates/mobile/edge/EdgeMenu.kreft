@@ -2,10 +2,14 @@
      <edge-menu items={[{ label: 'Edit', icon: 'edit', value: 'edit' }, { divider: true }, { label: 'Delete', icon: 'trash', value: 'delete', danger: true }]} @select={onPick}><edge-button label="More" variant="tonal"></edge-button></edge-menu>
      items: [{ label, subtitle, icon, value, right (a text at the end), checked (a tick), danger, disabled }], { section: 'Title' } and { divider: true }
      align: start | end (which edge lines up)      sheet: open as a bottom action sheet instead (nicer with thumbs)
-     It opens upward by itself when there is no room below. Esc closes it; the arrow keys move through the items. -->
+     It opens upward by itself when there is no room below. Esc closes it; the arrow keys move through the items. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop items = []
 prop align = 'end'
 prop sheet = false
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event select
 event open
 event close
@@ -55,7 +59,7 @@ on destroy { document.removeEventListener('pointerdown', away) }
 <view>
   <span k-ref="wrap" class="menu" @keydown="key($event)">
     <span class="trigger" aria-haspopup="menu" aria-expanded={open ? 'true' : 'false'} @click="toggle()"><slot></slot></span>
-    <ul k-if="open" class="pop {align} {up ? 'up' : 'down'}" role="menu" k-animate="fade">
+    <ul k-if="open" class="pop {align} {glassCls} {up ? 'up' : 'down'}" role="menu" k-animate="fade">
       <li k-each="(it, i) in items" k-key="it.value !== undefined ? it.value : (it.label || it.section || i)" class="li" role="none">
         <hr k-if="it.divider">
         <div k-elif="it.section" class="sect">{it.section}</div>
@@ -71,6 +75,7 @@ on destroy { document.removeEventListener('pointerdown', away) }
 </view>
 
 <style scoped>
+@layer components {
 .menu { position: relative; display: inline-block; font-family: var(--edge-font); }
 .pop { position: absolute; z-index: 800; min-width: 210px; max-width: 80vw; margin: 0; padding: 6px; list-style: none; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); box-shadow: var(--edge-shadow-3); transform-origin: top right; }
 .pop.down { top: calc(100% + 6px); } .pop.up { bottom: calc(100% + 6px); }
@@ -86,4 +91,5 @@ on destroy { document.removeEventListener('pointerdown', away) }
 hr { margin: 5px 8px; border: 0; border-top: 1px solid var(--edge-border); }
 .fade-in, .fade-out { transition: opacity var(--edge-fast) ease, transform var(--edge-normal) var(--edge-spring); } .fade-out { transition-duration: var(--edge-fast); }
 .fade-in-from, .fade-out-to { opacity: 0; transform: scale(.9); }
+}
 </style>

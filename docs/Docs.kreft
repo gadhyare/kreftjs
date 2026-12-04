@@ -6,6 +6,7 @@
      including the light/dark switch. Keys: ⌘K or / search · [ and ] previous / next chapter · Esc closes. -->
 import { markdown } from './markdown.js'
 import { SECTIONS, sectionById, sectionGroups, homeSection } from './sections.js'
+import { ENGLISH_DOC_DOWNLOADS } from './downloads.js'
 import SectionIcon from './SectionIcon.kreft'
 
 state current = ''
@@ -21,6 +22,9 @@ state body = null      // the article's text, drawn a few chapters at a time (se
 // a page drawn on the server or at build time gets the whole section at once, for search engines
 state drawing = typeof window !== 'undefined' && !!(window.__KREFT_SSR__ || window.__KREFT_PRERENDER__)
 state searchInput = null
+state dlCounts = {}
+state dlTotal = 0
+state dlLoaded = false
 
 // Load and read the manual
 load doc = (async () => {
@@ -98,8 +102,9 @@ derive nextChapter = (() => {
     return i >= 0 && i < chapters.length - 1 ? chapters[i + 1] : null
   })()
 
-// the sections (their icons are SectionIcon.kreft)
+// the sections (their icons are SectionIcon.kreft) and the downloadable English docs
 derive sections = SECTIONS
+derive downloads = ENGLISH_DOC_DOWNLOADS
 // at the end of a section's last chapter: the next section
 derive nextSection = (() => {
     const i = SECTIONS.findIndex((s) => s.id === sectionId)
@@ -222,6 +227,35 @@ action goTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+action scrollToDownloads() {
+  const el = document.getElementById('downloads')
+  if (!el) return
+  if (typeof history !== 'undefined' && history.replaceState) history.replaceState(null, '', window.location.pathname + '#downloads')
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function cardDownloads(item) {
+  return (item.files || []).reduce((sum, f) => sum + Number(dlCounts[f.file] || 0), 0)
+}
+
+action loadDocDownloads() {
+  if (drawing) return
+  api.get('/api/doc-downloads').then((res) => {
+    if (res && res.counts) dlCounts = res.counts
+    if (res && res.total != null) dlTotal = Number(res.total) || 0
+    dlLoaded = true
+  }).catch(() => { /* static hosting or offline: downloads still work without counts */ })
+}
+
+action trackDocDownload(file) {
+  api.post('/api/doc-downloads/count', { file }).then((res) => {
+    if (res && res.counts) dlCounts = res.counts
+    else if (res && res.download_count != null) dlCounts = { ...dlCounts, [file]: Number(res.download_count) || 0 }
+    if (res && res.total != null) dlTotal = Number(res.total) || 0
+    dlLoaded = true
+  }).catch(() => { /* offline or API stopped: the file itself still downloads */ })
+}
+
 action openSearch() {
   searchOpen = true
   query = ''
@@ -322,6 +356,7 @@ watch doc.data { openOldLink() }
 on ready {
   paint()
   openOldLink()
+  loadDocDownloads()
   let frame = 0
   const onScroll = () => {
     if (frame) return
@@ -382,7 +417,12 @@ on ready {
     } else if (!touched && ++tries < 40) setTimeout(settle, 150)
     else done()
   }
-  if (id) settle()
+  if (id === 'downloads' && !sectionId) {
+    setTimeout(() => {
+      const el = document.getElementById('downloads')
+      if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' })
+    }, 60)
+  } else if (id) settle()
   syncScroll()
 }
 
@@ -424,6 +464,10 @@ on ready {
               <kbd>⌘K</kbd>
             </button>
             <kreft-link to="/docs/web#installation" class="dv-hero-install">Install Kreft <span aria-hidden="true">→</span></kreft-link>
+            <a href="#downloads" class="dv-hero-dl" @click.prevent="scrollToDownloads">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+              <span>Download docs (EN)</span>
+            </a>
           </div>
           <p class="dv-meta">
             <span class="dv-version"><span class="dv-dot" aria-hidden="true"></span>Kreft {Kreftjs.version}</span>
@@ -468,6 +512,39 @@ on ready {
                 {/for}
               </ul>
               <kreft-link to={'/docs/' + s.id} class="dv-card-go">{s.soon ? 'See what is planned' : 'Open the ' + s.title + ' docs'} <span aria-hidden="true">→</span></kreft-link>
+            </article>
+          {/for}
+        </div>
+      </section>
+
+      <section id="downloads" class="dv-downloads" aria-labelledby="docs-downloads">
+        <div class="dv-section-head">
+          <div>
+            <p class="dv-eyebrow">Offline &amp; Printable · English</p>
+            <h2 id="docs-downloads">Download English documentation</h2>
+            <p class="dv-dl-total" k-if="dlLoaded"><b>{dlTotal.toLocaleString()}</b> total downloads</p>
+          </div>
+          <p>Take the KreftJS manual, mobile guides, Edge Elements reference, and Laravel A–Z guide offline in Word or Markdown.</p>
+        </div>
+
+        <div class="dv-dl-grid">
+          {for item in downloads key item.id}
+            <article class="dv-dl-card">
+              <div class="dv-dl-top">
+                <p class="dv-dl-cat">{item.category}</p>
+                <span class="dv-dl-count" k-if="dlLoaded"><b>{cardDownloads(item).toLocaleString()}</b> downloads</span>
+              </div>
+              <h3>{item.title}</h3>
+              <p class="dv-dl-sum">{item.summary}</p>
+              <div class="dv-dl-files">
+                {for f in item.files key f.file}
+                  <a href={'docs/' + f.file} download={f.file} class={'dv-dl-btn' + (f.primary ? ' primary' : '')} @click="trackDocDownload(f.file)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+                    <span>{f.label}</span>
+                    <small>{f.size}</small>
+                  </a>
+                {/for}
+              </div>
             </article>
           {/for}
         </div>
@@ -581,6 +658,7 @@ on ready {
             <div class="dv-toc-tools" k-if="doc.data">
               <button type="button" @click="copyLink">{copied ? 'Link copied' : 'Copy link to this section'}</button>
               <button type="button" @click="goTop">Back to top</button>
+              <kreft-link to="/docs#downloads" class="dv-toc-link">Download English docs</kreft-link>
             </div>
           </div>
         </aside>
@@ -695,6 +773,8 @@ on ready {
 .dv-toc-tools { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--dv-line); }
 .dv-toc-tools button { padding: 0; background: none; border: 0; font: inherit; font-size: 12.5px; color: var(--dv-muted); cursor: pointer; }
 .dv-toc-tools button:hover { color: var(--dv-text); text-decoration: underline; }
+.dv-toc-link { font-size: 12.5px; color: var(--dv-accent); text-decoration: none; font-weight: 500; }
+.dv-toc-link:hover { text-decoration: underline; }
 
 /* breadcrumb */
 .dv-crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; font-size: 12.5px; color: var(--dv-muted); }
@@ -822,6 +902,8 @@ on ready {
 .dv-hero-install:hover { background: var(--primary-hover, var(--dv-accent)); border-color: var(--primary-hover, var(--dv-accent)); }
 .dv-hero-install span { transition: transform .15s; }
 .dv-hero-install:hover span { transform: translateX(3px); }
+.dv-hero-dl { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 48px; padding: 0 16px; color: var(--dv-text); background: var(--dv-card); border: 1px solid var(--dv-line); font-size: 13.5px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.dv-hero-dl:hover { border-color: var(--dv-text); background: var(--dv-soft); }
 .dv-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0; font-family: var(--dv-mono); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--dv-muted); }
 .dv-version { display: inline-flex; align-items: center; gap: 7px; }
 .dv-dot { width: 6px; height: 6px; display: inline-block; background: var(--success, #087a56); }
@@ -869,6 +951,26 @@ on ready {
 .dv-card:hover .dv-card-go span { transform: translateX(3px); }
 .dv-card.soon .dv-card-sum, .dv-card.soon .dv-chips { opacity: .8; }
 
+/* downloadable English documentation */
+.dv-downloads { padding-top: 44px; margin-top: 44px; border-top: 1px solid var(--dv-line); scroll-margin-top: calc(var(--dv-bar) + 20px); }
+.dv-dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dv-dl-card { display: flex; flex-direction: column; padding: 20px; background: var(--dv-card); border: 1px solid var(--dv-line); transition: border-color .15s; }
+.dv-dl-card:hover { border-color: var(--dv-muted); }
+.dv-dl-total { margin: 8px 0 0; font-family: var(--dv-mono); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--dv-muted); }
+.dv-dl-total b { color: var(--dv-text); font-weight: 700; }
+.dv-dl-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.dv-dl-cat { margin: 0; font-family: var(--dv-mono); font-size: 10px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--dv-accent); }
+.dv-dl-count { font-family: var(--dv-mono); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--dv-muted); white-space: nowrap; }
+.dv-dl-count b { color: var(--dv-text); font-weight: 700; }
+.dv-dl-card h3 { margin: 0 0 8px; font-size: 18px; letter-spacing: -.015em; line-height: 1.25; }
+.dv-dl-sum { margin: 0 0 18px; font-size: 13.5px; line-height: 1.55; color: var(--dv-muted); }
+.dv-dl-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--dv-line); }
+.dv-dl-btn { display: inline-flex; align-items: center; gap: 7px; padding: 8px 11px; color: var(--dv-text); background: var(--dv-soft); border: 1px solid var(--dv-line); font-family: var(--dv-mono); font-size: 11px; font-weight: 600; text-decoration: none; transition: border-color .15s, background .15s, color .15s; }
+.dv-dl-btn:hover { border-color: var(--dv-text); color: var(--dv-text); }
+.dv-dl-btn.primary { color: var(--primary-foreground, #fff); background: var(--dv-accent); border-color: var(--dv-accent); }
+.dv-dl-btn.primary:hover { background: var(--primary-hover, var(--dv-accent)); border-color: var(--primary-hover, var(--dv-accent)); color: var(--primary-foreground, #fff); }
+.dv-dl-btn small { font-size: 10px; font-weight: 500; opacity: .75; }
+
 /* narrow screens */
 .dv-bar { display: none; }
 .dv-overlay { display: none; }
@@ -880,6 +982,7 @@ on ready {
   .dv-hero { grid-template-columns: 1fr; gap: 30px; }
   .dv-quickstart { max-width: 540px; }
   .dv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dv-dl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .dv { --dv-bar: 64px; }
@@ -906,12 +1009,14 @@ on ready {
   .dv-hero-actions { align-items: stretch; flex-direction: column; }
   .dv-hero-search { flex-basis: auto; max-width: none; }
   .dv-hero-install { width: 100%; }
+  .dv-hero-dl { width: 100%; }
   .dv-meta { display: block; }
   .dv-meta > span { display: block; margin-bottom: 5px; }
   .dv-meta .dv-version { display: inline-flex; }
   .dv-section-head { display: block; }
   .dv-section-head > p { margin-top: 8px; }
   .dv-cards { grid-template-columns: 1fr; }
+  .dv-dl-grid { grid-template-columns: 1fr; }
   .dv-tab-search span, .dv-tab-search kbd, .dv-tab-home span { display: none; }
   .dv-tab { padding: 0 12px; }
   .dv-tab-search { padding-left: 14px; }

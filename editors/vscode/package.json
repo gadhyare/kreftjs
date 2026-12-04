@@ -2,7 +2,7 @@
   "name": "kreftjs",
   "displayName": "Kreft (.kreft files)",
   "description": "Colors, brackets, formatting, snippets and Emmet for Kreft .kreft component files (and .kreftjs files from the 0.0.x betas).",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "publisher": "kreft",
   "icon": "icon.png",
   "repository": {

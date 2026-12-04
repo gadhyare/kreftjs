@@ -51,6 +51,8 @@ export interface ApiOptions {
   signal?: AbortSignal
   credentials?: RequestCredentials
   body?: any
+  /** optional local request handler (used by offline SQLite apps; return undefined to use fetch) */
+  handler?: (request: { method: string; url: string; headers: Record<string, string>; body?: any }) => any
   [key: string]: any
 }
 export interface Api {
@@ -228,6 +230,7 @@ export interface App {
   globals: Record<string, any>
   component(name: string): Component | undefined
   component(name: string, def: Component): App
+  components(prefix: string, dir: string): App
   directive(name: string): Directive | undefined
   directive(name: string, def: Directive): App
   share(key: string | symbol, value: any): App
@@ -449,7 +452,14 @@ export interface KreftStatic {
   raw<T>(v: T): T
 
   saved<T>(key: string, initial: T | (() => T)): Signal<T>
+  session<T>(key: string, initial: T | (() => T)): Signal<T>
+  query<T>(paramName: string, initial: T | (() => T)): Signal<T>
   storage: Storage
+  sessionStorage: Storage
+  toggle<T>(list: T[], item: T, key?: keyof T | string): boolean
+  copy(text: unknown): Promise<boolean>
+  online: Signal<boolean>
+  media(query: string): Signal<boolean>
   api: Api
   ApiError: typeof ApiError
   resource<T>(load: () => Promise<T>, options?: { initial?: T }): Resource<T>
@@ -513,6 +523,17 @@ export interface KreftStatic {
   /** updates <title>, <meta>, <link rel="canonical">, openGraph, twitter cards and JSON-LD */
   seo(options: SeoOptions | string): void
   useSeo(options: SeoOptions | string): void
+
+  /** all-platform animation engine (Web, Mobile, Tablet/Foldable, Desktop, TV) */
+  animate: {
+    run(target: Element | Element[] | NodeList | string | null, presetOrKeyframes?: string | Keyframe[], options?: { duration?: number; delay?: number; easing?: string; direction?: PlaybackDirection; fill?: FillMode; iterations?: number; force?: boolean }): Promise<void>
+    stagger(target: Element | Element[] | NodeList | string | null, presetOrKeyframes?: string | Keyframe[], options?: { stagger?: number; duration?: number; delay?: number; easing?: string; direction?: PlaybackDirection; fill?: FillMode; iterations?: number; force?: boolean }): Promise<void>
+    spring(from: number, to: number, onUpdate: (value: number) => void, options?: { stiffness?: number; damping?: number; mass?: number; velocity?: number; precision?: number; force?: boolean }): { stop(): void; promise: Promise<number> }
+    register(name: string, definition: Keyframe[] | string): void
+    readonly presets: string[]
+    reducedMotion(): boolean
+    setEnabled(enabled: boolean): void
+  }
 
   /** HTML Security & XSS Sanitization utilities */
   cleanHtml(rawHtml: any, options?: { allowedTags?: string[]; allowedAttributes?: Record<string, string[]>; allowedSchemes?: string[] }): string
@@ -741,6 +762,7 @@ export declare const ApiError: KreftExport<'ApiError'>
 export declare const abort: KreftExport<'abort'>
 export declare const action: KreftExport<'action'>
 export declare const actions: KreftExport<'actions'>
+export declare const animate: KreftExport<'animate'>
 export declare const api: KreftExport<'api'>
 export declare const app: KreftExport<'app'>
 export declare const bus: KreftExport<'bus'>
@@ -748,6 +770,7 @@ export declare const channel: KreftExport<'channel'>
 export declare const choice: KreftExport<'choice'>
 export declare const cleanHtml: KreftExport<'cleanHtml'>
 export declare const compile: KreftExport<'compile'>
+export declare const copy: KreftExport<'copy'>
 export declare const createBus: KreftExport<'createBus'>
 export declare const currentRoute: KreftExport<'currentRoute'>
 export declare const currentRouter: KreftExport<'currentRouter'>
@@ -770,6 +793,7 @@ export declare const leaveChannel: KreftExport<'leaveChannel'>
 export declare const load: KreftExport<'load'>
 export declare const locale: KreftExport<'locale'>
 export declare const locales: KreftExport<'locales'>
+export declare const media: KreftExport<'media'>
 export declare const onBeforeUnmount: KreftExport<'onBeforeUnmount'>
 export declare const onCleanup: KreftExport<'onCleanup'>
 export declare const onDestroy: KreftExport<'onDestroy'>
@@ -781,9 +805,11 @@ export declare const onShow: KreftExport<'onShow'>
 export declare const onUnmounted: KreftExport<'onUnmounted'>
 export declare const onUpdate: KreftExport<'onUpdate'>
 export declare const onUpdated: KreftExport<'onUpdated'>
+export declare const online: KreftExport<'online'>
 export declare const pipe: KreftExport<'pipe'>
 export declare const pipes: KreftExport<'pipes'>
 export declare const presence: KreftExport<'presence'>
+export declare const query: KreftExport<'query'>
 export declare const raw: KreftExport<'raw'>
 export declare const read: KreftExport<'read'>
 export declare const readonly: KreftExport<'readonly'>
@@ -794,8 +820,11 @@ export declare const resource: KreftExport<'resource'>
 export declare const router: KreftExport<'router'>
 export declare const sanitizeHtml: KreftExport<'sanitizeHtml'>
 export declare const saved: KreftExport<'saved'>
+export declare const search: KreftExport<'search'>
 export declare const selection: KreftExport<'selection'>
 export declare const seo: KreftExport<'seo'>
+export declare const session: KreftExport<'session'>
+export declare const sessionStorage: KreftExport<'sessionStorage'>
 export declare const share: KreftExport<'share'>
 export declare const signal: KreftExport<'signal'>
 export declare const slug: KreftExport<'slug'>
@@ -808,6 +837,7 @@ export declare const t: KreftExport<'t'>
 export declare const table: KreftExport<'table'>
 export declare const theme: KreftExport<'theme'>
 export declare const tick: KreftExport<'tick'>
+export declare const toggle: KreftExport<'toggle'>
 export declare const trans: KreftExport<'trans'>
 export declare const transChoice: KreftExport<'transChoice'>
 export declare const trans_choice: KreftExport<'trans_choice'>

@@ -44,6 +44,8 @@ watch height { paint() }
 </view>
 
 <style scoped>
+@layer components {
 .host { width: 100%; }
 .cv { display: block; width: 100%; touch-action: none; }
+}
 </style>

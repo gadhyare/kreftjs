@@ -41,10 +41,11 @@ action change(e) {
 </view>
 
 <style scoped>
-.wrap { display: flex; flex-direction: column; gap: 6px; font-family: var(--edge-font); }
+@layer components {
+.wrap { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; box-sizing: border-box; font-family: var(--edge-font); }
 .slabel { font-size: 13px; font-weight: 600; color: var(--edge-muted); }
 .req { color: var(--edge-danger); font-style: normal; }
-.sel { position: relative; display: flex; align-items: center; min-height: 50px; box-sizing: border-box; border: 1.5px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-card); transition: border-color var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
+.sel { position: relative; display: flex; align-items: center; width: 100%; min-height: 50px; box-sizing: border-box; border: 1.5px solid var(--edge-border); border-radius: var(--edge-radius); background: var(--edge-card); transition: border-color var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
 .sel.k-filled { border-color: transparent; background: var(--edge-surface); }
 .sel.focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
 .sel.bad { border-color: var(--edge-danger); } .sel.off { opacity: .5; }
@@ -56,4 +57,5 @@ select { appearance: none; -webkit-appearance: none; flex: 1; min-width: 0; widt
 .arrow { position: absolute; right: 12px; pointer-events: none; color: var(--edge-muted); }
 [dir="rtl"] .arrow { right: auto; left: 12px; }
 .msg { font-size: 13px; color: var(--edge-muted); } .msg.err { color: var(--edge-danger); }
+}
 </style>

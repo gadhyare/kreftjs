@@ -30,7 +30,7 @@ const rel = (root, f) => path.relative(root, f) || '.';
 // ---- the command line -------------------------------------------------------------------------------------------------------
 
 function parseArgs(args = []) {
-  const o = { platforms: [], apk: false, aab: false, hap: false, app: false, bump: false, dryRun: false, createKeystore: false, noApiUrl: false, allowInsecureApi: false, method: 'app-store', out: 'release', errors: [] };
+  const o = { platforms: [], apk: false, aab: false, hap: false, app: false, bump: false, dryRun: false, createKeystore: false, noApiUrl: false, allowInsecureApi: false, obfuscate: false, method: 'app-store', out: 'release', errors: [] };
   const value = (i, name) => { const v = args[i + 1]; if (v === undefined || v.startsWith('--')) { o.errors.push(`${name} needs a value`); return null; } return v; };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -48,6 +48,7 @@ function parseArgs(args = []) {
     else if (flag === '--create-keystore') o.createKeystore = true;
     else if (flag === '--no-api-url') o.noApiUrl = true;
     else if (flag === '--allow-insecure-api') o.allowInsecureApi = true;
+    else if (flag === '--obfuscate') o.obfuscate = true;
     else if (flag === '--api-url') o.apiUrl = take();
     else if (flag === '--version') o.version = take();
     else if (flag === '--build') o.build = take();
@@ -87,7 +88,7 @@ function currentApiUrl(root) {
 // A release is only signed when it is the address that was decided here, not one that came from somewhere else.
 function builtApiUrl(root) {
   try {
-    const m = fs.readFileSync(path.join(root, 'dist', 'app.js'), 'utf8').match(/"PUBLIC_API_URL":"([^"]*)"/);
+    const m = fs.readFileSync(path.join(root, 'dist', 'app.js'), 'utf8').match(/(?:"PUBLIC_API_URL"|PUBLIC_API_URL)\s*:\s*"([^"]*)"/);
     return m ? m[1] : '';
   } catch (_) { return null; }
 }
@@ -231,7 +232,7 @@ function context(root, o) {
 function plan(platform, root, o, c = context(root, o), tools = {}) {
   const steps = [];
   const url = o.noApiUrl ? null : (o.apiUrl || currentApiUrl(root).url);
-  const site = { apiUrl: url, title: o.noApiUrl ? 'Build the site and copy it into the app (no server address: PUBLIC_API_URL is ignored)' : 'Build the site and copy it into the app', kind: 'site', platform, noApi: o.noApiUrl, args: ['--' + platform, ...(url ? ['--api-url', url] : [])] };
+  const site = { apiUrl: url, title: o.noApiUrl ? 'Build the site and copy it into the app (no server address: PUBLIC_API_URL is ignored)' : 'Build the site and copy it into the app', kind: 'site', platform, noApi: o.noApiUrl, args: ['--' + platform, ...(url ? ['--api-url', url] : []), ...(o.obfuscate ? ['--obfuscate'] : [])] };
   const outDir = path.join(c.out, platform);
 
   if (platform === 'android') {
@@ -409,6 +410,7 @@ async function runSteps(platform, steps, root, o, c) {
       const code = o.build ? Number(o.build) : o.bump ? (have.code || 0) + 1 : have.code;
       text = patchGradleVersion(text, { code, name: c.version });
       fs.writeFileSync(gradleFile, text);
+      if (mobile.patchAndroidReleaseShrink) mobile.patchAndroidReleaseShrink(root);
       const ign = path.join(root, 'android', '.gitignore');
       const ig = patchIgnore(fs.existsSync(ign) ? fs.readFileSync(ign, 'utf8') : '');
       if (ig.changed) fs.writeFileSync(ign, ig.text);

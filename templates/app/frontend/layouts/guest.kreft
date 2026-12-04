@@ -80,7 +80,7 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
   --primary: var(--blue); --primary-hover: #2448b8; --primary-foreground: #fff;
   --accent: #eef2f6; --accent-strong: #e3e9ef; --muted: var(--soft); --border: var(--rule);
   --input: var(--rule); --ring: var(--blue); --radius: 0px; --radius-lg: 0px;
-  min-height: 100vh; padding: 18px; box-sizing: border-box; color: var(--ink); font-family: var(--font);
+  min-height: 100vh; padding: calc(18px + var(--edge-safe-top, 0px)) calc(18px + var(--edge-safe-right, 0px)) calc(18px + var(--edge-safe-bottom, 0px)) calc(18px + var(--edge-safe-left, 0px)); box-sizing: border-box; color: var(--ink); font-family: var(--font);
   background-color: var(--paper);
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 40px 40px;
@@ -174,7 +174,7 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
   .box { margin: 0 auto; max-width: 440px; padding: 18px 0 12px; }
 }
 @media (max-width: 620px) {
-  .auth { padding: 10px; }
+  .auth { padding: calc(10px + var(--edge-safe-top, 0px)) calc(10px + var(--edge-safe-right, 0px)) calc(10px + var(--edge-safe-bottom, 0px)) calc(10px + var(--edge-safe-left, 0px)); }
   .auth-nav { flex-wrap: wrap; gap: 8px; padding: 8px 10px; }
   .nav-brand span { display: none; }
   .auth-nav nav { order: 3; width: 100%; margin: 0; overflow-x: auto; }
@@ -183,7 +183,7 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
   .head { grid-template-columns: 1fr auto; padding: 11px 12px; }
   .title, .meta { display: none; }
   .brand span { display: none; }
-  .story { padding: 20px 14px 18px; }
+  .story { display: none; }
   .statement { font-size: 32px; }
   .sub { font-size: 12px; }
   .access { padding: 16px 14px 12px; }

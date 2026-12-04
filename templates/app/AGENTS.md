@@ -4,10 +4,10 @@ A Kreft app (npm package `kreftjs`): pages are `.kreft` files in a small languag
 
 ## Work like this
 
-- Start with `npx kreft map --json`: every page, component, API route (`L12` is its line in the route file), model and table, one line each. Read it instead of opening files one by one. For one part only: `npx kreft map --json api` (or `pages`, `components`, `models`, `tables`).
+- Start with `npx kreft ai context --json` (one-call snapshot of platforms, project map, health, and syntax) or `npx kreft map --json` for the route/page/model map. Read it instead of opening files one by one. For one part only: `npx kreft map --json api` (or `pages`, `components`, `models`, `tables`).
 - `frontend/kreftjs.js` and the `.d.ts` files are Kreft itself: `.ignore` leaves them out of searches. Open them only to look up how Kreft does something.
-- To check your work, run `npm run build`: it stops on a mistake, and prints a `⚠ file:line` for each expression that would fail in the browser. Fix them all before you stop. (`npx kreft check --json` runs the same checks without building.)
-- `npm run dev` serves http://localhost:8000. Generators: `npx kreft make:model Post --all`, `make:page`, `make:controller`, `make:migration` (`npx kreft help`).
+- To check & auto-fix your work in one step, run `npx kreft ai doctor --fix --json` (or `npx kreft check --json` / `npx kreft check --fix` — auto-fixes Vue/React typos like `v-model`/`onClick`/`this.<state>`, checks routes, and verifies expressions) or `npm run build`. (`npx kreft types` generates end-to-end API types in `frontend/kreft-api.d.ts`; `npx kreft ai setup` writes rules for Cursor, Copilot, Windsurf, Claude Code & `.mcp.json`.)
+- `npm run dev` serves http://localhost:8000. Generators (pass `--json` for compact file-list output): `npx kreft make:model Post --all --json`, `make:auth`, `make:teams`, `make:page`, `make:controller`, `make:migration`, and BaaS clients `npx kreft add supabase|firebase|appwrite|pocketbase|nhost|convex|directus` (`npx kreft help`).
 
 ## Files
 
@@ -23,7 +23,9 @@ Declarations, then one `<view>`, then an optional `<style scoped>`. Use names di
 state count = 0                       a value that can change
 derive double = count * 2             calculated from others, always up to date
 action add(n) { count += n }          a function (await inside makes it async)
-saved todos = []                      state kept in the browser (localStorage)
+saved todos = []                      state kept in localStorage (`as 'key'` to share)
+session draft = ''                    state kept in sessionStorage for this tab (`as 'key'` optional)
+query search = ''                     state synced with URL `?search=` (`as 'q'` optional)
 load posts = api.get('/api/posts')    posts.data, posts.loading, posts.error, posts.reload()
 prop title = ''                       from the parent;  event save  →  send('save', data)
 shared settings = { theme: 'dark' }   state that components inside can `receive settings`
@@ -31,6 +33,8 @@ import Card from '../components/Card.kreft'
 watch query after 300ms { … }   when total > 10 { … }   every 30 seconds { … }   on ready { … }
 watch draft after 1 second, at most 5 seconds { save() }   a run still waiting runs when the page is left
 ```
+
+Built-in browser helpers (no boilerplate `try/catch`): `toggle(list, item, key?)`, `await copy(text)`, `online` (reactive boolean), `media('(max-width: 768px)')` (reactive signal).
 
 A list kept after a reload, with a checkbox per row, a filter and a remove button:
 
@@ -60,17 +64,28 @@ action add() {
 </view>
 ```
 
-In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.prevent={save}`; `k-model="text"`; `k-show`;
-`{for item in list key item.id} … {empty} … {/for}`; `{if a} … {elif b} … {else} … {/if}`;
+In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.prevent={save}`; `k-model="text"` (always updates state before `@input`/`@change`); `k-show`;
+`{for item in list key item.id} … {empty} … {/for}` (also supports `{for item, i of list | search:q | sortBy:'name.asc'}`); `{if a} … {elif b} … {else} … {/if}`;
 `<kreft-link to="/path">` between pages; literal braces as `{ "{ text }" }`.
+
+**Write Kreft, not React/Vue:**
+| Instead of React / Vue | Write in `.kreft` |
+|---|---|
+| `useState` + `localStorage` | `saved items = []` |
+| `useEffect` + `fetch` + loading/error | `load posts = api.get('/api/posts')` |
+| `useMemo` / `computed()` | `derive total = items.length` |
+| `v-model` / `v-if` / `v-show` / `onClick=` / `className=` | `k-model` / `k-if` / `k-show` / `@click={fn}` / `class=` |
+| `this.count++` | `count++` |
+| custom debounce hook | `watch q after 300ms { ... }` |
 
 ## Rules
 
 - A page = a file in `frontend/pages/` + a line in `frontend/routes/web.kreft`.
+- Mobile apps (iOS, Android, HarmonyOS): always build screens, layouts, and UI elements using `.kreft` files, `<edge-*>` components, and `Kreftjs.native` — never edit native Swift, Kotlin, or ArkTS code except in extreme necessity (e.g. a custom hardware SDK not covered by `Kreftjs.native` or Capacitor plugins). For **100% native React Native (Expo)** apps (no WebView), use `kreft new my-app --expo`, `kreft expo:dev`, `kreft expo:check --strict --json`, and `kreft expo:build` (see `AGENTS.md` in the Expo starter). Keep pages short and readable in plain English: use `edge.setup({ bg, top, bottom, menu })`, `edge.title(title, subtitle)`, `edge.setBg(color)`, `edge.setTheme(vars)`, `toast(msg, tone)`, `buzz()`, `<edge-card>` (with `hero` / `trailing`), bottom-bar `variant` (`minimal|glass|floating|center-action|pill|dark|gradient|line`), and `frontend/theme.css` instead of boilerplate CSS or `if (Kreftjs.native)` checks.
 - Never put a secret or a database query in `frontend/`: it is public. Call the API with `api.get/post/put/delete('/api/…')`.
-- Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`.
-- Desktop (Electron or Tauri): pages call `kreftDesktop.notify(…)`, `showOpenDialog(…)`, `onMenu(…)`; Rust commands (`#[tauri::command]` in `src-tauri/src/`, registered by Kreft) are `kreftDesktop.commands.name(…)`. Tauri plugins are words in `plugins` of `config/tauri.config.js`; never edit `src-tauri/tauri.conf.json`, the capabilities or `kreft_generated.rs`. `npx kreft map --json desktop` lists the commands with their types.
-- A desktop, phone or TV build (`electron:build`, `tauri:build`, `mobile:build`, `harmony:build`, or `kreft build --target …`) does not start in a web browser: it shows a page saying what it is for. That is intended; open it in its shell, or preview with `npm run dev -- --target electron` (runs under a notice). Only a web build runs in a browser.
+- Backend code is CommonJS: `const { Route, Model } = require('kreftjs/server')`. Models support `morphOne`/`morphMany`/`morphTo` (`Model.morphMap`), `hasOneThrough`, `static optimisticLock = true` (`OptimisticLockError` 409), `static auditable = true`, `static usesUuids`/`usesUlids`, `encrypted`/`encrypted:json` and custom `{ get, set }` casts, `static globalScopes`, `static defaultWith`, `Model.preventLazyLoading(true)`, `loadMissing`, `withWhereHas`, `whereRelation`, `sole`, `firstWhere`, `getChanges`/`wasChanged`, and `Model.prune()`.
+- Desktop (Tauri default, or Electron): pages call `kreftDesktop.notify(…)`, `showOpenDialog(…)`, `onMenu(…)`; Rust commands (`#[tauri::command]` in `src-tauri/src/`, registered by Kreft) are `kreftDesktop.commands.name(…)`. Tauri plugins are words in `plugins` of `config/tauri.config.js`; never edit `src-tauri/tauri.conf.json`, the capabilities or `kreft_generated.rs`. `npx kreft map --json desktop` lists the commands with their types.
+- A desktop, phone or TV build (`tauri:build`, `electron:build`, `mobile:build`, `harmony:build`, or `kreft build --target …`) does not start in a web browser: it shows a page saying what it is for. That is intended; open it in its shell, or preview with `npm run dev -- --target tauri` (runs under a notice). Only a web build runs in a browser.
 - A field that holds a link (website, map, social profile) is validated with `nullable|url`: it accepts only http(s) addresses, never `javascript:`.
 - Pages only for the developer (the error monitor, `tests/`) go inside `Route.dev(() => { … })` in `routes/web.kreft`: a built app leaves them out.
 - Change the database only with a new migration. Never delete `backend/database/*.db`, `backend/storage/` or `.env`.

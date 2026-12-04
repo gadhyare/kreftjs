@@ -691,6 +691,13 @@ commands['optimize:clear'] = async function (args) {
   row('events ', dim('nothing cached'));
   console.log(dim(`\n  Browsers: a new kreft build gives every changed file a new address (?v=…), so visitors get it at once.\n`));
 };
+commands['clear:cache'] = commands['cache:clear'];
+commands['clear'] = async function (args) {
+  const target = (args[0] && !args[0].startsWith('-')) ? args[0].toLowerCase() : '';
+  const map = { cache: 'cache:clear', view: 'view:clear', views: 'view:clear', config: 'config:clear', route: 'route:clear', routes: 'route:clear', event: 'event:clear', events: 'event:clear', all: 'optimize:clear' };
+  if (target && map[target]) return commands[map[target]](args.slice(1));
+  return commands['optimize:clear'](args);
+};
 commands['event:list'] = async function (args) {
   const o = options(args), ctx = context(o);
   require('./backend/index.js').installAlias();

@@ -1,0 +1,37 @@
+<!-- The only account in this app: you. There is no list of other people. -->
+state user = $store.auth.user
+derive initial = user ? String(user.name || '?').trim().slice(0, 1).toUpperCase() : '?'
+
+<view>
+  <section class="page">
+    <h1>Your user</h1>
+    <p class="lead">This app has one account — the person who set it up. There is no list of other users and no roles to manage.</p>
+
+    <div class="card" k-if="user">
+      <span class="avatar">{initial}</span>
+      <div class="lines">
+        <strong>{user.name}</strong>
+        <span class="muted">{user.email}</span>
+        <span k-if="user.email_verified_at" class="ok">Email verified</span>
+        <span k-else class="warn">Email not verified</span>
+      </div>
+    </div>
+    <p k-else class="muted">No one is signed in. <kreft-link to="/login">Log in</kreft-link>.</p>
+
+    <kreft-link class="btn primary" to="/profile">Edit your profile</kreft-link>
+  </section>
+</view>
+
+<style scoped>
+.page { padding: 16px 16px 32px; }
+h1 { margin: 0 0 6px; font-size: 24px; line-height: 1.15; letter-spacing: -0.02em; color: var(--edge-fg); }
+.lead { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--edge-muted); }
+.card { display: flex; align-items: center; gap: 14px; padding: 16px; margin-bottom: 16px; background: var(--edge-card); border: 1px solid var(--edge-border); border-radius: 16px; }
+.avatar { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 16px; background: var(--edge-brand); color: #fff; font-size: 22px; font-weight: 800; }
+.lines { display: grid; gap: 2px; min-width: 0; }
+.lines strong { font-size: 17px; color: var(--edge-fg); }
+.muted { color: var(--edge-muted); font-size: 13px; }
+.ok { color: #15803d; font-size: 13px; font-weight: 600; }
+.warn { color: #b45309; font-size: 13px; font-weight: 600; }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 18px; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; background: var(--edge-brand); color: #fff; }
+</style>

@@ -139,11 +139,83 @@
   "pipe": {
     "prefix": "pipe",
     "body": "{ ${1:value} | ${2:upper} }",
-    "description": "Pipe: upper, lower, capitalize, truncate:n, currency:'USD', number:2, percent, date, time, ago, bytes, join, fallback, json"
+    "description": "Pipe: upper, lower, capitalize, trim, truncate:n, currency:'USD', number:2, percent, date, time, ago, bytes, join, first, last, slice, reverse, sortBy, search, count, fallback, json"
   },
   "prop-typed": {
     "prefix": "proptyped",
     "body": "prop ${1:size}: ${2:'sm' | 'lg'} = ${3:'sm'}",
     "description": "A prop with a type; a wrong value warns while you develop"
+  },
+  "shared": {
+    "prefix": "shared",
+    "body": "shared ${1:settings} = { ${2:theme: 'dark'} }",
+    "description": "State shared with child components (read with receive)"
+  },
+  "receive": {
+    "prefix": "receive",
+    "body": "receive ${1:settings}",
+    "description": "Receive shared state from a parent component"
+  },
+  "if": {
+    "prefix": "if",
+    "body": [
+      "{if ${1:condition}}",
+      "  $0",
+      "{else}",
+      "  ",
+      "{/if}"
+    ],
+    "description": "Conditional block in <view>"
+  },
+  "every": {
+    "prefix": "every",
+    "body": [
+      "every ${1:30 seconds} {",
+      "  $0",
+      "}"
+    ],
+    "description": "Run on a repeating interval while the component is mounted"
+  },
+  "after": {
+    "prefix": "after",
+    "body": [
+      "after ${1:2 seconds} {",
+      "  $0",
+      "}"
+    ],
+    "description": "Run once after a delay"
+  },
+  "watch-after": {
+    "prefix": "watch-after",
+    "body": [
+      "watch ${1:query} after ${2:300ms} {",
+      "  $0",
+      "}"
+    ],
+    "description": "Debounced watch (add ', at most 2 seconds' for a maximum wait)"
+  },
+  "title": {
+    "prefix": "title",
+    "body": "title '${1:Page Title}'",
+    "description": "Page title for file-based routing"
+  },
+  "middleware": {
+    "prefix": "middleware",
+    "body": "middleware ${1:auth}",
+    "description": "Route middleware for file-based routing"
+  },
+  "kreft-link": {
+    "prefix": "kreft-link",
+    "body": "<kreft-link to=\"${1:/path}\">${2:Link}</kreft-link>",
+    "description": "Client-side navigation link"
+  },
+  "kreft-portal": {
+    "prefix": "kreft-portal",
+    "body": [
+      "<kreft-portal to=\"${1:body}\">",
+      "  $0",
+      "</kreft-portal>"
+    ],
+    "description": "Render content into another DOM target"
   }
 }

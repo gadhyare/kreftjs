@@ -1,0 +1,10 @@
+<snippet>
+	<content><![CDATA[
+watch ${1:query} after ${2:300ms} {
+  $0
+}
+]]></content>
+	<tabTrigger>watch-after</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Debounced watch (add ', at most 2 seconds' for a maximum wait)</description>
+</snippet>

@@ -7,7 +7,6 @@ state menu = [
     { to: '/', label: 'Start', hint: 'what Kreft is' },
     { to: '/docs', label: 'Documentation', hint: 'Guides and API reference' },
     { to: '/platforms', label: 'Platforms', hint: 'desktop · mobile · TV' },
-    { to: '/products', label: 'Products', hint: 'Kudo · KreftDB · DevStore' },
     { to: '/news', label: 'News', hint: 'release notes · product news' },
   ] },
   { title: 'Basics', links: [

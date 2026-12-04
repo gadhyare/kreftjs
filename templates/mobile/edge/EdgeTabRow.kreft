@@ -1,13 +1,17 @@
 <!-- Tabs in a row (they scroll sideways when there are many). <edge-tab-row k-model="tab" tabs={[{ label: 'All', value: 'all' }, { label: 'Unread', value: 'unread', badge: 3 }]}></edge-tab-row>
      tabs: [{ label, value, icon, badge, disabled }] or plain strings      modelValue      fill (tabs share the width)      color (the line and the active text)
      variant: line (a line that slides under the active tab) | pills (rounded buttons)      border (the line under the row, default yes)
-     The active tab scrolls into view. The arrow keys move between tabs. -->
+     The active tab scrolls into view. The arrow keys move between tabs. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop modelValue = ''
 prop tabs = []
 prop fill = false
 prop color = ''
 prop variant = 'line'
 prop border = true
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event update:modelValue
 
 state row = null
@@ -16,7 +20,7 @@ state mark = ({ left: 0, width: 0 })
 derive list = tabs.map((t) => (typeof t === 'object' ? t : { label: String(t), value: t }))
 derive st = ({ '--tab-color': color || null })
 derive markSt = ({ width: mark.width + 'px', transform: 'translateX(' + mark.left + 'px)', opacity: mark.width ? 1 : 0 })
-derive cls = 'tabs v-' + variant + (fill ? ' fill' : '') + (border ? ' border' : '')
+derive cls = 'tabs v-' + variant + (fill ? ' filled' : '') + (border ? ' lined' : '') + glassCls
 
 action pick(t) {
   if (t.disabled || t.value === modelValue) return
@@ -45,8 +49,9 @@ action key(e) {
   if (next) { next.focus(); e.preventDefault() }
 }
 
-on ready { later(); window.addEventListener('resize', place) }
-on destroy { window.removeEventListener('resize', place) }
+let offDir = null
+on ready { later(); window.addEventListener('resize', place); if (Kreftjs.native && Kreftjs.native.on) offDir = Kreftjs.native.on('dirchange', later) }
+on destroy { window.removeEventListener('resize', place); if (offDir) offDir() }
 watch modelValue { later() }
 watch tabs { later() }
 
@@ -60,17 +65,19 @@ watch tabs { later() }
 </view>
 
 <style scoped>
-.tabs { position: relative; display: flex; overflow-x: auto; scrollbar-width: none; font-family: var(--edge-font); -webkit-overflow-scrolling: touch; }
-.tabs.v-line.border { box-shadow: inset 0 -1px 0 var(--edge-border); }
+@layer components {
+.tabs { position: relative; display: flex; align-items: center; gap: 4px; padding: 0 8px; overflow-x: auto; scrollbar-width: none; font-family: var(--edge-font); -webkit-overflow-scrolling: touch; touch-action: pan-x; }
+.tabs.v-line.lined { box-shadow: inset 0 -1px 0 var(--edge-border); }
 .tabs::-webkit-scrollbar { display: none; }
-.tab { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; padding: 0 16px; border: 0; background: transparent; color: var(--edge-muted); font: inherit; font-size: 15px; font-weight: 600; white-space: nowrap; transition: color var(--edge-normal) ease, background var(--edge-fast) ease; }
-.tabs.fill .tab { flex: 1 1 0; min-width: 0; padding: 0 8px; }
-.tab:active { background: var(--edge-press); }
-.tab.on { color: var(--tab-color, var(--edge-accent)); }
+.tab { position: relative; z-index: 1; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--edge-muted); font: inherit; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; -webkit-tap-highlight-color: transparent; outline: none; transition: color 160ms ease, opacity 120ms ease; }
+.tabs.filled .tab { flex: 1 1 0; min-width: 0; padding: 0 8px; }
+.tab:active { opacity: .65; }
+.tab.on { color: var(--tab-color, var(--edge-brand, var(--edge-accent))); font-weight: 700; }
 .tab:disabled { opacity: .4; }
-.mark { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--tab-color, var(--edge-accent)); transition: transform var(--edge-normal) var(--edge-ease), width var(--edge-normal) var(--edge-ease); pointer-events: none; }
-/* pills: rounded buttons with room between them */
-.v-pills { gap: 8px; padding: 4px 0; }
-.v-pills .tab { min-height: 38px; padding: 0 16px; border-radius: 999px; background: var(--edge-surface); color: var(--edge-fg); font-size: 14px; }
-.v-pills .tab.on { background: var(--tab-color, var(--edge-accent)); color: var(--edge-on-accent); }
+.mark { position: absolute; left: 0; bottom: 0; height: 2.5px; border-radius: 999px; background: var(--tab-color, var(--edge-brand, var(--edge-accent))); transition: transform 200ms cubic-bezier(.2, 0, 0, 1), width 200ms cubic-bezier(.2, 0, 0, 1); pointer-events: none; }
+/* pills: modern segmented pill rail */
+.v-pills { gap: 4px; padding: 4px; border-radius: 999px; background: var(--edge-surface); }
+.v-pills .tab { min-height: 36px; padding: 0 15px; border-radius: 999px; background: transparent; color: var(--edge-muted); font-size: 13.5px; transition: color 160ms ease, background 160ms ease; }
+.v-pills .tab.on { background: var(--tab-color, var(--edge-brand, var(--edge-accent))); color: var(--edge-on-accent); }
+}
 </style>

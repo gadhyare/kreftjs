@@ -52,6 +52,15 @@ module.exports = function update(args = []) {
 
   console.log(`\n  ${bold('Kreft ' + pkg.version)} ${dim('— updating packages and runtime')}\n`);
 
+  // Save an automatic restore point before modifying runtime files or dependencies
+  if (!flags.has('check')) {
+    try {
+      const { createRestorePoint } = require('./restore.js');
+      const snap = createRestorePoint(project, { kind: 'update', reason: 'before kreft update' });
+      if (snap) console.log(`  ${dim(`Restore point saved: ${snap.id} (run \`kreft restore\` to undo)`)}\n`);
+    } catch (_) { /* read-only or non-project dir: continue without blocking update */ }
+  }
+
   // 1. Update Kreft runtime files (kreftjs.js, kreftjs.d.ts, server.d.ts) unless --npm was requested
   if (!onlyNpm) {
     updateRuntimeFiles(lay, project);
@@ -86,6 +95,13 @@ function updateRuntimeFiles(lay, project) {
   const rootKreftDts = path.join(project, named(project, 'kreftjs.d.ts', 'kreft.d.ts'));
   if (fs.existsSync(frontKreftDts) && frontKreftDts !== sourceKreftDts) targets.push({ src: sourceKreftDts, dest: frontKreftDts, label: 'frontend/' + path.basename(frontKreftDts) });
   else if (fs.existsSync(rootKreftDts) && rootKreftDts !== sourceKreftDts) targets.push({ src: sourceKreftDts, dest: rootKreftDts, label: path.basename(rootKreftDts) });
+
+  // A phone app's native bridge (the same framework code: refreshed with a backup, like the runtime)
+  const frontNative = path.join(lay.frontend, 'kreftjs-native.js');
+  const sourceNative = path.join(rootPkgDir, 'templates', 'mobile', 'kreftjs-native.js');
+  if (fs.existsSync(frontNative) && frontNative !== sourceNative) {
+    targets.push({ src: sourceNative, dest: frontNative, label: 'frontend/kreftjs-native.js' });
+  }
 
   // Check backend server.d.ts
   const backServerDts = path.join(lay.backend, 'server.d.ts');

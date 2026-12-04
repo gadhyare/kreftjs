@@ -1,22 +1,60 @@
 <!--
-  Dashboard Page: Default Overview UI for the application.
-  Stat cards, user insights, and system status. Strictly zero border-radius and zero shadows.
+  Dashboard Page: Modern Overview Console.
+  Live telemetry KPIs, searchable recent accounts, verification progress, auto-refresh, and quick actions.
 -->
 load stats = api.get('/api/admin/stats')
 load board = api.get('/api/dashboard')
 
-state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')   // where "Documentation" links go: PUBLIC_DOCS_URL in .env
+state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+$/, '')
+state q = ''
+state roleFilter = 'all'
+state refreshing = false
+state lastSynced = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+saved autoRefresh = true
+
+derive me = $store.auth.user ? $store.auth.user.name : 'Administrator'
+derive totalUsers = stats.data ? Number(stats.data.users || 0) : 0
+derive totalAdmins = stats.data ? Number(stats.data.admins || 0) : 0
+derive unverifiedCount = stats.data ? Number(stats.data.unverified || 0) : 0
+derive verifiedCount = Math.max(0, totalUsers - unverifiedCount)
+derive activeSessions = stats.data ? Number(stats.data.signedIn || 0) : 0
+derive newThisWeek = stats.data ? Number(stats.data.newThisWeek || 0) : 0
+derive verifiedPct = totalUsers > 0 ? Math.round((verifiedCount / totalUsers) * 100) : 100
+derive adminPct = totalUsers > 0 ? Math.round((totalAdmins / totalUsers) * 100) : 0
+
+derive filteredUsers = (stats.data && stats.data.latest ? stats.data.latest : []).filter((u) => (roleFilter === 'all' || (roleFilter === 'admin' ? Boolean(u.is_admin) : !u.is_admin)) && (!q.trim() || String(u.name || '').toLowerCase().includes(q.trim().toLowerCase()) || String(u.email || '').toLowerCase().includes(q.trim().toLowerCase())))
+
+action refresh() {
+  refreshing = true
+  try {
+    await Promise.all([stats.reload(), board.reload()])
+    lastSynced = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  } finally {
+    refreshing = false
+  }
+}
+
+every 30 seconds {
+  if (autoRefresh) refresh()
+}
 
 <view>
   <div class="dashboard-page">
+    <!-- Hero Header -->
     <div class="dashboard-header">
-      <div>
-        <h1 class="dash-title">Dashboard Overview</h1>
-        <p class="lead">
-          System telemetry, user accounts, and platform status.
-        </p>
+      <div class="header-left">
+        <div class="status-row">
+          <span class="status-pill"><span class="pulse-dot"></span> System Operational</span>
+          <span class="sync-stamp">Synced {lastSynced}</span>
+        </div>
+        <h1 class="dash-title">Welcome back, {me}</h1>
+        <p class="lead">Live overview of accounts, sessions, and system health.</p>
       </div>
       <div class="header-actions">
+        <button class="btn secondary sm refresh-btn" @click={refresh} disabled={refreshing || stats.loading}>
+          <svg class={refreshing ? 'spin' : ''} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          {refreshing ? 'Syncing…' : 'Refresh'}
+        </button>
         <kreft-link to="/users" class="btn primary sm">Manage Users →</kreft-link>
       </div>
     </div>
@@ -26,71 +64,106 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
       Your email address has been successfully verified! Welcome to the dashboard.
     </p>
 
-    <!-- Stat Cards Grid -->
+    <!-- KPI Stat Cards Grid -->
     <div class="stats-grid">
       <stat-card
         label="Total Users"
-        value={stats.data ? stats.data.users : 1}
-        hint={stats.data && stats.data.newThisWeek ? stats.data.newThisWeek + ' joined this week' : 'Registered members'}>
-      </stat-card>
-
-      <stat-card
-        label="Administrators"
-        value={stats.data ? stats.data.admins : 1}
-        hint="Full system access">
+        value={stats.data ? totalUsers : '—'}
+        trend={newThisWeek > 0 ? '+' + newThisWeek + ' wk' : 'Stable'}
+        hint={newThisWeek > 0 ? newThisWeek + ' joined this week' : 'Registered accounts'}
+        icon="users"
+        tone="info">
       </stat-card>
 
       <stat-card
         label="Email Verified"
-        value={stats.data ? (stats.data.users - stats.data.unverified) : 1}
-        hint="Active confirmed accounts">
+        value={stats.data ? verifiedCount : '—'}
+        trend={verifiedPct + '%'}
+        hint={unverifiedCount > 0 ? unverifiedCount + ' awaiting verification' : 'All accounts confirmed'}
+        icon="check"
+        tone="success"
+        progress={verifiedPct}>
+      </stat-card>
+
+      <stat-card
+        label="Administrators"
+        value={stats.data ? totalAdmins : '—'}
+        trend={adminPct + '%'}
+        hint="Full console access"
+        icon="shield"
+        tone="violet">
       </stat-card>
 
       <stat-card
         label="Active Sessions"
-        value={stats.data ? stats.data.signedIn : 1}
-        hint="HttpOnly tokens">
+        value={stats.data ? activeSessions : '—'}
+        trend="Live"
+        hint="HttpOnly cookie & API tokens"
+        icon="activity"
+        tone="amber">
       </stat-card>
     </div>
 
     <!-- Main Content Split Grid -->
     <div class="content-split">
-      <!-- Recent Users Table -->
+      <!-- Recent Accounts Card -->
       <section class="card content-card">
         <div class="card-title-bar">
           <div>
             <h2 class="card-heading">Recent Accounts</h2>
-            <p class="card-sub">Latest registered users in the database.</p>
+            <p class="card-sub">Latest registered users with instant filtering.</p>
           </div>
           <kreft-link to="/users" class="btn ghost sm">View All →</kreft-link>
         </div>
 
-        <div k-if="stats.loading" class="state-msg muted">
+        <div class="table-controls">
+          <div class="search-box">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" k-model="q" placeholder="Filter by name or email…" aria-label="Filter recent accounts" />
+          </div>
+          <div class="filter-pills" role="group" aria-label="Filter by role">
+            <button type="button" class={roleFilter === 'all' ? 'pill active' : 'pill'} @click="roleFilter = 'all'">All</button>
+            <button type="button" class={roleFilter === 'admin' ? 'pill active' : 'pill'} @click="roleFilter = 'admin'">Admins</button>
+            <button type="button" class={roleFilter === 'member' ? 'pill active' : 'pill'} @click="roleFilter = 'member'">Members</button>
+          </div>
+        </div>
+
+        <div k-if="stats.loading && !stats.data" class="state-msg muted">
           Loading user records…
         </div>
-        <div k-elif="stats.data && stats.data.latest && stats.data.latest.length > 0">
-          <table class="table">
+        <div k-elif="filteredUsers.length > 0" class="table-wrap">
+          <table class="table dash-table">
             <thead>
               <tr>
-                <th>User</th>
-                <th>Email</th>
+                <th>Account</th>
                 <th>Role</th>
+                <th>Status</th>
                 <th>Joined</th>
               </tr>
             </thead>
             <tbody>
-              {for u in stats.data.latest key u.id}
+              {for u in filteredUsers key u.id}
                 <tr>
                   <td>
                     <div class="user-inline">
-                      <span class="user-chip">{u.name ? u.name.charAt(0).toUpperCase() : 'U'}</span>
-                      <strong>{u.name}</strong>
+                      <span class={u.is_admin ? 'user-avatar admin' : 'user-avatar'}>
+                        {u.name ? u.name.charAt(0).toUpperCase() : 'U'}
+                      </span>
+                      <div class="user-meta">
+                        <strong class="user-name">{u.name}</strong>
+                        <span class="user-email">{u.email}</span>
+                      </div>
                     </div>
                   </td>
-                  <td><code>{u.email}</code></td>
                   <td>
-                    <span class={u.is_admin ? 'badge solid' : 'badge'}>
-                      {u.is_admin ? 'Admin' : (u.role || 'User')}
+                    <span class={u.is_admin ? 'role-badge admin' : 'role-badge'}>
+                      {u.is_admin ? 'Admin' : (u.role || 'Member')}
+                    </span>
+                  </td>
+                  <td>
+                    <span class={u.email_verified_at ? 'verify-badge ok' : 'verify-badge pending'}>
+                      <span class="dot"></span>
+                      {u.email_verified_at ? 'Verified' : 'Pending'}
                     </span>
                   </td>
                   <td class="muted font-mono">{String(u.created_at || '').slice(0, 10) || 'Recently'}</td>
@@ -100,37 +173,66 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
           </table>
         </div>
         <div k-else class="state-msg">
-          <p class="muted">Signed in as <strong>{$store.auth.user ? $store.auth.user.name : 'Administrator'}</strong>.</p>
+          <p class="muted">
+            {q || roleFilter !== 'all' ? 'No accounts match the current filter.' : 'Signed in as ' + me + '.'}
+          </p>
         </div>
       </section>
 
-      <!-- System Quick Links & Info -->
+      <!-- System Health & Quick Actions -->
       <section class="card content-card side-card">
-        <h2 class="card-heading">Platform Architecture</h2>
-        <p class="card-sub">Configured environment & quick developer tools.</p>
+        <h2 class="card-heading">System Health</h2>
+        <p class="card-sub">Runtime telemetry & quick shortcuts.</p>
 
-        <div class="info-list">
-          <div class="info-item">
-            <span class="info-label">Framework Engine</span>
-            <span class="info-value">Kreft {Kreftjs.version || '0.0.20-beta'}</span>
+        <div class="health-meter">
+          <div class="health-meter-top">
+            <span>Account Verification</span>
+            <strong>{verifiedPct}%</strong>
           </div>
-          <div class="info-item">
-            <span class="info-label">Active Database</span>
-            <span class="info-value">SQLite / Active Record</span>
-          </div>
-          <div class="info-item">
-            <span class="info-label">UI Design System</span>
-            <span class="info-value">High-Precision Brutalist</span>
-          </div>
-          <div class="info-item">
-            <span class="info-label">Borders & Corners</span>
-            <span class="info-value">Square (0px / No Shadows)</span>
+          <div class="health-track">
+            <div class="health-fill" style={'width:' + verifiedPct + '%'}></div>
           </div>
         </div>
 
-        <div class="quick-nav-group">
-          <kreft-link to="/profile" class="btn secondary sm w-full">Edit Profile Settings</kreft-link>
-          <a href={docs + '/docs'} class="btn ghost sm w-full" target="_blank" rel="noopener">API Documentation</a>
+        <div class="info-list">
+          <div class="info-item">
+            <span class="info-label">Engine</span>
+            <span class="info-value font-mono">Kreft {Kreftjs.version || '0.0.87-beta'}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Database</span>
+            <span class="info-value"><span class="live-dot"></span> SQLite / Active Record</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Security</span>
+            <span class="info-value">HttpOnly + CSRF</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">Auto-refresh (30s)</span>
+            <label class="switch-label">
+              <input type="checkbox" k-model="autoRefresh" />
+              <span>{autoRefresh ? 'On' : 'Off'}</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="quick-grid">
+          <kreft-link to="/users" class="quick-tile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+            <span>Users</span>
+          </kreft-link>
+          <kreft-link to="/profile" class="quick-tile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Profile</span>
+          </kreft-link>
+          <kreft-link to="/errors" class="quick-tile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Errors</span>
+          </kreft-link>
+          <a href={docs + '/docs'} class="quick-tile" target="_blank" rel="noopener">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Docs</span>
+          </a>
         </div>
       </section>
     </div>
@@ -146,51 +248,109 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
 .dashboard-header {
   display: flex;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
+  align-items: flex-end;
+  gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 24px;
 }
 
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+}
+
+.sync-stamp {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
 .dash-title {
-  margin: 0 0 6px;
-  font-size: 28px;
+  margin: 0 0 4px;
+  font-size: 26px;
   font-weight: 800;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
   color: var(--foreground);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.refresh-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.spin {
+  animation: dash-spin .8s linear infinite;
+}
+
+@keyframes dash-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 .stats-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
 }
 
 .content-split {
   display: grid;
-  grid-template-columns: 2fr 1fr;
+  grid-template-columns: 1.85fr 1fr;
   gap: 16px;
+  align-items: start;
 }
 
 .content-card {
   margin-bottom: 0;
-  padding: 24px;
+  padding: 22px;
+  border-radius: 12px;
   background: var(--card);
   color: var(--foreground);
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--card-border, var(--border));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
 }
 
 .card-title-bar {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .card-heading {
-  margin: 0 0 4px;
-  font-size: 16px;
+  margin: 0 0 3px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--foreground);
@@ -202,24 +362,158 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
   color: var(--muted);
 }
 
-.user-inline {
+.table-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.search-box {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1;
+  min-width: 190px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  color: var(--muted);
 }
 
-.user-chip {
-  width: 20px;
-  height: 20px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 10px;
+.search-box input {
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 13px;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.filter-pills {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--accent);
+}
+
+.pill {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+
+.pill.active {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dash-table tbody tr {
+  transition: background .12s ease;
+}
+
+.dash-table tbody tr:hover {
+  background: var(--accent);
+}
+
+.user-inline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 12px;
   font-weight: 700;
-  font-family: var(--mono);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
+
+.user-avatar.admin {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  font-size: 13px;
+  color: var(--foreground);
+}
+
+.user-email {
+  font-size: 11px;
+  font-family: var(--mono);
+  color: var(--muted);
+}
+
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.role-badge.admin {
+  background: rgba(139, 92, 246, 0.14);
+  color: #7c3aed;
+}
+
+.verify-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.verify-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.verify-badge.ok { color: #059669; }
+.verify-badge.ok .dot { background: #10b981; }
+.verify-badge.pending { color: #d97706; }
+.verify-badge.pending .dot { background: #f59e0b; }
 
 .font-mono {
   font-family: var(--mono);
@@ -227,48 +521,123 @@ state docs = (Kreftjs.env.PUBLIC_DOCS_URL || 'https://kreftjs.com').replace(/\/+
 }
 
 .state-msg {
-  padding: 32px 0;
+  padding: 28px 0;
   text-align: center;
+}
+
+.health-meter {
+  margin: 16px 0 18px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--accent);
+}
+
+.health-meter-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 8px;
+  color: var(--foreground);
+}
+
+.health-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.health-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #3b82f6);
+  transition: width .35s ease;
 }
 
 .info-list {
   display: grid;
   gap: 10px;
-  margin: 16px 0 24px;
+  margin: 0 0 18px;
 }
 
 .info-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-bottom: 8px;
+  padding-bottom: 9px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
 
 .info-label {
   color: var(--muted);
-  font-family: var(--mono);
 }
 
 .info-value {
   font-weight: 600;
   color: var(--foreground);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
-.quick-nav-group {
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quick-grid {
   display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
-.w-full {
-  width: 100%;
-  justify-content: center;
+.quick-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color .15s ease, background .15s ease, transform .15s ease;
 }
 
-@media (max-width: 900px) {
+.quick-tile:hover {
+  border-color: var(--muted);
+  background: var(--accent);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 960px) {
   .content-split {
     grid-template-columns: 1fr;
   }
+}
+
+/* on a phone the page sits in the mobile shell, which has no side padding of its own */
+@media (max-width: 640px) {
+  .dashboard-page { padding: 14px 16px 32px; }
+  .dashboard-header { margin-bottom: 16px; gap: 12px; }
+  .dash-title { font-size: 24px; }
+  .header-actions { width: 100%; gap: 8px; }
+  .header-actions > * { flex: 1 1 0; justify-content: center; }
+  .stats-grid { gap: 10px; margin-bottom: 16px; }
+  .content-split { gap: 12px; }
 }
 </style>

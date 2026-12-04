@@ -10,18 +10,32 @@ Kreft (يُكتب `kreftjs`) إطار عمل صغير، تفاعلي (reactive)�
 
 - **لغة واحدة للمكوّن:** HTML ومنطق وتنسيق في ملف واحد، بلا ديكورات ولا وحدات (modules) تتعلمها.
 - **بدون إعداد:** `kreft new` ثم `kreft dev`. لا ملف إعداد لأداة تجميع.
-- **واجهة خلفية جاهزة:** تسجيل دخول، وتحقق من البريد، واستعادة كلمة المرور، ولوحة إدارة، ومصادقة ثنائية.
-- **تطبيقات سطح المكتب:** `kreft new --electron` ثم تبني مثبّتات لـ Windows وmacOS وLinux.
+- **واجهة خلفية جاهزة:** تسجيل دخول، وتحقق من البريد، واستعادة كلمة المرور، ولوحة إدارة، ومصادقة ثنائية (ويمكن إضافتها لاحقًا بأمر `kreft make:auth`).
+- **تطبيقات سطح المكتب:** `kreft new --desktop` يختار **Tauri** افتراضيًا لمثبّتات صغيرة، و`--electron` لـ Electron على Windows وmacOS وLinux.
+- **تكامل مع Laravel وWordPress:** داخل مشروع قائم نفّذ `kreft init` لإضافة صفحات `.kreft` وجُزر Blade/Livewire أو إضافات WordPress بلا خطوة بناء.
 - **دعم RTL من الأساس:** تبديل اللغة واتجاه الصفحة من دالة واحدة (مهم لنا نحن العرب، وله فصل كامل).
 
 ## التثبيت
 
-المتطلبات: Node.js (يُفضَّل 22 أو أحدث) وnpm.
+المتطلبات: Node.js (يُفضَّل 22.5 أو أحدث) وnpm.
 
 ```bash
 npm install -g kreftjs
-kreft --version        # مثال: 0.0.82-beta
+kreft --version        # مثال: 0.0.88-beta
 ```
+
+### التشغيل باستخدام Bun
+
+يدعم Kreft تشغيله مباشرة عبر **Bun (`>= 1.1`)** مع محرك `bun:sqlite` المدمج وفحص صيغة آمن عبر `Bun.Transpiler`:
+
+```bash
+bunx kreftjs@latest new my-app --bun
+cd my-app
+bun install
+bun run dev
+```
+
+خيار `--bun` يضبط `package.json` على `"start": "bun server.js"`، وتعمل معه أوامر `bun run dev` و`bun run build` و`bun run migrate` و`bunx kreft check` مباشرة، مع حماية `bun.lock` و`bun.lockb` من النشر.
 
 للتحقق من أن كل شيء سليم:
 
@@ -69,6 +83,7 @@ npm run dev
 ```bash
 kreft new shop --db mysql --ts          # TypeScript وقاعدة MySQL
 kreft new site --ui tailwind --no-auth  # Tailwind بدون صفحات تسجيل الدخول
+kreft new site --ui daisyui             # DaisyUI 5 + Tailwind 4 لأصناف CSS قصيرة (btn، card، badge، input) — أو في مشروع قائم: kreft add daisyui
 kreft new desk --electron               # مع دعم تطبيقات سطح المكتب
 kreft new app-name --ui bootstrap --no-auth
 ```

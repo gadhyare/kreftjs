@@ -2,7 +2,8 @@
      icon   label (shown when extended)   extended (a pill with text)   position: end | start | center | right | left (end is the right in English and the left in Arabic)
      bg / color      size: sm | md | lg      variant: filled | tonal | surface      hidden (slides away; use it while scrolling down)      loading      disabled
      actions: [{ icon, label, id, onTap }]   small buttons that fan out above it when it is pressed (a "speed dial"); @action sends the one that was tapped
-     It sits above the bottom bar by itself. -->
+     It sits above the bottom bar by itself. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop icon = 'plus'
 prop label = ''
 prop extended = false
@@ -15,6 +16,9 @@ prop hidden = false
 prop loading = false
 prop disabled = false
 prop actions = []
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event click
 event action
 
@@ -22,7 +26,7 @@ state open = false
 
 derive st = ({ '--f-bg': bg || null, '--f-fg': color || null })
 derive dock = 'dock p-' + position + (hidden ? ' away' : '') + (open ? ' open' : '')
-derive cls = 'fab s-' + size + ' v-' + variant + (extended ? ' ext' : '')
+derive cls = 'fab s-' + size + ' v-' + variant + (extended ? ' ext' : '') + glassCls
 
 action press(e) {
   if (disabled || loading) return
@@ -57,6 +61,7 @@ watch hidden { if (hidden) open = false }
 </view>
 
 <style scoped>
+@layer components {
 .dock { position: fixed; z-index: 700; bottom: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px) + 16px); display: flex; flex-direction: column; align-items: flex-end; gap: 14px; font-family: var(--edge-font); transition: transform var(--edge-normal) var(--edge-ease), opacity var(--edge-normal) ease; pointer-events: none; }
 .dock > * { pointer-events: auto; }
 .p-right, .p-end { right: calc(16px + var(--edge-safe-right, 0px)); }
@@ -89,4 +94,5 @@ watch hidden { if (hidden) open = false }
 .tip { padding: 6px 12px; border-radius: 999px; background: var(--edge-raised); color: var(--edge-fg); font-size: 14px; font-weight: 600; box-shadow: var(--edge-shadow-2); white-space: nowrap; }
 @keyframes edge-fab-rise { from { opacity: 0; transform: translateY(16px) scale(.8); } to { opacity: 1; transform: none; } }
 .fade-in, .fade-out { transition: opacity var(--edge-normal) ease; } .fade-in-from, .fade-out-to { opacity: 0; }
+}
 </style>

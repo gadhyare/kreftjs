@@ -1,0 +1,10 @@
+prop start = 0
+state count = Number(start) || 0
+
+<view>
+  <button type="button" @click="count++">Count: {count}</button>
+</view>
+
+<style scoped>
+button { padding: 8px 14px; border-radius: 8px; border: 1px solid #d4d4d8; background: #18181b; color: #fff; cursor: pointer; }
+</style>

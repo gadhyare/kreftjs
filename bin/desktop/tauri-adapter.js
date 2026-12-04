@@ -25,7 +25,10 @@ const END = '# <<< kreft-generated';
 const PBEGIN = '# >>> kreft-profile: release build (change packaging.tauri.optimize, not these lines)';
 const PEND = '# <<< kreft-profile';
 
-const crateName = (s) => String(s || 'app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app';
+const crateName = (s) => {
+  const slug = String(s || 'app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'app';
+  return /^[0-9]/.test(slug) ? 'app-' + slug : slug;
+};
 const rust = (s) => JSON.stringify(String(s)); // a Rust string literal (the escapes JSON uses are valid in Rust)
 
 function features(c) {
@@ -177,13 +180,15 @@ function tauriConf(c, page) {
   if (c.webview.userAgent) win.userAgent = c.webview.userAgent;
 
   const t = c.packaging.tauri;
+  const shortDescription = String(c.app.description || c.app.name || '').replace(/\s+/g, ' ').trim();
+  const publisher = String(c.app.author || '').replace(/\s*<.*>/, '').trim() || c.app.name;
   const bundle = {
     active: true,
     targets: t.targets === null ? 'all' : t.targets,
     icon: ['icons/32x32.png', 'icons/128x128.png', 'icons/128x128@2x.png', 'icons/icon.icns', 'icons/icon.ico'],
     copyright: c.app.copyright,
-    shortDescription: c.app.description,
-    publisher: c.app.author.replace(/\s*<.*>/, ''),
+    shortDescription,
+    publisher,
     macOS: { minimumSystemVersion: t.macMinimumSystemVersion },
     windows: { webviewInstallMode: { type: t.windowsWebviewInstall } },
   };
@@ -658,7 +663,10 @@ function selfTest(c) {
 `;
 }
 
-const MAIN_RS = `// Your Rust code. Everything the configuration controls (menu, DevTools, tray, plugins, shortcuts, updates) is in
+const MAIN_RS = `// Hides the extra console window on Windows release builds.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+// Your Rust code. Everything the configuration controls (menu, DevTools, tray, plugins, shortcuts, updates) is in
 // kreft_generated.rs, which is written from config/tauri.config.js: change the settings, not that file.
 mod kreft_generated;
 

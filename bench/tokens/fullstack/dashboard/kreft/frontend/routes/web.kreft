@@ -1,0 +1,8 @@
+Route.middleware('guest').group(() => {
+  Route.view('/login', 'pages/auth/Login.kreft').name('login')
+  Route.view('/register', 'pages/auth/Register.kreft').name('register')
+})
+
+Route.layout('layouts/app.kreft').middleware('auth').group(() => {
+  Route.view('/', 'pages/Dashboard.kreft').name('dashboard')
+})

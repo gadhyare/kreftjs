@@ -230,6 +230,7 @@ async function createWindow() {
   mainWindow = new BrowserWindow(options);
   const wc = mainWindow.webContents;
   if (C.webview.userAgent) wc.setUserAgent(C.webview.userAgent);
+  else wc.setUserAgent(wc.getUserAgent().replace(/\s*Electron\/[^\s]+/gi, '').replace(/\s{2,}/g, ' ').trim());
 
   mainWindow.once('ready-to-show', () => {
     applyMenu(menuVisibility);

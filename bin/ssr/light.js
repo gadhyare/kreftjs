@@ -215,6 +215,12 @@ function moduleLoader(w, esbuild) {
     const p = (async () => {
       const res = await w.fetch(url);
       if (!res.ok) throw new Error(`could not load the module ${url} (${res.status})`);
+      if (/\.json(?:[?#].*)?$/i.test(url)) {
+        const data = await res.json();
+        const mod = data && typeof data === 'object' && !Array.isArray(data) ? { ...data, default: data } : { default: data };
+        Object.defineProperty(mod, '__esModule', { value: true });
+        return mod;
+      }
       const code = esbuild.transformSync(await res.text(), { format: 'cjs', loader: 'js', target: 'es2020', logLevel: 'silent' }).code;
       const deps = {};
       for (const m of code.matchAll(/\brequire\((["'])([^"']+)\1\)/g)) deps[m[2]] = await load(new URL(m[2], url).href);

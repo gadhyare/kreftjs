@@ -1,0 +1,108 @@
+use edge
+
+state appName = Kreftjs.env.PUBLIC_APP_NAME || 'Kreft Native'
+state draft = ''
+state sheetOpen = false
+saved tasks = [
+  { id: 1, title: 'Customize your native screens in frontend/pages/', done: false },
+  { id: 2, title: 'Run kreft expo:dev for instant phone reload', done: false }
+] as 'kreft_expo_tasks'
+
+derive openCount = tasks.filter((t) => !t.done).length
+
+on ready {
+  edge.setup({
+    top: {
+      show: true,
+      title: appName,
+      subtitle: '100% Native · Powered by KreftJS',
+      menu: true,
+      border: false,
+      actions: [
+        { id: 'add', icon: 'plus', onTap: () => { sheetOpen = true } },
+      ],
+    },
+    bottom: {
+      show: true,
+      floating: true,
+      indicator: 'pill',
+      items: [
+        { label: 'Home', icon: 'home', to: '/' },
+        { label: 'Explore', icon: 'search', to: '/explore' },
+        { label: 'Profile', icon: 'user', to: '/profile' },
+      ],
+    },
+    side: {
+      title: appName,
+      items: [
+        { label: 'Home', icon: 'home', to: '/' },
+        { label: 'Explore UI', icon: 'search', to: '/explore' },
+        { label: 'Profile', icon: 'user', to: '/profile' },
+      ],
+    },
+  })
+}
+
+action addTask() {
+  const title = draft.trim()
+  if (!title) return
+  tasks = [{ id: Date.now(), title, done: false }, ...tasks]
+  draft = ''
+  sheetOpen = false
+  edge.toast('Task added')
+}
+
+action toggleTask(id) {
+  tasks = tasks.map((t) => (t.id === id ? { ...t, done: !t.done } : t))
+}
+
+action removeTask(id) {
+  edge.confirm({ title: 'Delete task?', message: 'This cannot be undone.', danger: true, confirmLabel: 'Delete' }).then((ok) => {
+    if (!ok) return
+    tasks = tasks.filter((t) => t.id !== id)
+    edge.toast('Task deleted')
+  })
+}
+
+action openSheet() {
+  sheetOpen = true
+}
+
+action closeSheet() {
+  sheetOpen = false
+}
+
+<view>
+  <div class="p-4 gap-3">
+    <edge-card title="Welcome" subtitle="Pure React Native UI compiled from .kreft">
+      <div class="flex-row items-center gap-2 mb-3">
+        <edge-badge tone="success">{openCount} open</edge-badge>
+        <edge-badge>{tasks.length} total</edge-badge>
+      </div>
+      <edge-button icon="plus" @click={openSheet}>New Task</edge-button>
+    </edge-card>
+
+    <div class="flex-row items-center justify-between px-1">
+      <p class="text-base font-bold text-slate-900">Your Tasks</p>
+      <p class="text-xs text-slate-500">Tap to toggle</p>
+    </div>
+
+    <edge-card k-if="tasks.length === 0">
+      <p class="text-sm text-slate-500 text-center">No tasks yet. Tap "New Task" to add one.</p>
+    </edge-card>
+
+    <edge-card k-each="item in tasks" k-key="item.id">
+      <div class="flex-row items-center justify-between gap-3">
+        <div class="flex-1" @click={toggleTask(item.id)}>
+          <p class={item.done ? 'text-sm text-slate-400 line-through' : 'text-sm font-semibold text-slate-900'}>{item.title}</p>
+        </div>
+        <edge-button size="sm" variant="outline" @click={removeTask(item.id)}>Delete</edge-button>
+      </div>
+    </edge-card>
+  </div>
+
+  <edge-bottom-sheet :open="sheetOpen" title="New Task" subtitle="Saved locally on device" @close={closeSheet}>
+    <edge-text-input label="Title" placeholder="What would you like to build?" k-model="draft" />
+    <edge-button @click={addTask}>Save Task</edge-button>
+  </edge-bottom-sheet>
+</view>

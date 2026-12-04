@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- where the app lives: routes and .kreft paths start here -->
   <base href="/">
+  <!-- the cascade order Tailwind v4 and DaisyUI v5 expect, declared before any stylesheet loads: an element's own
+       look is the components layer, and a utility class from the page (bg-indigo-500, border, p-4 …) is the last layer
+       and therefore always wins. -->
+  <style>@layer theme, base, components, utilities;</style>
   <title>My Kreft app</title>
   <link rel="icon" type="image/svg+xml" href="logo-mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,6 +22,22 @@
 
   <script src="kreftjs.js"></script>
   <script>
+    // Where the API is: this site on the web; your server in a phone app (kreft mobile:build --api-url https://…).
+    Kreftjs.api.setup({ base: Kreftjs.env.PUBLIC_API_URL || '' })
+    // A phone app has no backend on the device. With no server address, say so at once instead of a request
+    // that waits until the network gives up (the "Creating…" that never ends).
+    if (!window.__KREFT_LOCAL_API__ && !Kreftjs.env.PUBLIC_API_URL && Kreftjs.native && typeof Kreftjs.native.isNative === 'function' && Kreftjs.native.isNative()) {
+      const message = 'This app has no server yet. Build it with --api-url https://your-server (or open it in a browser).'
+      const noServer = () => Promise.reject(new Kreftjs.ApiError(message, 0))
+      const isApi = (url) => /^\/api(\/|$)/.test(String(url))   // local files and other sites still load
+      for (const method of ['get', 'post', 'put', 'patch', 'delete', 'head']) {
+        const original = Kreftjs.api[method]
+        Kreftjs.api[method] = (url, ...rest) => (isApi(url) ? noServer() : original(url, ...rest))
+      }
+      const originalRequest = Kreftjs.api.request
+      Kreftjs.api.request = (verb, url, opts) => (isApi(url) ? noServer() : originalRequest(verb, url, opts))
+    }
+
     // Who is signed in. The login itself is an HttpOnly cookie that page scripts can't read (safe from XSS);
     // this store only remembers the user's name and details for the pages. Kreftjs.api sends the cookie and
     // the X-XSRF-TOKEN header by itself.

@@ -2,7 +2,8 @@
      modelValue (open)      title      fullscreen      dismissible (tap outside / Esc / back button close it; default yes)      closeButton (× in the corner)
      icon + tone (accent | danger | success | warning): a coloured icon above the title, for a question or a result
      position: center | bottom (bottom sits near the thumb)      slots: default, footer
-     The keyboard focus moves into the dialog, Tab stays inside it, and the focus goes back when it closes. -->
+     The keyboard focus moves into the dialog, Tab stays inside it, and the focus goes back when it closes. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop modelValue = false
 prop title = ''
 prop icon = ''
@@ -11,6 +12,9 @@ prop position = 'center'
 prop fullscreen = false
 prop dismissible = true
 prop closeButton = true
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event update:modelValue
 event close
 
@@ -18,7 +22,8 @@ state box = null
 let offBack = null
 let before = null
 
-derive cls = 'modal' + (fullscreen ? ' full' : '') + (icon ? ' has-icon' : '')
+derive cls = 'modal' + (fullscreen ? ' full' : '') + (icon ? ' has-icon' : '') + glassCls
+derive panelCls = cls + ($attrs.class ? ' ' + $attrs.class : '')
 derive wrapCls = 'scrim at-' + position + (fullscreen ? ' wide' : '')
 
 action close() {
@@ -49,7 +54,7 @@ on destroy { if (offBack) offBack() }
 <view>
   <kreft-portal to="body">
     <div k-if="modelValue" class={wrapCls} k-animate="fade" @click="outside($event)">
-      <div k-ref="box" class={cls} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" @keydown="key($event)">
+      <div k-ref="box" class={panelCls} :style="$attrs.style" id={$attrs.id} role="dialog" aria-modal="true" aria-label={title} tabindex="-1" @keydown="key($event)">
         <button data-edge k-if="closeButton && dismissible" type="button" class="x" aria-label="Close" @click="close()"><edge-icon name="close" size={18} stroke={2.4}></edge-icon></button>
         <span k-if="icon" class="sign tone-{tone}"><edge-icon name={icon} size={28}></edge-icon></span>
         <header k-if="title" class="head"><h2 class="t">{title}</h2></header>
@@ -61,10 +66,11 @@ on destroy { if (offBack) offBack() }
 </view>
 
 <style scoped>
-.scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--edge-scrim); font-family: var(--edge-font); }
+@layer components {
+.scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--edge-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-family: var(--edge-font); }
 .scrim.at-bottom { align-items: flex-end; padding: 12px 12px calc(12px + var(--edge-safe-bottom, 0px)); }
 .scrim.wide { padding: 0; }
-.modal { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 420px; max-height: 100%; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border-radius: var(--edge-radius-xl); box-shadow: var(--edge-shadow-3); outline: 0; overflow: hidden; transition: transform var(--edge-normal) var(--edge-spring); }
+.modal { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 420px; max-height: 100%; box-sizing: border-box; background: var(--edge-raised); color: var(--edge-fg); border: 1px solid var(--edge-border); border-radius: var(--edge-radius-xl); box-shadow: var(--edge-shadow-3); outline: 0; overflow: hidden; transition: transform var(--edge-normal) var(--edge-spring); }
 .modal.full { max-width: none; height: 100%; border-radius: 0; padding-top: var(--edge-safe-top, 0px); padding-bottom: var(--edge-safe-bottom, 0px); }
 .head { padding: 22px 56px 0 22px; }
 [dir="rtl"] .head { padding: 22px 22px 0 56px; }
@@ -83,4 +89,5 @@ on destroy { if (offBack) offBack() }
 .fade-in, .fade-out { transition: opacity var(--edge-normal) ease; } .fade-in-from, .fade-out-to { opacity: 0; }
 .fade-in-from .modal, .fade-out-to .modal { transform: scale(.92); }
 .at-bottom.fade-in-from .modal, .at-bottom.fade-out-to .modal { transform: translateY(40px); }
+}
 </style>

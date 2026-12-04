@@ -279,7 +279,19 @@ when todos.length && remaining === 0 {
 </ul>
 ```
 
-الجاهز: `fade` و`slide` و`scale` و`pop`. وحركتك الخاصة هي CSS بهذه الفئات (استبدل `name`):
+الحركات الجاهزة (تعمل على الويب والموبايل والتابلت والأجهزة القابلة للطي وسطح المكتب والتلفاز): `fade` و`slide` و`slide-up` و`slide-down` و`slide-left` و`slide-right` و`scale` و`zoom` و`pop` و`spring` و`flip` و`blur` و`sheet` و`pulse` و`shake` — وتحترم تلقائيًا خيار تقليل الحركة (`prefers-reduced-motion: reduce`).
+
+ويمكنك تشغيل الحركات برمجيًا عبر `Kreftjs.animate`:
+
+```js
+await Kreftjs.animate.run(box, 'shake', { duration: 360 })
+await Kreftjs.animate.stagger('.card', 'slide-up', { stagger: 45 })
+const handle = Kreftjs.animate.spring(0, 100, (v) => { progress = Math.round(v) })
+Kreftjs.animate.register('spin-in', [{ opacity: 0, transform: 'rotate(-12deg)' }, { opacity: 1, transform: 'none' }])
+Kreftjs.animate.setEnabled(false) // إيقاف أو تشغيل الحركات عالميًا
+```
+
+وحركتك الخاصة بـ CSS تستخدم هذه الفئات (استبدل `name`):
 
 | الفئة | متى |
 |---|---|

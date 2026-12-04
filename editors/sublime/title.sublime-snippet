@@ -1,0 +1,8 @@
+<snippet>
+	<content><![CDATA[
+title '${1:Page Title}'
+]]></content>
+	<tabTrigger>title</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Page title for file-based routing</description>
+</snippet>

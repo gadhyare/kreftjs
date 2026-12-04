@@ -20,10 +20,12 @@ derive cls = 'txt' + (muted ? ' faint' : '') + (tone ? ' tn-' + tone : '') + (li
 <view><span class={cls} :style="st">{value}<slot></slot></span></view>
 
 <style scoped>
+@layer components {
 .txt { line-height: 1.4; }
 .txt.faint { color: var(--edge-muted); }
 .txt.tn-accent { color: var(--edge-accent); } .txt.tn-danger { color: var(--edge-danger); } .txt.tn-success { color: var(--edge-success); } .txt.tn-warning { color: var(--edge-warning); }
 .txt.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .txt.upper { text-transform: uppercase; }
 .txt.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines); overflow: hidden; }
+}
 </style>

@@ -6,74 +6,246 @@ use edge
 // ---- Appearance: the starting look of the bars on every page ----
 const appName = Kreftjs.env.PUBLIC_APP_NAME || 'My app'
 state menuOpen = false
+// the rail replaces the bottom bar from 840px up (tablet, unfolded phone); the top bar must not keep a menu button
+state wide = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 840px)').matches : false
+let wideQuery = null
+let onWide = null
+let onResize = null
+state dir = Kreftjs.native ? Kreftjs.native.dir() : (document.documentElement.getAttribute('dir') === 'rtl' ? 'rtl' : 'ltr')
+state theme = (() => {
+  try {
+    const saved = localStorage.getItem('kreft-theme')
+    if (saved === 'dark' || saved === 'light') return saved
+  } catch (_) {}
+  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'
+})()
+
+action applyDir(mode) {
+  dir = mode === 'rtl' ? 'rtl' : 'ltr'
+  if (Kreftjs.native && Kreftjs.native.setDir) Kreftjs.native.setDir(dir)
+  else {
+    document.documentElement.setAttribute('dir', dir)
+    if (document.body) document.body.setAttribute('dir', dir)
+  }
+}
+action toggleDir() {
+  const next = dir === 'rtl' ? 'ltr' : 'rtl'
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  applyDir(next)
+  if (Kreftjs.native) Kreftjs.native.dialog.toast('Direction: ' + next.toUpperCase())
+}
+
+function withThemeButton(list, currentTheme) {
+  if (!Array.isArray(list)) return []
+  return list.map((btn) => btn && btn.id === 'theme'
+    ? { ...btn, icon: currentTheme === 'dark' ? 'sun' : 'moon', label: currentTheme === 'dark' ? 'Light mode' : 'Dark mode', onTap: toggleTheme }
+    : btn)
+}
+
+action applyTheme(mode) {
+  theme = mode === 'dark' ? 'dark' : 'light'
+  document.documentElement.setAttribute('data-theme', theme)
+  document.documentElement.classList.toggle('dark', theme === 'dark')
+  try { localStorage.setItem('kreft-theme', theme) } catch (_) {}
+  if (Array.isArray(edge.top.right) && edge.top.right.some((b) => b && b.id === 'theme')) {
+    edge.setTop({ right: withThemeButton(edge.top.right, theme) })
+  }
+  syncStatusBar()
+}
+action toggleTheme() {
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  applyTheme(theme === 'dark' ? 'light' : 'dark')
+}
+action goBackTap() {
+  if (Kreftjs.native) Kreftjs.native.back()
+  else if (history.length > 1) history.back()
+}
+action sideShare() {
+  menuOpen = false
+  if (Kreftjs.native) Kreftjs.native.system.share({ title: appName, text: 'Built with Kreft Mobile', url: 'https://kreftjs.com' })
+}
+action sideBrowse() {
+  menuOpen = false
+  if (!Kreftjs.native) return
+  Kreftjs.native.file.browse().then((list) => {
+    if (list.length) Kreftjs.native.dialog.toast('Selected: ' + list[0].name, { tone: 'success' })
+  })
+}
+action sideBrowser() {
+  menuOpen = false
+  if (Kreftjs.native && Kreftjs.native.browser) Kreftjs.native.browser.open('https://example.com', { title: 'Example', embed: true })
+}
+action sideDevice() {
+  menuOpen = false
+  if (!Kreftjs.native) return
+  Kreftjs.native.device.info().then((i) => {
+    Kreftjs.native.dialog.toast((i.model || i.platform) + ' · ' + i.operatingSystem + ' ' + (i.osVersion || ''))
+  })
+}
+action sideLogout() {
+  menuOpen = false
+  const auth = $store.auth
+  if (!auth || !auth.logout) return
+  Promise.resolve(auth.logout()).then(() => {
+    const r = Kreftjs.currentRouter && Kreftjs.currentRouter()
+    if (r) r.replace('/login')
+  })
+}
 
 const base = {
   top: {
-    bg: '#111827', color: '#ffffff', borderColor: '#1f2937',   // dark bar. Light instead: bg: '#ffffff', color: '#111827', borderColor: '#e4e4e7'
-    // Remove the colours (here, in `bottom` and in `menu`) and the bars follow edge.css: light in light mode, dark in dark mode.
-    // height: 56, center: true, elevated: false, blur: false, border: true, large: true (a big title that folds away as the page scrolls),
-    left: [{ icon: 'menu', id: 'menu', label: 'Menu', onTap: () => { menuOpen = true } }],   // the ☰ button that opens the side menu (remove this line to have no menu)
-    right: [],                               // buttons on the right: [{ icon: 'search', id: 'search', onTap: () => {} }]
+    // Follows edge.css automatically (frosted light in light mode, frosted dark in dark mode).
+    // Apple glass is on by default; edge.setGlass(false) turns it off, edge.setGlass('thin' | 'thick') changes its weight.
+    // Override any bar per page: edge.setTop({ bg: '#111827', color: '#ffffff' })
+    glass: true, blur: false, border: true,
+    left: [{ icon: 'menu', id: 'menu', label: 'Menu', onTap: () => { menuOpen = true } }],
+    right: [{ icon: theme === 'dark' ? 'sun' : 'moon', id: 'theme', label: 'Toggle theme', onTap: toggleTheme }],
   },
   bottom: {
-    items: [                                 // the buttons: { label, icon (or text / src), to, badge }
+    items: [
       { label: 'Home', icon: 'home', to: '/' },
-      { label: 'Docs', icon: 'book', to: '/docs' },
+      { label: 'Tasks', icon: 'check-circle', to: '/todos' },
+      { id: 'back', label: 'Back', icon: 'back', onTap: goBackTap },
     ],
-    bg: '#111827', color: '#9ca3af', activeColor: '#ffffff',   // dark bar. Light instead: bg: '#ffffff', color: '#71717a', activeColor: '#111827'
-    indicatorColor: 'rgba(255, 255, 255, 0.14)', borderColor: '#1f2937',   // the pill behind the active icon, and the line above the bar
     labels: 'always',                        // 'always' | 'active' | 'never'
     indicator: 'pill',                       // 'pill' | 'line' | 'none'
-    floating: false, blur: false, border: true,
+    // Colours follow theme.css / edge.css (--edge-bottom-bg, --edge-bottom-active, --edge-bottom-indicator)
+    glass: true, floating: false, blur: false, border: true,
   },
-  menu: { bg: '#111827', color: '#9ca3af', activeColor: '#ffffff', indicatorColor: 'rgba(255, 255, 255, 0.14)', borderColor: '#1f2937' },   // the side menu, dark like the bars
+  menu: {
+    // Follows theme.css / edge.css (--edge-accent) by default; override any key here if needed.
+    // The drawer wears glass too (the edge store starts it on); edge.setMenu({ glass: false }) turns it off.
+  },
 }
-// the side menu: the same pages as the bottom bar. Add your own rows after them: { section: 'More' }, { label, icon, to }, { divider: true }
-derive menuItems = edge.bottom.items.filter((i) => !i.primary)
-derive menuLook = base.menu
+// ---- Sidebar menu items (edit or add your own pages & quick tools here) ----
+function buildMenuItems(bottomItems, currentTheme, currentDir) {
+  const pages = bottomItems.filter((item) => !item.primary && item.id !== 'back')
+  return [
+    ...pages,
+    { label: 'Components', icon: 'grid', to: '/edge', badge: 44 },
+    { section: 'Quick Tools' },
+    {
+      id: 'theme',
+      label: currentTheme === 'dark' ? 'Light mode' : 'Dark mode',
+      subtitle: 'Switch app theme',
+      icon: currentTheme === 'dark' ? 'sun' : 'moon',
+      onTap: toggleTheme,
+    },
+    {
+      id: 'dir',
+      label: currentDir === 'rtl' ? 'Switch to LTR' : 'Switch to RTL',
+      subtitle: currentDir === 'rtl' ? 'Right-to-Left active' : 'Left-to-Right active',
+      icon: 'globe',
+      badge: currentDir.toUpperCase(),
+      onTap: toggleDir,
+    },
+    { id: 'inapp', label: 'In-app browser', subtitle: 'Open web page inside app', icon: 'link', onTap: sideBrowser },
+    { id: 'browse', label: 'Browse file', subtitle: 'Any file type', icon: 'folder', onTap: sideBrowse },
+    { id: 'share', label: 'Share app', subtitle: 'Send link or text', icon: 'share', onTap: sideShare },
+    { id: 'device', label: 'Device info', subtitle: 'OS & screen details', icon: 'phone', onTap: sideDevice },
+    ...($store.auth && $store.auth.user ? [{ id: 'logout', label: 'Sign out', subtitle: $store.auth.user.email || 'End session', icon: 'logout', onTap: sideLogout }] : []),
+  ]
+}
+derive signedIn = Boolean($store.auth && $store.auth.user)
+derive visibleBottomItems = edge.bottom.items.filter((it) => (!it.auth || signedIn) && (!it.guest || !signedIn))
+derive menuItems = edge.menu && Array.isArray(edge.menu.items) ? edge.menu.items : buildMenuItems(visibleBottomItems, theme, dir)
+derive menuLook = { ...base.menu, ...(edge.menu || {}) }
+derive platLabel = Kreftjs.native ? Kreftjs.native.platform() : 'web'
+derive dirLabel = dir.toUpperCase()
 
-action applyBase() {
+watch edge.menu.open { if (menuOpen !== Boolean(edge.menu.open)) menuOpen = Boolean(edge.menu.open) }
+watch menuOpen { if (edge.menu && edge.menu.open !== menuOpen) edge.menu.open = menuOpen }
+
+action applyBase(fromWatch) {
+  if (fromWatch && edge.__pagePath && edge.__pagePath === $route.path) return
   edge.reset()
-  edge.setTop(base.top)
-  edge.setBottom(base.bottom)
+  edge.setTop({ ...base.top, right: withThemeButton(base.top.right, theme), __fromLayout: true })
+  edge.setBottom({ ...base.bottom, __fromLayout: true })
 }
-applyBase()
+applyBase(false)
 
 // the phone's status bar (the clock and battery) takes the colour of the top bar, with light icons on a dark bar
 action syncStatusBar() {
   if (!Kreftjs.native) return
-  const fromCss = getComputedStyle(document.documentElement).getPropertyValue('--edge-top-bg').trim()
-  Kreftjs.native.system.statusBar({ color: edge.top.bg || (fromCss.charAt(0) === '#' ? fromCss : '#ffffff'), style: 'auto' })
+  const raw = edge.top.bg || (theme === 'dark' ? '#09090b' : '#f8fafc')
+  Kreftjs.native.system.statusBar({ color: raw, style: 'auto' })
 }
 const scheme = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
+let offDir = null
 on ready {
-  syncStatusBar()
-  if (scheme && scheme.addEventListener) scheme.addEventListener('change', syncStatusBar)
+  applyTheme(theme)
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    wideQuery = window.matchMedia('(min-width: 840px)')
+    onWide = (event) => { wide = event.matches; if (wide) menuOpen = false }
+    wide = wideQuery.matches
+    wideQuery.addEventListener('change', onWide)
+  }
+  // some Android WebViews do not fire the media-query change on a fold: the resize event always does
+  onResize = () => { wide = window.innerWidth >= 840; if (wide) menuOpen = false }
+  window.addEventListener('resize', onResize, { passive: true })
+  if (Kreftjs.native && Kreftjs.native.on) offDir = Kreftjs.native.on('dirchange', (d) => { dir = d })
+  if (scheme && scheme.addEventListener) scheme.addEventListener('change', (e) => {
+    try { if (!localStorage.getItem('kreft-theme')) applyTheme(e.matches ? 'dark' : 'light') } catch (_) {}
+  })
 }
-on destroy { if (scheme && scheme.removeEventListener) scheme.removeEventListener('change', syncStatusBar) }
+on destroy { if (offDir) offDir(); if (scheme && scheme.removeEventListener) scheme.removeEventListener('change', syncStatusBar); if (wideQuery && onWide) wideQuery.removeEventListener('change', onWide); if (onResize) window.removeEventListener('resize', onResize) }
 watch edge.top.bg { syncStatusBar() }
 
-// the back arrow shows on pages that are not one of the bottom buttons
-derive isRoot = $route.path === '/' || edge.bottom.items.some((i) => i.to === $route.path)
+// the back arrow shows on every page except Home (/)
+derive isRoot = $route.path === '/'
 derive showBack = edge.top.back === 'auto' ? !isRoot : Boolean(edge.top.back)
+// one icon on the left: the rail is the menu on a wide screen, and Back replaces it on a subpage
+derive leftButtons = (wide || showBack) ? edge.top.left.filter((b) => !(b && b.id === 'menu')) : edge.top.left
 derive menuTitle = appName
 derive title = edge.top.title || ($route.meta && $route.meta.title) || appName
 
-watch $route.path { applyBase() }
+watch $route.path { applyBase(true) }
+
+derive railStyle = ({ '--edge-bottom-bg': edge.bottom.bg || null, '--edge-bottom-fg': edge.bottom.color || null, '--edge-bottom-active': edge.bottom.activeColor || null, '--edge-bottom-indicator': edge.bottom.indicatorColor || null, '--edge-bottom-border': edge.bottom.borderColor || null })
+action railPick(it) {
+  if (!it || it.disabled) return
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
+  if (it.onTap) it.onTap(it)
+  if (it.to && $route.path !== it.to) $router.go(it.to)
+}
+action railIsOn(it) {
+  if (it.to) return it.to === '/' ? $route.path === '/' : ($route.path === it.to || $route.path.startsWith(it.to + '/'))
+  return edge.bottom.active !== '' && edge.bottom.active === (it.id || it.label)
+}
 
 <view>
-  <edge-shell>
+  <edge-shell bg={edge.bg}>
     <template k-slot:top>
       <edge-top-bar k-if="edge.top.show" title={title} subtitle={edge.top.subtitle} back={showBack} bg={edge.top.bg} color={edge.top.color}
                     border={edge.top.border} borderColor={edge.top.borderColor} height={edge.top.height} center={edge.top.center} elevated={edge.top.elevated} blur={edge.top.blur}
-                    large={edge.top.large} loading={edge.top.loading} left={edge.top.left} right={edge.top.right}></edge-top-bar>
+                    large={edge.top.large} glass={edge.top.glass} loading={edge.top.loading} left={leftButtons} right={edge.top.right}></edge-top-bar>
+    </template>
+    <template k-slot:rail>
+      <nav k-if="edge.bottom.show && visibleBottomItems.length" class="edge-rail" :style="railStyle" aria-label="Primary">
+        <button data-edge k-each="it in visibleBottomItems" k-key="it.id || it.to || it.label" type="button" class="edge-rail-btn" :class="{ on: railIsOn(it), main: it.primary }" aria-label={it.label || it.id} @click="railPick(it)">
+          <edge-icon name={it.icon} text={it.text} src={it.src} size={it.primary ? 24 : 22}></edge-icon>
+          <span k-if="it.label && !it.primary">{it.label}</span>
+        </button>
+      </nav>
     </template>
     <slot></slot>
     <template k-slot:bottom>
-      <edge-bottom-nav k-if="edge.bottom.show" items={edge.bottom.items} active={edge.bottom.active} labels={edge.bottom.labels} indicator={edge.bottom.indicator}
-                       bg={edge.bottom.bg} color={edge.bottom.color} activeColor={edge.bottom.activeColor} indicatorColor={edge.bottom.indicatorColor} height={edge.bottom.height}
-                       border={edge.bottom.border} borderColor={edge.bottom.borderColor} floating={edge.bottom.floating} blur={edge.bottom.blur} haptics={edge.bottom.haptics}></edge-bottom-nav>
+      <div class="edge-rail-hide-bottom">
+        <edge-bottom-nav k-if="edge.bottom.show" items={visibleBottomItems} active={edge.bottom.active} labels={edge.bottom.labels} indicator={edge.bottom.indicator} variant={edge.bottom.variant}
+                         bg={edge.bottom.bg} color={edge.bottom.color} activeColor={edge.bottom.activeColor} indicatorColor={edge.bottom.indicatorColor} height={edge.bottom.height}
+                         border={edge.bottom.border} borderColor={edge.bottom.borderColor} floating={edge.bottom.floating} blur={edge.bottom.blur} glass={edge.bottom.glass} haptics={edge.bottom.haptics}></edge-bottom-nav>
+      </div>
     </template>
   </edge-shell>
-  <edge-side-nav k-model="menuOpen" title={menuTitle} items={menuItems} bg={menuLook.bg} color={menuLook.color} activeColor={menuLook.activeColor} indicatorColor={menuLook.indicatorColor} borderColor={menuLook.borderColor}></edge-side-nav>
+  <edge-side-nav k-model="menuOpen" title={menuLook.title || menuTitle} subtitle={menuLook.subtitle || 'Kreft Mobile'} avatar={menuLook.avatar || ''} items={menuItems} bg={menuLook.bg} color={menuLook.color} activeColor={menuLook.activeColor} indicatorColor={menuLook.indicatorColor} borderColor={menuLook.borderColor} glass={menuLook.glass}>
+    <template k-slot:footer>
+      <edge-row justify="between">
+        <edge-text size="xs" muted>Kreft Mobile</edge-text>
+        <edge-row gap={6}>
+          <edge-badge value={dirLabel} soft></edge-badge>
+          <edge-badge value={platLabel} tone="accent" soft></edge-badge>
+        </edge-row>
+      </edge-row>
+    </template>
+  </edge-side-nav>
 </view>

@@ -33,8 +33,10 @@ action pressOut() { if (down) { down = false; send('pressout') } }
 </view>
 
 <style scoped>
+@layer components {
 .pr { cursor: pointer; outline: 0; transition: opacity var(--edge-fast) ease, transform var(--edge-normal) var(--edge-spring), background var(--edge-fast) ease; -webkit-touch-callout: none; }
 .pr:focus-visible { outline: 2px solid var(--edge-ring); outline-offset: 2px; }
 .f-opacity.down { opacity: .55; } .f-scale.down { transform: scale(.96); transition-duration: var(--edge-fast); } .f-highlight.down { background: var(--edge-press); }
 .pr.off { opacity: .5; cursor: default; }
+}
 </style>

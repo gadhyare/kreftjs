@@ -38,7 +38,9 @@ watch items { shown = step }
 </view>
 
 <style scoped>
+@layer components {
 .grid { display: grid; }
 .cell { min-width: 0; }
 .end { height: 1px; }
+}
 </style>

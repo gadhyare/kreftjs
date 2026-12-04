@@ -4,12 +4,13 @@
      title  subtitle  avatar (a picture address, or one or two letters)      the header
      items: [{ label, subtitle, icon | text | src, to, badge, id, disabled, danger, onTap }], { section: 'Title' } and { divider: true }
      active (the id of the active item, for items without `to`)      swipe (drag to close, default yes)      dismissible (default yes)
-     slots: header, default (replaces items), footer
+     slots: header, default (extra content after items), footer
      bg  color  activeColor  indicatorColor  borderColor   colours, like the bars (a dark drawer: bg="#111827" color="#9ca3af" activeColor="#ffffff")
-     The item for the page you are on is highlighted. The keyboard focus moves into the drawer and goes back when it closes. -->
+     The item for the page you are on is highlighted. The keyboard focus moves into the drawer and goes back when it closes. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop modelValue = false
 prop side = 'start'
-prop width = 300
+prop width = 308
 prop title = ''
 prop subtitle = ''
 prop avatar = ''
@@ -22,6 +23,9 @@ prop color = ''
 prop activeColor = ''
 prop indicatorColor = ''
 prop borderColor = ''
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event update:modelValue
 event select
 event close
@@ -31,15 +35,18 @@ state rtl = false
 state drag = 0          // px the finger has pulled the drawer back; -1 means "let go: slide all the way out"
 let start = null
 let offBack = null
+let offDir = null
 let before = null
 
 derive phys = side === 'left' || side === 'right' ? side : ((side === 'end') !== rtl ? 'right' : 'left')
-derive here = $route.path
-derive cls = 'drawer ' + phys + (drag > 0 ? ' dragging' : '')
+derive here = (typeof $route !== 'undefined' && $route && $route.path) ? $route.path : ''
+derive cls = 'drawer ' + phys + (drag > 0 ? ' dragging' : '') + glassCls
+derive panelCls = cls + ($attrs.class ? ' ' + $attrs.class : '')
 derive st = ({ width: width + 'px', transform: drag === -1 ? 'translateX(' + (phys === 'left' ? '-105%' : '105%') + ')' : (drag > 0 ? 'translateX(' + (phys === 'left' ? -drag : drag) + 'px)' : null),
   '--sn-bg': bg || null, '--sn-fg': color || null, '--sn-active': activeColor || null, '--sn-indicator': indicatorColor || null, '--sn-border': borderColor || null })
 derive shade = ({ opacity: drag > 0 ? Math.max(0.2, 1 - drag / width) : null })
 derive isPicture = /[\/.]/.test(avatar)
+derive initial = avatar ? avatar : (title ? title.trim().slice(0, 1).toUpperCase() : 'K')
 
 action isOn(it) { return it.to ? it.to === here : (active !== '' && active === (it.id || it.label)) }
 action close() { send('update:modelValue', false); send('close') }
@@ -95,30 +102,46 @@ watch modelValue {
     setTimeout(() => { if (panel) panel.focus() }, 40)
   } else if (before && before.focus) { before.focus(); before = null }
 }
-on destroy { if (offBack) offBack() }
+on ready {
+  rtl = getComputedStyle(document.body).direction === 'rtl'
+  if (Kreftjs.native && Kreftjs.native.on) offDir = Kreftjs.native.on('dirchange', (d) => { rtl = d === 'rtl' })
+}
+on destroy { if (offBack) offBack(); if (offDir) offDir() }
 
 <view>
   <kreft-portal to="body">
     <div k-if="modelValue" class="scrim" k-animate="fade">
       <div class="shade" :style="shade" @click="outside()"></div>
-      <aside k-ref="panel" class={cls} :style="st" role="dialog" aria-modal="true" aria-label={title || 'Menu'} tabindex="-1" @keydown="key($event)"
+      <aside k-ref="panel" class={panelCls} id={$attrs.id} :style="[st, $attrs.style]" role="dialog" aria-modal="true" aria-label={title || 'Menu'} tabindex="-1" @keydown="key($event)"
              @pointerdown="down($event)" @pointermove="move($event)" @pointerup="up()" @pointercancel="up()">
-        <header class="head"><slot name="header">
-          <img k-if="avatar && isPicture" class="face" src={avatar} alt="">
-          <span k-elif="avatar" class="face">{avatar}</span>
-          <span class="who"><b class="t">{title}</b><span k-if="subtitle" class="st">{subtitle}</span></span>
-        </slot></header>
-        <nav class="list"><slot>
-          <div k-each="(it, i) in items" k-key="it.id || it.to || it.label || it.section || i" class="cell">
+        <header class="head">
+          <div k-if="title || subtitle || avatar" class="head-card">
+            <img k-if="avatar && isPicture" class="face" src={avatar} alt="">
+            <span k-else class="face">{initial}</span>
+            <span class="who">
+              <b k-if="title" class="t">{title}</b>
+              <span k-if="subtitle" class="st">{subtitle}</span>
+            </span>
+            <button data-edge k-if="dismissible" type="button" class="xbtn" aria-label="Close menu" @click="close()">
+              <edge-icon name="close" size={16} stroke={2.4}></edge-icon>
+            </button>
+          </div>
+          <slot name="header"></slot>
+        </header>
+        <nav class="list">
+          <div k-if="items && items.length" k-each="(it, i) in items" k-key="it.id || it.to || it.label || it.section || i" class="cell">
             <div k-if="it.section" class="sect">{it.section}</div>
             <hr k-elif="it.divider" class="rule">
             <button data-edge k-else type="button" class="item" :class="{ on: isOn(it), dng: it.danger }" aria-current={isOn(it) ? 'page' : null} disabled={it.disabled} @click="pick(it)">
-              <edge-icon k-if="it.icon || it.text || it.src" name={it.icon} text={it.text} src={it.src} size={22} stroke={isOn(it) ? 2.4 : 2}></edge-icon>
+              <span k-if="it.icon || it.text || it.src" class="ico-box" :class="{ on: isOn(it), dng: it.danger }">
+                <edge-icon name={it.icon} text={it.text} src={it.src} size={19} stroke={isOn(it) ? 2.3 : 1.9}></edge-icon>
+              </span>
               <span class="l"><span class="lt">{it.label}</span><span k-if="it.subtitle" class="ls">{it.subtitle}</span></span>
               <edge-badge k-if="it.badge" value={it.badge === true ? '' : it.badge} dot={it.badge === true}></edge-badge>
             </button>
           </div>
-        </slot></nav>
+          <slot></slot>
+        </nav>
         <footer class="foot"><slot name="footer"></slot></footer>
       </aside>
     </div>
@@ -126,32 +149,42 @@ on destroy { if (offBack) offBack() }
 </view>
 
 <style scoped>
+@layer components {
 .scrim { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 900; }
-.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); transition: opacity var(--edge-normal) ease; }
+.shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--edge-scrim); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: opacity var(--edge-normal) ease; }
 .drawer { position: absolute; top: 0; bottom: 0; max-width: 86%; display: flex; flex-direction: column; box-sizing: border-box; outline: 0; touch-action: pan-y;
   background: var(--sn-bg, var(--edge-raised)); color: var(--sn-fg, var(--edge-fg)); font-family: var(--edge-font); box-shadow: var(--edge-shadow-3);
   padding: var(--edge-safe-top, 0px) 0 var(--edge-safe-bottom, 0px); transition: transform var(--edge-slow) var(--edge-ease); }
 .drawer.dragging { transition: none; }
-.drawer.left { left: 0; border-right: 1px solid var(--sn-border, transparent); border-radius: 0 var(--edge-radius-xl) var(--edge-radius-xl) 0; padding-left: var(--edge-safe-left, 0px); }
-.drawer.right { right: 0; border-left: 1px solid var(--sn-border, transparent); border-radius: var(--edge-radius-xl) 0 0 var(--edge-radius-xl); padding-right: var(--edge-safe-right, 0px); }
-.head { display: flex; align-items: center; gap: 12px; padding: 24px 20px 16px; }
+.drawer.left { left: 0; border-right: 1px solid var(--sn-border, var(--edge-border)); border-radius: 0; padding-left: var(--edge-safe-left, 0px); }
+.drawer.right { right: 0; border-left: 1px solid var(--sn-border, var(--edge-border)); border-radius: 0; padding-right: var(--edge-safe-right, 0px); }
+
+.head { padding: 16px 14px 10px; }
 .head:empty { display: none; }
-.face { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--edge-accent); color: var(--edge-on-accent); font-size: 17px; font-weight: 700; }
-.who { min-width: 0; display: flex; flex-direction: column; }
-.t { color: var(--sn-active, inherit); font-size: 19px; font-weight: 700; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st { font-size: 13px; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 12px; }
-.sect { padding: 16px 12px 6px; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; opacity: .6; }
-.rule { margin: 8px 12px; border: 0; border-top: 1px solid var(--sn-border, var(--edge-border)); }
-.item { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 50px; margin: 2px 0; padding: 6px 14px; box-sizing: border-box; border: 0; border-radius: var(--edge-radius-full); background: transparent; color: inherit; font: inherit; font-size: 16px; font-weight: 500; text-align: left; text-align: start; transition: background var(--edge-fast) ease; }
-.item:active { background: var(--edge-press); }
+.head-card { display: flex; align-items: center; gap: 12px; padding-block: 12px; padding-inline: 14px 12px; border-radius: 18px; background: var(--edge-surface); border: 1px solid var(--sn-border, var(--edge-border)); }
+.face { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 13px; object-fit: cover;
+  background: linear-gradient(135deg, var(--edge-brand, #fb5f02), var(--edge-accent, #2563eb)); color: #ffffff; font-size: 16px; font-weight: 800; box-shadow: var(--edge-shadow-1); }
+.who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.t { color: var(--sn-active, var(--edge-fg)); font-size: 16px; font-weight: 700; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st { font-size: 12px; color: var(--edge-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 10px; background: var(--edge-card); color: var(--edge-muted); border: 1px solid var(--sn-border, var(--edge-border)); transition: transform var(--edge-fast) ease, color var(--edge-fast) ease; }
+.xbtn:active { transform: scale(.92); color: var(--edge-fg); }
+
+.list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 6px 14px 12px; }
+.sect { padding: 14px 10px 6px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--edge-muted); }
+.rule { margin: 10px 8px; border: 0; border-top: 1px solid var(--sn-border, var(--edge-border)); }
+.item { position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 3px 0; padding: 6px 12px; box-sizing: border-box; border: 1px solid transparent; border-radius: 14px; background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 500; text-align: left; text-align: start; transition: background var(--edge-fast) ease, border-color var(--edge-fast) ease, transform var(--edge-fast) ease; }
+.item:active { background: var(--edge-press); transform: scale(.985); }
 .item:disabled { opacity: .4; }
-.item.on { background: var(--sn-indicator, var(--edge-accent-soft)); color: var(--sn-active, var(--edge-accent)); font-weight: 700; }
+.item.on { background: var(--sn-indicator, var(--edge-accent-soft)); border-color: color-mix(in srgb, var(--edge-accent) 22%, transparent); color: var(--sn-active, var(--edge-accent)); font-weight: 700; }
 .item.dng { color: var(--edge-danger); }
-.l { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ico-box { flex: none; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--edge-surface); color: var(--edge-muted); transition: background var(--edge-fast) ease, color var(--edge-fast) ease; }
+.ico-box.on { background: var(--edge-accent); color: var(--edge-on-accent); box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--edge-accent) 65%, transparent); }
+.ico-box.dng { background: var(--edge-danger-soft); color: var(--edge-danger); }
+.l { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .lt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ls { font-size: 13px; font-weight: 400; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.foot { padding: 12px 20px 16px; border-top: 1px solid var(--sn-border, var(--edge-border)); } .foot:empty { display: none; }
+.ls { font-size: 12px; font-weight: 400; color: var(--edge-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foot { padding: 12px 18px 16px; border-top: 1px solid var(--sn-border, var(--edge-border)); } .foot:empty { display: none; }
 
 /* coming and going: the shade fades while the drawer slides (the times match, so both finish together) */
 .fade-in, .fade-out { transition: opacity var(--edge-slow) linear; }
@@ -159,4 +192,5 @@ on destroy { if (offBack) offBack() }
 .fade-in-from .shade, .fade-out-to .shade { opacity: 0; }
 .fade-in-from .drawer.left, .fade-out-to .drawer.left { transform: translateX(-105%); }
 .fade-in-from .drawer.right, .fade-out-to .drawer.right { transform: translateX(105%); }
+}
 </style>

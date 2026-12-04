@@ -13,10 +13,12 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { cleanValue, normalizeEnv } = require('./env.js');
+const { urlFromEnv } = require('./db.js');
 
 const MIN_NODE = [22, 5];
-const isOn = (v) => /^(1|true|yes|on)$/i.test(String(v || '').trim());
-const isOff = (v) => /^(0|false|no|off)$/i.test(String(v || '').trim());
+const isOn = (v) => /^(1|true|yes|on)$/i.test(cleanValue(String(v || '')));
+const isOff = (v) => /^(0|false|no|off)$/i.test(cleanValue(String(v || '')));
 
 function nodeOk(version = process.versions.node) {
   const [a, b] = version.split('.').map(Number);
@@ -67,18 +69,24 @@ function inspect({ project, backendDir, hasBackend, dbUrl, dbRoot, env = process
   needs.push(`Node.js ${MIN_NODE.join('.')} or newer`);
   if (!nodeOk()) errors.push(`Node.js ${process.versions.node} is too old: Kreft needs ${MIN_NODE.join('.')} or newer (choose it in the host's Node.js settings).`);
 
+  const appKey = cleanValue(env.APP_KEY || '');
+  const appUrl = cleanValue(env.APP_URL || '');
+  const appDebug = cleanValue(env.APP_DEBUG || '');
+  const appEnv = cleanValue(env.APP_ENV || '');
+  const effectiveDbUrl = cleanValue(dbUrl || '') || urlFromEnv(env);
+
   if (hasBackend) {
     needs.push('APP_KEY (make one: npx kreft key:generate --show)');
-    const n = keyBytes(env.APP_KEY);
-    if (!env.APP_KEY) errors.push('APP_KEY is not set. Make one with `npx kreft key:generate --show` and add it as APP_KEY=base64:… (keep it the same on every restart and server).');
+    const n = keyBytes(appKey);
+    if (!appKey) errors.push('APP_KEY is not set. Make one with `npx kreft key:generate --show` and add it as APP_KEY=base64:… (keep it the same on every restart and server).');
     else if (n < 16) errors.push(`APP_KEY is too short (${n} bytes; at least 16, best 32). Make a new one with \`npx kreft key:generate --show\`.`);
     else if (n < 32) warnings.push(`APP_KEY has ${n} bytes; 32 is better (npx kreft key:generate --show).`);
 
     needs.push('APP_URL (the address of the site, https://…)');
-    if (!env.APP_URL) errors.push('APP_URL is not set. Set it to the address of the site, for example APP_URL=https://example.com (links in emails start with it).');
+    if (!appUrl) errors.push('APP_URL is not set. Set it to the address of the site, for example APP_URL=https://example.com (links in emails start with it).');
     else {
       let u = null;
-      try { u = new URL(env.APP_URL); } catch (_) {}
+      try { u = new URL(appUrl); } catch (_) {}
       if (!u || !/^https?:$/.test(u.protocol)) errors.push('APP_URL is not a web address. Use for example APP_URL=https://example.com');
       else {
         if (/^(localhost|127\.|\[::1\]$|0\.0\.0\.0$)/.test(u.hostname)) warnings.push(`APP_URL points at this computer (${u.host}): links in emails will not work for your users.`);
@@ -89,14 +97,14 @@ function inspect({ project, backendDir, hasBackend, dbUrl, dbRoot, env = process
 
   const migrations = backendDir ? path.join(backendDir, 'database', 'migrations') : null;
   const hasMigrations = migrations && hasFiles(migrations, /\.(c?js|[cm]?ts|sql)$/i);
-  if (!dbUrl) {
+  if (!effectiveDbUrl) {
     if (hasMigrations) {
       needs.push('DATABASE_URL');
       errors.push('DATABASE_URL is not set, and the app has migrations (backend/database/migrations). Set it, for example DATABASE_URL=mysql://user:password@localhost:3306/name or DATABASE_URL=sqlite:backend/database/app.db');
     }
   } else {
     needs.push('DATABASE_URL');
-    const d = dbKind(dbUrl);
+    const d = dbKind(effectiveDbUrl);
     if (d && d.error) errors.push(d.error);
     else if (d && d.driver) {
       needs.push(`the ${d.driver} package (for ${d.kind === 'mysql' ? 'MySQL / MariaDB' : 'PostgreSQL'})`);
@@ -108,7 +116,7 @@ function inspect({ project, backendDir, hasBackend, dbUrl, dbRoot, env = process
       if (!writable(path.dirname(file)) || (fs.existsSync(file) && !canWrite(file))) errors.push(`The SQLite database (${path.relative(project || process.cwd(), file)}) can not be written by this process. Give it write access (chmod), or use MySQL / PostgreSQL.`);
     }
   }
-  if (hasMigrations && dbUrl && !isOn(env.KREFT_MIGRATE_ON_START)) needs.push('the tables: npm run migrate (or KREFT_MIGRATE_ON_START=true)');
+  if (hasMigrations && effectiveDbUrl && !isOn(env.KREFT_MIGRATE_ON_START)) needs.push('the tables: npm run migrate (or KREFT_MIGRATE_ON_START=true)');
 
   if (hasBackend && backendDir) {
     const storage = path.join(backendDir, 'storage');
@@ -116,10 +124,10 @@ function inspect({ project, backendDir, hasBackend, dbUrl, dbRoot, env = process
     if (!writable(storage)) errors.push(`${path.relative(project || process.cwd(), storage)}/ can not be written by this process (logs, sessions, cache and uploads go there). Give it write access.`);
   }
 
-  if (isOn(env.APP_DEBUG)) warnings.push('APP_DEBUG=true: error pages would show code and settings to visitors. Set APP_DEBUG=false.');
-  if (env.APP_ENV && env.APP_ENV !== 'production') warnings.push(`APP_ENV=${env.APP_ENV}: set APP_ENV=production on a server.`);
-  const usesRedis = ['QUEUE_CONNECTION', 'CACHE_STORE', 'BROADCAST_CONNECTION', 'SESSION_DRIVER'].filter((k) => String(env[k] || '').toLowerCase() === 'redis');
-  if (usesRedis.length && !env.REDIS_URL && !env.REDIS_HOST) warnings.push(`${usesRedis.join(', ')}=redis, but neither REDIS_URL nor REDIS_HOST is set: Kreft will try 127.0.0.1:6379.`);
+  if (isOn(appDebug)) warnings.push('APP_DEBUG=true: error pages would show code and settings to visitors. Set APP_DEBUG=false.');
+  if (appEnv && appEnv !== 'production') warnings.push(`APP_ENV=${appEnv}: set APP_ENV=production on a server.`);
+  const usesRedis = ['QUEUE_CONNECTION', 'CACHE_STORE', 'BROADCAST_CONNECTION', 'SESSION_DRIVER'].filter((k) => cleanValue(String(env[k] || '')).toLowerCase() === 'redis');
+  if (usesRedis.length && !cleanValue(env.REDIS_URL || '') && !cleanValue(env.REDIS_HOST || '')) warnings.push(`${usesRedis.join(', ')}=redis, but neither REDIS_URL nor REDIS_HOST is set: Kreft will try 127.0.0.1:6379.`);
   return { errors, warnings, needs };
 }
 function canWrite(f) { try { fs.accessSync(f, fs.constants.W_OK); return true; } catch (_) { return false; } }
@@ -179,7 +187,7 @@ async function migrateOnStart({ db, dir, log = console.log }) {
  * Answered before the HTTPS redirect: a load balancer or Docker asks over plain HTTP, and nothing in it is secret.
  */
 function healthCheck({ db, version }) {
-  const setting = String(process.env.HEALTH_PATH || '/up').trim();
+  const setting = cleanValue(String(process.env.HEALTH_PATH || '/up'));
   if (isOff(setting) || setting === '') return null;
   const at = '/' + setting.replace(/^\/+/, '').replace(/\/+$/, '');
   const ping = () => new Promise((resolve) => {
@@ -221,9 +229,10 @@ function deployCheck(args = []) {
   const hasBackend = Boolean(require('./backend/typescript.js').findFile(path.join(backendDir, 'routes', 'api')));
   // the settings: the real environment wins, then .env of the folder; the project's own .env when checking deploy/ from it
   const env = require('./env.js');
-  const envFile = env.loadEnv(project) || (dir !== folder ? env.loadEnv(folder) : null);
+  const envFile = env.loadEnv(project, { production: true }) || (dir !== folder ? env.loadEnv(folder, { production: true }) : null);
+  normalizeEnv();
   const config = require('./kreftjs-config.js').readConfig(kind === 'deploy' ? path.join(dir, 'public') : project);
-  const dbUrl = process.env.DATABASE_URL || config.db || null;
+  const dbUrl = urlFromEnv() || config.db || null;
   const result = inspect({ project, backendDir, hasBackend, dbUrl, dbRoot: config.dir || project });
 
   // the names the app's .env.example lists that have no value here

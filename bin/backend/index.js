@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const Module = require('module');
 const http = require('./http.js');
-const { Model, ModelBuilder, ModelNotFoundError, setBaseDir } = require('./model.js');
+const { Model, ModelBuilder, ModelNotFoundError, OptimisticLockError, MultipleRecordsFoundError, LazyLoadingViolationError, generateUuid, generateUlid, setBaseDir } = require('./model.js');
 const { DB, Builder, raw, setConnection } = require('./query.js');
 const { Collection, collect } = require('./collection.js');
 const { Factory } = require('./factory.js');
@@ -324,6 +324,7 @@ const SECURITY_HEADERS = {
   const errorResponse = (e, req = null) => {
     if (e instanceof http.ValidationError) return http.response({ message: e.message, errors: e.errors }, 422);
     if (e instanceof ModelNotFoundError) return http.response({ message: e.message }, 404);
+    if (e instanceof OptimisticLockError || e instanceof MultipleRecordsFoundError) return http.response({ message: e.message }, 409);
     if (e instanceof http.HttpError) return http.response({ message: e.message }, e.status, (e.extra && e.extra.headers) || {});
     // a database rule said no: unique or foreign key
     const msg = String(e && e.message || e);
@@ -470,7 +471,8 @@ module.exports = {
   cookieSecure: http.cookieSecure,
   abort: http.abort, abortIf: http.abortIf, abortUnless: http.abortUnless, HttpError: http.HttpError, ValidationError: http.ValidationError,
   slug: require('./support.js').slug, uniqueSlug: require('./support.js').uniqueSlug,
-  ModelNotFoundError, createSchema, setConnection,
+  ModelNotFoundError, OptimisticLockError, MultipleRecordsFoundError, LazyLoadingViolationError,
+  generateUuid, generateUlid, createSchema, setConnection,
   castIn: require('./model.js').castIn, castOut: require('./model.js').castOut,
   VerifyCsrfToken: http.VerifyCsrfToken, csrf: http.builtIn.csrf, generateCsrfToken: http.generateCsrfToken, verifyCsrfToken: http.verifyCsrfToken, same: http.same,
   ...require('./namespace.js'), // use, namespace
@@ -499,6 +501,7 @@ module.exports = {
   ...require('./mcp.js'),
   ...require('./mcp-client.js'), // Mcp.connect(url), McpClient
   ...require('./shield.js'),     // Shield: SHIELD=true in .env limits and bans abusive addresses
+  ...require('./tenant.js'),     // Tenant & TeamRoles: multi-tenant isolation & team RBAC
   ...require('./config.js'), // config, Config, ConfigRepository
   ...require('./html.js'),   // cleanHtml, sanitizeHtml, stripTags, escapeHtml, e, unescapeHtml, SafeHtml, html
   // for the kreftjs command

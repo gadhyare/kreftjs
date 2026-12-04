@@ -285,11 +285,17 @@ export declare class Builder<T = any> {
 /** a query that gives models: with(), withCount(), whereHas(), scopes, soft deletes */
 export declare class ModelBuilder<T = any> extends Builder<T> {
   with(...relations: (string | Record<string, (q: ModelBuilder) => void>)[]): this
+  without(...relations: string[]): this
+  withoutGlobalScope(...names: string[]): this
+  withoutGlobalScopes(): this
   withCount(...relations: (string | Record<string, (q: ModelBuilder) => void>)[]): this
   has(relation: string, op?: string, count?: number): this
   orHas(relation: string, op?: string, count?: number): this
   whereHas(relation: string, fn?: (q: ModelBuilder) => void, op?: string, count?: number): this
   orWhereHas(relation: string, fn?: (q: ModelBuilder) => void, op?: string, count?: number): this
+  withWhereHas(relation: string, fn?: (q: ModelBuilder) => void, op?: string, count?: number): this
+  whereRelation(relation: string, column: string, opOrVal: any, val?: any): this
+  orWhereRelation(relation: string, column: string, opOrVal: any, val?: any): this
   doesntHave(relation: string): this
   whereDoesntHave(relation: string, fn?: (q: ModelBuilder) => void): this
   withTrashed(): this
@@ -297,6 +303,8 @@ export declare class ModelBuilder<T = any> extends Builder<T> {
   withoutTrashed(): this
   findMany(ids: any[]): Promise<Collection<T>>
   findOrFail(id: any): Promise<T>
+  firstWhere(column: any, operator?: any, value?: any): Promise<T | null>
+  sole(): Promise<T>
   forceDelete(): Promise<number>
   restore(): Promise<number>
   /** scopes: static scopePublished(query) → .published() */
@@ -335,13 +343,39 @@ export declare class Model {
   static hidden: string[]
   static visible: string[] | null
   static appends: string[]
-  /** 'boolean' | 'integer' | 'float' | 'decimal:2' | 'json' | 'array' | 'collection' | 'date' | 'datetime' | 'string' */
-  static casts: Record<string, string>
+  /** 'boolean' | 'integer' | 'float' | 'decimal:2' | 'json' | 'array' | 'collection' | 'encrypted' | 'encrypted:json' | 'lowercase' | 'uppercase' | 'trim' | 'slug' | 'date' | 'datetime' | 'string' | { get, set } */
+  static casts: Record<string, string | { get?: (v: any, model: any, key: string) => any; set?: (v: any, model: any, key: string) => any }>
   static timestamps: boolean
   static softDeletes: boolean
   static deletedAtColumn: string
   static perPage: number
   static observers: any[]
+  static defaultWith: string[]
+  static globalScopes: Record<string, (q: Builder) => void> | null
+  static versionColumn: string | null
+  static optimisticLock: boolean
+  static keyType: 'int' | 'uuid' | 'ulid'
+  static usesUuids: boolean
+  static usesUlids: boolean
+  static auditable: boolean
+  static auditExclude: string[]
+  static auditTable: string
+  static addGlobalScope(name: string, fn: (q: Builder) => void): void
+  static without<M extends typeof Model>(this: M, ...relations: string[]): ModelBuilder<InstanceType<M>>
+  static withoutGlobalScope<M extends typeof Model>(this: M, ...names: string[]): ModelBuilder<InstanceType<M>>
+  static withoutGlobalScopes<M extends typeof Model>(this: M): ModelBuilder<InstanceType<M>>
+  static withWhereHas<M extends typeof Model>(this: M, relation: string, fn?: (q: ModelBuilder) => void, op?: string, count?: number): ModelBuilder<InstanceType<M>>
+  static whereRelation<M extends typeof Model>(this: M, relation: string, column: string, opOrVal: any, val?: any): ModelBuilder<InstanceType<M>>
+  static orWhereRelation<M extends typeof Model>(this: M, relation: string, column: string, opOrVal: any, val?: any): ModelBuilder<InstanceType<M>>
+  static firstWhere<M extends typeof Model>(this: M, column: any, operator?: any, value?: any): Promise<InstanceType<M> | null>
+  static sole<M extends typeof Model>(this: M): Promise<InstanceType<M>>
+  static prune(chunkSize?: number): Promise<number>
+  static morphMap(map: Record<string, any>, merge?: boolean): Record<string, any>
+  static clearMorphMap(): void
+  static preventLazyLoading(disabled?: boolean): void
+  static handleLazyLoadingViolationUsing(fn: ((model: Model, relation: string) => void) | null): void
+  static onAudit(fn: (entry: Record<string, any>, model: Model) => any): () => void
+  static clearAuditListeners(): void
   static query<M extends typeof Model>(this: M): ModelBuilder<InstanceType<M>>
   static all<M extends typeof Model>(this: M): Promise<Collection<InstanceType<M>>>
   static find<M extends typeof Model>(this: M, id: any): Promise<InstanceType<M> | null>
@@ -398,8 +432,11 @@ export declare class Model {
   isDirty(...keys: string[]): boolean
   isClean(...keys: string[]): boolean
   getDirty(): Record<string, any>
+  getChanges(): Record<string, any>
+  wasChanged(...keys: string[]): boolean
   getOriginal(key?: string): any
   load(...relations: any[]): Promise<this>
+  loadMissing(...relations: any[]): Promise<this>
   loadCount(...relations: any[]): Promise<this>
   makeHidden(...keys: string[]): this
   makeVisible(...keys: string[]): this
@@ -409,6 +446,10 @@ export declare class Model {
   belongsTo<R extends Model>(related: ModelClass<R> | any, foreignKey?: string, ownerKey?: string): BelongsToRelation<R>
   belongsToMany<R extends Model>(related: ModelClass<R> | any, pivotTable?: string, foreignPivotKey?: string, relatedPivotKey?: string, parentKey?: string, relatedKey?: string): BelongsToManyRelation<R>
   hasManyThrough<R extends Model>(related: ModelClass<R> | any, through: any, firstKey?: string, secondKey?: string, localKey?: string, secondLocalKey?: string): ModelBuilder<R>
+  hasOneThrough<R extends Model>(related: ModelClass<R> | any, through: any, firstKey?: string, secondKey?: string, localKey?: string, secondLocalKey?: string): ModelBuilder<R>
+  morphMany<R extends Model>(related: ModelClass<R> | any, name: string, typeCol?: string, idCol?: string, localKey?: string): HasManyRelation<R>
+  morphOne<R extends Model>(related: ModelClass<R> | any, name: string, typeCol?: string, idCol?: string, localKey?: string): HasManyRelation<R>
+  morphTo<R extends Model = any>(name: string, typeCol?: string, idCol?: string): ModelBuilder<R>
 }
 
 export interface FakeData {
@@ -566,6 +607,11 @@ export interface Blueprint {
 export declare class HttpError extends Error { constructor(status: number, message?: string, extra?: any); status: number }
 export declare class ValidationError extends HttpError { constructor(errors: Record<string, string[]>); errors: Record<string, string[]> }
 export declare class ModelNotFoundError extends Error { status: 404 }
+export declare class OptimisticLockError extends Error { status: 409; model: string; id: any; expectedVersion: number }
+export declare class MultipleRecordsFoundError extends Error { status: 409; model: string; count: number }
+export declare class LazyLoadingViolationError extends Error { status: 500; model: string; relation: string }
+export declare function generateUuid(): string
+export declare function generateUlid(nowMs?: number): string
 
 /** Passwords and tokens: Hash.make('secret') to store, Hash.check('secret', stored) to compare (scrypt) */
 export declare const Hash: {

@@ -57,5 +57,38 @@ test('new (and --auth) keeps the sign-in pages', () => {
     assert.match(guest, /theme\.toggle\(\)/, 'the dark/light toggle');
     assert.doesNotMatch(read(app, 'frontend/pages/Home.kreft'), /DeepSeek/i, 'the home page has no DeepSeek credit');
     assert.match(read(app, 'frontend/pages/Home.kreft'), /https:\/\/kreftjs\.com/, 'docs point to the site');
+    // Default language in lang/ is English only (no ar/ or ar.json)
+    assert.ok(has(app, 'lang/en.json') && has(app, 'lang/en/auth.json'), 'lang/en exists by default');
+    assert.ok(!has(app, 'lang/ar') && !has(app, 'lang/ar.json'), 'lang/ar is removed by default');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('kreft make:auth scaffolds and wires Laravel-style auth into a --no-auth project', () => {
+  const { dir, app } = make('reauth', '--no-auth');
+  try {
+    assert.ok(!has(app, 'backend/routes/auth.js'));
+    assert.ok(!has(app, 'frontend/pages/auth/Register.kreft'));
+    const r = spawnSync(process.execPath, [CLI, 'make:auth'], { cwd: app, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    for (const rel of [
+      'backend/routes/auth.js', 'backend/app/Models/User.js',
+      'backend/app/Http/Controllers/Auth/RegisteredUserController.js',
+      'backend/database/migrations/0001_01_01_000000_create_users_table.js',
+      'frontend/pages/auth/Login.kreft', 'frontend/pages/auth/Register.kreft',
+      'frontend/pages/Dashboard.kreft', 'frontend/layouts/guest.kreft',
+      'lang/en/auth.json', 'lang/en/passwords.json',
+    ]) assert.ok(has(app, rel), rel + ' should be created');
+    assert.ok(!has(app, 'lang/ar'), 'make:auth keeps default language en only');
+    assert.match(read(app, 'backend/routes/api.js'), /require\('\.\/auth'\)/);
+    assert.match(read(app, 'frontend/routes/web.kreft'), /\/register/);
+    assert.match(read(app, 'frontend/index.html'), /Kreftjs\.store\('auth'/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('new --desktop prioritizes Tauri over Electron', () => {
+  const { dir, app } = make('desk', '--desktop');
+  try {
+    assert.ok(has(app, 'src-tauri/tauri.conf.json'), '--desktop initializes Tauri by default');
+    assert.ok(!has(app, 'electron/main.js'), '--desktop does not initialize Electron');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

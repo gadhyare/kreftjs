@@ -4,14 +4,17 @@
                 badge: a number, a short text, or true for a dot      primary: a raised round button (the "+" in the middle)
      active     the id of the active item, for items without `to`
      labels     'always' | 'active' | 'never'          indicator  'pill' | 'line' | 'none'   (it slides from one button to the next)
+     variant    '' | 'minimal' | 'glass' | 'floating' | 'center-action' | 'pill' | 'dark' | 'gradient' | 'line'  (8 ready-made styles)
      bg / color / activeColor / height   colours and height in px      border  the line above (borderColor: its colour)      floating  a rounded bar with a gap
      indicatorColor   the colour behind the active icon (indicator 'pill') or the line above it (indicator 'line')
      blur       frosted glass      haptics  a small buzz on tap (phone)
-     @select    sends the tapped item.   The arrow keys move between the buttons. -->
+     @select    sends the tapped item.   The arrow keys move between the buttons. 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop items = []
 prop active = ''
 prop labels = 'always'
 prop indicator = 'pill'
+prop variant = ''
 prop bg = ''
 prop color = ''
 prop activeColor = ''
@@ -22,11 +25,17 @@ prop border = true
 prop floating = false
 prop blur = false
 prop haptics = true
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event select
 
-derive navClass = 'nav ind-' + indicator + ' lab-' + labels + (border ? ' border' : '') + (floating ? ' floating' : '') + (blur ? ' blur' : '')
+derive effectiveIndicator = variant === 'minimal' || variant === 'line' || variant === 'dark' ? 'line' : (variant === 'glass' || variant === 'floating' || variant === 'center-action' ? 'none' : (variant === 'pill' || variant === 'gradient' ? 'pill' : indicator))
+derive isFloating = floating || variant === 'floating' || variant === 'glass' || variant === 'gradient'
+derive isBlur = blur || variant === 'glass'
+derive navClass = 'nav ind-' + effectiveIndicator + ' lab-' + labels + (variant ? ' v-' + variant : '') + (border ? ' lined' : '') + (isFloating ? ' floating' : '') + (isBlur ? ' frosted' : '') + glassCls
 derive at = items.findIndex((it) => isOn(it))
-derive vars = ({ '--edge-bottom-bg': bg || null, '--edge-bottom-fg': color || null, '--edge-bottom-active': activeColor || null, '--edge-bottom-indicator': indicatorColor || null, '--edge-bottom-border': borderColor || null, '--edge-bottom-height': height ? height + 'px' : null, '--n': items.length || 1, '--i': at < 0 ? 0 : at })
+derive vars = ({ '--edge-bottom-bg': bg || (variant === 'gradient' ? 'linear-gradient(110deg, #6366f1 0%, #ec4899 55%, #f43f5e 100%)' : (variant === 'dark' ? '#111318' : null)), '--edge-bottom-fg': color || (variant === 'dark' ? '#9ca3af' : (variant === 'gradient' ? 'rgba(255,255,255,.78)' : null)), '--edge-bottom-active': activeColor || (variant === 'gradient' ? '#ffffff' : null), '--edge-bottom-indicator': indicatorColor || (variant === 'gradient' ? 'rgba(255,255,255,.24)' : null), '--edge-bottom-border': borderColor || null, '--edge-bottom-height': height ? height + 'px' : null, '--n': items.length || 1, '--i': at < 0 ? 0 : at })
 
 action isOn(it) {
   if (it.to) {
@@ -58,7 +67,7 @@ action key(e) {
 <view>
   <nav class={navClass} :style="vars" role="tablist" aria-label="Main" @keydown="key($event)">
     <div class="track">
-      <span k-if="at >= 0 && indicator !== 'none' && !items[at].primary" class="glide" aria-hidden="true"><i></i></span>
+      <span k-if="at >= 0 && effectiveIndicator !== 'none' && !items[at].primary" class="glide" aria-hidden="true"><i></i></span>
       <button data-edge k-each="it in items" k-key="it.id || it.to || it.label" class="item" :class="{ on: isOn(it), main: it.primary }" type="button" role="tab"
               aria-selected={isOn(it) ? 'true' : 'false'} aria-label={it.label || it.id} disabled={it.disabled} @click="pick(it)">
         <span class="ico">
@@ -72,26 +81,29 @@ action key(e) {
 </view>
 
 <style scoped>
+@layer components {
 .nav { position: relative; z-index: 20; flex: none; display: flex; box-sizing: border-box;
   min-height: calc(var(--edge-bottom-height) + var(--edge-safe-bottom, 0px));
-  padding: 6px calc(6px + var(--edge-safe-right, 0px)) calc(6px + var(--edge-safe-bottom, 0px)) calc(6px + var(--edge-safe-left, 0px));
+  padding: 6px calc(8px + var(--edge-safe-right, 0px)) calc(6px + var(--edge-safe-bottom, 0px)) calc(8px + var(--edge-safe-left, 0px));
   background: var(--edge-bottom-bg); color: var(--edge-bottom-fg); font-family: var(--edge-font); }
-.nav.border { border-top: 1px solid var(--edge-bottom-border); }
+.nav.lined { border-top: 1px solid var(--edge-bottom-border); box-shadow: 0 -4px 20px rgba(15, 23, 42, .04); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .nav.blur { background: color-mix(in srgb, var(--edge-bottom-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
+  .nav.frosted { background: color-mix(in srgb, var(--edge-bottom-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
 }
 .nav.floating { margin: 0 14px calc(10px + var(--edge-safe-bottom, 0px)); padding: 6px; min-height: var(--edge-bottom-height); border: 1px solid var(--edge-bottom-border); border-radius: var(--edge-radius-xl); box-shadow: var(--edge-shadow-3); }
 .track { position: relative; flex: 1 1 auto; min-width: 0; display: flex; }
 .item { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; font-weight: 500; border-radius: var(--edge-radius); transition: color var(--edge-normal) ease; }
 .item:disabled { opacity: .4; }
-.item.on { color: var(--edge-bottom-active); font-weight: 700; }
-.item:active .ico { transform: scale(.9); }
-.item.on .ico { animation: edge-nav-pop var(--edge-slow) var(--edge-spring); }
+.item:hover { background: transparent; color: inherit; }
+.item:active { transform: none; }
+.item.on, .item.on:hover { color: var(--edge-bottom-active); font-weight: 700; }
+.item:active > .ico { transform: scale(.9); }
+.item.on > .ico { animation: edge-nav-pop var(--edge-slow) var(--edge-spring); }
 @keyframes edge-nav-pop { 0% { transform: scale(.8); } 100% { transform: scale(1); } }
-.ico { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 56px; height: 30px; border-radius: 999px; transition: transform var(--edge-fast) ease; }
+.item > .ico { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 56px; height: 30px; border-radius: 999px; transition: transform var(--edge-fast) ease; }
 .pin { position: absolute; top: -3px; right: 8px; }
 [dir="rtl"] .pin { right: auto; left: 8px; }
-.lab-never .ico { height: 36px; }
+.lab-never .item > .ico { height: 36px; }
 .lbl { max-width: 100%; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* the indicator: one mark for the whole bar, which slides to the active button */
@@ -104,7 +116,44 @@ action key(e) {
 .floating.ind-line .glide i { margin-top: 0; margin-bottom: -4px; align-self: flex-end; border-radius: 3px 3px 0 0; }
 
 /* a primary item: the raised round button */
-.item.main .ico { width: 46px; min-width: 46px; height: 46px; border-radius: 16px; background: var(--edge-accent); color: var(--edge-on-accent); box-shadow: var(--edge-shadow-2); }
+.item.main > .ico { width: 46px; min-width: 46px; height: 46px; border-radius: 16px; background: var(--edge-accent); color: var(--edge-on-accent); box-shadow: var(--edge-shadow-2); }
 .item.main, .item.main.on { color: var(--edge-on-accent); }
+
+/* 8 ready-made bottom navigation variants */
+/* 01 Minimal Clean & 08 Indicator Line: crisp underline at the bottom of the active tab */
+.v-minimal.ind-line .glide i,
+.v-line.ind-line .glide i { width: 26px; height: 3px; margin-top: 0; margin-bottom: -4px; align-self: flex-end; border-radius: 999px; background: var(--edge-bottom-active); }
+.v-minimal { box-shadow: none; }
+
+/* 02 Glassmorphism: translucent frosted glass pill */
+.v-glass { background: color-mix(in srgb, var(--edge-bottom-bg) 62%, transparent); border: 1px solid rgba(255, 255, 255, .42); box-shadow: 0 12px 32px -8px rgba(15, 23, 42, .18), inset 0 1px 0 rgba(255, 255, 255, .55); }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .v-glass { -webkit-backdrop-filter: saturate(1.8) blur(22px); backdrop-filter: saturate(1.8) blur(22px); }
+}
+
+/* 03 Floating (Detached): elevated rounded pill bar */
+.v-floating { border-radius: 26px; box-shadow: 0 14px 36px -10px rgba(15, 23, 42, .2), 0 2px 8px rgba(15, 23, 42, .06); }
+
+/* 04 Center Action: lifted circular primary button with soft ring & glow */
+.v-center-action { overflow: visible; }
+.v-center-action .item.main > .ico { width: 54px; min-width: 54px; height: 54px; border-radius: 999px; transform: translateY(-14px); background: var(--edge-bottom-active); color: #ffffff; box-shadow: 0 10px 24px -4px color-mix(in srgb, var(--edge-bottom-active) 55%, transparent), 0 0 0 4px var(--edge-bottom-bg); }
+.v-center-action .item.main:active > .ico { transform: translateY(-14px) scale(.92); }
+
+/* 05 Pill Highlight: large soft circular/pill highlight covering icon + label */
+.v-pill.ind-pill .glide i { width: 58px; height: 52px; border-radius: 999px; transform: none; background: var(--edge-bottom-indicator); }
+
+/* 06 Dark Contrast: sleek obsidian bar with bright active accent & bottom underline */
+.v-dark { border-top-color: rgba(255, 255, 255, .08); box-shadow: 0 -8px 28px rgba(0, 0, 0, .28); }
+.v-dark.ind-line .glide i { width: 26px; height: 3px; margin-top: 0; margin-bottom: -4px; align-self: flex-end; border-radius: 999px; background: var(--edge-bottom-active); }
+
+/* 07 Gradient Active: vibrant gradient pill bar with crisp white icons & luminous active pill */
+.v-gradient { border: 0; border-radius: 24px; box-shadow: 0 14px 32px -8px rgba(236, 72, 153, .42); }
+.v-gradient.ind-pill .glide i { width: 56px; height: 50px; border-radius: 18px; transform: none; background: var(--edge-bottom-indicator); }
+
+@media (min-width: 768px) {
+  .track { max-width: 560px; margin-inline: auto; }
+  .nav.floating { max-width: 560px; width: calc(100% - 28px); margin-inline: auto; }
+}
 @media (prefers-reduced-motion: reduce) { .item.on .ico { animation: none; } }
+}
 </style>

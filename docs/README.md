@@ -21,12 +21,13 @@ action add() { count++ }
 
 | Part | What it gives you |
 |---|---|
-| **The `.kreft` language** | `state`, `derive`, `action`, `watch`, props, events, slots, stores, a router with layouts and nested routes, forms with validation, animations. |
-| **The backend** | `Route`, controllers, an Active Record `Model`, migrations, seeders, factories, jobs, mail, cache, file storage, policies, scheduling. |
-| **Authentication** | Sign-in pages, password reset, email verification, two-factor codes, device sessions and API tokens, ready in every new project (leave them out with `--no-auth`). |
-| **Tooling** | `kreft dev` with hot reload that keeps state, DevTools, an error monitor, `kreft build`, TypeScript, Vite, and targets for every platform: Electron, Tauri, iOS/Android (Capacitor), HarmonyOS and PWA. |
-| **Platforms** | The web, desktop apps for macOS, Linux and Windows (Electron or Tauri), and phone apps for iOS, Android and HarmonyOS. TV apps are coming soon. See [One codebase, every screen](#one-codebase-every-screen). |
-| **Security by default** | Escaped views, CSRF protection, hashed passwords, rate limits, hardened package installs. See [Security overview](#security-overview). |
+| **The `.kreft` language** | `state`, `derive`, `action`, `watch`, props, events, slots, stores, a router with layouts and nested routes, forms with validation, pipes, animations. |
+| **The backend** | `Route`, controllers, an Active Record `Model`, multi-connection DB & read/write replicas, migrations, seeders, factories, teams/multi-tenancy, jobs, mail, cache, file storage, policies, scheduling. |
+| **Authentication** | Sign-in pages, password reset, email verification, two-factor codes, device sessions and API tokens, ready in every new project (leave them out with `--no-auth`, or add later with `kreft make:auth`). |
+| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
+| **Tooling** | `kreft dev` with hot reload that keeps state, DevTools, `kreft types` end-to-end TypeScript generation, `kreft check`, `kreft map`, `kreft build`, Vite, and targets for every platform: Tauri, Electron, iOS/Android (Capacitor), HarmonyOS and PWA. |
+| **Platforms** | The web, desktop apps for macOS, Linux and Windows (Tauri by default, or Electron), and phone apps for iOS, Android and HarmonyOS. TV apps are coming soon. See [One codebase, every screen](#one-codebase-every-screen). |
+| **Security by default** | Escaped views, CSRF protection, hashed passwords, rate limits, hardened package installs, URL/path-traversal guards. See [Security overview](#security-overview). |
 
 ### Where it runs
 
@@ -42,7 +43,8 @@ One project, many targets. The pages are the same `.kreft` files everywhere; onl
 | **Mobile — HarmonyOS** | A small native ArkTS shell with a web view for Huawei phones and tablets. | `kreft new app --harmony`, then `kreft harmony:build` | [HarmonyOS apps](#harmonyos-apps) |
 
 - The backend never runs inside a desktop or phone app: it runs on your computer or a server, and the app reaches it with `--api-url` (or `PUBLIC_API_URL` in `.env`).
-- Combine flags for one project that targets several platforms, for example `kreft new app --mobile --electron`. `--desktop` is an alias for `--electron`.
+- Combine flags for one project that targets several platforms, for example `kreft new app --mobile --tauri`. `--desktop` defaults to `--tauri` (use `--electron` to choose Electron).
+- To add Kreft to an **existing** Laravel or WordPress project instead of creating a new standalone app, run `kreft init` inside that project. See [Laravel and WordPress integrations](#laravel-and-wordpress-integrations).
 
 ### How the docs are organised
 
@@ -61,7 +63,7 @@ One project, many targets. The pages are the same `.kreft` files everywhere; onl
 
 | You need | Why |
 |---|---|
-| [Node.js](https://nodejs.org) **22.5 or newer** (npm comes with it) | Runs the `kreft` command, the dev server and the backend. 22.5 also gives you SQLite with nothing to install. |
+| [Node.js](https://nodejs.org) **22.5 or newer** (or [Bun](https://bun.sh) **1.1+**) | Runs the `kreft` command, the dev server and the backend. Both Node 22.5+ (`node:sqlite`) and Bun (`bun:sqlite`) give you SQLite with nothing to install. |
 | A terminal | macOS Terminal, Windows PowerShell, or any Linux shell. |
 | A modern browser | Chrome, Edge, Firefox or Safari. |
 | MySQL, PostgreSQL or Redis | Only if you choose them. SQLite needs nothing. |
@@ -101,7 +103,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.82-beta
+kreft --version     # for example 0.0.88-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -133,10 +135,10 @@ kreft editor vim          # Vim and Neovim
 npm install -g kreftjs@latest      # the command (or: npm install -D kreftjs@latest inside a project)
 cd my-app
 kreft update --check       # what would change
-kreft update --core        # refresh this app's kreftjs.js and type files (backup in .kreft/backup/)
+kreft update --core        # refresh this app's kreftjs.js and type files, and a phone app's kreftjs-native.js (backup in .kreft/backup/)
 ```
 
-Every app has its own copy of the browser runtime, `frontend/kreftjs.js`. Updating the command does not touch it, so an existing app keeps its old version until you run `kreft update --core` inside it. Backups are written to `.kreft/backup/` (for example `.kreft/backup/frontend/kreftjs.js`), never to `frontend/`; a `.bak` left by an older update is moved there as `.older`, not deleted, and the update message says where the backup is.
+Every app has its own copy of the browser runtime, `frontend/kreftjs.js`. Updating the command does not touch it, so an existing app keeps its old version until you run `kreft update --core` inside it (which also refreshes `frontend/kreftjs-native.js` in a phone app). Backups are written to `.kreft/backup/` (for example `.kreft/backup/frontend/kreftjs.js`), never to `frontend/`; a `.bak` left by an older update is moved there as `.older`, not deleted, and the update message says where the backup is.
 
 ### With a bundler (ES module)
 
@@ -160,6 +162,8 @@ Run `npm link` inside the Kreft folder. The `kreft` command then runs that folde
 
 The two books are made from Markdown: `npm run book` writes `book/kreft-book-ar.docx` from `book/ar/` (in the order of its index, `book/ar/README.md`) and `book/kreft-book-en.docx` from this manual, with the version of `package.json` on the cover. `npm run book -- ar` (or `en`) makes only one. A chapter file that the index does not list stops it.
 
+The phone chapters are also documents of their own: `npm run book -- mobile` writes `book/kreft-mobile-en.docx` from `docs/MOBILE.md` and `book/kreft-mobile-ar.docx` from `book/ar/19-mobile.md`. `npm run book` writes those two as well.
+
 ### If something goes wrong
 
 | What you see | What to do |
@@ -175,6 +179,36 @@ The two books are made from Markdown: `npm run book` writes `book/kreft-book-ar.
 
 Next: [Your first app](#your-first-app).
 
+## Using Kreft with Bun
+
+Kreft supports [Bun](https://bun.sh) (`>= 1.1`) out of the box as a fast alternative runtime alongside Node.js 22.5+.
+
+### Create a Bun project
+
+```bash
+bunx kreftjs@latest new my-app --bun
+cd my-app
+bun install
+bun run dev
+```
+
+Passing `--bun` configures `package.json` with:
+- `"start": "bun server.js"`
+- `"engines": { "bun": ">=1.1", "node": ">=22.5" }`
+
+### Supported commands under Bun
+
+| Command | What it does |
+|---|---|
+| `bun run dev` | Starts the Kreft dev server with hot reload and auto-migrations. |
+| `bun run build` | Builds `dist/` and `deploy/` cleanly (automatically avoids `esbuild.transformSync` worker deadlocks under Bun). |
+| `bun run migrate` / `bun run db:seed` | Runs SQLite migrations and seeders using Bun's built-in `bun:sqlite` driver. |
+| `bunx kreft check --fix --json` | Static-checks `.kreft` templates and ESM/TS backend files safely in memory via `Bun.Transpiler` without executing user code. |
+| `bunx kreft map --json` | Generates the compact project map for developers and AI agents. |
+
+> [!NOTE]
+> `bun.lock` and `bun.lockb` are automatically treated as private files by `kreft dev`, `kreft serve`, and `kreft build`, so they are never served over HTTP or copied into `dist/`.
+
 ## Your first app
 
 Create a project, move into it and start the development server:
@@ -185,7 +219,7 @@ cd my-app
 npm run dev
 ```
 
-Pass `--js` or `--ts` to skip the question, and `--db sqlite` or `--ui tailwind` (also `bootstrap`, `bulma`, `pico`) to start with a database or a CSS library.
+Pass `--js` or `--ts` to skip the question, and `--db sqlite` or `--ui tailwind` (also `daisyui`, `bootstrap`, `bulma`, `pico`) to start with a database or a CSS library. In an existing app, run `kreft add daisyui` to add DaisyUI 5 + Tailwind CSS 4 for short semantic classes (`btn btn-primary`, `card`, `badge`, `input`, `modal`).
 
 Options can be combined. For example, a Bootstrap app without login pages:
 
@@ -198,6 +232,7 @@ More examples:
 ```bash
 kreft new shop --db mysql --ts          # TypeScript, with a MySQL database
 kreft new site --ui tailwind --no-auth  # Tailwind, no sign-in
+kreft new site --ui daisyui             # DaisyUI 5 + Tailwind 4 short semantic classes (or: kreft add daisyui)
 kreft new desk --electron               # with desktop-app support
 kreft new desk --tauri                  # desktop app with small installers (needs Rust)
 kreft new phone --harmony               # HarmonyOS app (Huawei, needs DevEco Studio)
@@ -333,7 +368,9 @@ A `.kreft` file has three parts:
 | `shared` | `shared settings = { theme: 'dark' }` | Like `state`, and shared with everything inside this component (the same as `state` + `share`). |
 | `share` / `receive` | `share theme = 'dark'` | Give a value to everything inside this component / take a value a parent shared. |
 | `import` | `import Card from './Card.kreft'` | Use another component or a JavaScript module. |
-| `saved` | `saved todos = []` | Like `state`, but kept in the browser (localStorage). |
+| `saved` | `saved todos = []` | Like `state`, but kept in `localStorage` (`as 'key'` to share across components). |
+| `session` | `session step = 1` | Like `saved`, but kept in `sessionStorage` until the tab closes. |
+| `query` | `query search = ''` | Like `state`, synced two-way with `?search=` in the URL (`as 'q'` optional). |
 | `load` | `load users = api.get('/api/users')` | Loads data and gives `users.data`, `users.loading`, `users.error`, `users.reload()`. |
 
 Inside the script you use names **directly**: write `count++`, not `this.count++`.
@@ -503,8 +540,10 @@ Modifiers: `.prevent` `.stop` `.self` `.once` `.capture` `.passive`. Keys: `.ent
 
 - `key user.id` is optional; it lets Kreft keep and move the right rows.
 - `{empty}` is optional and shows when the list is empty.
-- `{for (user, i) in users}` gives the index, `{for (value, key) in object}` walks an object, `{for n in 5}` counts 1 to 5.
+- `{for (user, i) in users}` or `{for user, i of users}` gives the index, `{for (value, key) in object}` walks an object, `{for n in 5}` counts 1 to 5.
+- Loops work with pipes too: `{for u, i of users | search:q | sortBy:'name.asc'}`.
 - `k-each` on an element does the same: `<li k-each="user in users" k-key="user.id">`.
+- When an input uses both `k-model` and `@input` or `@change`, Kreft updates the bound state **before** running your handler so you always read the new value immediately.
 
 ### Conditions: `{if}`
 
@@ -534,7 +573,17 @@ The same as `k-if`, `k-elif` and `k-else`, written like `{for}`: one branch is s
 </ul>
 ```
 
-`k-animate` works with `k-if`, `k-show`, loops, `<kreft-component>` and `<kreft-view>`. Ready-made: `fade`, `slide`, `scale`, `pop`.
+`k-animate` works with `k-if`, `k-show`, loops, `<kreft-component>` and `<kreft-view>` across Web, Mobile (iOS/Android), Tablets & Foldables, Desktop (Tauri/Electron), and TV. Ready-made presets: `fade`, `slide`, `slide-up`, `slide-down`, `slide-left`, `slide-right`, `scale`, `zoom`, `pop`, `spring`, `flip`, `blur`, `sheet`, `pulse`, `shake`.
+
+You can also trigger animations from JavaScript with `Kreftjs.animate`:
+
+```js
+await Kreftjs.animate.run(box, 'shake', { duration: 360 })
+await Kreftjs.animate.stagger('.card', 'slide-up', { stagger: 45 })
+const handle = Kreftjs.animate.spring(0, 100, (v) => { progress = Math.round(v) })
+Kreftjs.animate.register('spin-in', [{ opacity: 0, transform: 'rotate(-12deg)' }, { opacity: 1, transform: 'none' }])
+Kreftjs.animate.setEnabled(false) // respects prefers-reduced-motion: reduce automatically
+```
 
 Your own animation is CSS with these classes (replace `name`):
 
@@ -887,17 +936,24 @@ Listeners added in `on start` or `on ready` are removed automatically when the c
 
 ## Saving data in the browser
 
-Write `saved` instead of `state` and the value is kept in localStorage. It survives reloads and closing the browser.
+Write `saved` instead of `state` and the value is kept in `localStorage`. It survives reloads and closing the browser. Use `session` for `sessionStorage` (kept until the tab closes), and `query` to keep a value in sync with the URL query string (`?search=…`).
 
 ```html
 saved todos = []
 saved theme = 'light'
-saved token = '' as 'auth.token'    <!-- choose the storage key yourself -->
+saved favorites = [] as 'shaafi_favorites'   <!-- choose the storage key yourself -->
+
+session step = 1                             <!-- kept in sessionStorage for this tab -->
+session draft = '' as 'checkout.draft'
+
+query search = ''                            <!-- synced with ?search= in the URL -->
+query category = 'All' as 'cat'              <!-- synced with ?cat= (omitted when 'All') -->
 ```
 
-- Every change is saved by itself, including deep ones: `todos.push(…)`, `todo.done = true`.
-- The default key is `<Component>.<name>`, for example `Home.todos`. Use `as '…'` to share one value between components.
-- A change made in another tab of the same site shows up in this tab too.
+- Every change is saved by itself, including deep ones: `todos.push(…)`, `todo.done = true`, `toggle(favorites, id)`.
+- The default key for `saved` and `session` is `<Component>.<name>`, for example `Home.todos`. Use `as '…'` to share one value between components.
+- `saved` recovers safely if stored data is corrupt or the wrong shape, and a change made in another tab of the same site shows up in this tab too.
+- `query` coerces numbers, booleans, and comma-separated arrays automatically, omits default values to keep URLs clean, and updates on browser Back/Forward.
 
 A store keeps its plain values when you add `saved`:
 
@@ -908,11 +964,32 @@ Kreftjs.store('cart', { items: [] }, { saved: true })            // or { saved: 
 From JavaScript:
 
 ```js
-const theme = Kreftjs.saved('theme', 'light')    // a signal: theme.value = 'dark' is saved
+const theme = Kreftjs.saved('theme', 'light')    // localStorage signal
+const step = Kreftjs.session('step', 1)          // sessionStorage signal
+const q = Kreftjs.query('q', '')                 // URL ?q= signal
 Kreftjs.storage.set('user', { name: 'Alice Smith' })
 Kreftjs.storage.get('user')
 Kreftjs.storage.remove('user')
 Kreftjs.storage.clear()                          // removes only what Kreft saved
+Kreftjs.sessionStorage.get('draft')              // same API for sessionStorage
+```
+
+Everyday browser helpers available directly in `.kreft` scripts and views (and on `Kreftjs`):
+
+```html
+state isMobile = media('(max-width: 768px)')
+
+action toggleFav(id) {
+  if (toggle(favorites, id)) toast('Saved to favorites')   // returns true when added, false when removed
+}
+
+action share(url) {
+  if (await copy(url)) toast('Copied')                     // clipboard with safe fallback
+}
+
+<view>
+  {if !online}<p>You are offline</p>{/if}
+</view>
 ```
 
 > [!WARNING]
@@ -1572,14 +1649,97 @@ await post.comments().create({ body: 'Nice' })
 await post.tags().sync([1, 2, 3])                   // also attach(), detach(), toggle()
 ```
 
-Relations: `hasOne`, `hasMany`, `belongsTo`, `belongsToMany` (with `pivot`), `hasManyThrough`. Soft deleted rows come back with `withTrashed()` and return with `restore()`.
+Relations: `hasOne`, `hasMany`, `belongsTo`, `belongsToMany` (with `pivot`), `hasManyThrough`, `hasOneThrough`, `morphOne`, `morphMany`, and `morphTo`. Soft deleted rows come back with `withTrashed()` and return with `restore()`.
+
+### Enterprise ORM: polymorphic relations, optimistic locking, encrypted casts and auditing
+
+Kreft's ORM (`bin/backend/model.js` + `bin/backend/model-extras.js`) goes beyond standard Active Record with built-in concurrency protection, transparent encryption, auditing, and N+1 guards:
+
+```js
+const { Model, OptimisticLockError } = require('kreftjs/server')
+
+class Account extends Model {
+  static usesUlids = true                 // or static usesUuids = true (auto-generated PKs)
+  static optimisticLock = true            // atomic version check; throws OptimisticLockError (409) on conflict
+  static auditable = true                 // records old/new diffs to audit_logs & Model.onAudit(fn), scrubbing secrets
+  static defaultWith = ['owner']          // eager-loaded by default (opt out with Account.without('owner'))
+  static globalScopes = { active: (q) => q.where('active', true) }
+  static fillable = ['name', 'email', 'token', 'balance_cents']
+  static casts = {
+    email: 'lowercase',                   // also 'uppercase', 'trim', 'slug'
+    token: 'encrypted',                   // AES-256-GCM via APP_KEY (also 'encrypted:json' / 'encrypted:array')
+    balance_cents: { get: (v) => v / 100, set: (v) => Math.round(v * 100) }, // custom caster
+  }
+
+  owner() { return this.belongsTo(require('./User')) }
+  notes() { return this.morphMany(require('./Note'), 'notable') }
+}
+
+// Polymorphic morph map, combined filter+eager-load, N+1 guard, and strict single-row lookup
+Model.morphMap({ account: Account, invoice: Invoice })
+await Account.withWhereHas('notes', (q) => q.where('pinned', true)).get()
+await Account.whereRelation('notes', 'pinned', true).sole() // 404 if 0, MultipleRecordsFoundError (409) if >1
+Model.preventLazyLoading(true)            // throws LazyLoadingViolationError on accidental N+1 lazy queries
+await account.loadMissing('notes')        // loads only relations not yet loaded
+await Account.prune()                     // batch-deletes rows matching static prunable(query)
+```
 
 Without a model:
 
 ```js
 await DB.table('orders').join('users', 'users.id', '=', 'orders.user_id').groupBy('status').get()
 await DB.select('SELECT * FROM posts WHERE id = ?', [5])
-await DB.transaction(async () => { await Order.create({ … }); await Stock.decrement(…) })   // all or nothing
+await DB.transaction(async () => { await Order.create({ … }); await Stock.decrement(…) }, { retries: 3 })
+```
+
+### Advanced queries, multi-connections and telemetry
+
+Kreft's query builder and `DB` layer include production-grade database features across SQLite, MySQL and PostgreSQL:
+
+```js
+// Upsert & insert-or-ignore (cross-dialect)
+await Post.upsert([{ slug: 'hello', title: 'Hello' }], ['slug'], ['title'])
+await DB.table('tags').insertOrIgnore([{ name: 'news' }])
+
+// O(1) cursor pagination & memory-safe async streaming
+const page = await Post.query().orderByDesc('id').cursorPaginate(25, cursor)
+for await (const row of Post.query().lazyById(200)) { /* process in chunks */ }
+
+// JSON, multi-column search, CTEs, unions, row locks, TTL cache & relation aggregates
+await Post.whereJson('meta.featured', true).search(['title', 'body'], q).get()
+await Post.query().withExpression('recent', DB.table('posts').limit(50)).from('recent').get()
+await Post.query().where('published', true).remember(60, 'posts:published').get()
+await User.query().withSum('orders', 'total').withAvg('reviews', 'rating').withExists('orders').get()
+await DB.table('accounts').where('id', 1).lockForUpdate().first()
+
+// Named connections, read/write replicas & query profiling
+DB.addConnection('analytics', 'postgres://user:pass@host:5432/analytics')
+await DB.on('analytics').table('events').count()
+await Post.on('analytics').where('published', true).get()
+DB.configureReadWrite({ write: process.env.DATABASE_URL, read: [process.env.DB_READ_URL] })
+DB.onSlowQuery(100, ({ sql, ms }) => console.warn('Slow query', ms, sql))
+```
+
+### Teams and multi-tenant isolation
+
+Scaffold a complete teams and multi-tenant setup with `kreft make:teams`, or use `Tenant` and `TeamRoles` directly from `kreftjs/server`:
+
+```js
+const { Model, Tenant, TeamRoles } = require('kreftjs/server')
+
+class Invoice extends Model {
+  static tenantScoped = true          // automatically scopes queries & inserts by tenant_id
+  static tenantColumn = 'tenant_id'
+  static fillable = ['amount', 'status']
+}
+
+// Middleware resolves the current tenant per request (header, subdomain or session)
+Route.middleware(['auth', Tenant.middleware()]).group(() => {
+  Route.apiResource('invoices', InvoiceController)
+})
+
+// Bypass scoping explicitly when needed (e.g. admin reports)
+await Tenant.withoutTenant(() => Invoice.count())
 ```
 
 > [!WARNING]
@@ -1664,7 +1824,7 @@ await User.factory().count(10).has(Post.factory().count(3), 'posts').create()
 
 ## Authentication
 
-New projects come with every sign-in screen and the backend behind it. `layouts/guest.kreft` puts them on the same blueprint sheet as the first page: the top navbar (Home, Docs, dark/light toggle), the Detail A card, the component/route/state/runtime table and the title block. The Docs link is external (https://kreftjs.com/docs); no welcome page or manual is copied into the project.
+New projects come with every sign-in screen and the backend behind it (if you started with `--no-auth`, you can add full authentication at any time with `kreft make:auth`). `layouts/guest.kreft` puts them on the same blueprint sheet as the first page: the top navbar (Home, Docs, dark/light toggle), the Detail A card, the component/route/state/runtime table and the title block. The Docs link is external (https://kreftjs.com/docs); no welcome page or manual is copied into the project.
 
 | Page | Address | What it does |
 |---|---|---|
@@ -2098,6 +2258,145 @@ To test a whole project's tables, run its real migrations instead of building th
 
 Component pages for the browser live in `frontend/tests/` and are opened with `kreft dev`.
 
+## Laravel and WordPress integrations
+
+Kreft separates **creating a standalone full-stack app** (`kreft new my-app`) from **adding Kreft into an existing backend framework** (`kreft init`).
+
+Inside an existing Laravel or WordPress project, run:
+
+```bash
+kreft init                  # auto-detects Laravel or WordPress
+kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands)
+kreft init wordpress        # install the Kreft WordPress widget plugin & REST client
+```
+
+### Laravel: full-page `.kreft` SPA mode (no build step)
+
+`kreft init laravel` installs:
+- `app/Support/Kreft.php` — server-side response helper (`Kreft::render`, `share`, `defer`, `lazy`, `merge`, `can`, `routes`, `location`).
+- `public/js/kreftjs.js` and `public/js/kreft-bridge.js` — reactive runtime + `window.kreft` bridge.
+- `resources/views/kreft.blade.php` — SPA host view (auto-loads `@vite(['resources/css/app.css'])`, wraps `<x-layouts.app>` / `<x-app-layout>`, injects named routes, and cache-busts assets).
+- `resources/views/components/kreft.blade.php` — `<x-kreft>` Blade/Livewire island component.
+- `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md` — starter component and AI guide.
+
+Scaffold a new `.kreft` page at any time with:
+
+```bash
+kreft laravel:page Users/Index
+kreft laravel:help
+```
+
+Return `.kreft` pages directly from Laravel controllers (just like Inertia, with zero Vite/Node build step for `.kreft` files):
+
+```php
+use App\Support\Kreft;
+use App\Models\User;
+
+class UserController extends Controller
+{
+    public function index(Request $request)
+    {
+        $users = User::query()
+            ->when($request->search, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
+            ->paginate(15)
+            ->withQueryString();
+
+        return Kreft::render('Users/Index', [
+            'users' => $users,
+            'stats' => Kreft::defer(fn () => ['total' => User::count()]),
+            'can'   => Kreft::can(['create' => User::class]),
+        ]);
+    }
+}
+```
+
+### The `window.kreft` bridge in `.kreft` pages
+
+Inside any Laravel `.kreft` page, `kreft` (also `window.KreftBlade`) gives you SPA navigation, named routes, reactive forms, Livewire-style pagination, filters, and styled dialogs:
+
+```html
+<!-- public/kreft/Users/Index.kreft -->
+prop users = {}
+state f = kreft.filters({ search: '', sort: '' }, { only: ['users'], debounce: 300 })
+derive pg = kreft.paginate(users, { only: ['users'] })
+
+action editUser(u) {
+  const res = await kreft.prompt('Edit user', [u.name, u.email], { labels: ['Name', 'Email'] })
+  if (!res) return
+  const [name, email] = res
+  if ((await kreft.put(`/users/${u.id}`, { name, email }, { toast: 'User updated' })).ok) {
+    kreft.reload({ only: ['users'] })
+  }
+}
+
+action deleteUser(id) {
+  if ((await kreft.delete(`/users/${id}`, { confirm: 'Delete this user?', toast: 'User deleted' })).ok) {
+    kreft.reload({ only: ['users'] })
+  }
+}
+
+<view>
+  <input k-model="f.search" placeholder="Search users…" />
+  <ul>
+    {for u, i of pg.items key u.id}
+      <li>
+        {u.name} ({u.email})
+        <button @click={editUser(u)}>Edit</button>
+        <button @click={deleteUser(u.id)}>Delete</button>
+      </li>
+    {/for}
+  </ul>
+  <div k-html="pg.render()"></div>
+</view>
+```
+
+| Helper | What it does |
+|---|---|
+| `kreft.visit(url, opts)` / `kreft.prefetch(url)` | SPA navigation (preserves scroll/focus, cancels stale requests) and hover prefetching. |
+| `kreft.route(name, params)` | Resolves Laravel named routes exported via `Kreft::routes()`. |
+| `kreft.call` / `submit` / `put` / `patch` / `delete` | CSRF-aware requests with `{ confirm, toast, only }` options. |
+| `kreft.form(initial)` | Reactive form with validation `errors`, `processing`, `progress`, automatic `FormData` for files, and `_method` spoofing. |
+| `kreft.filters(initial, opts)` | Debounced reactive URL query filters synced with partial reloads (`only`). |
+| `kreft.paginate(paginator, opts)` | Livewire-style paginator helper (`pg.items`, `pg.links`, `pg.next()`, `pg.prev()`, `pg.render()`). |
+| `kreft.toast(msg, opts)` / `confirm(msg, opts)` / `prompt(title, val, opts)` | Modern dialogs & toasts (6 positions, 4 types, multi-field prompts). Customize globally with `kreft.config({ toast, confirm, prompt, pagination })` using CSS classes or Tailwind utilities. |
+| `kreft.modal` / `optimistic` / `exportCsv` / `exportExcel` / `exportJson` / `exportPdf` / `dnd` / `poll` / `shortcut` / `copy` | Built-in UI & data helpers; shortcuts and polls are automatically cleaned up on navigation. |
+
+### Blade and Livewire islands
+
+Embed any `.kreft` component inside an existing Blade or Livewire view:
+
+```blade
+<x-kreft component="Counter" :props="['start' => 5]" />
+```
+
+### WordPress integration
+
+`kreft init wordpress` generates the `kreftjs-widgets` WordPress plugin (`kreftjs-widgets.php`, `assets/kreft-wp-mount.js`) and REST client (`wordpress.js`) so you can mount `.kreft` widgets in posts and pages with `[kreft component="Counter" props='{"start":1}']`.
+
+## Supabase, Firebase and BaaS backends (Web, Mobile & Desktop)
+
+Connect any Kreft **Web**, **Mobile (Capacitor)**, or **Desktop (Tauri / Electron)** app to Supabase, Firebase, or open-source BaaS alternatives with zero extra npm dependencies:
+
+```bash
+kreft add supabase      # Auth, PostgREST, Storage, Edge Functions  → frontend/lib/supabase.js
+kreft add firebase      # Auth, Firestore, Realtime DB, Storage     → frontend/lib/firebase.js
+kreft add appwrite      # Auth, Databases, Storage                  → frontend/lib/appwrite.js
+kreft add pocketbase    # Auth, Collections, Files                  → frontend/lib/pocketbase.js
+kreft add nhost         # Hasura Auth, GraphQL, Storage             → frontend/lib/nhost.js
+kreft add convex        # HTTP Queries, Mutations, Actions          → frontend/lib/convex.js
+kreft add directus      # Auth, Items CRUD, Assets                  → frontend/lib/directus.js
+```
+
+Every generated client works identically across all three platforms:
+- **Mobile (Android / iOS Capacitor):** automatically routes requests through `Kreftjs.native.api` (`CapacitorHttp`, bypassing WebView CORS) and stores auth tokens in `Kreftjs.native.secure` (Keychain / Keystore).
+- **Web & Desktop (Tauri / Electron):** uses standard `fetch` and `localStorage`, reading `PUBLIC_*` variables from `.env` (auto-added to `.env.example`).
+
+```js
+import { supabase } from './lib/supabase.js'
+await supabase.auth.signIn('ada@example.com', 'secret')
+const rows = await supabase.from('todos').select('*')
+```
+
 # Tooling
 
 ## Command line
@@ -2108,12 +2407,15 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 
 | Command | What it does |
 |---|---|
-| `kreft new my-app` | Makes a project (`--js`, `--ts`, `--db sqlite`, `--ui tailwind`, `--no-auth`, `--mobile` for iOS and Android, `--electron` or `--tauri` for a desktop app, `--harmony` for HarmonyOS, `--vite`, `--redis`). |
+| `kreft new my-app` | Makes a standalone full-stack project (`--js`, `--ts`, `--bun`, `--db sqlite`, `--ui tailwind\|daisyui`, `--no-auth`, `--desktop` (Tauri default), `--tauri`, `--electron`, `--mobile`, `--harmony`, `--vite`, `--redis`). |
+| `kreft init [laravel\|wordpress]` | Adds Kreft to an **existing** Laravel or WordPress project (auto-detects the framework when omitted). |
+| `kreft laravel:page <Name>` | Scaffolds a new `.kreft` page inside a Laravel project (`public/kreft/<Name>.kreft`). |
+| `kreft types` | Generates `frontend/kreft-api.d.ts` from backend actions, routes, models and migrations (`--check` for CI, `--json` for agents). |
 | `kreft dev` | Development server with hot reload (`--port`, `--host`, `--db`, `--api`, `--server`, `--backend`, `--seed`, `--no-hot`, `--gc`). |
-| `kreft build` | Compiles the app into plain files in `dist/` (`--out`, `--base`, `--prerender`). |
+| `kreft build` | Compiles the app into minified files in `dist/`, excludes `tests/` (`--out`, `--base`, `--prerender`, `--obfuscate`, `--no-minify`). |
 | `kreft serve [dist]` | Runs a built app for real users. Answers everyone, serves only the tables you list. `--share`: phones on this Wi-Fi too, with a QR code. |
 | `kreft update` | Updates npm packages and refreshes `kreftjs.js` (`--core`, `--npm`, `--latest`, `--check`). |
-| `kreft add <package>` | A safer `npm install`. See [Packages](#packages). |
+| `kreft add <package\|baas>` | A safer `npm install`, or scaffold a cross-platform BaaS client (`supabase`, `firebase`, `appwrite`, `pocketbase`, `nhost`, `convex`, `directus`). See [Packages](#packages). |
 | `kreft about`, `kreft env`, `kreft log`, `kreft tinker` | Versions and folders, environment, logs, a console with your models (`await User.count()`). |
 | `kreft down --secret=x` / `kreft up` | Maintenance mode: visitors get `503`, and `/x` lets you in. |
 | `kreft vscode` | Installs colors, snippets, folding and Emmet for `.kreft` files in VS Code, Antigravity, Cursor, Windsurf and VSCodium. |
@@ -2124,6 +2426,7 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | `kreft harmony:build`, `kreft harmony:open` | A HarmonyOS project and DevEco Studio: [HarmonyOS apps](#harmonyos-apps). |
 | `kreft mobile:init`, `mobile:build`, `mobile:open`, `mobile:dev` | iOS and Android apps with Capacitor: [Mobile apps](#mobile-apps-ios-and-android). |
 | `kreft mobile:ui`, `mobile:icons`, `mobile:splash` | The phone UI kit, the app icon and the splash screen: [The phone UI kit](#the-phone-ui-kit). |
+| `kreft mobile:components --json` | The kit as a manifest for people and AI agents: [The phone UI kit](#the-phone-ui-kit). |
 | `kreft make:home --mobile` / `--desktop` | An app-style home page: [Home pages made for apps](#home-pages-made-for-apps). |
 | `kreft build --pwa` | Also writes a manifest and a service worker (an installable site that works offline). |
 | `kreft build --no-split` | Keeps every page in `app.js`. Without it, each page of `pages/` is its own file (`pages/Users.js?v=…`), loaded the first time it is visited, and `app.js` keeps only the shell, layouts and shared components (about half the size in a new app). Pages drawn on the server load their file the same way. |
@@ -2134,15 +2437,15 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 
 | Group | Commands |
 |---|---|
-| `make:` | `model`, `controller`, `page`, `routes`, `migration`, `seeder`, `factory`, `middleware`, `request`, `resource`, `policy`, `rule`, `job`, `event`, `listener`, `mail`, `notification`, `observer`, `command`, `lang`, `errors`, `admin`, `electron`, `tauri`, `harmony`, `mobile`, `home`, `vite` |
+| `make:` | `auth`, `teams`, `model`, `controller`, `page`, `routes`, `migration`, `seeder`, `factory`, `middleware`, `request`, `resource`, `policy`, `rule`, `job`, `event`, `listener`, `mail`, `notification`, `observer`, `command`, `lang`, `errors`, `admin`, `electron`, `tauri`, `harmony`, `mobile`, `home`, `vite` |
 | `migrate` | `migrate`, `:rollback`, `:fresh`, `:refresh`, `:reset`, `:status`, `:file`, `:undo` |
 | `db:` | `db:seed`, `db:wipe` |
 | `queue:` | `work`, `start`, `stop`, `pause`, `resume`, `restart`, `status`, `failed`, `retry`, `flush`, `clear`, `table` |
 | `schedule:` | `run`, `work`, `list` |
 | Others | `route:list`, `cache:clear`, `storage:link`, `key:generate`, `event:list`, `log:clear` |
-| Clearing caches | `cache:clear`, `view:clear`, `optimize:clear` (and `config:clear`, `route:clear`, `event:clear`) |
+| Clearing caches | `cache:clear` (`clear:cache`, `clear cache`), `view:clear`, `optimize:clear` (`clear`), plus `config:clear`, `route:clear`, `event:clear` |
 
-**Clearing caches, as in Laravel.** `kreft cache:clear` empties the app's cache (`CACHE_STORE`: the cache table, `backend/storage/cache`, or Redis; it needs the database only when the cache is kept there). `kreft view:clear` clears the pages the server drew ([Pages drawn on the server](#pages-drawn-on-the-server)): every running `kreft serve` and `kreft dev` empties its page cache within a second, also on another process or terminal. `kreft optimize:clear` does both at once and lists what it cleared. Kreft does not cache the config, the routes or the events (it reads them at every start), so `config:clear`, `route:clear` and `event:clear` say there is nothing to clear: a deploy script written for Laravel still runs. Browsers need no clearing: `kreft build` gives every changed file a new address (`?v=…`), also the modules a page imports.
+**Clearing caches, as in Laravel.** `kreft cache:clear` (or `kreft clear cache` / `kreft clear:cache`) empties the app's cache (`CACHE_STORE`: the cache table, `backend/storage/cache`, or Redis; it needs the database only when the cache is kept there). `kreft view:clear` (or `kreft clear view`) clears the pages the server drew ([Pages drawn on the server](#pages-drawn-on-the-server)): every running `kreft serve` and `kreft dev` empties its page cache within a second, also on another process or terminal. `kreft optimize:clear` (or simply `kreft clear`) does both at once and lists what it cleared. Kreft does not cache the config, the routes or the events (it reads them at every start), so `config:clear`, `route:clear` and `event:clear` say there is nothing to clear: a deploy script written for Laravel still runs. Browsers need no clearing: `kreft build` gives every changed file a new address (`?v=…`), also the modules a page imports.
 
 `kreft dev --seed` seeds a brand-new database the first time. `kreft key:generate` writes a 256-bit `APP_KEY` into `.env` (`--show` prints it instead).
 
@@ -2250,7 +2553,7 @@ It installs the extension in every one of these editors it finds, and sets the p
 From a file: `kreft editor vscode --download`, then in the editor open *Extensions > the `...` menu > Install from VSIX...* and pick `kreft-vscode-<version>.vsix`. Or from a terminal:
 
 ```bash
-code --install-extension kreft-vscode-2.4.0.vsix
+code --install-extension kreft-vscode-2.5.0.vsix
 ```
 
 You get: colors for `<view>`, `<style>` and `<script>`, *Format Document*, snippets (`kreftjs`, `state`, `action`, `for`, `kreft-wait`...), folding, and Emmet. If you have your own `emmet.includeLanguages` setting, the extension asks once and adds `"kreftjs": "html"` to it. To expand with Tab, set `"emmet.triggerExpansionOnTab": true`.
@@ -2346,7 +2649,7 @@ What you get:
 - **A strict Content-Security-Policy works.** Every expression becomes a real function, so the built app never uses `eval` or `new Function`.
 - **Errors before you deploy.** A mistake in any `.kreft` file stops the build and names the file and line.
 
-Options: `kreft build ./site --out public` builds another folder, and `--base /` changes `<base href>`. `--no-htaccess` skips the `.htaccess` file described below. If esbuild is installed (`kreft add -D esbuild`), `kreftjs.js` is minified in the output (about 44 kB gzipped instead of 69 kB); `--no-minify` copies it as it is.
+Options: `kreft build ./site --out public` builds another folder, `--base /` changes `<base href>`, and `--url https://example.com` sets the site address for SEO files (default: `APP_URL` from `.env`). `--no-htaccess` skips `.htaccess`, and `--no-seo` skips automatic SEO & AI discovery files. For web builds, `kreft build` automatically generates `sitemap.xml`, `robots.txt`, and `llms.txt` (following `llmstxt.org`, listing only public non-auth/non-dev pages), enriches missing Open Graph, Twitter Card, canonical, and JSON-LD `WebSite` tags in `index.html`, and enables gzip compression (`mod_deflate`) and security headers in `.htaccess` without overwriting any files or tags you already wrote. In production (`kreft serve`), local build URLs (`http://localhost:8000`) in `sitemap.xml`, `robots.txt`, and `llms.txt` are rewritten to your live `APP_URL` automatically. If esbuild is installed (`kreft add -D esbuild`), `kreftjs.js` is minified in the output (about 44 kB gzipped instead of 69 kB); `--no-minify` copies it as it is. Pass `--stealth` (or set `"build": { "stealth": true }` in `kreftjs.config.json`, enabled by default in new web, mobile, Electron, and Tauri apps; override with `--no-stealth`) to hide framework fingerprints: `kreftjs.js` is renamed to `vendor.<hash>.js`, `kreftjs-native.js` to `bridge.<hash>.js`, `window.Kreftjs` / `window.Kreft` are removed from the global scope (bound internally to `window.__appRt`), `version` is cleared, `data-kreft-*` DOM attributes become `data-v-*`, and Kreft banner comments are stripped from the runtime, `app.js`, `app.css`, and `.htaccess`. In Electron desktop apps, `Electron/<version>` is also stripped from the default `User-Agent`, DevTools are disabled in production, and Tauri release binaries strip debug symbols (`strip = true`).
 
 ### Upload to a host
 
@@ -2370,7 +2673,7 @@ Apache only knows the files on disk, so without these rules `/docs` or any other
 > [!NOTE]
 > This hosts the front end only. Login, the database and everything under `/api` need the Node.js server, which Apache does not run.
 
-**A Node.js plan or a VPS.** Upload the whole project (without `node_modules`), not `dist/`. Add Kreft to its dependencies with `npm install kreftjs@latest`, build with `npm run build`, and start the server with `npm run serve` (it reads the `PORT` your host sets). The generated `start` script runs the development server, so do not use it in production.
+**A Node.js plan or a VPS.** Upload the whole project (without `node_modules`), not `dist/`. Add Kreft to its dependencies with `npm install kreftjs@latest`, build with `npm run build`, and start the server with `npm start` (`node server.js`, or `npm run serve` — both read the `PORT` your host sets; use `npm run dev` only for local development).
 
 
 On a VPS, keep it running with PM2 and put nginx in front of it for your domain and HTTPS:
@@ -2408,17 +2711,28 @@ Then upload what is *inside* `dist/kreftjs-com` (not the folder itself, and incl
 
 `npm run build` runs `kreft build demo --out dist/kreftjs-com --base / --include docs`. `--base /` makes every path start at the site's root, and `--include docs` copies the manual in. To look at the result before you upload it, run `npm run preview`.
 
-**Releasing a new version of the package.** This is done by the maintainer, before the site is built, so the site and the package agree:
+**Releasing a new version of the package.** This is done by the maintainer, before the site is built, so the site and the package agree.
+
+A version lives in `package.json`, in `package-lock.json` (two places) and in `kreftjs.js` — the header comment and `VERSION`, which is what `Kreftjs.version` and `kreft --version` report. New apps carry their own copy of that file. The tests compare the first and the last, so a half-done bump fails them. A version can be published only once, so always move forward.
 
 ```bash
-npm test                       # the regression tests must pass
-npm version 0.0.82-beta --no-git-tag-version --ignore-scripts  # choose a fresh version for the next release
-npm pack --dry-run             # review the package contents
-npm publish --tag beta --access public  # runs tests first; needs npm authentication
-npm run build                  # then upload dist/kreftjs-com as above
+node bin/esm.js --check && npm test    # the regression tests must pass
+npm version <next-version> --no-git-tag-version --ignore-scripts  # updates package.json and package-lock.json
+# then set the header line and VERSION in kreftjs.js to the same number, and refresh the copies:
+cp kreftjs.js templates/app/frontend/kreftjs.js && node bin/esm.js && node scripts/playground-runtime.js
+npm pack --dry-run                     # review the package contents
+npm publish --tag beta --access public # runs the tests again; needs npm authentication
 ```
 
-Check that people get it with `npm view kreftjs version` and a fresh `npm install -g kreftjs@latest`.
+Nobody gets a beta by accident: `npm install kreftjs` still gives the old `latest`. To hand it to everyone:
+
+```bash
+npm install -g kreftjs@beta && kreft --version   # try the published package first, on your computer
+npm dist-tag add kreftjs@<next-version> latest   # now `npm install kreftjs` gives it to everyone
+npm view kreftjs dist-tags                       # latest and beta both show the new number
+```
+
+Then `npm run build` and upload `dist/kreftjs-com` as above.
 
 **Trying a version before everyone gets it.** Publish it under another tag. `latest` and `beta` stay on the old version, so nobody gets it by accident:
 
@@ -2426,7 +2740,7 @@ Check that people get it with `npm view kreftjs version` and a fresh `npm instal
 npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
 npm install -g kreftjs@mobile-test                  # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.0.82-beta beta           # when it is good: the tag everyone uses moves
+npm dist-tag add kreftjs@0.1.8 beta                 # when it is good: the tag that channel uses moves
 ```
 
 `package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
@@ -2518,16 +2832,17 @@ In a project with a backend, `kreft build` writes two folders: `dist/` (the webs
 
 ```
 deploy/
-├── public/          the built website (the only folder a browser can reach; it has .htaccess for Apache)
-├── backend/         app/, routes/, config/, database/migrations and seeders, lang/ … as they are in your project
-│   └── storage/     empty folders: logs, cache, framework, app/public
-├── lang/            when the project has it
-├── server.js        the start file hosts find by themselves: the same as kreft serve public, from any folder
-├── package.json     main + npm start = server.js · npm run migrate · your packages + kreftjs + the database driver
-├── .env.example     the settings to fill in
-├── .htaccess        a guard for the wrong upload (the whole folder in public_html)
+├── public/               the built website (with sitemap.xml, robots.txt, llms.txt, .htaccess)
+├── backend/              the server: routes, controllers, models, migrations, storage/
+├── lang/                 when the project has it
+├── server.js             the start file hosts find by themselves: kreft serve public, from any folder
+├── package.json          main + npm start = server.js · npm run build · npm run migrate · deps + kreftjs + DB driver
+├── .env.example          the settings to fill in
+├── deploy-manifest.json  compact, zero-secret JSON map of routes, tables, env names, SEO and ops for AI agents
+├── AGENTS.md / CLAUDE.md maintenance and troubleshooting guide for AI agents (refused by .htaccess)
+├── .htaccess             a guard for the wrong upload (the whole folder in public_html)
 ├── Dockerfile  .dockerignore  ecosystem.config.cjs (pm2)
-└── README.md        the steps for each kind of host
+└── README.md             the steps for each kind of host
 ```
 
 Upload `deploy/` and, on the server:
@@ -2539,9 +2854,11 @@ npm run migrate               # creates or updates the tables (or KREFT_MIGRATE_
 npm start                     # node server.js (PORT and HOST from the host or .env, default 8000)
 ```
 
-What never goes into `deploy/`: your `.env` (its `.env.example` is your project's own, or one made from `.env` with the secret values left empty), `node_modules`, the SQLite database of your computer, the contents of `storage/` (logs, uploads, cache), hidden files, keys and certificates. Uploads live in `backend/storage/app` on the server, so keep that folder when you upload a new build. `kreft build` only deletes a `deploy/` folder it made itself (it carries a `.kreft-deploy` file); `kreft build --no-deploy` writes `dist/` only.
+What never goes into `deploy/`: your `.env` (its `.env.example` is your project's own, or one made from `.env` with the secret values left empty), `node_modules`, the SQLite database of your computer, the contents of `storage/` (logs, uploads, cache), hidden files, keys and certificates. `package-lock.json` is copied into `deploy/` only when its dependencies match `deploy/package.json` cleanly, so hosts never fail `npm ci` on stripped `devDependencies`, `kreftjs`, or added database drivers. `deploy/package.json` also includes a `build` script that checks `public/index.html`, so hosts that run `npm run build` on `deploy/` (Hostinger `hbuilds`, Render, Railway) finish without error. Uploads live in `backend/storage/app` on the server, so keep that folder when you upload a new build. `kreft build` only deletes a `deploy/` folder it made itself (it carries a `.kreft-deploy` file); `kreft build --no-deploy` writes `dist/` only.
 
-**The start file.** `server.js` goes to its own folder, then runs `kreft serve public` with the `kreftjs` package installed next to it. So it works as the "Application startup file" of cPanel's *Setup Node.js App* (Passenger, also on GoDaddy and Namecheap), as the entry file of a Hostinger Node.js app, under pm2, in Docker, or as `node server.js`, whatever folder the host starts it from. A project with `"type": "module"` gets the same file as an ES module.
+**The start file.** `server.js` goes to its own folder, then runs `kreft serve public` with the `kreftjs` package installed next to it (or found through `NODE_PATH`, such as cPanel/GoDaddy's `nodevenv`). It ignores launcher arguments when loaded by Passenger or LiteSpeed `lsnode`, and never lets stray command-line words overwrite `public/` or `dist/`. So it works as the "Application startup file" of cPanel's *Setup Node.js App* (Passenger, also on GoDaddy and Namecheap), as the entry file of a Hostinger Node.js app (`hbuilds`), under pm2, in Docker, or as `node server.js`, whatever folder the host starts it from. A project with `"type": "module"` gets the same file as an ES module.
+
+**Environment and database settings.** In production, Kreft reads `.env` first and falls back to `.env.production` if no `.env` is present; real environment variables from the host always win (unless left empty). Outer quotes pasted into hosting panels (such as `"base64:..."`) are stripped, UTF-8 BOMs are ignored, `$` inside passwords (such as `MyP$ss123`) is kept untouched when not naming a defined variable, and `${APP_NAME}` inside `PUBLIC_*` panel values is expanded. For the database, Kreft accepts either `DATABASE_URL` or Laravel-style `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_SSL`.
 
 **Settings are checked before the server starts.** `kreft serve` (and so `server.js`) lists every missing or wrong setting in one message and exits with code 1, instead of crashing later or restarting over and over:
 
@@ -2549,7 +2866,7 @@ What never goes into `deploy/`: your `.env` (its `.env.example` is your project'
 |---|---|
 | no `APP_KEY`, or one shorter than 16 bytes | an `APP_KEY` of 16–31 bytes (32 is best) |
 | no `APP_URL`, or one that is not a web address | `APP_URL` on localhost, or `http://` instead of `https://` |
-| no `DATABASE_URL` while `backend/database/migrations` has files | `APP_DEBUG=true`, `APP_ENV` other than `production` |
+| no `DATABASE_URL` (or `DB_*` settings) while `backend/database/migrations` has files | `APP_DEBUG=true`, `APP_ENV` other than `production` |
 | a MySQL / PostgreSQL `DATABASE_URL` whose driver is not installed (`npm install mysql2` / `npm install pg`) | `redis` chosen without `REDIS_URL` / `REDIS_HOST` |
 | Node.js older than 22.5; `backend/storage` or the SQLite folder not writable | |
 
@@ -2561,9 +2878,9 @@ The message names the settings, never their values, and is also written to `back
 
 **Health check.** `GET /up` answers `{"status":"ok","version":"1.2.3","database":"ok"}` (the version of your app's package.json), or 503 with `"database":"error"` when the database does not answer within 3 seconds. Nothing secret is in it, and it answers over plain HTTP too, so a load balancer or Docker can ask it. `HEALTH_PATH=/healthz` moves it, `HEALTH_PATH=off` turns it off.
 
-**Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js`, paste the settings (GoDaddy takes one `NAME=value` per line, no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
+**Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js` (on Hostinger `hbuilds`, pick Framework preset **Other**), paste the settings (GoDaddy takes one `NAME=value` per line, quotes or no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
 
-**Or let the host build it.** A host that installs and builds the project itself (Hostinger's *Node.js app* with a build command, and similar importers) can take the whole project: a new app's `package.json` lists `kreftjs` as a dependency (so `npm install` gives the host the `kreft` command and `npm run build` works), and `npm start` / the project's own `server.js` start the production server: `kreft serve dist` from the project folder, so the database and uploads stay in `backend/`, which a build never touches. A build never deletes the app's settings and data in `deploy/` either: see *Building again* below. Upload the project without `node_modules/`, `.env` and the local database, set the build command to `npm run build` and the entry file to `server.js`, and add the settings in the host's environment variables. An app made before 0.0.50-beta needs the same changes by hand: `"dependencies": { "kreftjs": "<version>" }`, `"start": "kreft serve dist"` (it was `kreft dev --seed`, the development server; 0.0.49-beta apps have `node server.js`: copy the new `server.js` from a fresh `kreft new` app), and `npm install` to update `package-lock.json`.
+**Or let the host build it.** A host that installs and builds the project itself (Hostinger's *Node.js app* / `hbuilds` with Framework **Other**, and similar importers) can take the whole project: a new app's `package.json` lists `kreftjs` as a dependency (so `npm install` gives the host the `kreft` command and `npm run build` works), and `npm start` / the project's own `server.js` start the production server: `kreft serve dist` from the project folder, so the database and uploads stay in `backend/`, which a build never touches. A build never deletes the app's settings and data in `deploy/` either: see *Building again* below. Upload the project without `node_modules/`, `.env` and the local database, set the framework to **Other**, build command to `npm run build` and entry file to `server.js`, and add the settings (`APP_KEY`, `APP_URL`, `DATABASE_URL` or `DB_*`, `APP_ENV=production`) in the host's environment variables. An app made before 0.0.50-beta needs the same changes by hand: `"dependencies": { "kreftjs": "<version>" }`, `"start": "kreft serve dist"` (it was `kreft dev --seed`, the development server; 0.0.49-beta apps have `node server.js`: copy the new `server.js` from a fresh `kreft new` app), and `npm install` to update `package-lock.json`.
 
 **Building again keeps the settings and data.** `kreft build` writes `deploy/` again with the new code: changed files are replaced and files that are gone from the project are removed. What the running app and the host keep there is never touched: `.env` and other `.env.*` files (not `.env.example`, which comes from the project), every database file (`*.db`, `*.sqlite`, with `-wal`, `-shm` and `-journal`), all of `backend/storage/` (customer uploads, sessions, cache, logs, queued jobs), `node_modules/`, `public/.well-known/` (SSL certificate checks) and the `public/storage` link. The build lists them after `Kept:`. Settings people change on the site are saved in the database or in `backend/storage/`, so they stay too.
 
@@ -2621,6 +2938,7 @@ kreft vite:preview
 | Windows (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Not tested here |
 | iOS | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --ios` | `kreft mobile:release --ios` | Not tested here |
 | Android | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --android` | `kreft mobile:release --android` | Tested |
+| Expo (iOS & Android) | Expo / React Native (no WebView) | `kreft new my-app --expo` | `kreft expo:dev` | `kreft expo:build` | Compiler tested |
 | HarmonyOS | ArkTS web view | `kreft new my-app --harmony` | `kreft harmony:open` (DevEco Studio) | `kreft mobile:release --harmony` | Not tested here |
 | Android TV, tvOS, webOS, Tizen | | | | | **Coming soon** |
 
@@ -2713,7 +3031,8 @@ There is no release date, and nothing here is promised until it ships and is tes
 | Run a desktop app | `kreft electron:dev`, `kreft tauri:dev` |
 | Make desktop installers | `kreft electron:build [--mac] [--win] [--linux]`, `kreft tauri:build` |
 | Add phone support | `kreft new my-app --mobile`, or `kreft mobile:init` |
-| Run on a phone or emulator | `kreft mobile:run --android`, `kreft mobile:run --ios`, `kreft mobile:dev` |
+| Run on a phone or emulator (Capacitor) | `kreft mobile:run --android`, `kreft mobile:run --ios`, `kreft mobile:dev` |
+| Build a 100% Native Expo (React Native) app | `kreft new my-app --expo`, `kreft expo:dev`, `kreft expo:check --strict`, `kreft expo:build` |
 | Add HarmonyOS | `kreft new my-app --harmony`, or `kreft harmony:init` |
 | Build and open HarmonyOS | `kreft harmony:build --api-url https://…`, `kreft harmony:open` |
 | Release a phone app | `kreft mobile:release --android`, `--ios`, `--harmony`; the steps are in [Publishing your app to Google Play and the App Store](#publishing-your-app-to-google-play-and-the-app-store) |
@@ -3712,28 +4031,36 @@ Run `harmony:build` again after every change to your pages. The backend does not
 
 ## Mobile apps (iOS and Android)
 
-Kreft apps run on phones in two ways. Both start from the same `.kreft` code.
+Kreft apps run on phones in three ways. All start from `.kreft` components.
 
 **1. An installable website (PWA).** `kreft build --pwa` also writes `manifest.webmanifest`, a service worker `sw.js` and `pwa-register.js`. Visitors can add the site to their home screen, and pages they have seen open without a connection. Requests to `/api/` are never cached. Put a 512x512 `icon.png` next to `index.html` for the home screen icon.
 
 **2. A real app with Capacitor.** The built site runs inside a native WebView and goes to the App Store or Google Play.
 
+**3. A 100% Native React Native app with Expo (no WebView).** `kreft new my-app --expo` compiles `.kreft` files directly to native React Native JSX and `StyleSheet` objects (Hermes-compatible, with native `<edge-*>` components and Tailwind utility compilation). See [Native mobile apps with Expo](#native-mobile-apps-with-expo-react-native-no-webview) below.
+
 ```bash
-kreft new my-app --mobile        # or: kreft mobile:init in an existing app
-npm install
+kreft new my-app --mobile                  # Ready template + Node/Bun backend
+kreft new my-app --mobile --empty          # Blank starter (top & bottom bar only)
+kreft new my-app --mobile --offline        # Local SQLite only (no backend/ or server.js)
+cd my-app && npm install
+kreft mobile:preview                       # Instant QR preview on your phone (no Xcode / Android Studio)
 kreft mobile:build --android --api-url https://api.example.com
-kreft mobile:open --android      # Android Studio (--ios: Xcode, needs a Mac)
+kreft mobile:open --android                # Android Studio (--ios: Xcode, needs a Mac)
 ```
 
 | Command | What it does |
 |---|---|
 | `kreft mobile:init` (alias `kreft make:mobile`) | Adds `capacitor.config.json`, the Capacitor packages, the native plugins, the `mobile:*` scripts and the [phone UI kit](#the-phone-ui-kit) |
+| `kreft mobile:plugin [name\|list]` | Installs an optional native plugin (`camera`, `biometrics`, `scanner`, `notifications`, `push`, `secure`, `sqlite`, `maps`) and syncs native projects |
 | `kreft mobile:build [--android] [--ios]` | Builds the site with a relative base, adds the platform the first time, then runs `cap sync`. Without a flag it syncs the platforms that exist. (No service worker goes into a phone app: its files are inside the app.) |
 | `kreft mobile:run [--android] [--ios] [--target id]` | The one command to see your app: builds, then installs and starts it on an emulator or phone. With one running Android device it uses that one; with several (or none) Capacitor asks, or pass `--target emulator-5554`. Run it again after every change |
 | `kreft mobile:setup` | First-run setup: `key:generate` (only when `APP_KEY` is missing), `storage:link` and `migrate`. Safe to run again. `mobile:dev` runs it for you |
+| `kreft mobile:preview` (`kreft mobile:jump`) | Instant phone preview over Wi-Fi with a scannable QR code and live reload — no Android Studio or Xcode needed |
 | `kreft mobile:open` | Opens the native project |
 | `kreft mobile:dev [--android] [--ios] [--target id] [--lan] [--no-setup]` | Runs the first-run setup, starts your dev server and runs the app with live reload: a saved change shows on the phone within a second or two, without building again |
 | `kreft mobile:ui [--layout] [--gallery]` | Adds the [phone UI kit](#the-phone-ui-kit) to an app |
+| `kreft mobile:components [word] [--json]` | The phone kit in plain English: every edge component with what it is for, its props (and defaults), events and slots. `--json` prints the same as a manifest an AI agent can read |
 | `kreft mobile:release` | A signed release: `.apk` and `.aab` (Android), `.ipa` (iOS), `.hap` and `.app` (HarmonyOS). See [the release guide](#publishing-your-app-to-google-play-and-the-app-store). |
 | `kreft mobile:icons` / `kreft mobile:splash` | Makes the [app icon and splash screens](#app-icon-and-splash-screen) |
 | `kreft mobile:help` | Lists these commands in the terminal |
@@ -3747,6 +4074,43 @@ Kreftjs.api.setup({ base: Kreftjs.env.PUBLIC_API_URL, token: () => Kreftjs.stora
 ```
 
 Use API tokens for sign-in in the app, not cookie sessions.
+
+### Native mobile apps with Expo (React Native, no WebView)
+
+If you want 100% native React Native rendering instead of a WebView, Kreft compiles `.kreft` files directly into standalone Expo JSX and `StyleSheet` objects:
+
+```bash
+kreft new my-app --expo          # create a standalone Expo app (or: kreft expo:init in an existing project)
+cd my-app
+kreft expo:dev                   # live watch + Expo Metro hot reload (press a for Android, i for iOS; --web for browser)
+kreft expo:check --strict --json # verify zero React Native / Hermes compatibility issues
+kreft expo:build                 # compile frontend/ into dist-expo/ (same as: kreft build --target expo)
+```
+
+- **Hermes-safe compilation:** Rewrites `state`, `derive`, `prop`, `action`, `saved`, `k-if`, `k-each`, `k-model`, and pipes without `with()`.
+- **Native Edge components & Tailwind:** Compiles `<edge-*>` components (`<edge-card>`, `<edge-button>`, `<edge-text-input>`, `<edge-bottom-sheet>`, `<edge-modal>`, `<edge-lazy-grid>`, etc.) and Tailwind utility classes (`flex-row`, `gap-3`, `p-4`, `rounded-2xl`, `bg-white`, `text-slate-900`, `font-bold`, etc.) directly to React Native primitives and `StyleSheet`.
+- **No browser-only APIs:** Use `saved x = ... as 'key'` instead of `localStorage`, `$router.go('/path')` / `$router.back()` for navigation, and `edge.setup(...)` / `edge.toast(...)` / `edge.alert(...)` / `edge.confirm(...)` for native chrome and overlays. Avoid `document.*`, `display: grid`, `position: fixed`, `:hover`, `calc()`, or web-only CSS libraries like DaisyUI.
+
+**Splash screen & app icon in Expo:**
+1. Put `splash.png` (transparent PNG logo, e.g. `1024×1024`) and `icon.png` (`1024×1024`) in `dist-expo/assets/`.
+2. Install `expo-splash-screen` inside `dist-expo/`: `npx expo install expo-splash-screen`.
+3. Add `icon`, `splash`, and the `expo-splash-screen` plugin to `dist-expo/app.json`:
+
+```json
+{
+  "expo": {
+    "name": "My App",
+    "slug": "my-app",
+    "icon": "./assets/icon.png",
+    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#0F172A" },
+    "plugins": [
+      ["expo-splash-screen", { "backgroundColor": "#0F172A", "image": "./assets/splash.png", "imageWidth": 200 }]
+    ]
+  }
+}
+```
+
+For a custom in-app intro splash (logo + loading state) inside `.kreft`, gate your entry screen with `state ready = false` and `on ready { setTimeout(() => { ready = true }, 1200) }`. To run native builds with the splash plugin, run `cd dist-expo && npx expo run:android` or `npx expo run:ios`. See Section 18 of `docs/MOBILE.md` for the full Expo + splash screen walkthrough.
 
 ### Run it on an emulator, a simulator or a phone
 
@@ -3840,7 +4204,7 @@ The starter `ui.css` already pads the page for the notch (`env(safe-area-inset-*
 
 ### The phone UI kit
 
-`kreft new my-app --mobile` also installs a kit made for phones: **42 components** (`edge-` tags), a native API (`Kreftjs.native`), a stylesheet (`edge.css`), a layout whose bars never move, and a page that shows everything live. In an existing app: `kreft mobile:ui` adds the components, the native API and the stylesheet; `kreft mobile:ui --layout` also uses the phone layout for every page; `kreft mobile:ui --gallery` adds the `/edge` page.
+`kreft new my-app --mobile` also installs a kit made for phones: **44 components** (`edge-` tags), a native API (`Kreftjs.native`), a stylesheet (`edge.css`), a layout whose bars never move, and a page that shows everything live. In an existing app: `kreft mobile:ui` adds the components, the native API and the stylesheet; `kreft mobile:ui --layout` also uses the phone layout for every page; `kreft mobile:ui --gallery` adds the `/edge` page.
 
 The files are copied into your project (`components/edge/`, `kreftjs-native.js`, `edge.css`, `layouts/mobile.kreft`), so you can change any of them. Running the command again only adds what is missing; it never overwrites your edits.
 
@@ -3848,36 +4212,52 @@ The files are copied into your project (`components/edge/`, `kreftjs-native.js`,
 
 `layouts/mobile.kreft` puts the page between a top bar and a bottom bar. Only the page scrolls: the bars stay exactly where they are, the document itself does not scroll and does not bounce. They keep clear of the notch and the home bar by themselves.
 
-The starting look is the `base` block at the top of that file: dark bars and a dark side menu. Take the colours out of that block and the bars follow `edge.css` (light in light mode, dark in dark mode). Any page can change the look, and it goes back to the base on the next page:
+The starting look is the `base` block at the top of that file: dark bars and a dark side menu. Take the colours out of that block and the bars follow `edge.css` (light in light mode, dark in dark mode). Any page can configure its bars, background, glass material, or sidebar menu in one call with `edge.setup({ … })`, and it resets automatically on the next page:
 
 ```html
 use edge
 
 on ready {
-  edge.setTop({ title: 'Cart', center: true, bg: '#111827', color: '#ffffff',
-    right: [{ icon: 'search', id: 'search', onTap: () => openSearch() }, { icon: 'bell', badge: 3 }] })
-  edge.setBottom({ labels: 'active', indicator: 'line', floating: true, activeColor: '#38bdf8' })
+  edge.setup({
+    bg: '#f4f7f5',
+    top: {
+      title: 'Cart',
+      center: true,
+      menu: true,
+      bg: '#111827',
+      color: '#ffffff',
+      right: [{ icon: 'search', id: 'search', onTap: () => openSearch() }, { icon: 'bell', badge: 3 }],
+    },
+    bottom: {
+      variant: 'floating',   // minimal | glass | floating | center-action | pill | dark | gradient | line
+      labels: 'active',      // 'always' | 'active' | 'never'
+      indicator: 'line',     // 'pill' | 'line' | 'none'
+      activeColor: '#38bdf8',
+    },
+  })
 }
 ```
 
-| `edge.setTop({ … })` | |
+| `top` options (`edge.setup({ top })` / `edge.setTop({ … })`) | |
 |---|---|
-| `title`, `subtitle` | The text. Without a title the page's `.title('…')` from the routes is used. |
+| `title`, `subtitle` | The text. Without a title the page's `.title('…')` from the routes is used. Quick shorthand: `edge.title('Cart', '3 items')`. |
 | `back` | `'auto'` (default: an arrow on pages that are not a bottom button), `true` or `false`. |
+| `menu`, `logo` | `menu: true` adds the sidebar hamburger button; `logo: 'logo-mark.svg'` adds your app logo on the left. |
 | `bg`, `color`, `height` | Colours and the height in px (the notch area is added). |
-| `center`, `border`, `elevated`, `blur` | Centre the title, the line under the bar, a shadow, frosted glass. |
+| `center`, `border`, `elevated`, `blur`, `glass` | Centre the title, the line under the bar, a shadow, frosted blur, or Apple glass (`true` \| `'thin'` \| `'thick'`). |
 | `large` | A big title under the bar. It folds into the bar when the page scrolls, and opens again at the top. |
 | `loading` | A thin moving line under the bar while you work. |
 | `left`, `right` | Buttons: `[{ icon \| text \| src, label, id, badge, disabled, onTap }]`. `badge: true` is a dot. |
 | `show` | `false` hides the bar. `edge.hideBars()` and `edge.showBars()` do both bars. |
 
-| `edge.setBottom({ … })` | |
+| `bottom` options (`edge.setup({ bottom })` / `edge.setBottom({ … })`) | |
 |---|---|
 | `items` | The buttons: `[{ label, icon \| text \| src, activeIcon, to, badge, disabled, primary, onTap }]`. An item with `to` opens that page and is active on it. `badge: true` is a dot. `primary: true` is a raised round button (the "+" in the middle). |
+| `variant` | Ready-made bar presets: `'minimal'`, `'glass'`, `'floating'`, `'center-action'`, `'pill'`, `'dark'`, `'gradient'`, or `'line'`. |
 | `labels` | `'always'`, `'active'` or `'never'`. |
 | `indicator` | `'pill'`, `'line'` or `'none'`: what shows the active button. It slides from one button to the next. |
 | `bg`, `color`, `activeColor`, `height` | Colours and height. |
-| `border`, `floating`, `blur`, `haptics` | The line above, a rounded floating bar, frosted glass, a small buzz on tap. |
+| `border`, `floating`, `blur`, `glass`, `haptics` | The line above, a rounded floating bar, frosted blur, Apple glass (`true` \| `'thin'` \| `'thick'`), a small buzz on tap. |
 
 `edge.reset()` goes back to the defaults. The two bars are also ordinary components you can use anywhere: `<edge-top-bar title="Cart" back bg="#111" color="#fff">` and `<edge-bottom-nav items={tabs} labels="active">`, with the same names as props. The top bar also has a `below` slot for a row under it (a search field, tabs). Colours for the whole app are the variables at the top of `edge.css` (`--edge-top-bg`, `--edge-bottom-active`, `--edge-accent`, `--edge-radius` …); they follow your `ui.css` colours, so dark mode works by itself. See [One look for the whole kit](#one-look-for-the-whole-kit).
 
@@ -3994,7 +4374,12 @@ They copy the picture to `assets/` and use Capacitor's asset tool (the first run
 
 | NativePHP Mobile | Kreft |
 |---|---|
-| Device, File, System | `Kreftjs.native.device`, `.file`, `.system` |
+| Device, File, System | `Kreftjs.native.device`, `.file` (including `.browse()`), `.system` |
+| Camera, Scanner, Biometrics | `Kreftjs.native.camera`, `.scanner`, `.biometrics` (`kreft mobile:plugin`) |
+| Notifications, Secure Storage | `Kreftjs.native.notifications`, `.secure` (`kreft mobile:plugin`) |
+| In-App Browser, API & Local SQLite | `Kreftjs.native.browser`, `.api`, `.db` (auto first-time migrations, `kreft mobile:plugin sqlite`) |
+| Maps & Directions | `<edge-map>`, `Kreftjs.native.map` (`.embedUrl`, `.open`, `.directions`, `.distance`, `kreft mobile:plugin maps`) |
+| Native Permissions | `Kreftjs.native.permissions` (`.check`, `.request`, `.ensure`) + auto Android/iOS manifest syncing via `kreft mobile:plugin` |
 | Native UI, Edge components | the `edge-` components above |
 | Routing, Middleware | [the router](#router-and-layouts) and its guards, as in a web app |
 | Layouts, Nested components | `layouts/mobile.kreft`, and components with slots |
@@ -4274,6 +4659,418 @@ The components in `components/edge/` are plain `.kreft` files, so copy one and c
 - Camera, location and photo library on iPhone need a usage text in `ios/App/App/Info.plist`.
 - The framework's own checks run in the Android emulator: debug builds, the native plugins, the animated splash screen, `kreft mobile:run`, and live reload with `kreft mobile:dev` (a saved edit shows in the running app within seconds). iOS has not been run in a simulator by those checks, and store builds are not made.
 
+## How to Use Mobile UI, Elements and Edge
+
+Every mobile app created with `kreft new my-app --mobile` (or upgraded with `kreft mobile:ui`) ships with:
+
+- **44 ready-to-use `<edge-*>` components** in `frontend/components/edge/`
+- **Three stylesheets linked in cascade order**: `ui.css` → `edge.css` → `theme.css`
+- **A fixed-bars mobile shell layout** in `frontend/layouts/mobile.kreft`
+- **The reactive `edge` store** (`use edge`) and native bridge (`Kreftjs.native.*`) in `frontend/kreftjs-native.js`
+
+### 1. Setup & Auto-Registration (`frontend/index.html`)
+
+One line in `frontend/index.html` registers every `<edge-*>` component on demand and lets `kreft build` automatically tree-shake unused components out of your APK/IPA:
+
+```html
+<head>
+  <link rel="stylesheet" href="ui.css">
+  <link rel="stylesheet" href="edge.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+```
+
+```js
+Kreftjs.app('App.kreft')
+  .components('edge-', 'components/edge/')
+  .use(router)
+  .mount('#app')
+```
+
+> **Note:** Always put your colour and spacing edits in `frontend/theme.css` (loaded last, so it wins over both `ui.css` and `edge.css`). If you are upgrading an older app without `theme.css`, run `npx kreft publish theme`.
+
+### 2. Styling Page Background, Top Bar, Bottom Bar & Dark Mode
+
+#### A. App-wide styling in `frontend/theme.css`
+
+Edit the CSS variables in `frontend/theme.css` to theme your entire app (web + mobile, light + dark):
+
+```css
+:root, :root[data-theme="light"], [data-theme="light"], html.light {
+  /* Page & body background + text */
+  --background: #f4f6f8;
+  --foreground: #0f172a;
+  --edge-bg: var(--background);
+  --edge-fg: var(--foreground);
+  --edge-card: #ffffff;
+  --edge-surface: #e2e8f0;
+  --edge-border: rgba(15, 23, 42, 0.09);
+
+  /* Brand & primary accents */
+  --primary: #2563eb;
+  --edge-accent: #2563eb;
+  --edge-brand: #2563eb;
+  --edge-accent-soft: rgba(37, 99, 235, 0.14);
+
+  /* Top bar & bottom bar */
+  --edge-top-bg: #0f172a;
+  --edge-top-fg: #ffffff;
+  --edge-top-border: rgba(255, 255, 255, 0.1);
+  --edge-top-height: 56px;
+
+  --edge-bottom-bg: #0f172a;
+  --edge-bottom-fg: #94a3b8;
+  --edge-bottom-active: #60a5fa;
+  --edge-bottom-indicator: rgba(96, 165, 250, 0.18);
+  --edge-bottom-border: rgba(255, 255, 255, 0.1);
+  --edge-bottom-height: 64px;
+}
+
+:root[data-theme="dark"], [data-theme="dark"], html.dark, .dark {
+  --background: #09090b;
+  --foreground: #f8fafc;
+  --edge-bg: var(--background);
+  --edge-fg: var(--foreground);
+  --edge-card: #121216;
+  --edge-top-bg: #09090b;
+  --edge-top-fg: #f8fafc;
+  --edge-bottom-bg: #09090b;
+  --edge-bottom-fg: #94a3b8;
+  --edge-bottom-active: #60a5fa;
+}
+```
+
+#### B. Complete Edge CSS Design Tokens
+
+| Token | Default (Light) | Controls |
+|---|---|---|
+| `--edge-bg` | `var(--background, #f8fafc)` | Screen / shell / body background |
+| `--edge-fg` | `var(--foreground, #09090b)` | Default text color |
+| `--edge-muted` | `var(--muted, #64748b)` | Secondary / subtitle text |
+| `--edge-card` | `var(--card, #ffffff)` | Cards, inputs, list panels |
+| `--edge-raised` | `var(--card, #ffffff)` | Sheets, modals, menus, side drawer |
+| `--edge-surface` | `var(--accent, #f1f5f9)` | Tonal buttons, chips, tracks |
+| `--edge-border` | `rgba(15, 23, 42, .09)` | Hairline borders and dividers |
+| `--edge-accent` / `--edge-brand` | `#2563eb` / `#fb5f02` | Primary buttons, active indicators |
+| `--edge-accent-soft` | `rgba(37, 99, 235, .12)` | Soft tint behind active items |
+| `--edge-danger` / `--edge-success` / `--edge-warning` | `#e11d48` / `#10b981` / `#f59e0b` | Semantic status colors |
+| `--edge-top-bg` / `--edge-top-fg` / `--edge-top-border` | follows `--edge-bg/fg/border` | `<edge-top-bar>` background, text & border |
+| `--edge-top-height` / `--edge-top-large` | `56px` / `52px` | Top bar height & collapsible large title |
+| `--edge-bottom-bg` / `--edge-bottom-fg` | follows `--edge-bg` / `--edge-muted` | `<edge-bottom-nav>` background & inactive icons |
+| `--edge-bottom-active` / `--edge-bottom-indicator` | `--edge-accent` / `--edge-accent-soft` | Active tab color & sliding pill/line |
+| `--edge-bottom-border` / `--edge-bottom-height` | `--edge-border` / `64px` | Bottom bar border & height |
+| `--edge-radius-sm` / `--edge-radius` / `--edge-radius-lg` / `--edge-radius-xl` | `10px` / `16px` / `22px` / `28px` | Corner radii across all Edge widgets |
+| `--edge-safe-top` / `--edge-safe-bottom` / `--edge-safe-left` / `--edge-safe-right` | `env(safe-area-inset-*)` | Notch & home-indicator safe areas |
+
+#### C. Controlling Bars, Background & Theme from Code (`use edge`)
+
+Every page using `layout('mobile')` shares the reactive `edge` store. Configure bars, background, glass material, theme, or sidebar menu per page in one call with `edge.setup({ … })` — per-page changes reset automatically when navigating to another page:
+
+```html
+use edge
+
+on ready {
+  edge.setup({
+    bg: '#f4f7f5',
+    top: {
+      title: 'Orders',
+      subtitle: '12 pending',
+      menu: true,             // adds the sidebar hamburger button
+      logo: 'logo-mark.svg',  // optional app logo
+      bg: '#131c16',
+      color: '#fffaf0',
+      elevated: true,
+      right: [{ icon: 'search', id: 'search', onTap: () => openSearch() }],
+    },
+    bottom: {
+      variant: 'floating',    // minimal | glass | floating | center-action | pill | dark | gradient | line
+      bg: '#131c16',
+      color: '#a3b1a8',
+      activeColor: '#f5b935',
+      indicatorColor: 'rgba(245, 185, 53, .18)',
+      labels: 'always',       // 'always' | 'active' | 'never'
+      indicator: 'pill',      // 'pill' | 'line' | 'none'
+    },
+  })
+}
+```
+
+For quick one-line updates you can also use `edge.title('Orders', '12 pending')`, `edge.setGlass(true)`, `edge.setBg('#f4f7f5')`, or `edge.setTop(...)` / `edge.setBottom(...)` / `edge.setMenu(...)` individually.
+
+Switch theme colors dynamically across the whole app at runtime with `edge.setTheme()` (or pass `theme: { … }` inside `edge.setup()`):
+
+```js
+// Set any Edge/theme tokens dynamically at runtime
+edge.setTheme({
+  bg: '#f4f1ea',
+  fg: '#1c1f1d',
+  accent: '#fb5f02',
+  card: '#ffffff',
+  topBg: '#131c16',
+  topFg: '#fffaf0',
+  bottomBg: '#131c16',
+  bottomFg: '#a3b1a8',
+  bottomActive: '#f5b935',
+})
+
+// Reset runtime overrides back to theme.css / edge.css
+edge.clearTheme()
+```
+
+| `edge` store method | What it does |
+|---|---|
+| `edge.setup({ bg, glass, theme, top, bottom, menu })` | Recommended one-call configuration for a page's background, glass material, theme tokens, top bar, bottom bar, and sidebar menu |
+| `edge.title(title, subtitle)` | Plain-English shortcut to set the top bar's title (and optional subtitle) |
+| `edge.toast(msg, tone)` / `edge.say(msg, tone)` / `toast(msg, tone)` | Shows a toast safely on web and mobile (`'success'`, `'error'`, `'warning'`, or options object) |
+| `edge.ask(question, opts)` | Shows a native confirmation dialog and returns a boolean promise |
+| `edge.buzz(kind)` / `buzz(kind)` | Triggers haptic feedback safely (`'selection'`, `'light'`, `'medium'`, `'heavy'`, `'success'`, `'warning'`, `'error'`) |
+| `edge.go(path)` / `edge.back()` | Navigates to a route or steps back safely across web and mobile |
+| `edge.setGlass(mode)` | Enables Apple glass on the top bar, bottom bar, and sidebar drawer (`true` \| `'thin'` \| `'thick'` \| `false`) |
+| `edge.setTop(opts)` | Updates top bar props (`title`, `subtitle`, `back`, `menu`, `logo`, `glass`, `bg`, `color`, `border`, `borderColor`, `height`, `center`, `elevated`, `blur`, `large`, `loading`, `left`, `right`, `show`) |
+| `edge.setBottom(opts)` | Updates bottom bar props (`items`, `active`, `variant`, `labels`, `indicator`, `glass`, `bg`, `color`, `activeColor`, `indicatorColor`, `border`, `borderColor`, `height`, `floating`, `blur`, `haptics`, `show`) |
+| `edge.setMenu(opts)` / `edge.openMenu()` / `edge.closeMenu()` / `edge.toggleMenu()` | Configures or toggles the `<edge-side-nav>` sidebar drawer |
+| `edge.setBg(color)` | Sets the `<edge-shell>` background color for the current page |
+| `edge.setTheme(vars)` | Applies theme tokens (`bg`, `fg`, `card`, `surface`, `border`, `accent`, `accentSoft`, `topBg`, `topFg`, `bottomBg`, `bottomFg`, `bottomActive`, `bottomIndicator`, or any raw `--css-var`) to `:root` |
+| `edge.clearTheme()` | Removes runtime overrides set by `edge.setTheme()` |
+| `edge.hideBars()` / `edge.showBars()` | Hides or shows both top and bottom bars (great for onboarding, login, or full-screen camera views) |
+| `edge.reset()` | Resets `bg`, `top`, `bottom`, and `menu` back to layout defaults |
+
+#### D. Publishing & Editing Components (`kreft publish`)
+
+```bash
+kreft publish theme                  # Create frontend/theme.css (inherits ui.css + edge.css)
+kreft publish colors                 # Create frontend/colors.css
+kreft publish edge EdgeTopBar        # Copy a single Edge component to customize its markup/CSS
+kreft publish edge                   # Copy all 44 Edge components into frontend/components/edge/
+kreft publish layout mobile          # Copy layouts/mobile.kreft
+kreft publish extend frontend/ui.css frontend/brand.css  # Inherit any stylesheet via @import
+```
+
+#### E. Built-in Layout Helper Classes (`edge.css`)
+
+- `.edge-page` — standard mobile page padding (`16px`), max-width container, vertical rhythm
+- `.edge-card` — themed surface card with `--edge-card`, `--edge-border`, `--edge-radius`, and shadow
+- `.edge-scroll` — smooth touch-scrolling container (`-webkit-overflow-scrolling: touch`)
+- `data-edge` — add this attribute to custom `<button>`, `<input>`, `<select>`, or `<textarea>` inside your own Edge components so global `ui.css` form styles do not leak in
+
+### 3. Complete Mobile Page Example
+
+```html
+<!-- frontend/pages/Notes.kreft -->
+use edge
+
+state tab = 'all'
+state text = ''
+state notes = []
+
+action addNote() {
+  if (!text.trim()) return
+  notes = [{ id: Date.now(), title: text.trim(), subtitle: 'Just now', icon: 'check-circle' }, ...notes]
+  text = ''
+  buzz('success')
+  toast('Note saved', 'success')
+}
+
+on ready {
+  edge.title('My Notes', notes.length + ' items')
+}
+
+<view>
+  <div class="edge-page">
+    <edge-tab-row k-model="tab" variant="pills" tabs={['all', 'pinned']}></edge-tab-row>
+    <div class="edge-card">
+      <edge-column gap={10}>
+        <edge-text-input k-model="text" placeholder="Write a note…" icon="edit" @enter="addNote()"></edge-text-input>
+        <edge-button label="Add note" icon="plus" full @click="addNote()"></edge-button>
+      </edge-column>
+    </div>
+    <edge-list k-if="notes.length" inset margin={0} items={notes}></edge-list>
+    <edge-text k-else muted>No notes yet.</edge-text>
+  </div>
+</view>
+```
+
+### 4. Complete Reference — All 44 `<edge-*>` Components
+
+#### Shell & Navigation (5)
+
+| Component | Props | Events / Slots | Example |
+|---|---|---|---|
+| `<edge-shell>` | `scroll=true`, `bg=''` | Slots: `top`, default, `rail`, `bottom`, `overlay` | `<edge-shell bg="#f8fafc"><template k-slot:top><edge-top-bar title="Home"></edge-top-bar></template><div class="edge-page">...</div></edge-shell>` |
+| `<edge-top-bar>` | `title=''`, `subtitle=''`, `back=false`, `autoBack=true`, `bg=''`, `color=''`, `border=true`, `borderColor=''`, `height=0`, `center=false`, `elevated=false`, `blur=false`, `large=false`, `collapse=true`, `loading=false`, `scrollTarget=''`, `left=[]`, `right=[]` | Events: `@back`, `@action` · Slots: `left`, `title`, `right`, `below` | `<edge-top-bar title="Profile" subtitle="Account" back blur right={[{ icon: 'search', id: 'search' }]} @action="onAct($event)"></edge-top-bar>` |
+| `<edge-bottom-nav>` | `items=[]`, `active=''`, `variant=''` (`minimal\|glass\|floating\|center-action\|pill\|dark\|gradient\|line`), `labels='always'` (`always\|active\|never`), `indicator='pill'` (`pill\|line\|none`), `bg=''`, `color=''`, `activeColor=''`, `indicatorColor=''`, `borderColor=''`, `height=0`, `border=true`, `floating=false`, `blur=false`, `haptics=true` | Events: `@select` | `<edge-bottom-nav variant="glass" items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Create', icon: 'plus', primary: true }, { label: 'Profile', icon: 'user', to: '/profile' }]} @select="onTab($event)"></edge-bottom-nav>` |
+| `<edge-side-nav>` | `k-model`, `side='start'`, `width=308`, `title=''`, `subtitle=''`, `avatar=''`, `items=[]`, `active=''`, `bg=''`, `color=''`, `activeColor=''`, `indicatorColor=''`, `borderColor=''`, `swipe=true`, `dismissible=true` | Events: `@update:modelValue`, `@select`, `@close` · Slots: `header`, `footer` | `<edge-side-nav k-model="drawerOpen" title="My App" items={menuItems} @select="openItem($event)"></edge-side-nav>` |
+| `<edge-tab-row>` | `k-model`, `tabs=[]`, `fill=false`, `variant='line'` (`line\|pills`), `color=''`, `border=true` | Events: `@update:modelValue` | `<edge-tab-row k-model="tab" tabs={[{ label: 'All', value: 'all' }, { label: 'Unread', value: 'unread', badge: 4 }]}></edge-tab-row>` |
+
+#### Layout Primitives (7)
+
+| Component | Props | Events | Example |
+|---|---|---|---|
+| `<edge-card>` | `title=''`, `subtitle=''`, `kicker=''`, `badge=''`, `badgeTone='success'`, `icon=''`, `logo=''`, `bg=''`, `color=''`, `hero=false`, `pad=16`, `radius=0`, `bordered=true`, `clickable=false` | `@click` · Slots: default, `trailing`, `footer` | `<edge-card title="Yaanyo" subtitle="1 kg · $1.50" badge="Fresh"><template k-slot:trailing><edge-button label="Add" size="sm"></edge-button></template></edge-card>` |
+| `<edge-column>` | `gap=8`, `align='stretch'`, `justify='start'`, `pad=0`, `grow=false` | — | `<edge-column gap={12} pad={16}><edge-text weight={700}>Hello</edge-text><edge-button label="Go" full></edge-button></edge-column>` |
+| `<edge-row>` | `gap=8`, `align='center'`, `justify='start'`, `wrap=false`, `pad=0`, `grow=false` | — | `<edge-row justify="between"><edge-text>Total</edge-text><edge-text weight={700}>\$24.00</edge-text></edge-row>` |
+| `<edge-stack>` | `align='center'`, `height=0` | — | `<edge-stack height={180}><edge-image src="banner.jpg" radius={16}></edge-image><edge-text color="#fff" weight={700}>Featured</edge-text></edge-stack>` |
+| `<edge-spacer>` | `size=0` (0 = flex expand, >0 = px gap) | — | `<edge-row><edge-text>Left</edge-text><edge-spacer></edge-spacer><edge-text>Right</edge-text></edge-row>` |
+| `<edge-divider>` | `vertical=false`, `inset=0`, `color=''`, `label=''`, `space=0` | — | `<edge-divider label="or"></edge-divider>` |
+| `<edge-scroll-view>` | `horizontal=false`, `snap=false`, `hideBar=false`, `height=0` | `@scroll` | `<edge-scroll-view horizontal snap hideBar><edge-chip label="All" selected></edge-chip><edge-chip label="New"></edge-chip></edge-scroll-view>` |
+
+#### Buttons & Actions (5)
+
+| Component | Props | Events | Example |
+|---|---|---|---|
+| `<edge-button>` | `label=''`, `icon=''`, `iconEnd=''`, `variant='filled'` (`filled\|tonal\|soft\|outline\|text\|danger\|success`), `size='md'` (`sm\|md\|lg`), `full=false`, `round=false`, `square=false`, `loading=false`, `disabled=false`, `badge=''`, `type='button'`, `bg=''`, `color=''`, `haptics=true` | `@click` | `<edge-button label="Save" icon="check" variant="filled" full @click="save()"></edge-button>` |
+| `<edge-button-group>` | `k-model`, `options=[]`, `full=true`, `size='md'`, `disabled=false`, `bg=''`, `activeColor=''` | `@update:modelValue` | `<edge-button-group k-model="view" options={[{ label: 'Day', value: 'day' }, { label: 'Week', value: 'week' }]}></edge-button-group>` |
+| `<edge-fab>` | `icon='plus'`, `label=''`, `extended=false`, `position='end'`, `bg=''`, `color=''`, `size='md'`, `variant='filled'`, `hidden=false`, `loading=false`, `disabled=false`, `actions=[]` | `@click`, `@action` | `<edge-fab icon="plus" @click="addItem()"></edge-fab>` |
+| `<edge-chip>` | `label=''`, `icon=''`, `selected=false`, `check=false`, `closable=false`, `disabled=false`, `size='md'`, `tone='neutral'` | `@click`, `@close` | `<edge-chip label="Active" selected closable @click="toggle()" @close="remove()"></edge-chip>` |
+| `<edge-pressable>` | `feedback='opacity'` (`opacity\|scale\|highlight\|none`), `radius=0`, `disabled=false`, `haptics=false` | `@press`, `@longpress`, `@pressin`, `@pressout` | `<edge-pressable feedback="scale" haptics @press="open()" @longpress="menu()"><div class="edge-card">Tap me</div></edge-pressable>` |
+
+#### Forms & Inputs (6)
+
+| Component | Props | Events | Example |
+|---|---|---|---|
+| `<edge-text-input>` | `k-model`, `label=''`, `placeholder=''`, `type='text'`, `icon=''`, `hint=''`, `error=''`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix=''`, `suffix=''`, `variant='outline'`, `size='md'` | `@update:modelValue`, `@enter`, `@focus`, `@blur` | `<edge-text-input k-model="email" label="Email" type="email" clearable @enter="submit()"></edge-text-input>` |
+| `<edge-select>` | `k-model`, `options=[]`, `label=''`, `placeholder=''`, `hint=''`, `error=''`, `icon=''`, `variant='outline'`, `disabled=false`, `required=false` | `@update:modelValue` | `<edge-select k-model="country" label="Country" options={['Somalia', 'Kenya', 'UAE']} placeholder="Choose…"></edge-select>` |
+| `<edge-toggle>` | `k-model`, `label=''`, `subtitle=''`, `icon=''`, `color=''`, `disabled=false`, `loading=false` | `@update:modelValue` | `<edge-toggle k-model="notify" label="Push alerts" subtitle="Order updates"></edge-toggle>` |
+| `<edge-checkbox>` | `k-model`, `label=''`, `subtitle=''`, `color=''`, `disabled=false`, `indeterminate=false` | `@update:modelValue` | `<edge-checkbox k-model="agree" label="I agree to the terms"></edge-checkbox>` |
+| `<edge-radio-group>` | `k-model`, `options=[]`, `horizontal=false`, `cards=false`, `color=''` | `@update:modelValue` | `<edge-radio-group k-model="plan" cards options={[{ label: 'Free', value: 'free' }, { label: 'Pro', value: 'pro' }]}></edge-radio-group>` |
+| `<edge-slider>` | `k-model`, `min=0`, `max=100`, `step=1`, `label=''`, `showValue=false`, `unit=''`, `iconStart=''`, `iconEnd=''`, `color=''`, `disabled=false` | `@update:modelValue`, `@change` | `<edge-slider k-model="volume" min={0} max={100} step={5} label="Volume" unit="%" showValue></edge-slider>` |
+
+#### Lists, Grids & Paging (7)
+
+| Component | Props | Events / Slots | Example |
+|---|---|---|---|
+| `<edge-list>` | `items=[]`, `inset=false`, `margin=12`, `divider=true`, `dense=false`, `header=''`, `footer=''` | Events: `@select` · Slot: `item` | `<edge-list inset header="Settings" items={[{ title: 'Notifications', icon: 'bell', chevron: true }]} @select="openRow($event)"></edge-list>` |
+| `<edge-virtual-list>` | `items=[]`, `itemHeight=56`, `height=0`, `overscan=6` | Events: `@end` · Slot: `item` | `<edge-virtual-list items={rows} itemHeight={56} height={420} @end="loadMore()"><template k-slot:item="row"><div>{row.title}</div></template></edge-virtual-list>` |
+| `<edge-lazy-grid>` | `items=[]`, `columns=2`, `min=0`, `gap=8`, `step=24` | Events: `@more` · Slot: `item` | `<edge-lazy-grid items={photos} columns={2} gap={10} @more="loadMore()"><template k-slot:item="p"><edge-image src={p.url} ratio="1/1" radius={12}></edge-image></template></edge-lazy-grid>` |
+| `<edge-accordion>` | `title=''`, `icon=''`, `k-model`, `items=[]`, `single=false`, `inset=false` | Events: `@update:modelValue`, `@toggle` | `<edge-accordion title="Shipping Info" k-model="open">Delivered in 2–3 days.</edge-accordion>` |
+| `<edge-carousel>` | `items=[]`, `peek=28`, `gap=12`, `dots=true`, `autoplay=0` | Events: `@change` · Slot: `item` | `<edge-carousel items={banners} dots @change="onSlide($event)"><template k-slot:item="{ item }"><edge-image src={item.img} ratio="16/9" radius={16}></edge-image></template></edge-carousel>` |
+| `<edge-pager>` | `k-model`, `count=0`, `dots=true`, `height=0` | Events: `@update:modelValue` | `<edge-pager k-model="step" count={3} dots height={300}><div>1</div><div>2</div><div>3</div></edge-pager>` |
+| `<edge-refreshable>` | `refreshing=false`, `threshold=70`, `height=0` | Events: `@refresh` | `<edge-refreshable refreshing={loading} @refresh="reload()"><edge-list items={orders}></edge-list></edge-refreshable>` |
+
+#### Overlays & Menus (3)
+
+| Component | Props | Events / Slots | Example |
+|---|---|---|---|
+| `<edge-bottom-sheet>` | `k-model`, `title=''`, `subtitle=''`, `size='auto'`, `handle=true`, `closeButton=false`, `dismissible=true` | Events: `@update:modelValue`, `@close` | `<edge-bottom-sheet k-model="sheetOpen" title="Filter"><div class="edge-page"><edge-button label="Apply" full @click="apply()"></edge-button></div></edge-bottom-sheet>` |
+| `<edge-modal>` | `k-model`, `title=''`, `icon=''`, `tone='accent'`, `position='center'`, `fullscreen=false`, `dismissible=true`, `closeButton=true` | Events: `@update:modelValue`, `@close` · Slot: `footer` | `<edge-modal k-model="confirmOpen" title="Delete?">Cannot be undone.<template k-slot:footer><edge-button label="Delete" variant="danger" @click="remove()"></edge-button></template></edge-modal>` |
+| `<edge-menu>` | `items=[]`, `align='end'`, `sheet=false` | Events: `@select`, `@open`, `@close` | `<edge-menu sheet items={[{ label: 'Edit', id: 'edit' }, { label: 'Delete', id: 'del' }]} @select="onPick($event)"><edge-button icon="more" square variant="text"></edge-button></edge-menu>` |
+
+#### Text, Media & Feedback (7)
+
+| Component | Props | Events | Example |
+|---|---|---|---|
+| `<edge-text>` | `value=''`, `size='md'` (`xs\|sm\|md\|lg\|xl\|2xl`), `weight=400`, `color=''`, `muted=false`, `tone=''`, `align=''`, `lines=0`, `mono=false`, `upper=false` | — | `<edge-text size="lg" weight={700} lines={2}>Recent Activity</edge-text>` |
+| `<edge-icon>` | `name=''`, `size=24`, `color=''`, `src=''`, `text=''`, `stroke=2`, `filled=false`, `mirror='auto'` | — | `<edge-icon name="heart" size={24} color="#e11d48"></edge-icon>` |
+| `<edge-image>` | `src=''`, `alt=''`, `ratio=''`, `radius=0`, `round=false`, `fit='cover'`, `placeholder=''`, `width=0`, `height=0` | `@load`, `@error` | `<edge-image src="photo.jpg" ratio="16/9" radius={14}></edge-image>` |
+| `<edge-badge>` | `value=''`, `dot=false`, `max=99`, `tone='danger'`, `soft=false`, `ring=false`, `pulse=false` | — | `<edge-badge value={5} tone="danger"></edge-badge>` |
+| `<edge-progress-bar>` | `value=0`, `max=100`, `height=6`, `color=''`, `tone='accent'`, `label=''`, `showValue=false`, `indeterminate=false`, `circle=false`, `size=64` | — | `<edge-progress-bar value={65} showValue></edge-progress-bar>` |
+| `<edge-activity-indicator>` | `size=28`, `color=''`, `label='Loading'`, `thickness=3` | — | `<edge-activity-indicator size={32}></edge-activity-indicator>` |
+| `<edge-shape>` | `shape='circle'`, `size=40`, `width=0`, `height=0`, `color=''`, `border=''`, `radius=12` | — | `<edge-shape shape="circle" size={44} color="#fb5f02">K</edge-shape>` |
+
+#### Gestures, Map, Canvas & WebView (4)
+
+| Component | Props | Events | Example |
+|---|---|---|---|
+| `<edge-gesture-area>` | — | `@tap`, `@doubletap`, `@longpress`, `@swipe`, `@swipeleft`, `@swiperight`, `@swipeup`, `@swipedown` | `<edge-gesture-area @swipeleft="next()" @swiperight="prev()"><edge-image src={photo} ratio="4/3"></edge-image></edge-gesture-area>` |
+| `<edge-map>` | `lat=2.0469`, `lng=45.3182`, `zoom=14`, `height=260`, `label=''`, `provider='osm'`, `showControls=true` | `@locate`, `@directions` | `<edge-map lat={2.0469} lng={45.3182} zoom={14} label="Mogadishu" @locate="onLocate($event)"></edge-map>` |
+| `<edge-canvas>` | `width=0`, `height=200`, `redraw=0` | `@draw`, `@pointer` | `<edge-canvas height={220} redraw={tick} @draw="renderCanvas($event)"></edge-canvas>` |
+| `<edge-web-view>` | `src=''`, `height=0`, `sandbox='allow-scripts allow-forms allow-popups'`, `title='Web page'`, `showBar=true` | `@load`, `@error` | `<edge-web-view src="web-demo.html" height={420} title="Help"></edge-web-view>` |
+
+## Mobile Starters, Offline SQLite and Instant Preview
+
+When you create a mobile app with `kreft new my-app --mobile`, you can choose both your **backend mode** and your **starter template** interactively — or pass flags directly:
+
+```bash
+# Ready template with Node/Bun backend (default)
+kreft new my-app --mobile
+
+# Clean blank starter (top & bottom bar, no demo gallery or tasks)
+kreft new my-app --mobile --empty
+
+# 100% Offline local SQLite app — no backend/ folder, no server.js
+kreft new my-app --mobile --offline
+
+# Blank offline SQLite starter
+kreft new my-app --mobile --offline --empty
+```
+
+### Offline-first local SQLite (`--offline`)
+
+Not every mobile app needs a cloud server. With `--offline` (or `--local` / `--no-server`), Kreft scaffolds a pure client-side mobile app with **no `backend/` folder and no `server.js`**, pre-wired with `Kreftjs.native.db`:
+
+```js
+const MIGRATIONS = [
+  { id: '001_create_items', up: 'CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY, title TEXT, created_at TEXT)' },
+]
+
+on ready {
+  Kreftjs.native.db.migrate(MIGRATIONS).then(() => refresh())
+}
+```
+
+Migrations run once on first launch (`_kreft_migrations`) and all data stays on the device.
+
+### Instant phone preview (`kreft mobile:preview`)
+
+Preview your mobile app on a real iPhone or Android phone in seconds — **no Android Studio, no Xcode, no Gradle, and no USB cable required**:
+
+```bash
+kreft mobile:preview    # alias: kreft mobile:jump
+```
+
+Kreft starts the dev server on your local Wi-Fi with Hot Reload and prints a scannable **QR code** in the terminal. Point your phone's camera at the QR code to open the app immediately; tap **Add to Home Screen** for a full-screen native-like shell.
+
+### Auth-gated mobile navigation & full-screen QR scanner
+
+- **Auth-gated tabs**: In apps with authentication, `Dashboard`, `Users`, and `Profile` appear in the bottom bar and side drawer **only after login** (`auth.user`). Guests see `Home`, `Sign in`, and `Back`.
+- **Auto-catch QR scanner**: `Kreftjs.native.scanner.scan()` opens a full-screen dark camera viewfinder with an animated laser line and zero bottom buttons — it automatically detects QR codes and barcodes, flashes green with haptic feedback, and returns `{ value, format }`.
+
+## Mobile Performance, Tree-Shaking and Slim APKs
+
+Kreft Mobile is engineered for fast cold starts and small release APKs out of the box:
+
+### One-line Edge auto-registration
+
+Instead of registering 44 components manually in `frontend/index.html`, Kreft resolves `<edge-*>` tags automatically with one line:
+
+```js
+Kreftjs.app('App.kreft')
+  .components('edge-', 'components/edge/')
+  .use(router)
+  .mount('#app')
+```
+
+### Automatic tree-shaking, lazy chunks & minification
+
+During `kreft build` / `kreft mobile:build`:
+
+- **Tree-shaking**: Any `components/edge/Edge*.kreft` component never referenced by your app is omitted completely (0 bytes in `dist/app.js` and `dist/app.css`).
+- **Lazy chunking**: Edge components used only on secondary pages are split into `dist/components/edge/*.js` and loaded on demand rather than bloating initial startup.
+- **Minification**: Both `kreftjs.js` and `kreftjs-native.js` (`128 KB → 48 KB`) are minified automatically when `esbuild` is installed.
+
+### Slim default Capacitor plugins & Android R8 shrinking
+
+- New mobile apps install only **7 lightweight core Capacitor plugins** (`app`, `device`, `haptics`, `network`, `status-bar`, `splash-screen`, `keyboard`). Heavy/optional native plugins (`camera`, `location`, `filesystem`, `browser`, `share`, `clipboard`, `notifications`, `push`, `biometrics`, `scanner`, `secure`, `sqlite`, `maps`) install on demand via `kreft mobile:plugin <name>`.
+- Android release builds automatically enable **R8 code & resource shrinking** (`minifyEnabled true`, `shrinkResources true`) with Capacitor-safe `proguard-rules.pro` keep rules — shrinking release APKs by **~70%** (e.g. `7.6 MB` debug → `2.3 MB` release, and under `2 MB` for `--empty` apps).
+
+### Shared assets folder (Web, Desktop, Mobile & TV)
+
+Keep all shared static assets inside `frontend/assets/` (for example `frontend/assets/css/`, `js/`, `fonts/`, `images/`, `icons/`). `kreft build` copies everything inside `frontend/` into `dist/`, so relative paths like `assets/images/logo.png` work identically across Web, Desktop (Tauri/Electron), Mobile (iOS/Android), and TV. Native OS launcher icons live in `assets/` (Mobile via `kreft mobile:icons`) and `build/icon.png` (Desktop).
+
+## Kreft Mobile vs. NativePHP Mobile
+
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.1-beta`) |
+|---|---|---|
+| **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
+| **UI Engine** | Native widgets (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 tree-shaken `<edge-*>` components |
+| **Backend** | Runs **on the device**: full Laravel + SQLite, serverless | Your choice: **Node/Bun API server** or **`--offline` on-device SQLite** (no server) |
+| **Web / Desktop reuse** | Low: native UI written separately in Blade/EDGE | High: one `.kreft` codebase for Web, Desktop (Tauri/Electron), Mobile, and TV |
+| **Instant preview** | Jump app (no Xcode/Gradle) | `kreft mobile:preview` / `kreft mobile:jump` (QR over Wi-Fi, no Xcode/Android Studio) |
+| **Release APK size** | Larger (embeds PHP runtime) | ~2 MB release APK with 7 slim core plugins + automatic R8 shrinking |
+
+- **Choose NativePHP Mobile** if your team lives in PHP/Laravel and wants platform-native SwiftUI/Compose widgets with full Laravel running inside the device.
+- **Choose Kreft Mobile** if your team writes JavaScript/TypeScript and wants **one codebase for Web, Mobile, Desktop, and TV**, with a choice between a central Node/Bun backend or `--offline` local SQLite.
+
 ## TV apps
 
 > [!IMPORTANT]
@@ -4432,8 +5229,17 @@ Validation: `node --test test/package-rules.test.js` covers the allow and deny r
 
 ## Built for AI agents
 
-Kreft is made so an AI coding agent (Claude Code, Cursor, Copilot, Codex …) writes it right the first time, and finds its
+Kreft is made so an AI coding agent (Claude Code, Cursor, Copilot, Windsurf, Antigravity, Codex …) writes it right the first time, and finds its
 own mistakes without opening a browser.
+
+**`kreft ai` — AI-Native Toolkit.** One unified command built for every AI coding editor and agent:
+
+```bash
+kreft ai context --json          # single-call project snapshot (platforms, map, health, syntax cheatsheet)
+kreft ai setup                   # writes AGENTS.md, CLAUDE.md, .cursor/rules/kreft.mdc, .github/copilot-instructions.md, .windsurfrules & .mcp.json
+kreft ai doctor --fix --json     # auto-fixes React/Vue typos, verifies every route target, checks all .kreft & backend files
+kreft ai mcp                     # local developer MCP server (JSON-RPC 2.0 over stdio: kreft_context, kreft_doctor, kreft_docs)
+```
 
 **`AGENTS.md` in every new app.** `kreft new` writes a one-page guide for agents at the top of the project: the commands,
 where each kind of file lives, the whole `.kreft` language with an example, and the rules that keep the user's data safe.
@@ -4447,12 +5253,20 @@ TypeScript and to run `npm run typecheck`.
 
 ```bash
 kreft check           # every problem with file:line and a fix
+kreft check --fix     # auto-fix common Vue/React typos (v-model, onClick, className, this.<state>)
 kreft check --json    # the same for agents and editors; exit code 1 when there is a problem
 ```
 
 It compiles every `.kreft` file the way `kreft build` does (script, `{for}` blocks), checks every expression in the
-templates (`{ count + }` or `k-if="x >"`, which a build lets through and only the browser would report), the route files
-and the backend's JavaScript. Content inside `k-skip` is left alone.
+templates (`{ count + }` or `k-if="x >"`, which a build lets through and only the browser would report), the route files,
+and the backend's JavaScript. It also cross-checks frontend calls to `Kreftjs.actions.*`, `Kreftjs.action(...)`, and static
+`Kreftjs.api.<method>('/api/...')` against your backend actions, validation rules, and routes, and flags unvalidated raw
+`req.all()` / `req.body` mass-assignment in controllers as a `security` problem. Content inside `k-skip` is left alone.
+
+**`kreft types`** generates `frontend/kreft-api.d.ts` from your backend server actions (inferring required, optional, union,
+and primitive types from `rules`), API routes, models, and migrations — giving editors and AI agents end-to-end full-stack
+types (`--check` for CI, `--json` for agents, auto-synced on `kreft build`). In a Laravel project, `kreft init laravel` also
+installs `public/kreft/AGENTS.md` and `kreft laravel:help`.
 
 ```json
 {
@@ -4872,7 +5686,7 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 | Languages | `$t` `$choice` `$locale` `$dir`, `Kreftjs.locale()` `Kreftjs.translations()` |
 | Router | `Kreftjs.router()` with `.go` `.replace` `.back` `.before` `.after` `.route`, and `children` for nested routes |
 | Engine | `Kreftjs.render(view, data, options)` |
-| Phone apps | `Kreftjs.native` (`device` `haptics` `file` `system` `position` `dialog` `on` `pushBack` `safeArea` `asset`), the `edge` store (`setTop` `setBottom` `reset` `hideBars`), `Kreftjs.edgeIcons`, the `edge-` components, and the touch events `@tap` `@longpress` `@swipe` `@swipeleft` `@swiperight` `@swipeup` `@swipedown` |
+| Phone apps | `Kreftjs.native` (`device` `haptics` `file` `system` `position` `dialog` `on` `pushBack` `safeArea` `asset`), the `edge` store (`setup` `title` `setTop` `setBottom` `setBg` `setGlass` `setMenu` `setTheme` `toast` `buzz` `reset` `hideBars`), `Kreftjs.edgeIcons`, the `edge-` components, and the touch events `@tap` `@longpress` `@swipe` `@swipeleft` `@swiperight` `@swipeup` `@swipedown` |
 | Server | `Route` `Model` `DB` `Seeder` `Hash` `Str` `Url` `Mail` `Crypt` `Cache` `Storage` `Schedule` `config` `response` `abort` and the helpers in `require('kreftjs/server')` |
 
 ## Compared with other frameworks

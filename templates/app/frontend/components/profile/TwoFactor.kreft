@@ -8,6 +8,8 @@ state problem = ''
 state busy = false
 
 derive enabled = Boolean($store.auth.user && $store.auth.user.two_factor_enabled)
+derive qrViewBox = (setup && setup.qr && /viewBox="([^"]+)"/.exec(setup.qr) || [])[1] || '0 0 1 1'
+derive qrPath = (setup && setup.qr && /<path\s+d="([^"]+)"/.exec(setup.qr) || [])[1] || ''
 
 action refreshUser() { $store.auth.user = await api.get('/api/user') }
 action start() {
@@ -59,7 +61,12 @@ action turnOff() {
 
     <div k-elif="setup" class="setup">
       <p>Scan this QR code with your authenticator app, or type the key into it. Then type the code the app shows.</p>
-      <div class="qr" k-html="setup.qr"></div>
+      <div class="qr">
+        <svg k-if="qrPath" viewBox={qrViewBox} width="192" height="192" shape-rendering="crispEdges" role="img" aria-label="Two-factor authentication QR code">
+          <rect width="100%" height="100%" fill="#ffffff"></rect>
+          <path d={qrPath} fill="#111111"></path>
+        </svg>
+      </div>
       <p class="key">Key: <code>{setup.secret}</code></p>
       <form @submit.prevent={confirm} class="row">
         <input k-model="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code from the app">

@@ -33,6 +33,7 @@ watch src { failed = false; loaded = false }
 </view>
 
 <style scoped>
+@layer components {
 .img { display: block; position: relative; overflow: hidden; background: var(--edge-img-bg, var(--edge-surface)); }
 .img.wait::before { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, transparent, var(--edge-press), transparent) no-repeat; background-size: 200% 100%; animation: edge-img-wait 1.4s linear infinite; }
 @keyframes edge-img-wait { from { background-position: 200% 0; } to { background-position: -200% 0; } }
@@ -40,4 +41,5 @@ watch src { failed = false; loaded = false }
 .img.ready img { opacity: 1; }
 .ph { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; color: var(--edge-muted); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .img.wait::before { animation: none; } }
+}
 </style>

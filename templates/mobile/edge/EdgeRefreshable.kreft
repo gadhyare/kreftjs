@@ -36,8 +36,10 @@ action up() {
 </view>
 
 <style scoped>
+@layer components {
 .rf { position: relative; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .ind { position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; transition: opacity var(--edge-fast) ease; }
 .puck { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--edge-raised); box-shadow: var(--edge-shadow-2); }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+}
 </style>

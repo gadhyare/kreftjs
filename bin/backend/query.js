@@ -10,18 +10,85 @@
  * Values always travel as ? parameters, never inside the SQL text.
  */
 const { AsyncLocalStorage } = require('async_hooks');
+const crypto = require('crypto');
 const { Collection } = require('./collection.js');
+const { isRetryableDbError } = require('../db.js');
 
 const OPS = new Set(['=', '!=', '<>', '<', '>', '<=', '>=', 'like', 'not like', 'ilike']);
 
 let connection = null;
+const namedConnections = new Map();
+let readReplicas = [];
+let replicaCursor = 0;
 const tx = new AsyncLocalStorage(); // inside DB.transaction(): the transaction's connection
-function setConnection(db) { connection = db; }
-function getConnection() {
+const connScope = new AsyncLocalStorage(); // inside DB.using('analytics', fn): the active named connection
+
+// Query logging, listeners, slow-query hooks & TTL result cache
+const queryListeners = new Set();
+const slowQueryHooks = [];
+let queryLogEnabled = false;
+const queryLog = [];
+const queryCache = new Map(); // key -> { expiresAt, value }
+
+function instrumentConnection(db, name = 'default') {
+  if (!db || typeof db !== 'object' || db.__kreftInstrumented) return db;
+  const wrap = (method) => {
+    const orig = db[method];
+    if (typeof orig !== 'function') return;
+    db[method] = async function (sql, params = []) {
+      const track = queryLogEnabled || queryListeners.size > 0 || slowQueryHooks.length > 0;
+      const start = track ? performance.now() : 0;
+      const res = await orig.call(this, sql, params);
+      if (track) {
+        const durationMs = Number((performance.now() - start).toFixed(2));
+        const entry = {
+          sql: String(sql),
+          params: Array.isArray(params) ? [...params] : [],
+          durationMs,
+          connection: name,
+          method,
+          rows: Array.isArray(res) ? res.length : (res && typeof res.changes === 'number' ? res.changes : 0),
+        };
+        if (queryLogEnabled) {
+          queryLog.push(entry);
+          if (queryLog.length > 5000) queryLog.shift();
+        }
+        for (const fn of queryListeners) { try { fn(entry); } catch (_) {} }
+        for (const hook of slowQueryHooks) { if (durationMs >= hook.ms) { try { hook.fn(entry); } catch (_) {} } }
+      }
+      return res;
+    };
+  };
+  wrap('query');
+  wrap('run');
+  Object.defineProperty(db, '__kreftInstrumented', { value: true });
+  return db;
+}
+
+function setConnection(db, name = 'default') {
+  const inst = instrumentConnection(db, name);
+  if (name === 'default') connection = inst;
+  if (inst) namedConnections.set(name, inst);
+  else namedConnections.delete(name);
+  return inst;
+}
+
+function getConnection(name = null, { read = false } = {}) {
   const inTx = tx.getStore();
-  if (inTx) return inTx;
-  if (!connection) throw Object.assign(new Error('No database. Set DATABASE_URL in .env (for example sqlite:database/app.db), or start with --db.'), { status: 500 });
-  return connection;
+  if (inTx && (!name || inTx.__connName === name)) return inTx;
+  const targetName = name || connScope.getStore() || 'default';
+  if (targetName === 'default') {
+    if (read && readReplicas.length) {
+      const picked = readReplicas[replicaCursor % readReplicas.length];
+      replicaCursor = (replicaCursor + 1) % readReplicas.length;
+      return picked;
+    }
+    if (!connection) throw Object.assign(new Error('No database. Set DATABASE_URL in .env (for example sqlite:database/app.db), or start with --db.'), { status: 500 });
+    return connection;
+  }
+  const found = namedConnections.get(targetName);
+  if (!found) throw Object.assign(new Error(`Unknown database connection "${targetName}". Register it with DB.addConnection('${targetName}', db).`), { status: 500 });
+  return found;
 }
 // DB.raw('COUNT(*)') — a piece of SQL used as it is (never put user input in it)
 class Raw { constructor(sql, params = []) { this.sql = sql; this.params = params; } toString() { return this.sql; } }
@@ -29,21 +96,29 @@ const raw = (sql, params) => new Raw(sql, params);
 
 class Builder {
   constructor(table, db) {
-    this._db = db || null;
+    this._db = typeof db === 'string' ? null : (db || null);
+    this._connName = typeof db === 'string' ? db : null;
     this._table = table;
+    this._ctes = [];     // { name, sql, params, recursive }
     this._wheres = [];   // { bool: 'and'|'or', sql, params }
     this._joins = [];    // { sql, params }
     this._orders = [];
     this._groups = [];
     this._havings = [];
+    this._unions = [];   // { all: boolean, sql, params }
     this._columns = ['*'];
     this._distinct = false;
     this._limit = null;
     this._offset = null;
     this._unlimited = false;
+    this._lock = null;   // 'update' | 'share' | null
+    this._cache = null;  // { ttlMs, key } | null
   }
+  from(table) { this._table = table; return this; }
   withoutLimit() { this._unlimited = true; return this; }
-  get db() { return this._db || getConnection(); }
+  connection(name) { this._connName = name; this._db = null; return this; }
+  get db() { return this._db || getConnection(this._connName); }
+  get readDb() { return this._db || getConnection(this._connName, { read: !this._lock }); }
   q(name) {
     if (name instanceof Raw) return name.sql;
     if (name === '*') return '*';
@@ -56,10 +131,43 @@ class Builder {
   }
   clone() {
     const b = Object.create(Object.getPrototypeOf(this));
-    Object.assign(b, this, { _wheres: [...this._wheres], _joins: [...this._joins], _orders: [...this._orders], _groups: [...this._groups], _havings: [...this._havings], _columns: [...this._columns] });
+    Object.assign(b, this, {
+      _ctes: [...this._ctes],
+      _wheres: [...this._wheres],
+      _joins: [...this._joins],
+      _orders: [...this._orders],
+      _groups: [...this._groups],
+      _havings: [...this._havings],
+      _unions: [...this._unions],
+      _columns: [...this._columns],
+    });
     return b;
   }
-  newQuery(table) { return new Builder(table || this._table, this._db); }
+  newQuery(table) { return new Builder(table || this._table, this._db || this._connName); }
+
+  // ---- CTEs (WITH / WITH RECURSIVE)
+  withExpression(name, queryOrFn, recursive = false) {
+    const sub = typeof queryOrFn === 'function' ? (() => { const b = this.newQuery(); queryOrFn(b); return b; })() : queryOrFn;
+    const { sql, params } = sub instanceof Builder ? sub.toSql() : (sub instanceof Raw ? sub : { sql: String(sub), params: [] });
+    this._ctes.push({ name: this.db.q(name), sql, params, recursive });
+    return this;
+  }
+  withRecursive(name, queryOrFn) { return this.withExpression(name, queryOrFn, true); }
+
+  // ---- Unions & row locks
+  union(other, all = false) {
+    const sub = typeof other === 'function' ? (() => { const b = this.newQuery(); other(b); return b; })() : other;
+    const { sql, params } = sub.toSql();
+    this._unions.push({ all, sql, params });
+    return this;
+  }
+  unionAll(other) { return this.union(other, true); }
+  lockForUpdate() { this._lock = 'update'; return this; }
+  sharedLock() { this._lock = 'share'; return this; }
+  remember(seconds = 60, key = null) {
+    this._cache = { ttlMs: Math.max(1, Number(seconds) || 60) * 1000, key };
+    return this;
+  }
 
   // ---- what to read
   select(...columns) { this._columns = columns.flat(); return this; }
@@ -125,6 +233,82 @@ class Builder {
   orWhereBetween(column, range) { return this.whereBetween(column, range, 'or'); }
   whereLike(column, value) { return this.where(column, 'ilike', value); } // without caring about case
   orWhereLike(column, value) { return this.where(column, 'ilike', value, 'or'); }
+  // Multi-column conditions: whereAny(['title', 'body'], 'ilike', '%kreft%')
+  whereAny(columns, op, value, bool = 'and') {
+    if (value === undefined) { value = op; op = '='; }
+    const cols = [].concat(columns).filter(Boolean);
+    if (!cols.length) return this;
+    return this.where((q) => { cols.forEach((c, i) => (i === 0 ? q.where(c, op, value) : q.orWhere(c, op, value))); }, undefined, undefined, bool);
+  }
+  whereAll(columns, op, value, bool = 'and') {
+    if (value === undefined) { value = op; op = '='; }
+    const cols = [].concat(columns).filter(Boolean);
+    if (!cols.length) return this;
+    return this.where((q) => { cols.forEach((c) => q.where(c, op, value)); }, undefined, undefined, bool);
+  }
+  // Smart multi-term search across columns: every whitespace-separated term must match at least one column
+  search(columns, term) {
+    const terms = String(term || '').trim().split(/\s+/).filter(Boolean);
+    const cols = [].concat(columns).filter(Boolean);
+    if (!terms.length || !cols.length) return this;
+    for (const t of terms) this.whereAny(cols, 'ilike', `%${t}%`);
+    return this;
+  }
+  // Cross-dialect JSON querying: whereJson('meta->theme', 'dark') or whereJson('meta->author->name', 'like', '%Ada%')
+  _jsonExpr(columnPath) {
+    const parts = String(columnPath).split('->').map((s) => s.trim()).filter(Boolean);
+    const col = this.q(parts[0]);
+    const pathParts = parts.slice(1);
+    for (const seg of pathParts) if (!/^[A-Za-z0-9_]+$/.test(seg)) throw new Error(`Invalid JSON path segment "${seg}"`);
+    const k = this.db.kind;
+    if (!pathParts.length) return col;
+    const jsonPath = '$.' + pathParts.join('.');
+    if (k === 'postgres') return `(${col}::jsonb #>> '{${pathParts.join(',')}}')`;
+    if (k === 'mysql') return `JSON_UNQUOTE(JSON_EXTRACT(${col}, '${jsonPath}'))`;
+    return `json_extract(${col}, '${jsonPath}')`;
+  }
+  whereJson(columnPath, op, value, bool = 'and') {
+    if (value === undefined) { value = op; op = '='; }
+    op = String(op).toLowerCase();
+    if (!OPS.has(op)) throw new Error(`Unknown operator "${op}" in whereJson()`);
+    const expr = this._jsonExpr(columnPath);
+    if (value === null) return this._push(bool, `${expr} IS ${op === '=' ? '' : 'NOT '}NULL`);
+    if (op === 'ilike' && this.db.kind !== 'postgres') return this._push(bool, `LOWER(${expr}) LIKE LOWER(?)`, [value]);
+    return this._push(bool, `${expr} ${op.toUpperCase()} ?`, [value]);
+  }
+  whereJsonContains(columnPath, value, bool = 'and') {
+    const parts = String(columnPath).split('->').map((s) => s.trim()).filter(Boolean);
+    const col = this.q(parts[0]);
+    const pathParts = parts.slice(1);
+    for (const seg of pathParts) if (!/^[A-Za-z0-9_]+$/.test(seg)) throw new Error(`Invalid JSON path segment "${seg}"`);
+    const k = this.db.kind;
+    const encoded = JSON.stringify(value);
+    if (k === 'postgres') {
+      const target = pathParts.length ? `(${col}::jsonb #> '{${pathParts.join(',')}}')` : `${col}::jsonb`;
+      return this._push(bool, `${target} @> ?::jsonb`, [encoded]);
+    }
+    if (k === 'mysql') {
+      return pathParts.length
+        ? this._push(bool, `JSON_CONTAINS(${col}, ?, '$.${pathParts.join('.')}')`, [encoded])
+        : this._push(bool, `JSON_CONTAINS(${col}, ?)`, [encoded]);
+    }
+    const target = pathParts.length ? `json_extract(${col}, '$.${pathParts.join('.')}')` : col;
+    return this._push(bool, `EXISTS (SELECT 1 FROM json_each(${target}) WHERE json_each.value = ?)`, [typeof value === 'boolean' ? (value ? 1 : 0) : value]);
+  }
+  whereJsonLength(columnPath, op, value, bool = 'and') {
+    if (value === undefined) { value = op; op = '='; }
+    if (!OPS.has(String(op).toLowerCase())) throw new Error(`Unknown operator "${op}" in whereJsonLength()`);
+    const parts = String(columnPath).split('->').map((s) => s.trim()).filter(Boolean);
+    const col = this.q(parts[0]);
+    const pathParts = parts.slice(1);
+    for (const seg of pathParts) if (!/^[A-Za-z0-9_]+$/.test(seg)) throw new Error(`Invalid JSON path segment "${seg}"`);
+    const k = this.db.kind;
+    let expr;
+    if (k === 'postgres') expr = `jsonb_array_length(${pathParts.length ? `(${col}::jsonb #> '{${pathParts.join(',')}}')` : `${col}::jsonb`})`;
+    else if (k === 'mysql') expr = pathParts.length ? `JSON_LENGTH(${col}, '$.${pathParts.join('.')}')` : `JSON_LENGTH(${col})`;
+    else expr = pathParts.length ? `json_array_length(${col}, '$.${pathParts.join('.')}')` : `json_array_length(${col})`;
+    return this._push(bool, `${expr} ${op} ?`, [Number(value)]);
+  }
   // dates and parts of them, the same way on every database
   whereDate(column, op, value) { if (value === undefined) { value = op; op = '='; } return this._datePart('date', column, op, value); }
   whereYear(column, op, value) { if (value === undefined) { value = op; op = '='; } return this._datePart('year', column, op, value); }
@@ -208,13 +392,39 @@ class Builder {
   }
   toSql() {
     const s = this._select(), f = this._from(), w = this._whereSql(), t = this._tail();
-    return { sql: `${s.sql} FROM ${f.sql}${w.sql ? ' WHERE ' + w.sql : ''}${t.sql}`, params: [...s.params, ...f.params, ...w.params, ...t.params] };
+    let prefix = '';
+    const cteParams = [];
+    if (this._ctes.length) {
+      const rec = this._ctes.some((c) => c.recursive) ? 'RECURSIVE ' : '';
+      prefix = `WITH ${rec}${this._ctes.map((c) => { cteParams.push(...c.params); return `${c.name} AS (${c.sql})`; }).join(', ')} `;
+    }
+    let unionSql = '';
+    const unionParams = [];
+    if (this._unions.length) {
+      unionSql = this._unions.map((u) => { unionParams.push(...u.params); return ` UNION${u.all ? ' ALL' : ''} ${u.sql}`; }).join('');
+    }
+    let lockSql = '';
+    if (this._lock && this.db.kind !== 'sqlite') {
+      lockSql = this._lock === 'update' ? ' FOR UPDATE' : (this.db.kind === 'mysql' ? ' LOCK IN SHARE MODE' : ' FOR SHARE');
+    }
+    return {
+      sql: `${prefix}${s.sql} FROM ${f.sql}${w.sql ? ' WHERE ' + w.sql : ''}${unionSql}${t.sql}${lockSql}`,
+      params: [...cteParams, ...s.params, ...f.params, ...w.params, ...unionParams, ...t.params],
+    };
   }
 
   // ---- reading
   async get() {
     const { sql, params } = this.toSql();
-    const rows = await this.db.query(sql, params);
+    if (this._cache) {
+      const cacheKey = this._cache.key || crypto.createHash('sha1').update(`${this._connName || 'default'}:${sql}:${JSON.stringify(params)}`).digest('hex');
+      const hit = queryCache.get(cacheKey);
+      if (hit && hit.expiresAt > Date.now()) return Collection.from(hit.value.map((r) => ({ ...r })));
+      const rows = await this.readDb.query(sql, params);
+      queryCache.set(cacheKey, { expiresAt: Date.now() + this._cache.ttlMs, value: rows.map((r) => ({ ...r })) });
+      return Collection.from(rows);
+    }
+    const rows = await this.readDb.query(sql, params);
     const maxWarn = Number(process.env.MAX_QUERY_ROWS) || 10000;
     const isCliOrMigrate = process.env.KREFT_CLI === '1' || process.argv.some((a) => /artisan|migrate|seed/i.test(a));
     const hardLimit = this._unlimited || isCliOrMigrate ? 0 : (Number(process.env.HARD_QUERY_LIMIT) || (process.env.NODE_ENV === 'production' ? 50000 : 0));
@@ -225,6 +435,11 @@ class Builder {
       }
     }
     return Collection.from(rows);
+  }
+  async explain() {
+    const { sql, params } = this.toSql();
+    const prefix = this.db.kind === 'sqlite' ? 'EXPLAIN QUERY PLAN ' : 'EXPLAIN ';
+    return Collection.from(await this.readDb.query(prefix + sql, params));
   }
   async first() { const rows = await this.clone().limit(1).get(); return rows[0] || null; }
   async firstOrFail() { const r = await this.first(); if (!r) throw Object.assign(new Error('No query results.'), { status: 404 }); return r; }
@@ -269,6 +484,57 @@ class Builder {
     page = Math.max(1, parseInt(page, 10) || 1);
     const rows = await this.clone().offset((page - 1) * perPage).limit(perPage + 1).get();
     return { data: Collection.from(rows.slice(0, perPage)), per_page: perPage, current_page: page, has_more: rows.length > perPage };
+  }
+  // O(1) keyset / cursor pagination (no OFFSET slowdown on huge tables): { data, per_page, next_cursor, has_more }
+  async cursorPaginate(perPage = 15, cursor = null, { column = 'id', direction = null } = {}) {
+    perPage = Math.max(1, Math.min(1000, parseInt(perPage, 10) || 15));
+    const q = this.clone();
+    let dir = direction;
+    if (!dir) {
+      const ord = q._orders[0] && /DESC$/i.test(q._orders[0].sql) ? 'desc' : 'asc';
+      dir = q._orders.length ? ord : 'asc';
+    }
+    if (!q._orders.length) q.orderBy(column, dir);
+    if (cursor) {
+      let decoded = null;
+      try { decoded = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8')); } catch (_) { decoded = null; }
+      if (decoded && decoded.v !== undefined) q.where(column, dir === 'desc' ? '<' : '>', decoded.v);
+    }
+    const rows = await q.limit(perPage + 1).get();
+    const hasMore = rows.length > perPage;
+    const data = Collection.from(rows.slice(0, perPage));
+    const colName = String(column).split('.').pop();
+    const last = data.length ? data[data.length - 1] : null;
+    const next_cursor = hasMore && last && last[colName] !== undefined
+      ? Buffer.from(JSON.stringify({ v: last[colName] })).toString('base64url')
+      : null;
+    return { data, per_page: perPage, next_cursor, has_more: hasMore };
+  }
+  // Async generator streaming without loading the whole table into memory
+  async *lazy(size = 200) {
+    size = Math.max(1, parseInt(size, 10) || 200);
+    let page = 1;
+    for (;;) {
+      const rows = await this.clone().forPage(page, size).get();
+      if (!rows.length) return;
+      for (const r of rows) yield r;
+      if (rows.length < size) return;
+      page++;
+    }
+  }
+  async *lazyById(size = 200, column = 'id') {
+    size = Math.max(1, parseInt(size, 10) || 200);
+    const colName = String(column).split('.').pop();
+    let lastId = null;
+    for (;;) {
+      const q = this.clone().reorder().orderBy(column, 'asc').limit(size);
+      if (lastId !== null) q.where(column, '>', lastId);
+      const rows = await q.get();
+      if (!rows.length) return;
+      for (const r of rows) yield r;
+      lastId = rows[rows.length - 1][colName];
+      if (rows.length < size) return;
+    }
   }
   // chunk(100, async (rows) => { … }) — big tables a piece at a time; return false to stop
   async chunk(size, fn) {
@@ -330,6 +596,65 @@ class Builder {
     return lastId; // the new id (of the last row)
   }
   insertGetId(values) { return this.insert(values); }
+  // Atomic INSERT OR IGNORE across SQLite, MySQL, and PostgreSQL
+  async insertOrIgnore(values) {
+    const rows = [].concat(values).filter(Boolean);
+    if (!rows.length) return 0;
+    const db = this.db;
+    const keys = Object.keys(rows[0]);
+    if (!keys.length) return 0;
+    const colsSql = keys.map((k) => this.q(k)).join(', ');
+    const rowPh = `(${keys.map(() => '?').join(', ')})`;
+    const chunkSize = Math.max(1, Math.floor(900 / keys.length));
+    let changes = 0;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const slice = rows.slice(i, i + chunkSize);
+      const ph = slice.map(() => rowPh).join(', ');
+      const sql = db.kind === 'mysql'
+        ? `INSERT IGNORE INTO ${this.q(this._table)} (${colsSql}) VALUES ${ph}`
+        : db.kind === 'postgres'
+          ? `INSERT INTO ${this.q(this._table)} (${colsSql}) VALUES ${ph} ON CONFLICT DO NOTHING`
+          : `INSERT OR IGNORE INTO ${this.q(this._table)} (${colsSql}) VALUES ${ph}`;
+      const r = await db.run(sql, slice.flatMap((row) => keys.map((k) => row[k])));
+      changes += r.changes || 0;
+    }
+    return changes;
+  }
+  // Atomic cross-dialect UPSERT (ON CONFLICT DO UPDATE on SQLite/Postgres, ON DUPLICATE KEY UPDATE on MySQL)
+  async upsert(values, uniqueBy, updateColumns = null) {
+    const rows = [].concat(values).filter(Boolean);
+    if (!rows.length) return 0;
+    const db = this.db;
+    const keys = Object.keys(rows[0]);
+    if (!keys.length) return 0;
+    const conflictCols = [].concat(uniqueBy || []).filter(Boolean);
+    if (!conflictCols.length) throw new Error('upsert() requires uniqueBy column(s), e.g. upsert(rows, ["email"], ["name"])');
+    const updates = updateColumns ? [].concat(updateColumns).filter(Boolean) : keys.filter((k) => !conflictCols.includes(k));
+    const colsSql = keys.map((k) => this.q(k)).join(', ');
+    const rowPh = `(${keys.map(() => '?').join(', ')})`;
+    const chunkSize = Math.max(1, Math.floor(900 / keys.length));
+    let changes = 0;
+    for (let i = 0; i < rows.length; i += chunkSize) {
+      const slice = rows.slice(i, i + chunkSize);
+      const ph = slice.map(() => rowPh).join(', ');
+      let sql;
+      if (db.kind === 'mysql') {
+        const setSql = updates.length
+          ? updates.map((c) => `${this.q(c)} = VALUES(${this.q(c)})`).join(', ')
+          : `${this.q(conflictCols[0])} = ${this.q(conflictCols[0])}`;
+        sql = `INSERT INTO ${this.q(this._table)} (${colsSql}) VALUES ${ph} ON DUPLICATE KEY UPDATE ${setSql}`;
+      } else {
+        const conflictSql = conflictCols.map((c) => this.q(c)).join(', ');
+        const actionSql = updates.length
+          ? `DO UPDATE SET ${updates.map((c) => `${this.q(c)} = EXCLUDED.${this.q(c)}`).join(', ')}`
+          : 'DO NOTHING';
+        sql = `INSERT INTO ${this.q(this._table)} (${colsSql}) VALUES ${ph} ON CONFLICT (${conflictSql}) ${actionSql}`;
+      }
+      const r = await db.run(sql, slice.flatMap((row) => keys.map((k) => row[k])));
+      changes += r.changes || 0;
+    }
+    return changes;
+  }
   async update(values) {
     const keys = Object.keys(values);
     if (!keys.length) return 0;
@@ -363,24 +688,90 @@ class Builder {
   }
 }
 
-// DB.table('posts')…  DB.select(sql, params)  DB.statement(sql)  DB.transaction(fn)  DB.raw(sql)
+// DB.table('posts')…  DB.select(sql, params)  DB.statement(sql)  DB.transaction(fn, { retries })  DB.raw(sql)
+// Multi-connection: DB.addConnection('analytics', db) · DB.on('analytics').table('events') · DB.using('analytics', fn)
+// Read/Write split: DB.configureReadWrite({ write: primary, read: [replica1, replica2] })
+// Telemetry: DB.listen(fn) · DB.enableQueryLog() · DB.getQueryLog() · DB.onSlowQuery(100, fn)
 const DB = {
-  table: (name) => new Builder(name),
-  query: (name) => new Builder(name),
+  table: (name, connName) => new Builder(name, connName),
+  query: (name, connName) => new Builder(name, connName),
+  on: (connName) => ({
+    table: (name) => new Builder(name, connName),
+    query: (name) => new Builder(name, connName),
+    select: async (sql, params = []) => Collection.from(await getConnection(connName, { read: true }).query(sql, params)),
+    selectOne: async (sql, params = []) => (await getConnection(connName, { read: true }).query(sql, params))[0] || null,
+    insert: (sql, params = []) => getConnection(connName).run(sql, params),
+    update: async (sql, params = []) => (await getConnection(connName).run(sql, params)).changes,
+    delete: async (sql, params = []) => (await getConnection(connName).run(sql, params)).changes,
+    statement: (sql, params) => (params ? getConnection(connName).run(sql, params) : getConnection(connName).exec(sql)),
+    transaction: (fn, opts = {}) => DB.transaction(fn, { ...opts, connection: connName }),
+    ping: () => getConnection(connName).ping(),
+  }),
   raw,
-  select: async (sql, params = []) => Collection.from(await getConnection().query(sql, params)),
-  selectOne: async (sql, params = []) => (await getConnection().query(sql, params))[0] || null,
+  select: async (sql, params = []) => Collection.from(await getConnection(null, { read: true }).query(sql, params)),
+  selectOne: async (sql, params = []) => (await getConnection(null, { read: true }).query(sql, params))[0] || null,
   insert: (sql, params = []) => getConnection().run(sql, params),
   update: async (sql, params = []) => (await getConnection().run(sql, params)).changes,
   delete: async (sql, params = []) => (await getConnection().run(sql, params)).changes,
   statement: (sql, params) => (params ? getConnection().run(sql, params) : getConnection().exec(sql)),
-  // DB.transaction(async (trx) => { await Order.create(…); await Stock.decrement(…) })
-  // everything inside, models too, uses the transaction; an error undoes all of it
-  async transaction(fn) {
-    const conn = getConnection();
-    if (!conn.transaction) return fn(conn);
-    return conn.transaction((trx) => tx.run(trx, () => fn(trx)));
+  // DB.transaction(async (trx) => { ... }, { retries: 3, delayMs: 25, connection: 'default' })
+  async transaction(fn, { retries = 0, delayMs = 25, connection: connName = null } = {}) {
+    const conn = getConnection(connName);
+    const maxAttempts = Math.max(1, (Number(retries) || 0) + 1);
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        if (!conn.transaction) return await fn(conn);
+        return await conn.transaction((trx) => {
+          trx.__connName = connName || connScope.getStore() || 'default';
+          return tx.run(trx, () => fn(trx));
+        });
+      } catch (err) {
+        if (attempt < maxAttempts && isRetryableDbError(err)) {
+          await new Promise((r) => setTimeout(r, delayMs * attempt));
+          continue;
+        }
+        throw err;
+      }
+    }
   },
+  // Named connections & read/write replicas
+  async addConnection(name, dbOrUrl, opts = {}) {
+    const db = typeof dbOrUrl === 'string' ? await require('../db.js').connect(dbOrUrl, opts) : dbOrUrl;
+    return setConnection(db, name);
+  },
+  getConnection,
+  connections: () => [...namedConnections.keys()],
+  async disconnect(name = null) {
+    if (name) {
+      const c = namedConnections.get(name);
+      namedConnections.delete(name);
+      if (name === 'default') connection = null;
+      if (c && typeof c.close === 'function') await c.close();
+      return;
+    }
+    for (const c of new Set([connection, ...namedConnections.values(), ...readReplicas].filter(Boolean))) {
+      if (typeof c.close === 'function') await c.close();
+    }
+    connection = null;
+    namedConnections.clear();
+    readReplicas = [];
+  },
+  using: (connName, fn) => connScope.run(connName, fn),
+  configureReadWrite({ write, read = [] } = {}) {
+    if (write) setConnection(write, 'default');
+    readReplicas = [].concat(read).filter(Boolean).map((r, i) => instrumentConnection(r, `read:${i}`));
+    replicaCursor = 0;
+  },
+  clearReadReplicas() { readReplicas = []; replicaCursor = 0; },
+  // Telemetry & query cache
+  listen(fn) { queryListeners.add(fn); return () => queryListeners.delete(fn); },
+  onSlowQuery(ms, fn) { const h = { ms: Number(ms) || 100, fn }; slowQueryHooks.push(h); return () => { const i = slowQueryHooks.indexOf(h); if (i >= 0) slowQueryHooks.splice(i, 1); }; },
+  enableQueryLog() { queryLogEnabled = true; },
+  disableQueryLog() { queryLogEnabled = false; },
+  getQueryLog() { return [...queryLog]; },
+  flushQueryLog() { queryLog.length = 0; },
+  clearQueryCache(key = null) { if (key) queryCache.delete(key); else queryCache.clear(); },
+  ping: (connName = null) => getConnection(connName).ping(),
   get connection() { return getConnection(); },
 };
 

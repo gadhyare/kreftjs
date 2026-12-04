@@ -31,6 +31,7 @@ action pick(o) {
 </view>
 
 <style scoped>
+@layer components {
 .group { position: relative; display: inline-flex; padding: 3px; border-radius: var(--edge-radius); background: var(--g-bg, var(--edge-surface)); font-family: var(--edge-font); }
 .group.full { display: flex; }
 .group.off { opacity: .5; }
@@ -44,4 +45,5 @@ action pick(o) {
 /* the picked mark: one box for the whole group, which slides to the picked choice (the choices share the width) */
 .thumb { position: absolute; top: 3px; bottom: 3px; left: calc(3px + (100% - 6px) / var(--n) * var(--i)); width: calc((100% - 6px) / var(--n)); border-radius: 11px; background: var(--g-active, var(--edge-card)); box-shadow: var(--edge-shadow-1); transition: left var(--edge-normal) var(--edge-ease), right var(--edge-normal) var(--edge-ease); }
 [dir="rtl"] .thumb { left: auto; right: calc(3px + (100% - 6px) / var(--n) * var(--i)); }
+}
 </style>

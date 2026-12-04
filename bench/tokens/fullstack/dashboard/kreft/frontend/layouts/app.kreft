@@ -1,0 +1,12 @@
+action logout() {
+  await api.post('/api/logout')
+  router.push('/login')
+}
+
+<view>
+  <header>
+    <kreft-link to="/">Dashboard</kreft-link>
+    <button @click={logout}>Sign out</button>
+  </header>
+  <main><slot></slot></main>
+</view>

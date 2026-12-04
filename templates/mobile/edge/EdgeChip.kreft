@@ -1,6 +1,7 @@
 <!-- A small pill: a filter, a tag, a choice. <edge-chip label="Open" selected @click={toggle}></edge-chip>   <edge-chip label="swift" closable @close={remove}></edge-chip>
      icon   selected   check (a tick while selected)   closable (shows ×)   disabled   size: sm | md
-     tone: neutral | accent | success | warning | danger -->
+     tone: neutral | accent | success | warning | danger 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop label = ''
 prop icon = ''
 prop selected = false
@@ -9,10 +10,13 @@ prop closable = false
 prop disabled = false
 prop size = 'md'
 prop tone = 'neutral'
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event click
 event close
 
-derive cls = 'chip t-' + tone + ' z-' + size + (selected ? ' on' : '') + (disabled ? ' off' : '')
+derive cls = 'chip t-' + tone + ' z-' + size + (selected ? ' on' : '') + (disabled ? ' off' : '') + glassCls
 
 <view>
   <span class={cls}>
@@ -25,7 +29,8 @@ derive cls = 'chip t-' + tone + ' z-' + size + (selected ? ' on' : '') + (disabl
 </view>
 
 <style scoped>
-.chip { display: inline-flex; align-items: center; flex: none; min-height: 34px; border-radius: 999px; background: var(--edge-surface); color: var(--edge-fg); border: 1px solid transparent; font-family: var(--edge-font); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background var(--edge-fast) ease, color var(--edge-fast) ease, transform var(--edge-fast) ease; }
+@layer components {
+.chip { display: inline-flex; align-items: center; flex: none; min-height: 36px; border-radius: 999px; background: var(--edge-surface); color: var(--edge-fg); border: 1px solid var(--edge-border); font-family: var(--edge-font); font-size: 14px; font-weight: 500; white-space: nowrap; transition: background var(--edge-fast) ease, color var(--edge-fast) ease, transform var(--edge-fast) ease, box-shadow var(--edge-fast) ease; }
 .chip:active { transform: scale(.96); }
 .chip.off { opacity: .45; transform: none; }
 .main { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 0; background: transparent; color: inherit; font: inherit; }
@@ -33,10 +38,12 @@ derive cls = 'chip t-' + tone + ' z-' + size + (selected ? ' on' : '') + (disabl
 .x { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 32px; margin-left: -8px; border: 0; background: transparent; color: inherit; opacity: .6; }
 [dir="rtl"] .x { margin-left: 0; margin-right: -8px; }
 .z-sm { min-height: 28px; font-size: 13px; } .z-sm .main { min-height: 26px; padding: 0 10px; }
-.chip.on { background: var(--edge-accent); color: var(--edge-on-accent); font-weight: 600; }
+.chip.on.edge-glass { --edge-glass-tint: var(--edge-accent-soft); color: var(--edge-accent); }
+.chip.on { background: var(--edge-accent); border-color: transparent; color: var(--edge-on-accent); font-weight: 600; box-shadow: 0 2px 8px var(--edge-accent-soft); }
 .t-accent { background: var(--edge-accent-soft); color: var(--edge-accent); }
 .t-success { background: var(--edge-success-soft); color: var(--edge-success); }
 .t-warning { background: var(--edge-warning-soft); color: var(--edge-warning); }
 .t-danger { background: var(--edge-danger-soft); color: var(--edge-danger); }
 .t-success.on { background: var(--edge-success); color: #fff; } .t-warning.on { background: var(--edge-warning); color: #fff; } .t-danger.on { background: var(--edge-danger); color: #fff; }
+}
 </style>

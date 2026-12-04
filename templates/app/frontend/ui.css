@@ -3,6 +3,9 @@
  * Subtle 1px zinc borders, smooth 6px/8px radii, crisp Geist/Inter typography, and dark mode.
  */
 
+/* the order Tailwind v4 and DaisyUI v5 expect: base < components < utilities, so a utility class always wins */
+@layer theme, base, components, utilities;
+
 :root {
   color-scheme: light;
   --background: #ffffff;
@@ -34,6 +37,7 @@
   --ember: var(--primary);
   --fog: var(--background);
   /* one page width for every Kreft page (like Bootstrap's .container) */
+
   --container: 1240px;
   --container-pad: 28px;
 }
@@ -128,6 +132,9 @@
   --bs-tertiary-bg: var(--accent);
 }
 
+/* Wrapped in @layer base so Tailwind CSS v4 & DaisyUI v5 (@layer components / @layer utilities)
+ * classes such as text-primary, text-error, bg-primary, btn-primary, and card always win. */
+@layer base {
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -205,12 +212,12 @@ button, .btn {
   user-select: none;
 }
 
-button:hover, .btn:hover {
+button:not([data-edge]):hover, .btn:hover {
   background: var(--accent);
   color: var(--foreground);
 }
 
-button:active, .btn:active {
+button:not([data-edge]):active, .btn:active {
   transform: translateY(1px);
 }
 
@@ -529,4 +536,5 @@ button, a, [role="button"], input, select, textarea { touch-action: manipulation
 @media (pointer: coarse) {
   button, .btn, input, select, textarea { min-height: 44px; }   /* a finger needs about 44px */
   input, select, textarea { font-size: 16px; }                   /* iOS zooms into smaller fields */
+}
 }

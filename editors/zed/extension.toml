@@ -1,7 +1,7 @@
 id = "kreft"
 name = "Kreft"
 description = "Syntax highlighting and Emmet for Kreft .kreft component files."
-version = "0.2.0"
+version = "0.3.0"
 schema_version = 1
 authors = ["Maxamuud Xuseen"]
 repository = "https://github.com/gadhyare/kreftjs"

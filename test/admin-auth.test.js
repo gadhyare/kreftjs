@@ -150,11 +150,37 @@ test('administrator: password + emailed code, protected dashboard changes, logou
     assert.strictEqual(response.status, 200);
     assert.ok(response.data().some((item) => item.slug === 'ledger'));
 
-    // a download adds one to that installer and to the product
+    // a download adds one to that installer and to the product, once per visitor address in ten minutes
     response = await request(backend, 'POST', '/api/downloads/' + product.downloads[0].id + '/count');
     assert.strictEqual(response.status, 200);
     assert.strictEqual(response.data().download_count, 1);
     assert.strictEqual(response.data().product_download_count, 1);
+
+    response = await request(backend, 'POST', '/api/downloads/' + product.downloads[0].id + '/count');
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.data().download_count, 1, 'a repeat click from the same address does not inflate the count');
+
+    // sample tasks work locally, and become read-only (without leaking heap details) in production
+    response = await request(backend, 'POST', '/api/tasks', { title: 'Local sample task', priority: 'normal' });
+    assert.strictEqual(response.status, 201);
+    response = await request(backend, 'GET', '/api/tasks-summary');
+    assert.strictEqual(typeof response.data().heapMB, 'number');
+
+    process.env.APP_ENV = 'production';
+    try {
+      response = await request(backend, 'POST', '/api/tasks', { title: 'Blocked in prod', priority: 'normal' });
+      assert.strictEqual(response.status, 403);
+      response = await request(backend, 'DELETE', '/api/tasks/1', null, { 'x-demo-key': 'kreftjs' });
+      assert.strictEqual(response.status, 403);
+      response = await request(backend, 'POST', '/api/tasks/complete-all');
+      assert.strictEqual(response.status, 403);
+      response = await request(backend, 'GET', '/api/tasks-summary');
+      assert.strictEqual(response.status, 200);
+      assert.strictEqual(response.data().heapMB, undefined, 'production summary hides process heap telemetry');
+      assert.strictEqual(response.data().driver, undefined, 'production summary hides database driver name');
+    } finally {
+      process.env.APP_ENV = 'local';
+    }
 
     // there is no register route
     const apiRoutes = backend.routes().map((route) => route.uri);

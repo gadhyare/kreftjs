@@ -19,7 +19,6 @@ event toggle
       <nav class="top {menu ? 'hide-small' : ''}" aria-label="Main">
         <kreft-link to="/docs">Docs</kreft-link>
         <kreft-link to="/platforms">Platforms</kreft-link>
-        <kreft-link to="/products">Products</kreft-link>
         <kreft-link to="/news">News</kreft-link>
         <kreft-link to="/playground" class="nav-mid">Playground</kreft-link>
         <kreft-link to="/basics" class="nav-extra">Examples</kreft-link>

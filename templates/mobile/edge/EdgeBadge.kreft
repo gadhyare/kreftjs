@@ -11,13 +11,14 @@ prop pulse = false
 
 derive shown = dot || (value !== '' && value !== 0 && value !== null && value !== false && value !== undefined)
 derive label = typeof value === 'number' && value > max ? max + '+' : String(value)
-derive cls = 'ebadge tone-' + tone + (dot ? ' dot' : '') + (soft ? ' soft' : '') + (ring ? ' ring' : '') + (pulse ? ' pulse' : '')
+derive cls = 'ebadge tone-' + tone + (dot ? ' dot' : '') + (soft ? ' soft' : '') + (ring ? ' ringed' : '') + (pulse ? ' pulse' : '')
 
 <view>
   <span k-if="shown" class={cls} role="status">{dot ? '' : label}</span>
 </view>
 
 <style scoped>
+@layer components {
 .ebadge { --bd: var(--edge-danger); --bd-soft: var(--edge-danger-soft); display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; color: #fff; background: var(--bd); }
 .ebadge.dot { min-width: 10px; width: 10px; height: 10px; padding: 0; }
 .ebadge.tone-accent { --bd: var(--edge-accent); --bd-soft: var(--edge-accent-soft); }
@@ -25,8 +26,9 @@ derive cls = 'ebadge tone-' + tone + (dot ? ' dot' : '') + (soft ? ' soft' : '')
 .ebadge.tone-warning { --bd: var(--edge-warning); --bd-soft: var(--edge-warning-soft); }
 .ebadge.tone-muted { --bd: var(--edge-muted); --bd-soft: var(--edge-surface); }
 .ebadge.soft { background: var(--bd-soft); color: var(--bd); }
-.ebadge.ring { box-shadow: 0 0 0 2px var(--edge-top-bg, var(--edge-bg)); }
+.ebadge.ringed { box-shadow: 0 0 0 2px var(--edge-top-bg, var(--edge-bg)); }
 .ebadge.pulse { animation: edge-badge-pulse 1.6s ease-out infinite; }
 @keyframes edge-badge-pulse { 0% { box-shadow: 0 0 0 0 var(--bd-soft); } 70%, 100% { box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); } }
 @media (prefers-reduced-motion: reduce) { .ebadge.pulse { animation: none; } }
+}
 </style>

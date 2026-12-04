@@ -25,7 +25,11 @@ function here() {
 function problem(dir) {
   if (!dir) return 'deleted';
   let real;
-  try { real = fs.realpathSync(dir); } catch (_) { return 'deleted'; }
+  try { real = fs.realpathSync(dir); } catch (err) {
+    // Shared hosts with CageFS or restricted parent directories (chmod 0711) can deny realpathSync even though cwd exists.
+    if (err && (err.code === 'EACCES' || err.code === 'EPERM')) return null;
+    return 'deleted';
+  }
   if (inTrash(real)) return 'trash';
   return null;
 }

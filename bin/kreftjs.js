@@ -21,6 +21,10 @@ const path = require('path');
 
 const pkg = require('../package.json');
 const lanShare = require('./share.js'); // kreft dev --share / kreft serve --share
+const { copyFolder, installVscode } = require('./cli/vscode.js');
+const { createMockApi } = require('./cli/mock-api.js');
+
+
 
 // Auto-enable V8 exposed GC if --gc is requested or AUTO_GC=1
 if (require.main === module && (process.argv.includes('--gc') || process.env.AUTO_GC === '1') && typeof global.gc !== 'function') {
@@ -45,8 +49,25 @@ const commands = {
   'unlink:storage': (a) => require('./artisan.js').commands['storage:unlink'](a),
   sitemap: (a) => require('./artisan.js').commands['sitemap'](a),
   'deploy:check': (a) => require('./production.js').deployCheck(a),
+  'make:auth': (a) => require('./no-auth.js').makeAuthCommand(a),
+  init: (a) => require('./integrations.js').initCommand(a),
+  'init:laravel': (a) => require('./integrations.js').initLaravel(a),
+  'laravel:init': (a) => require('./integrations.js').initLaravel(a),
+  'laravel:page': (a) => require('./integrations.js').makeLaravelPage(a),
+  'laravel:help': () => require('./integrations.js').laravelHelp(),
+  'init:wordpress': (a) => require('./integrations.js').initWordPress(a),
+  'wordpress:init': (a) => require('./integrations.js').initWordPress(a),
+  'init:supabase': (a) => require('./integrations.js').initBaas('supabase', a),
+  'init:firebase': (a) => require('./integrations.js').initBaas('firebase', a),
+  'init:appwrite': (a) => require('./integrations.js').initBaas('appwrite', a),
+  'init:pocketbase': (a) => require('./integrations.js').initBaas('pocketbase', a),
+  'init:nhost': (a) => require('./integrations.js').initBaas('nhost', a),
+  'init:convex': (a) => require('./integrations.js').initBaas('convex', a),
+  'init:directus': (a) => require('./integrations.js').initBaas('directus', a),
   check: (a) => require('./check.js').check(a),
   map: (a) => require('./map.js').map(a),
+  ai: (a) => require('./ai.js').aiCommand(a),
+  types: (a) => require('./fullstack.js').typesCommand(a),
   electron: (a) => require('./electron.js').run(a),
   'electron:dev': (a) => require('./electron.js').dev(a),
   'electron:build': (a) => require('./electron.js').build(a),
@@ -72,16 +93,26 @@ const commands = {
   'mobile:icons': (a) => require('./mobile.js').icons(a),
   'mobile:splash': (a) => require('./mobile.js').splash(a),
   'mobile:ui': (a) => require('./mobile-ui.js').run(a),
+  'mobile:components': (a) => require('./mobile-components.js').run(a),
   'make:home': (a) => require('./home-variants.js').make(a),
   'mobile:init': (a) => require('./mobile.js').init(a.find((x) => !x.startsWith('-'))),
+  'mobile:plugin': (a) => require('./mobile.js').plugin(a),
   'mobile:build': (a) => require('./mobile.js').build(a),
   'mobile:release': (a) => require('./release.js').main(a),
   'mobile:run': (a) => require('./mobile.js').run(a),
   'mobile:setup': (a) => require('./mobile.js').setup(a),
   'mobile:open': (a) => require('./mobile.js').open(a),
   'mobile:dev': (a) => require('./mobile.js').dev(a),
+  'mobile:preview': (a) => require('./mobile.js').preview(a),
+  'mobile:jump': (a) => require('./mobile.js').preview(a),
   'mobile:help': () => require('./mobile.js').help(),
   'make:mobile': (a) => require('./mobile.js').init(a.find((x) => !x.startsWith('-'))),
+  expo: (a) => require('./expo/index.js').devExpoProject(a),
+  'expo:dev': (a) => require('./expo/index.js').devExpoProject(a),
+  'expo:init': (a) => require('./expo/index.js').initExpoProject(a),
+  'expo:build': (a) => require('./expo/index.js').buildExpoProject(a),
+  'expo:check': (a) => require('./expo/index.js').checkExpoProject(a),
+  'make:expo': (a) => require('./expo/index.js').initExpoProject(a),
   vite: (a) => require('./vite.js').dev(a),
   'vite:dev': (a) => require('./vite.js').dev(a),
   'vite:build': (a) => require('./vite.js').build(a),
@@ -96,6 +127,8 @@ const commands = {
   redis: redisPingCommand,
   'redis:ping': redisPingCommand,
   add: (args) => require('./add.js')(args),
+  publish: (args) => require('./cli/publish.js').run(args),
+  restore: (args) => require('./restore.js').restoreCommand(args),
   install: (args) => require('./add.js')(args),
   i: (args) => require('./add.js')(args),
   new: createProject, dev: devServer, serve: (a) => devServer(a, { production: true }), db: dbCommand, vscode: installVscode, editor: (args) => require('./editors.js')(args, { vscode: installVscode }), editors: (args) => require('./editors.js')(args, { vscode: installVscode }), build: (args) => require('./build.js')(args), update: (args) => require('./update.js')(args), upgrade: (args) => require('./update.js')(args), help, '--help': help, '-h': help, '--version': version, '-v': version
@@ -114,169 +147,48 @@ if (/^mobile:/.test(command || '') || command === 'make:home') {
 const guard = require('./guard.js');
 guard.checkStart(command);
 if (['queue:work', 'queue:start', 'schedule:work'].includes(command)) guard.watch([process.cwd()]);
-if (commands[command]) commands[command](rest);
-else if (command && !command.startsWith('-')) {
+if (commands[command]) {
+  if (/^make:/.test(command) && rest.includes('--json')) {
+    runMakeJson(command, rest.filter((a) => a !== '--json'));
+  } else {
+    commands[command](rest);
+  }
+} else if (command && !command.startsWith('-')) {
   // your own commands: app/Console/Commands (kreft make:command SendReport)
   require('./artisan-more.js').runCustom(command, rest).then((found) => { if (!found) unknown(); }, (e) => { console.error('  ' + (e.stack || e)); process.exitCode = 1; });
 } else unknown();
 
-/* ------------------------------------------------------------------ help */
-function help() {
-  console.log(`
-  Kreft ${pkg.version}
-
-  Usage:
-    kreft new <name>        Create a new project in a folder called <name>, with login, register,
-                            password reset, email verification and profile pages (on SQLite)
-        --db <kind>         …on another database (sqlite, mysql or postgres), plus a Todos example
-        --no-auth           …without login, register, profile and users (--auth: with them, the default)
-        --redis             …configure Redis for caching, background queues and pub/sub
-        --ui <library>      …with a CSS library from a CDN: tailwind, bootstrap, bulma or pico
-        --ts                …use TypeScript across frontend (.kreft, .ts) and backend (.ts)
-        --js                …use JavaScript (default when non-interactive)
-        --harmony           …with HarmonyOS support (harmony/ project for DevEco Studio)
-        --tauri             …with Tauri desktop app support (src-tauri, small installers, needs Rust)
-        --electron          …with Electron desktop app support (main.js, preload.js, packaging)
-        --mobile            …with iOS / Android support (Capacitor)
-        --vite              …with Vite.js bundling & instant HMR (vite.config.js, npm run vite)
-    kreft dev [folder]      Start the dev server (default: this folder)
-        --port <number>     Port to use (default: 8000, or the next free one)
-        --target <shell>    Preview an app made for electron, tauri, mobile, harmony or tv: it runs here under a notice
-        --host <address>    Who may open it (default: 127.0.0.1, only this computer; 0.0.0.0: your network)
-        --share             Open it on phones and computers on this Wi-Fi: prints the addresses and a QR code
-        --api <file.json>   Serve a REST API from a JSON file at /api (GET, POST, PUT, PATCH, DELETE)
-        --delay <ms>        Wait this long before each API answer, to see loading states
-        --no-save           Keep API changes in memory only (by default they are written to the file)
-        --no-hot            Turn off hot reload, the error overlay and the DevTools button
-        --migrations <dir>  Where the migrations are (default: database/migrations)
-        --seed              Seed a new database (when migrations ran for the first time)
-        --backend <dir>     Where routes/, app/ and database/ are (default: the project)
-        --server <dir>      Your own Node.js code for /api (default: server/): server/hello.js → /api/hello
-        --db <database>     Serve the tables of a database at /api (new migrations run first):
-                              sqlite:database/app.db   (built in, nothing to install)
-                              mysql://user:pass@localhost:3306/shop   (kreft add mysql2)
-                              postgres://user:pass@localhost:5432/shop  (kreft add pg)
-    kreft serve [folder]    Run a built app for real users (folder: dist). Same --port and --db;
-                            only the tables listed in kreftjs.config.json are served
-                            --share: for phones and computers on this Wi-Fi too (addresses and a QR code)
-                            Checks .env first (APP_KEY, APP_URL, DATABASE_URL and its driver) and stops
-                            with every problem listed; GET /up answers { status, version, database }
-    kreft deploy:check [folder]  What the server needs (settings, database driver, Node.js, storage),
-                            for a project or its deploy/ folder, without starting it
-    kreft check [folder]    Find mistakes without building: every .kreft file, the expressions in the
-                            templates, route files and the backend's JavaScript, each with its line and a fix
-                            (--json: the same for AI agents and editors; exit code 1 on a problem)
-    kreft map [folder]      The whole project in one answer: pages, components, API routes, server actions,
-                            models, tables and columns, settings (names only). --json: compact, for AI agents
-                            (--json=full: an object per entry). kreft map api tables: only those parts
-
-  Bundler & Dev Server (Vite.js):
-    kreft vite              Start Vite dev server and proxy backend API (alias: kreft vite:dev)
-    kreft vite:dev          Start Vite dev server with instant HMR and backend proxy
-    kreft vite:build        Build production bundle with Vite and Rollup
-    kreft vite:preview      Preview production build locally with Vite
-    kreft vite:init         Add Vite configuration to an existing project (alias: kreft make:vite)
-
-  Desktop (Electron.js):
-    kreft electron          Open the app in a desktop window only: no browser, no URL (alias: kreft electron:dev)
-    kreft electron:build    Build and make installers (--mac, --win, --linux; or npm run electron:build:all)
-    kreft electron:init     Add Electron support to an existing project (alias: kreft make:electron)
-    kreft electron:config   Check config/electron.config.js and print the final settings
-    kreft add electron      Add Electron: config/electron.config.js, electron/, scripts, packages (--force, --no-install)
-    kreft make:home         Write an app-style home page: --mobile (phone screen) or --desktop (sidebar workspace)
-    kreft mobile:run        Build and start the app on an emulator or phone (--android, --ios, --target; see kreft mobile:help)
-    kreft mobile:build      Build for iOS / Android with Capacitor (--android, --ios, --api-url; see kreft mobile:help)
-    kreft mobile:release    A signed release: .apk and .aab (Android), .ipa (iOS), .hap and .app (HarmonyOS); see --help
-    kreft electron:help     Everything about desktop apps: menu, icon, installers, errors
-
-  Desktop (Tauri, small installers, needs Rust):
-    kreft tauri             Open the app in a Tauri desktop window (alias: kreft tauri:dev)
-    kreft tauri:build       Build and make installers (--debug, --bundles dmg|nsis|deb|appimage …)
-    kreft tauri:init        Add Tauri support to an existing project (alias: kreft make:tauri)
-    kreft tauri:config      Check config/tauri.config.js and print the final settings
-    kreft tauri:sync        Write src-tauri/ from config/tauri.config.js (dev and build do it)
-    kreft tauri:keys        Make the update signing keys (private key outside the project)
-    kreft tauri:ci          Write a GitHub Actions workflow that builds for macOS, Windows and Linux
-    kreft add tauri         Add Tauri: config/tauri.config.js, src-tauri/, scripts, packages (kreft add electron tauri: both)
-    kreft tauri:help        Prerequisites, files and options
-
-  HarmonyOS (Huawei, needs DevEco Studio):
-    kreft harmony:build     Build the site into a HarmonyOS project in harmony/ (--api-url https://…, --hap)
-    kreft harmony:open      Open harmony/ in DevEco Studio
-    kreft harmony:init      Add HarmonyOS support to an existing project (alias: kreft make:harmony)
-    kreft harmony:help      Prerequisites, files and options
-
-  The backend (kreft list shows every command, yours too):
-    kreft key:generate      Set the application encryption key in .env (--show: print only)
-    kreft migrate           Run new migrations in database/migrations (.js or .sql)
-    kreft migrate:rollback    Undo the last batch of migrations (--step 2: the last two)
-    kreft migrate:fresh     Drop every table and migrate again (--seed: then seed)
-    kreft migrate:status    Which migrations ran
-    kreft db:seed           Run database/seeders/DatabaseSeeder.js (--class PostSeeder: another one)
-    kreft route:list        The routes in routes/api.js
-    kreft storage:link      Connect public/storage to storage/app/public (--force) (alias: kreft link:storage)
-    kreft storage:unlink    Remove the storage link (alias: kreft unlink:storage)
-    kreft sitemap           Generate public/sitemap.xml and robots.txt
-    kreft log               Tail recent log entries from storage/logs/kreft.log (--lines 50, --level error)
-    kreft log:clear         Clear the log file
-    kreft cache:clear       Empty the app's cache store (database, file or Redis)
-    kreft view:clear        Clear the pages the server drew (KREFT_SSR): running servers draw them again
-    kreft optimize:clear    Every cache at once, like Laravel's (config:clear, route:clear, event:clear: Kreft caches none)
-    kreft make:model Post     app/Models/Post.js (-m -f -s -c -p -r, --route=file, --auth, --all)
-    kreft make:controller PostController (--api, --model Post, -r, --route=file, --auth)
-    kreft make:request StorePostRequest    app/Http/Requests/StorePostRequest.js (--model Post)
-    kreft make:resource PostResource     app/Http/Resources/PostResource.js
-    kreft make:rule Uppercase          app/Rules/Uppercase.js
-    kreft make:page Post    frontend/pages/Post.kreft (--model Post, -r, --route=file, --auth)
-    kreft make:factory PostFactory database/factories/PostFactory.js (--model Post)
-    kreft make:migration create_posts_table
-    kreft make:seeder PostSeeder
-    kreft make:middleware EnsureIsAdmin
-    kreft make:job SendWelcomeEmail    app/Jobs/SendWelcomeEmail.js
-    kreft make:event OrderShipped      app/Events/OrderShipped.js
-    kreft make:listener SendShipmentNotice app/Listeners/SendShipmentNotice.js (--event OrderShipped)
-    kreft make:mail WelcomeMail        app/Mail/WelcomeMail.js
-    kreft make:notification InvoicePaid    app/Notifications/InvoicePaid.js
-    kreft make:policy PostPolicy       app/Policies/PostPolicy.js (--model Post)
-    kreft make:observer PostObserver     app/Observers/PostObserver.js (--model Post)
-    kreft make:command SendReport      app/Console/Commands/SendReport.js (--command report:send)
-    kreft make:errors       The error pages in errors/ (401, 403, 404, 419, 429, 500, 503…)
-    kreft make:admin <email>    Let that user open the admin panel at /admin (--remove: take it away)
-    kreft make:routes admin     A new route file for pages: frontend/routes/admin.kreft (--api: backend/routes/admin.js)
-    kreft db tables         List tables and columns
-    kreft db sql "<SQL>"    Run one SQL statement and print the result
-    kreft build [folder]    Build for production (default: this folder)
-        --out <folder>      Where to write it (default: dist)
-        --base <path>       Change the <base href> (for example /)
-        --prerender [paths] Also save every page as ready HTML (needs: npm i -D jsdom)
-        --include <folder>  Also copy this folder into the output
-        --no-deploy         Only dist/ (with a backend, kreft build also writes deploy/: public/ + backend/ + package.json)
-        --no-htaccess       Do not write dist/.htaccess (page-address rules for Apache and Hostinger)
-        --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)
-        --target <name>     web (default) | electron | tauri | desktop | mobile | harmony | tv. Anything but web does
-                            not start in a web browser (electron:build, tauri:build, mobile:build, harmony:build set it)
-    kreft add <packages...>     Install npm packages with strict security gatekeeper (alias: kreft install, kreft i)
-        -D, --dev           Install as devDependency
-        -y, --yes           Auto-confirm unverified community packages in CI/CD
-        --dry-run, --check  Inspect package security report without installing
-        --json              Emit a machine-readable security report (scripts are disabled)
-        --force             Bypass redundancy blocks, typosquat traps and security warnings
-    kreft update [packages]     Update project packages (npm update) and Kreft runtime files
-        --latest            Upgrade packages to their latest versions
-        --check             Check for outdated packages (npm outdated)
-        --core              Update only Kreft runtime files (kreftjs.js, kreftjs.d.ts, server.d.ts)
-        --npm               Update only npm dependencies
-    kreft vscode            Install .kreft colors, snippets and Emmet in VS Code (also Antigravity, Cursor, Windsurf, VSCodium)
-    kreft editor <name>     The same for another editor: sublime, zed, jetbrains, vim (kreft editor: the list)
-
-  Examples:
-    kreft new shop
-    cd shop
-    npm run dev
-    kreft update
-    npm run build
-`);
+// Compact JSON output for AI agents on any `kreft make:* --json` command
+async function runMakeJson(cmd, args) {
+  const stripAnsi = (s) => String(s || '').replace(/\x1b\[[0-9;]*m/g, '');
+  const created = [], updated = [], errors = [];
+  const origLog = console.log, origErr = console.error;
+  console.log = (...parts) => {
+    const line = stripAnsi(parts.join(' ')).trim();
+    const cm = /^CREATED\s+(.+)$/.exec(line);
+    const um = /^UPDATED\s+(\S+)/.exec(line);
+    if (cm) created.push(cm[1].trim());
+    else if (um) updated.push(um[1].trim());
+  };
+  console.error = (...parts) => {
+    const line = stripAnsi(parts.join(' ')).trim();
+    if (line) errors.push(line);
+  };
+  try {
+    await commands[cmd](args);
+  } catch (e) {
+    errors.push(String(e && e.message || e));
+    process.exitCode = 1;
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const ok = !process.exitCode && errors.length === 0;
+  console.log(JSON.stringify({ ok, command: cmd, created, updated, ...(errors.length ? { errors } : {}) }));
 }
+
+/* ------------------------------------------------------------------ help */
+function help() { return require('./cli/help.js').printHelp(pkg.version); }
 function version() { console.log(pkg.version); }
 function unknown() {
   console.error(`  Unknown command "${command}".`);
@@ -286,21 +198,37 @@ function unknown() {
 
 /* ------------------------------------------------------------------ kreft new */
 async function createProject(args) {
-  let name = null, dbKind = null, ui = null, ts = false, langChosen = false, electron = false, tauri = false, harmony = false, mobile = false, vite = false, redis = false, auth = true, authChosen = false;
+  let name = null, dbKind = null, ui = null, ts = false, langChosen = false, bun = false, electron = false, tauri = false, harmony = false, expo = false, mobile = false, mobileEmpty = false, mobileTemplateChosen = false, mobileOffline = false, mobileOfflineChosen = false, vite = false, redis = false, auth = true, authChosen = false, authExplicit = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--ts' || args[i] === '--typescript') { ts = true; langChosen = true; }
     else if (args[i] === '--js' || args[i] === '--javascript') { ts = false; langChosen = true; }
-    else if (args[i] === '--tauri') tauri = true;
+    else if (args[i] === '--bun') bun = true;
+    else if (args[i] === '--tauri' || args[i] === '--desktop') tauri = true;
     else if (args[i] === '--harmony') harmony = true;
-    else if (args[i] === '--electron' || args[i] === '--desktop') electron = true;
+    else if (args[i] === '--expo') expo = true;
+    else if (args[i] === '--electron') electron = true;
     else if (args[i] === '--mobile') mobile = true;
+    else if (args[i] === '--offline' || args[i] === '--local' || args[i] === '--no-server') { mobileOffline = true; mobileOfflineChosen = true; }
+    else if (args[i] === '--empty' || args[i] === '--blank') { mobileEmpty = true; mobileTemplateChosen = true; }
+    else if (args[i] === '--ready') { mobileEmpty = false; mobileTemplateChosen = true; }
+    else if (args[i] === '--template') {
+      const t = (args[++i] || '').toLowerCase();
+      if (!['empty', 'blank', 'ready'].includes(t)) { console.error('  --template can be empty or ready.'); process.exit(1); }
+      mobileEmpty = t === 'empty' || t === 'blank';
+      mobileTemplateChosen = true;
+    }
     else if (args[i] === '--vite') vite = true;
-    else if (args[i] === '--auth') { auth = true; authChosen = true; }
-    else if (args[i] === '--no-auth') { auth = false; authChosen = true; }
+    else if (args[i] === '--auth') { auth = true; authChosen = true; authExplicit = true; }
+    else if (args[i] === '--no-auth') { auth = false; authChosen = true; authExplicit = false; }
     else if (args[i] === '--redis') redis = true;
     else if (args[i] === '--db') dbKind = (args[++i] || 'sqlite').toLowerCase();
     else if (args[i] === '--ui') ui = (args[++i] || '').toLowerCase();
     else name = name || args[i];
+  }
+  // Without an explicit --auth flag, --offline defaults to no server auth; with --auth (in any flag order), local SQLite auth is installed.
+  if (mobileOffline && authExplicit === null) {
+    auth = false;
+    authChosen = true;
   }
   if (dbKind === 'mariadb') dbKind = 'mysql';
   if (dbKind === 'pg' || dbKind === 'postgresql') dbKind = 'postgres';
@@ -315,6 +243,9 @@ async function createProject(args) {
   if (!name) {
     console.error('  Give the project a name:  kreft new my-app  (or: kreft new my-app --ts)');
     process.exit(1);
+  }
+  if (expo && !electron && !tauri && !harmony && (!mobile || mobileOffline)) {
+    return require('./expo/index.js').createExpoApp(path.resolve(name), name, { empty: mobileEmpty, offline: mobileOffline, auth: authExplicit === true });
   }
   const target = path.resolve(name);
   if (fs.existsSync(target) && fs.readdirSync(target).length) {
@@ -332,6 +263,23 @@ async function createProject(args) {
     });
     if (answer === '2' || answer === 'ts' || answer === 'typescript') ts = true;
   }
+  if (mobile && !mobileOfflineChosen && process.stdin.isTTY && process.stdout.isTTY) {
+    const readline = require('readline');
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await new Promise((resolve) => {
+      console.log(`\n  ${name} — mobile backend mode:`);
+      console.log('    1) With Node/Bun backend server — API + auth + central DB (default)');
+      console.log('    2) Offline SQLite only — no server, all data stored on the device (--offline)\n');
+      rl.question('  Backend mode [1/2]: ', (ans) => { rl.close(); resolve(String(ans || '').trim().toLowerCase()); });
+    });
+    if (answer === '2' || answer === 'offline' || answer === 'local' || answer === 'sqlite') {
+      mobileOffline = true;
+      if (authExplicit === null) {
+        auth = false;
+        authChosen = true;
+      }
+    }
+  }
   if (!authChosen && process.stdin.isTTY && process.stdout.isTTY) {
     const readline = require('readline');
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -342,6 +290,17 @@ async function createProject(args) {
       rl.question('  Authentication [1/2]: ', (ans) => { rl.close(); resolve(String(ans || '').trim().toLowerCase()); });
     });
     if (answer === '2' || answer === 'n' || answer === 'no') auth = false;
+  }
+  if (mobile && !mobileTemplateChosen && process.stdin.isTTY && process.stdout.isTTY) {
+    const readline = require('readline');
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    const answer = await new Promise((resolve) => {
+      console.log(`\n  ${name} — mobile template:`);
+      console.log('    1) Ready template — home screen, tasks demo, components gallery (default)');
+      console.log('    2) Empty template — clean blank starter with top & bottom bar (--empty)\n');
+      rl.question('  Mobile template [1/2]: ', (ans) => { rl.close(); resolve(String(ans || '').trim().toLowerCase()); });
+    });
+    if (answer === '2' || answer === 'empty' || answer === 'blank') mobileEmpty = true;
   }
   const template = path.join(__dirname, '..', 'templates', 'app');
   copyFolder(template, target);
@@ -365,10 +324,10 @@ async function createProject(args) {
     private: true,
     main: 'server.js',
     scripts: {
-      dev: 'kreft dev --seed', start: 'node server.js', build: 'kreft build', preview: 'kreft dev dist', serve: 'kreft serve dist',
+      dev: 'kreft dev --seed', start: bun ? 'bun server.js' : 'node server.js', build: 'kreft build', preview: 'kreft dev dist', serve: 'kreft serve dist',
       migrate: 'kreft migrate', 'db:seed': 'kreft db:seed', 'migrate:fresh': 'kreft migrate:fresh --seed',
     },
-    engines: { node: '>=22.5' },
+    engines: bun ? { bun: '>=1.1', node: '>=22.5' } : { node: '>=22.5' },
     dependencies: { kreftjs: require('../package.json').version },
   };
   // .env: the project's own settings (from .env.example, with its name filled in)
@@ -401,23 +360,54 @@ async function createProject(args) {
     try { lock(path.join(target, 'backend')); fs.chmodSync(path.join(target, '.env'), 0o600); } catch (_) { /* a file system without permissions */ }
   }
   fs.writeFileSync(path.join(target, 'package.json'), JSON.stringify(projectPkg, null, 2) + '\n');
+  const cfgPath = path.join(target, 'kreftjs.config.json');
+  let projectCfg = {};
+  if (fs.existsSync(cfgPath)) {
+    try { projectCfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch (_) {}
+  }
+  projectCfg.build = Object.assign({ stealth: true }, projectCfg.build);
+  fs.writeFileSync(cfgPath, JSON.stringify(projectCfg, null, 2) + '\n');
   if (electron) require('./electron.js').init(target);
   if (tauri) require('./tauri.js').init(target);
   if (harmony) require('./harmony.js').init(target);
+  if (mobileOffline) {
+    fs.rmSync(path.join(target, 'backend'), { recursive: true, force: true });
+    fs.rmSync(path.join(target, 'server.js'), { force: true });
+    // Remove server-side DATABASE_URL so `kreft dev` / `kreft mobile:preview` never opens an empty server-side db-api at /api/*
+    for (const envName of ['.env', '.env.example']) {
+      const ef = path.join(target, envName);
+      if (!fs.existsSync(ef)) continue;
+      const cleaned = fs.readFileSync(ef, 'utf8')
+        .replace(/^DATABASE_URL=.*$/m, '# DATABASE_URL= (offline mode: SQLite runs on the device via Kreftjs.native.db)')
+        .replace(/^KREFT_SSR=.*$/m, 'KREFT_SSR=off');
+      fs.writeFileSync(ef, cleaned);
+    }
+    delete projectPkg.main;
+    projectPkg.scripts = { dev: 'kreft dev', build: 'kreft build', preview: 'kreft mobile:preview' };
+    fs.writeFileSync(path.join(target, 'package.json'), JSON.stringify(projectPkg, null, 2) + '\n');
+  }
   if (mobile) {
     require('./mobile.js').init(target);
-    require('./mobile-ui.js').install(target, { layout: !electron, gallery: true }); // top bar and bottom bar that never move; /edge shows every component
+    if (mobileOffline) {
+      const pkgFile = path.join(target, 'package.json');
+      const curPkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+      curPkg.dependencies = { ...curPkg.dependencies, '@capacitor-community/sqlite': '^7.0.0' };
+      fs.writeFileSync(pkgFile, JSON.stringify(curPkg, null, 2) + '\n');
+    }
+    require('./mobile-ui.js').install(target, { layout: !electron, gallery: !mobileEmpty && !mobileOffline, empty: mobileEmpty, offline: mobileOffline, auth });
   }
-  if (mobile || electron) require('./home-variants.js').apply(target, { mobile, desktop: electron }); // a home page made for the app, not the web
+  if ((mobile && !mobileEmpty && !mobileOffline) || electron) require('./home-variants.js').apply(target, { mobile: mobile && !mobileEmpty && !mobileOffline, desktop: electron }); // a home page made for the app, not the web
+  if (expo) require('./expo/index.js').initExpoProject(target);
   if (vite) require('./vite.js').init(target, { ts });
 
+  const pm = bun ? 'bun' : 'npm';
   console.log(`
   Created ${name}/
 
   Next:
     cd ${name}
-    npm install            (kreftjs${ts ? ', TypeScript, its Node.js types and esbuild' : ''}${vite ? ', vite' : ''}${electron ? ', electron & electron-builder' : ''})${vite ? '\n    kreft vite:dev           (launch Vite dev server with instant HMR)' : ''}${electron ? '\n    kreft electron:dev       (launch desktop window)' : ''}${dbKind === 'mysql' ? '\n    kreft add mysql2         (the MySQL driver, verified & sandboxed)' : dbKind === 'postgres' ? '\n    kreft add pg             (the PostgreSQL driver, verified & sandboxed)' : ''}${dbKind && dbKind !== 'sqlite' ? '\n    (set DATABASE_URL in .env to your database)' : ''}
-    npm run dev
+    ${pm} install            (kreftjs${ts ? ', TypeScript, its Node.js types and esbuild' : ''}${vite ? ', vite' : ''}${electron ? ', electron & electron-builder' : ''})${vite ? '\n    kreft vite:dev           (launch Vite dev server with instant HMR)' : ''}${electron ? '\n    kreft electron:dev       (launch desktop window)' : ''}${dbKind === 'mysql' ? '\n    kreft add mysql2         (the MySQL driver, verified & sandboxed)' : dbKind === 'postgres' ? '\n    kreft add pg             (the PostgreSQL driver, verified & sandboxed)' : ''}${dbKind && dbKind !== 'sqlite' ? '\n    (set DATABASE_URL in .env to your database)' : ''}
+    ${pm} run dev
 
 ${auth ? `  Then log in as test@example.com with the password "password", or register.
   Emails (verify email, reset password) are printed in the terminal until MAIL_URL is set in .env.
@@ -508,7 +498,12 @@ button { font-variant-numeric: tabular-nums; justify-self: start; }
 
 // kreft new my-app --ui bootstrap  →  the library's CDN links in index.html
 function uiKits() { return {
-  tailwind: ['<!-- Tailwind CSS: use its classes in any .kreft file -->', '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>'],
+  tailwind: ['<!-- Tailwind CSS: use its classes in any .kreft file -->', '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4" defer></script>'],
+  daisyui: [
+    '<!-- DaisyUI + Tailwind CSS: short semantic classes (btn, btn-primary, card, badge, input, modal…) in any .kreft file -->',
+    '<link href="https://cdn.jsdelivr.net/npm/daisyui@5" rel="stylesheet" type="text/css">',
+    '<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4" defer></script>',
+  ],
   bootstrap: ['<!-- Bootstrap: its classes and components (data-bs-toggle…) work in any .kreft file -->', '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">', '<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>'],
   bulma: ['<!-- Bulma: its classes work in any .kreft file -->', '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@1.0.2/css/bulma.min.css">'],
   pico: ['<!-- Pico CSS: plain HTML gets styled by itself -->', '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">'],
@@ -687,71 +682,7 @@ label { display: flex; align-items: center; gap: 10px; }
   const layout = path.join(front, 'layouts', 'app.kreft');
   fs.writeFileSync(layout, fs.readFileSync(layout, 'utf8').replace(/(<kreft-link k-if="\$store\.auth\.token" to="\/dashboard"[^>]*>[^<]*<\/kreft-link>)/, '$1\n        <kreft-link k-if="$store.auth.token" to="/todos" exact-class="here">Todos</kreft-link>'));
 }
-function copyFolder(from, to) {
-  fs.mkdirSync(to, { recursive: true });
-  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
-    const src = path.join(from, entry.name);
-    const dest = path.join(to, entry.name === '_vscode' ? '.vscode' : entry.name === '_gitignore' ? '.gitignore' : entry.name === '_env.example' ? '.env.example' : entry.name);
-    if (entry.isDirectory()) copyFolder(src, dest);
-    else fs.copyFileSync(src, dest);
-  }
-}
 
-/* ------------------------------------------------------------------ kreft vscode */
-/* VS Code only loads extensions listed in extensions.json, and after "Uninstall" it keeps the folder in .obsolete and
-   deletes it on the next start. Copying the folder is not enough after an uninstall: list it again and clear .obsolete. */
-function registerExtension(dir, folder, version) {
-  const id = 'kreft.kreftjs';
-  const location = path.join(dir, folder);
-  try {
-    const file = path.join(dir, 'extensions.json');
-    let list = [];
-    if (fs.existsSync(file)) { try { list = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { list = []; } }
-    if (!Array.isArray(list)) list = [];
-    list = list.filter((e) => !(e && e.identifier && /^kreft\.kreft(js)?$/.test(e.identifier.id)));
-    list.push({ identifier: { id }, version, location: { $mid: 1, fsPath: location, external: 'file://' + location, path: location, scheme: 'file' }, relativeLocation: folder, metadata: { installedTimestamp: Date.now(), pinned: false, source: 'resource', isApplicationScoped: false, isMachineScoped: false, isBuiltin: false, targetPlatform: 'undefined' } });
-    fs.writeFileSync(file, JSON.stringify(list));
-  } catch {}
-  try {
-    const file = path.join(dir, '.obsolete');
-    if (fs.existsSync(file)) {
-      const o = JSON.parse(fs.readFileSync(file, 'utf8'));
-      for (const k of Object.keys(o)) if (k.startsWith('kreft.kreftjs-') || k.startsWith('kreft.kreft-')) delete o[k];
-      fs.writeFileSync(file, JSON.stringify(o));
-    }
-  } catch {}
-}
-
-function installVscode() {
-  const os = require('os');
-  const from = path.join(__dirname, '..', 'editors', 'vscode');
-  const ext = require(path.join(from, 'package.json'));
-  const homes = ['.vscode', '.vscode-insiders', '.cursor', '.vscode-oss', '.windsurf', '.antigravity-ide', '.antigravity', '.kiro', '.trae']
-    .map((d) => path.join(os.homedir(), d))
-    .filter((d, i) => i === 0 || fs.existsSync(d));
-  for (const home of homes) {
-    const dir = path.join(home, 'extensions');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.readdirSync(dir).filter((n) => n.startsWith('kreft.kreftjs-') || n.startsWith('kreft.kreft-')) /* the older extensions go too */.forEach((n) => fs.rmSync(path.join(dir, n), { recursive: true, force: true }));
-    copyFolder(from, path.join(dir, `kreft.kreftjs-${ext.version}`));
-    registerExtension(dir, `kreft.kreftjs-${ext.version}`, ext.version);
-    console.log(`  Installed in ${path.join(dir, `kreft.kreftjs-${ext.version}`)}`);
-  }
-  // Ensure current project .vscode/settings.json maps .kreft files to Kreft and configures formatter
-  const settingsDir = path.join(process.cwd(), '.vscode');
-  const settings = path.join(settingsDir, 'settings.json');
-  fs.mkdirSync(settingsDir, { recursive: true });
-  let cfg = {};
-  if (fs.existsSync(settings)) {
-    try { cfg = JSON.parse(fs.readFileSync(settings, 'utf8')); } catch {}
-  }
-  cfg['files.associations'] = { ...(cfg['files.associations'] || {}), '*.kreft': 'kreftjs', '*.kreftjs': 'kreftjs' };
-  cfg['[kreftjs]'] = { ...(cfg['[kreftjs]'] || {}), 'editor.defaultFormatter': 'kreft.kreftjs' };
-  cfg['emmet.includeLanguages'] = { ...(cfg['emmet.includeLanguages'] || {}), kreftjs: 'html' };   // Emmet in <view> and <style>
-  fs.writeFileSync(settings, JSON.stringify(cfg, null, 2) + '\n');
-  console.log('  Updated .vscode/settings.json: .kreft files use Kreft language, the kreft.kreftjs formatter and Emmet');
-  console.log('\n  Restart VS Code (or run "Reload Window") to see updated colors and formatting in .kreft files.\n');
-}
 
 /* ------------------------------------------------------------------ kreft dev */
 
@@ -772,10 +703,17 @@ function warnUnknownOption(option, command) {
   console.log(`  See the options with: kreft help. A newer Kreft may have it: npm install -g kreftjs@beta\n`);
 }
 
+// Hosts may pass a port number or a Unix socket / Windows pipe path in PORT.
+function parsePort(raw, fallback) {
+  const s = String(raw ?? '').trim();
+  if (!s) return fallback;
+  return /^\d+$/.test(s) ? Number(s) : s;
+}
+
 async function devServer(args, { production = false } = {}) {
   const startedAt = Date.now();
   const isProd = Boolean(production || process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production');
-  let port = production ? Number(process.env.PORT) || 8000 : 8000, folder = production ? 'dist' : '.', apiFile = null, delay = 0, saveApi = true, hot = !production, dbUrl = null, migrations = null, serverFolder = null, backendFolder = null, seedNew = false, force = false;
+  let port = production ? parsePort(process.env.PORT, 8000) : 8000, folder = production ? 'dist' : '.', apiFile = null, delay = 0, saveApi = true, hot = !production, dbUrl = null, migrations = null, serverFolder = null, backendFolder = null, seedNew = false, force = false;
   // kreft dev only answers this computer; --host 0.0.0.0 shares it on your network.
   // kreft serve answers everyone (HOST in the environment can narrow it).
   let host = production ? process.env.HOST || '0.0.0.0' : '127.0.0.1';
@@ -814,15 +752,16 @@ async function devServer(args, { production = false } = {}) {
   // ----- .env: settings and secrets for the server; PUBLIC_ ones also reach the browser (Kreftjs.env)
   const env = require('./env.js');
   const envDir = lay.split ? lay.project : require('./deps.js').projectDir(root);
-  const envFile = env.loadEnv(envDir);
+  const envFile = env.loadEnv(envDir, { production });
+  env.normalizeEnv();
   // kreft serve: PORT may also come from .env (it was read above, before .env was loaded); --port still wins
-  if (production && !portGiven && Number(process.env.PORT)) port = Number(process.env.PORT);
+  if (production && !portGiven && process.env.PORT) port = parsePort(process.env.PORT, port);
   if (production && !hostGiven && process.env.HOST) host = process.env.HOST;
 
   // ----- a database: its tables become /api/<table>
   const config = readConfig(root);
   const dbGiven = Boolean(dbUrl); // --db on the command line (not a DATABASE_URL found in some .env)
-  dbUrl = dbUrl || process.env.DATABASE_URL || config.db || null;
+  dbUrl = dbUrl || require('./db.js').urlFromEnv() || config.db || null;
   // the backend: routes/api.js, app/, database/ (in the project, or --backend <folder>)
   const backendDir = backendFolder || (lay.split ? lay.backend : envDir);
   const apiRoutesFile = require('./backend/typescript.js').findFile(path.join(backendDir, 'routes', 'api')); // api.js or api.ts
@@ -932,7 +871,7 @@ async function devServer(args, { production = false } = {}) {
 
   const types = {
     '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.kreft': 'text/plain', '.kreftjs': 'text/plain',
-    '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+    '.css': 'text/css', '.json': 'application/json', '.xml': 'application/xml', '.svg': 'image/svg+xml', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
     '.ico': 'image/x-icon', ...(({ '.ts': _ts, ...media }) => media)(require('./backend/stream.js').MEDIA_TYPES), '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain', '.md': 'text/markdown',
   };
@@ -1017,7 +956,9 @@ async function devServer(args, { production = false } = {}) {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       res.write('retry: 1000\n\n');
       clients.add(res);
-      req.on('close', () => clients.delete(res));
+      const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (_) { clearInterval(ping); } }, 15000);
+      if (ping.unref) ping.unref();
+      req.on('close', () => { clearInterval(ping); clients.delete(res); });
       return;
     }
     if (!hot && !/^\/__kreft\/(deps|npm)\//.test(urlPath)) { res.writeHead(404); return res.end(); }
@@ -1113,7 +1054,7 @@ async function devServer(args, { production = false } = {}) {
     clients.forEach((c) => c.write(`data: ${JSON.stringify({ type: 'reload', path: '/.env' })}\n\n`));
   });
   // files a browser must never get: the database itself, its settings and password, hidden files, locks, dumps
-  const secret = (p) => /(^|\/)\.|\.(db|sqlite3?|db-wal|db-shm|sqlite-wal|sqlite-shm|sql|bak|dump|key|pem|crt)$|(^|\/)((?:kreftjs|kreft)\.config\.json|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb|composer\.(json|lock)|docker-compose.*\.ya?ml|Dockerfile|node_modules|vendor)(\/|$)/i.test(p)
+  const secret = (p) => /(^|\/)\.|\.(db|sqlite3?|db-wal|db-shm|sqlite-wal|sqlite-shm|sql|bak|dump|key|pem|crt)$|(^|\/)((?:kreftjs|kreft)\.config\.json|deploy-manifest\.json|AGENTS\.md|CLAUDE\.md|package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|composer\.(json|lock)|docker-compose.*\.ya?ml|Dockerfile|node_modules|vendor)(\/|$)/i.test(p)
     || (production && /(^|\/)(database|app|routes)\//i.test(p));
   setInterval(() => clients.forEach((c) => c.write(': ping\n\n')), 25000).unref();
   // a page of the app: index.html, with the SEO tags of backend/routes/seo.js for this address (and its status)
@@ -1142,6 +1083,7 @@ async function devServer(args, { production = false } = {}) {
     log: console.log,
     origin: () => { // where this server can be reached from itself
       const a = server.address();
+      if (!a || typeof a !== 'object' || !a.port) return null;
       const host = !a.address || a.address === '0.0.0.0' || a.address === '::' ? '127.0.0.1' : a.address;
       return `http://${host.includes(':') ? '[' + host + ']' : host}:${a.port}`;
     },
@@ -1302,7 +1244,12 @@ async function devServer(args, { production = false } = {}) {
       // In production: plain HTTP is not allowed for security (force HTTPS / HSTS)
       if (isProd) {
         const isEncrypted = Boolean(req.socket && req.socket.encrypted);
-        const forwardedProto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+        const forwardedProto = (
+          req.headers['x-forwarded-proto']
+          || req.headers['x-forwarded-scheme']
+          || (String(req.headers['front-end-https'] || '').toLowerCase() === 'on' ? 'https' : '')
+          || (String(req.headers['x-forwarded-ssl'] || '').toLowerCase() === 'on' ? 'https' : '')
+        ).split(',')[0].trim().toLowerCase();
         const forceHttps = process.env.FORCE_HTTPS === 'true' || (process.env.APP_URL && process.env.APP_URL.startsWith('https://'));
         // A proxy that ends TLS says how the visitor came in (X-Forwarded-Proto). "http" is always believed (it only makes
         // us stricter); "https" only from this machine or a proxy in TRUSTED_PROXIES, since anyone could write it. Without
@@ -1397,7 +1344,19 @@ async function devServer(args, { production = false } = {}) {
       if (process.platform === 'win32' && /[.\s](\/|$)|:/.test(urlPath)) { res.writeHead(400); return res.end('Bad request'); }
       if (insideServerDir(file)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found: ' + urlPath); } // server code stays on the server
 
-      if (isFile(file)) return send(res, file);
+      if (isFile(file)) {
+        // Rewrite local build placeholder origin in sitemap.xml / robots.txt / llms.txt to live APP_URL in production.
+        if (production && /^\/(?:sitemap\.xml|robots\.txt|llms\.txt)$/i.test(urlPath) && process.env.APP_URL) {
+          const raw = fs.readFileSync(file, 'utf8');
+          const rewritten = require('./build-seo.js').rewriteLocalOrigin(raw, process.env.APP_URL);
+          if (rewritten !== raw) {
+            const type = types[path.extname(file).toLowerCase()] || 'text/plain';
+            res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Content-Length': Buffer.byteLength(rewritten), 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff', ...prodHeaders });
+            return res.end(req.method === 'HEAD' ? undefined : rewritten);
+          }
+        }
+        return send(res, file);
+      }
       if (!production && /\.js$/i.test(file)) {
         const tsFile = file.replace(/\.js$/i, '.ts');
         if (isFile(tsFile)) return send(res, tsFile);
@@ -1432,8 +1391,10 @@ async function devServer(args, { production = false } = {}) {
   require('./backend/shield.js').Shield.watch(server); // SHIELD=true: caps open connections per address
   // WebSocket upgrades skip the request handler above, so they get the same DNS-rebinding host check here
   if (backend) realtime.attach(server, { allowOrigin: realtimeOrigin, allowHost: (req) => !(loopbackBind && !isLocalName(hostOnly(req.headers.host)) && !allowedHosts.has(hostOnly(req.headers.host))) });
+  const isSocketPort = typeof port === 'string';
+  const explicitProdPort = production && (portGiven || Boolean(process.env.PORT));
   server.on('error', (err) => {
-    if (err.code === 'EADDRINUSE' && tries < 20) {
+    if (err.code === 'EADDRINUSE' && !isSocketPort && !explicitProdPort && tries < 20) {
       console.log(`  Port ${port + tries} is already in use by another program, trying ${port + tries + 1}…`);
       tries++;
       server.listen(port + tries, host);
@@ -1442,7 +1403,7 @@ async function devServer(args, { production = false } = {}) {
       process.exit(1);
     }
   });
-  server.listen(port, host, () => {
+  const onListen = () => {
     // stop, with a message, if the project folder is deleted or moved to the Trash while the server runs
     require('./guard.js').watch([project, backendDir, process.cwd()], { onStop: () => server.close() });
     const addr = server.address();
@@ -1465,7 +1426,9 @@ async function devServer(args, { production = false } = {}) {
       readyMs: Date.now() - startedAt,
     }));
     if (share) console.log(lanShare.shareMessage({ port: p, start, production: isProd }));
-  });
+  };
+  if (isSocketPort) server.listen(port, onListen);
+  else server.listen(port, host, onListen);
 }
 
 /* ------------------------------------------------------------------ settings: kreftjs.config.json
@@ -1491,9 +1454,11 @@ async function dbCommand(args) {
     else if (rest[i] === '--migrations') migrations = path.resolve(rest[++i]);
     else extra.push(rest[i]);
   }
-  require('./env.js').loadEnv(require('./deps.js').projectDir(folder));
+  const env = require('./env.js');
+  env.loadEnv(require('./deps.js').projectDir(folder));
+  env.normalizeEnv();
   const config = readConfig(folder);
-  dbUrl = dbUrl || process.env.DATABASE_URL || config.db;
+  dbUrl = dbUrl || require('./db.js').urlFromEnv() || config.db;
   if (sub === 'help' || !['migrate', 'seed', 'tables', 'sql'].includes(sub)) {
     console.log(`
   kreft db migrate          The same as kreft migrate
@@ -1547,96 +1512,7 @@ async function dbCommand(args) {
  * Standard errors: 404 { message }, 422 { message, errors: { field: [...] } }.
  * Changes are written back to the file, so they survive a restart (--no-save keeps them in memory).
  */
-function createMockApi(file, delay, save) {
-  let db;
-  try { db = JSON.parse(fs.readFileSync(file, 'utf8')); }
-  catch (e) { console.error(`  Could not read the API file ${file}: ${e.message}`); process.exit(1); }
-  const required = db.$required || {};
-  const rules = db.$rules || {}; // "$rules": { "posts": { "title": "required|min:3" } } — the same rules as Kreftjs.validate
-  const { validate: check } = require('../kreftjs.js');
-  let saveTimer = null;
-  const persist = () => {
-    if (!save) return;
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try { fs.writeFileSync(file, JSON.stringify(db, null, 2) + '\n'); }
-      catch (e) { console.error(`  Could not save ${file}: ${e.message}`); }
-    }, 50);
-  };
-  const send = (res, status, data) => {
-    const body = data === undefined ? '' : JSON.stringify(data);
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' });
-    setTimeout(() => res.end(body), delay);
-  };
-  const MAX_MOCK_BODY = 1024 * 1024;
-  const readBody = (req) => new Promise((resolve) => {
-    let raw = '', size = 0;
-    req.on('data', (c) => {
-      size += c.length;
-      if (size > MAX_MOCK_BODY) { req.destroy(); resolve(null); }
-      else raw += c;
-    });
-    req.on('end', () => { try { resolve(raw ? require('./safe-json.js').parseJson(raw) : {}); } catch (_) { resolve(null); } });
-  });
-  const validate = (name, item, partial) => {
-    const errors = {};
-    for (const f of required[name] || []) {
-      const v = item[f];
-      if ((!partial || f in item) && (v === undefined || v === null || String(v).trim() === '')) errors[f] = [`The ${f} field is required.`];
-    }
-    if (rules[name]) {
-      const found = check(item, rules[name], { only: partial ? Object.keys(item) : null });
-      for (const k of Object.keys(found)) if (!errors[k]) errors[k] = found[k];
-    }
-    return Object.keys(errors).length ? { message: Object.values(errors)[0][0], errors } : null;
-  };
 
-  const handler = async (req, res, urlPath) => {
-    const url = new URL(req.url, 'http://x');
-    const [, , name, id, extra] = urlPath.split('/');
-    if (!name) return send(res, 200, Object.keys(db).filter((k) => !k.startsWith('$')));
-    if (extra !== undefined || !Array.isArray(db[name])) return send(res, 404, { message: `Nothing at /api/${name}${id ? '/' + id : ''}` });
-    const list = db[name];
-    const find = () => list.findIndex((x) => String(x.id) === id);
-    const method = req.method.toUpperCase();
-
-    if (method === 'GET' && !id) {
-      let items = list;
-      for (const [k, v] of url.searchParams) {
-        if (k === 'q') items = items.filter((x) => JSON.stringify(x).toLowerCase().includes(v.toLowerCase()));
-        else items = items.filter((x) => String(x[k]) === v);
-      }
-      return send(res, 200, items);
-    }
-    if (method === 'POST' && !id) {
-      const body = await readBody(req);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { message: 'Send a JSON object.' });
-      const bad = validate(name, body, false);
-      if (bad) return send(res, 422, bad);
-      const item = { id: list.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0) + 1, ...body };
-      list.push(item);
-      persist();
-      return send(res, 201, item);
-    }
-    if (!id) return send(res, 405, { message: `${method} needs an id: /api/${name}/1` });
-    const at = find();
-    if (at < 0) return send(res, 404, { message: `No item ${id} in ${name}.` });
-    if (method === 'GET') return send(res, 200, list[at]);
-    if (method === 'DELETE') { list.splice(at, 1); persist(); return send(res, 204); }
-    if (method === 'PUT' || method === 'PATCH') {
-      const body = await readBody(req);
-      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { message: 'Send a JSON object.' });
-      const bad = validate(name, body, method === 'PATCH');
-      if (bad) return send(res, 422, bad);
-      list[at] = method === 'PUT' ? { ...body, id: list[at].id } : { ...list[at], ...body, id: list[at].id };
-      persist();
-      return send(res, 200, list[at]);
-    }
-    return send(res, 405, { message: `${method} is not supported.` });
-  };
-  handler.collections = () => Object.keys(db).filter((k) => !k.startsWith('$') && Array.isArray(db[k]));
-  return handler;
-}
 
 async function redisPingCommand() {
   require('./backend/index.js').installAlias();

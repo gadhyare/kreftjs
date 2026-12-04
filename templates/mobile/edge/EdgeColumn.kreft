@@ -11,5 +11,7 @@ derive st = ({ gap: gap + 'px', alignItems: align === 'start' || align === 'end'
 <view><div class="col" :style="st"><slot></slot></div></view>
 
 <style scoped>
+@layer components {
 .col { display: flex; flex-direction: column; min-width: 0; box-sizing: border-box; }
+}
 </style>

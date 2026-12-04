@@ -16,5 +16,7 @@ derive st = ({ placeItems: align === 'start' || align === 'end' ? align : 'cente
 <view><div k-ref="box" class="stack" :style="st"><slot></slot></div></view>
 
 <style scoped>
+@layer components {
 .stack { display: grid; position: relative; }
+}
 </style>

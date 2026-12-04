@@ -1,7 +1,9 @@
-const { response } = require('kreftjs/server')
+const { response, abort } = require('kreftjs/server')
 const Task = require('../../Models/Task')
 const StoreTaskRequest = require('../Requests/StoreTaskRequest')
 const UpdateTaskRequest = require('../Requests/UpdateTaskRequest')
+
+const MAX_TASKS = 50
 
 class TaskController {
   // GET /api/tasks?priority=high
@@ -15,6 +17,9 @@ class TaskController {
 
   // POST /api/tasks   (422 with { message, errors } when a rule fails)
   async store(req) {
+    if ((await Task.count()) >= MAX_TASKS) {
+      abort(422, `The demo keeps at most ${MAX_TASKS} tasks. Delete one first.`)
+    }
     const data = await StoreTaskRequest.validate(req)
     return response(await Task.create(data), 201)
   }

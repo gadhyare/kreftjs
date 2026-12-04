@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>com.kreft.jetbrains</id>
   <name>Kreft</name>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
   <vendor url="https://kreftjs.com">Kreft</vendor>
   <description><![CDATA[
     <p>Support for <a href="https://kreftjs.com">Kreft</a> <code>.kreft</code> component files
@@ -19,6 +19,7 @@
     <a href="https://github.com/gadhyare/kreftjs">GitHub</a>.</p>
   ]]></description>
   <change-notes><![CDATA[
+    <p>0.2.0: added live templates for shared, receive, if, every, after, watch-after, title, middleware, kreft-link and kreft-portal.</p>
     <p>0.1.0: the first version. .kreft files as HTML, Emmet, live templates.</p>
   ]]></change-notes>
   <idea-version since-build="223"/>

@@ -11,7 +11,7 @@ npm start         # Run the production server: the built dist/ and the backend A
 npx kreft check   # Find mistakes in .kreft files and the backend without building (--json for AI agents)
 ```
 
-**On a Node.js host that builds the project for you** (Hostinger "Node.js app", or any host that runs `npm install`, `npm run build` and `npm start`): upload the project without `node_modules/`, `.env` and the local database, set the build command to `npm run build` and the entry file to `server.js` (or the start command to `npm start`), and add your settings (`APP_KEY`, `APP_URL`, `DATABASE_URL`, `APP_ENV=production`) in the host's environment variables. Or upload only `deploy/` after a build: `deploy/README.md` has the steps for each host.
+**On a Node.js host that builds the project for you** (Hostinger "Node.js app" / `hbuilds`, or any host that runs `npm install`, `npm run build` and `npm start`): upload the project without `node_modules/`, `.env` and the local database, choose Framework **Other** on Hostinger, set the build command to `npm run build` and the entry file to `server.js` (or the start command to `npm start`), and add your settings (`APP_KEY`, `APP_URL`, `DATABASE_URL` or `DB_CONNECTION` / `DB_HOST` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD`, `APP_ENV=production`, and `KREFT_MIGRATE_ON_START=true` if you want automatic migrations on boot) in the host's environment variables. Or upload only `deploy/` after a build: `deploy/README.md` has the steps for each host.
 
 > **Demo Credentials:** Sign in with **test@example.com** and password **password**, or register a new account. Outgoing emails (verification, password reset) are printed in the terminal until `MAIL_URL` is configured in `.env`.
 

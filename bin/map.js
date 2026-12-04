@@ -166,8 +166,9 @@ function tables(migrationsDir) {
   const COLS = { id: ['id'], timestamps: ['created_at', 'updated_at'], softDeletes: ['deleted_at'], rememberToken: ['remember_token'], morphs: null };
   for (const f of files(migrationsDir, (n) => /\.(c|m)?[jt]s$/.test(n))) {
     const code = stripComments(read(f));
-    const up = /\bup\s*\(/.exec(code);
-    const body = up ? code.slice(up.index, (/\bdown\s*\(/.exec(code) || { index: code.length }).index) : code;
+    const up = /\bup\s*(?:=\s*(?:async\s*)?\(|\()/.exec(code);
+    const down = /\bdown\s*(?:=\s*(?:async\s*)?\(|\()/.exec(code);
+    const body = up ? code.slice(up.index, (down && down.index > up.index ? down.index : code.length)) : code;
     for (const m of body.matchAll(/schema\.(create|table|dropIfExists|drop)\(\s*(['"])(\w+)\2/g)) {
       const name = m[3];
       if (m[1] === 'dropIfExists' || m[1] === 'drop') { delete t[name]; continue; }
@@ -405,4 +406,4 @@ function map(args = []) {
   return m;
 }
 
-module.exports = { map, build, readRoutes, tables };
+module.exports = { map, build, readRoutes, tables, models, stripComments, closeAt };

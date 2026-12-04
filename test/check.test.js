@@ -29,6 +29,31 @@ test('a new app has no problems: ok, exit code 0, and what was checked', (t) => 
   assert.ok(out.checked.kreft > 10 && out.checked.backend > 5, JSON.stringify(out.checked));
 });
 
+test('check knows a server/ file route and a db.json data API, and still flags a missing route', (t) => {
+  const app = newApp(t);
+  w(path.join(app, 'backend', 'server', 'hello.js'), "exports.get = () => ({ ok: true })\n");
+  w(path.join(app, 'backend', 'server', 'notes', '[id].js'), "exports.get = (ctx) => ({ id: ctx.params.id })\n");
+  w(path.join(app, 'backend', 'db.json'), '{"posts":[{"id":1,"title":"Hi"}],"$rules":{"posts":{"title":"required"}}}\n');
+  w(path.join(app, 'frontend', 'pages', 'Api.kreft'), "load hello = api.get('/api/hello')\nload note = api.get('/api/notes/5')\nload posts = api.get('/api/posts')\n\n<view><p>{hello.data && hello.data.ok}</p></view>\n");
+  const ok = checkJson(app);
+  assert.equal(ok.status, 0, JSON.stringify(ok.out.problems, null, 2));
+
+  // a split app keeps its data API at the project root, named in package.json (--api data/db.json)
+  const pkgFile = path.join(app, 'package.json');
+  const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+  pkg.scripts = { ...pkg.scripts, dev: 'kreft dev --api data/db.json' };
+  fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2));
+  w(path.join(app, 'data', 'db.json'), '{"items":[{"id":1,"name":"One"}]}\n');
+  w(path.join(app, 'frontend', 'pages', 'Api3.kreft'), "load items = api.get('/api/items')\n\n<view><p>{items.data.length}</p></view>\n");
+  assert.equal(checkJson(app).status, 0, 'the --api file named in package.json is part of the contract');
+
+  w(path.join(app, 'frontend', 'pages', 'Api2.kreft'), "load missing = api.get('/api/nope')\n\n<view><p>{missing.data}</p></view>\n");
+
+  const bad = checkJson(app);
+  assert.equal(bad.status, 1, 'an address that no backend route answers is still a problem');
+  assert.ok(bad.out.problems.some((p) => p.message.includes('/api/nope')), JSON.stringify(bad.out.problems));
+});
+
 test('every kind of mistake has its file, line, message and fix; the exit code is 1', (t) => {
   const app = newApp(t);
   const f = (rel, text) => w(path.join(app, rel), text);
@@ -143,9 +168,9 @@ test('security: kreft check and kreft build never run code from a .kreft file (a
   assert.ok(!fs.existsSync(marker), 'kreft build ran code from a prop default');
   // the defaults it can read still give the props their types
   const appJs = fs.readFileSync(path.join(app, 'dist', 'app.js'), 'utf8') + fs.readdirSync(path.join(app, 'dist', 'pages')).map((f) => fs.readFileSync(path.join(app, 'dist', 'pages', f), 'utf8')).join('');
-  assert.match(appJs, /"size": \{ type: String, default/);
-  assert.match(appJs, /"count": \{ type: Number, default/);
-  assert.match(appJs, /"on": \{ type: Function, default: \(\(\) => 1\)/);
+  assert.match(appJs, /(?:"size"|size)\s*:\s*\{\s*type:\s*String,\s*default/);
+  assert.match(appJs, /(?:"count"|count)\s*:\s*\{\s*type:\s*Number,\s*default/);
+  assert.match(appJs, /(?:"on"|on)\s*:\s*\{\s*type:\s*Function,\s*default:\s*\(?(\(\)\s*=>\s*1)\)?/);
 });
 
 test('kreft build without a terminal: one line, every broken expression with file:line; --verbose shows the table', (t) => {
@@ -160,4 +185,58 @@ test('kreft build without a terminal: one line, every broken expression with fil
   assert.ok(r.stdout.length < 900, 'short: ' + r.stdout.length + ' characters');
   const v = run(['build', '--verbose'], app);
   assert.match(v.stdout, /Build Complete/);
+});
+
+test('kreft check --fix auto-fixes Vue/React typos and this.<state> while preserving k-skip', (t) => {
+  const app = newApp(t);
+  const page = path.join(app, 'frontend/pages/LlmTypo.kreft');
+  w(page, [
+    'state count = 0',
+    'state name = ""',
+    'action inc() { this.count++ }',
+    '<view>',
+    '  <div className="box" v-if="count >= 0">',
+    '    <input v-model="name" />',
+    '    <button onClick={inc}>{count}</button>',
+    '    <pre k-skip><input v-model="literal" className="keep" /></pre>',
+    '  </div>',
+    '</view>',
+    '',
+  ].join('\n'));
+
+  // Without --fix: reports kreft-idiom problems
+  const before = checkJson(app);
+  assert.equal(before.status, 1);
+  assert.ok(before.out.problems.some((p) => p.kind === 'kreft-idiom' && /this\.count/.test(p.message)));
+  assert.ok(before.out.problems.some((p) => p.kind === 'kreft-idiom' && /v-model/.test(p.message)));
+  assert.ok(before.out.problems.some((p) => p.kind === 'kreft-idiom' && /onClick/.test(p.message)));
+
+  // With --fix: rewrites file cleanly and passes with ok: true
+  const fixedRun = run(['check', '--fix', '--json'], app);
+  assert.equal(fixedRun.status, 0, fixedRun.stdout + fixedRun.stderr);
+  const after = JSON.parse(fixedRun.stdout);
+  assert.equal(after.ok, true);
+  assert.equal(after.problems.length, 0);
+  assert.equal(after.fixed.length, 1);
+  assert.equal(after.fixed[0].file, 'frontend/pages/LlmTypo.kreft');
+
+  const rewritten = fs.readFileSync(page, 'utf8');
+  assert.match(rewritten, /action inc\(\) \{ count\+\+ \}/);
+  assert.match(rewritten, /<div class="box" k-if="count >= 0">/);
+  assert.match(rewritten, /<input k-model="name" \/>/);
+  assert.match(rewritten, /<button @click=\{inc\}>\{count\}<\/button>/);
+  assert.match(rewritten, /<pre k-skip><input v-model="literal" className="keep" \/><\/pre>/, 'k-skip untouched');
+});
+
+test('kreft make:* --json emits compact single-line JSON for AI agents', (t) => {
+  const app = newApp(t);
+  const r = run(['make:model', 'Invoice', '-m', '--json'], app);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const lines = r.stdout.trim().split('\n');
+  assert.equal(lines.length, 1, 'single compact JSON line: ' + r.stdout);
+  const out = JSON.parse(lines[0]);
+  assert.equal(out.ok, true);
+  assert.equal(out.command, 'make:model');
+  assert.ok(out.created.some((f) => /Models\/Invoice\.js$/.test(f)), JSON.stringify(out));
+  assert.ok(out.created.some((f) => /create_invoices_table\.js$/.test(f)), JSON.stringify(out));
 });

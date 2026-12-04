@@ -10,8 +10,8 @@ export const SECTIONS = [
     title: 'Web',
     tagline: 'Websites and web apps, with the backend',
     summary: 'The Kreft language, pages and routing, the Laravel-style backend, server-drawn pages, building and deploying.',
-    platforms: ['Browsers', 'Node.js server'],
-    highlights: ['installation', 'your-first-app', 'components-and-the-kreft-file', 'routing', 'build-and-deploy'],
+    platforms: ['Browsers', 'Node.js', 'Bun'],
+    highlights: ['installation', 'using-kreft-with-bun', 'your-first-app', 'components-and-the-kreft-file', 'routing', 'build-and-deploy'],
     groups: null, // the parts of the manual
   },
   {
@@ -34,9 +34,9 @@ export const SECTIONS = [
     tagline: 'Phone and tablet apps',
     summary: 'iOS and Android apps with Capacitor, HarmonyOS apps, the native bridge, and publishing to the stores.',
     platforms: ['iOS', 'Android', 'HarmonyOS'],
-    highlights: ['mobile-apps-ios-and-android', 'harmonyos-apps'],
+    highlights: ['mobile-apps-ios-and-android', 'how-to-use-mobile-ui-elements-and-edge', 'mobile-starters-offline-sqlite-and-instant-preview', 'mobile-performance-tree-shaking-and-slim-apks', 'kreft-mobile-vs-nativephp-mobile', 'harmonyos-apps'],
     groups: [
-      { title: 'iOS and Android', chapters: ['mobile-apps-ios-and-android'] },
+      { title: 'iOS and Android', chapters: ['mobile-apps-ios-and-android', 'how-to-use-mobile-ui-elements-and-edge', 'mobile-starters-offline-sqlite-and-instant-preview', 'mobile-performance-tree-shaking-and-slim-apks', 'kreft-mobile-vs-nativephp-mobile'] },
       { title: 'HarmonyOS', chapters: ['harmonyos-apps'] },
       { title: 'All platforms', chapters: ['one-codebase-every-screen'] },
     ],

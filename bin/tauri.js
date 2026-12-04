@@ -71,6 +71,14 @@ function init(args = []) {
   pkg.devDependencies = pkg.devDependencies || {};
   if (!pkg.devDependencies['@tauri-apps/cli']) pkg.devDependencies['@tauri-apps/cli'] = TAURI_CLI_VERSION;
   fs.writeFileSync(pkgFile, JSON.stringify(pkg, null, 2) + '\n');
+  // Enable stealth frontend builds automatically for desktop apps unless explicitly turned off
+  const cfgPath = path.join(root, 'kreftjs.config.json');
+  let cfg = {};
+  if (fs.existsSync(cfgPath)) { try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch (_) {} }
+  if (!cfg.build || cfg.build.stealth === undefined) {
+    cfg.build = Object.assign({ stealth: true }, cfg.build);
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+  }
 
   console.log(`
   Tauri configured for Kreft:
@@ -140,40 +148,26 @@ function help() {
 `);
 }
 
-function resolveTauriBinary(root) {
-  const local = path.join(root, 'node_modules', '.bin', process.platform === 'win32' ? 'tauri.cmd' : 'tauri');
-  return fs.existsSync(local) ? local : null;
-}
+const {
+  resolveTauriBinary,
+  resolveTauriRunner,
+  runTauriSync,
+  spawnTauri,
+  hasCargo,
+  findRust,
+  checkPlatformPrereqs,
+  tauriBuildEnv,
+  extractFlagValue,
+  parseBuildArgs,
+  checkTargetSupport,
+  targetDir,
+  sizeReport,
+  crateBinary,
+  updatePlatform,
+} = require('./desktop/tauri-env.js');
 
-function hasCargo() {
-  const r = runSync('cargo', ['--version'], { stdio: 'ignore' });
-  return !r.error && r.status === 0;
-}
-
-// Rust is often installed but not on this terminal's PATH: rustup puts it in ~/.cargo/bin, and Homebrew's rustup is "keg-only"
-// (/opt/homebrew/opt/rustup/bin) so a terminal started before the PATH line was added cannot see it. Look in those places
-// and, when cargo is there, add the folder to the PATH of this command (and of tauri, which starts cargo).
-function findRust() {
-  if (hasCargo()) return true;
-  const exe = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
-  const dirs = [
-    path.join(require('os').homedir(), '.cargo', 'bin'),
-    '/opt/homebrew/opt/rustup/bin',
-    '/usr/local/opt/rustup/bin',
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-  ];
-  for (const d of dirs) {
-    if (fs.existsSync(path.join(d, exe))) {
-      process.env.PATH = d + path.delimiter + process.env.PATH;
-      if (hasCargo()) { console.log(`  Using Rust from ${d} (it is not on this terminal's PATH).`); return true; }
-    }
-  }
-  return false;
-}
-
-// Checks shared by dev and build. Returns the tauri binary, or exits with a clear message.
-function prepare(root, c) {
+// Checks shared by dev and build. Returns the tauri runner, or exits with a clear message.
+function prepare(root, c, { bundling = false } = {}) {
   if (!fs.existsSync(path.join(root, 'src-tauri', 'tauri.conf.json'))) {
     console.log('  Tauri files not found. Initializing…');
     init(root);
@@ -187,8 +181,8 @@ function prepare(root, c) {
     console.error(`\n  ${handler.file}:${handler.line}  ${handler.message}\n  Fix: ${handler.fix}\n`);
     process.exit(1);
   }
-  const bin = resolveTauriBinary(root);
-  if (!bin) {
+  const runner = resolveTauriRunner(root);
+  if (!runner) {
     console.error('\n  The Tauri command line is not installed. Run:  npm install   (or: kreft add -D @tauri-apps/cli)\n');
     process.exit(1);
   }
@@ -201,6 +195,11 @@ function prepare(root, c) {
       rustup from Homebrew:    export PATH="/opt/homebrew/opt/rustup/bin:$PATH"   (put the line in ~/.zshrc)
     Check:             cargo --version
 `);
+    process.exit(1);
+  }
+  const prereqErr = checkPlatformPrereqs(process.platform, { bundling });
+  if (prereqErr) {
+    console.error('\n  ' + prereqErr + '\n');
     process.exit(1);
   }
   // Every icon size is made from the app icon. Tauri refuses to compile when one of the sizes in tauri.conf.json is missing
@@ -217,14 +216,16 @@ function prepare(root, c) {
       }
       ({ file: source, made } = require('./app-icon.js').ensureIcon(root));
     }
-    console.log(`  Making the app icons from ${path.relative(root, source)}${made ? ' (a default one was written; replace it with your own)' : ''}…`);
-    const r = runSync(bin, ['icon', source], { cwd: root, stdio: 'inherit' });
+    const relSource = path.relative(root, source);
+    const iconArg = !relSource.startsWith('..') && !path.isAbsolute(relSource) ? relSource : source;
+    console.log(`  Making the app icons from ${relSource}${made ? ' (a default one was written; replace it with your own)' : ''}…`);
+    const r = runTauriSync(runner, ['icon', iconArg], { cwd: root, stdio: 'inherit' });
     if (r.error || r.status) {
-      console.error(`\n  Could not make the app icons. Check that ${path.relative(root, source)} is a square PNG, then run:  npx tauri icon ${path.relative(root, source)}\n`);
+      console.error(`\n  Could not make the app icons. Check that ${relSource} is a square PNG, then run:  npx tauri icon ${relSource}\n`);
       process.exit(1);
     }
   }
-  return bin;
+  return runner;
 }
 
 function freePort(start) {
@@ -267,9 +268,9 @@ function devConfigFile(port) {
 
 async function startDev(args, port) {
   const root = getProjectRoot();
+  try { const env = require('./env.js'); env.loadEnv(root); env.normalizeEnv(); } catch (_) {}
   const r = await desktop.resolveOrExit('tauri', root, { args, mode: 'development' });
-  const bin = prepare(root, r.config);
-  try { require('./env.js').load(root); } catch (_) {}
+  const runner = prepare(root, r.config, { bundling: false });
 
   const serverArgs = r.rest.filter((a, i, all) => a !== '--port' && a !== '-p' && !a.startsWith('--port=') && all[i - 1] !== '--port' && all[i - 1] !== '-p');
   serverArgs.push('--port', String(port));
@@ -280,11 +281,12 @@ async function startDev(args, port) {
     stdio: ['ignore', 'ignore', 'inherit'],
     env: { ...process.env, PORT: String(port), KREFT_TAURI: 'true', KREFT_TARGET: 'tauri', BROWSER: 'none' },
   });
+  server.on('error', (err) => { console.error('  Dev server error: ' + err.message); });
 
   // The dev server is already ours, so Tauri has nothing to start; only the address is told to it. The setting goes in a small file:
   // a JSON text as an argument has quotes in it, and Windows (where tauri is a .cmd program) refuses those.
   const devConfig = devConfigFile(port);
-  const tauri = spawn(bin, ['dev', '--config', devConfig.file], {
+  const tauri = spawnTauri(runner, ['dev', '--config', devConfig.file], {
     cwd: root,
     stdio: 'inherit',
     detached: process.platform !== 'win32', // its own process group, so the whole tree (cli, cargo, the window) can be stopped together
@@ -337,47 +339,6 @@ function watchSources(root, args) {
   return () => { clearTimeout(timer); for (const w of watchers) { try { w.close(); } catch (_) {} } };
 }
 
-const formatSize = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
-function sizeOf(p) {
-  const st = fs.statSync(p);
-  if (!st.isDirectory()) return st.size;
-  return fs.readdirSync(p).reduce((sum, n) => { try { return sum + sizeOf(path.join(p, n)); } catch (_) { return sum; } }, 0);
-}
-
-// the folder tauri build writes to: src-tauri/target/[<triple>/]<debug|release>/
-function targetDir(root, forTauri) {
-  const t = forTauri.indexOf('--target');
-  const triple = t >= 0 ? forTauri[t + 1] : null;
-  const target = process.env.CARGO_TARGET_DIR ? path.resolve(root, 'src-tauri', process.env.CARGO_TARGET_DIR) : path.join(root, 'src-tauri', 'target');
-  return path.join(target, ...(triple ? [triple] : []), forTauri.includes('--debug') ? 'debug' : 'release');
-}
-
-// the installers and the program, with their sizes: the first thing to look at when an app grows
-function sizeReport(root, forTauri, c) {
-  const dir = targetDir(root, forTauri);
-  const rows = [];
-  const bundle = path.join(dir, 'bundle');
-  if (fs.existsSync(bundle)) {
-    for (const kind of fs.readdirSync(bundle)) {
-      const k = path.join(bundle, kind);
-      if (!fs.statSync(k).isDirectory()) continue;
-      for (const n of fs.readdirSync(k)) if (!n.endsWith('.sig') && !n.startsWith('.')) rows.push([path.relative(root, path.join(k, n)), sizeOf(path.join(k, n))]);
-    }
-  }
-  const exe = crateBinary(root, dir);
-  if (exe) rows.unshift([path.relative(root, exe) + '  (the program)', sizeOf(exe)]);
-  if (!rows.length) return;
-  console.log('\n  Sizes' + (c.packaging.tauri.optimize === 'none' ? '  (packaging.tauri.optimize is "none": "size" makes the program smaller)' : ''));
-  for (const [f, n] of rows) console.log(`    ${formatSize(n).padStart(9)}  ${f.split(path.sep).join('/')}`);
-}
-function crateBinary(root, dir) {
-  try {
-    const name = (/^name\s*=\s*"([^"]+)"/m.exec(fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8')) || [])[1];
-    const f = name && path.join(dir, name + (process.platform === 'win32' ? '.exe' : ''));
-    return f && fs.existsSync(f) ? f : null;
-  } catch (_) { return null; }
-}
-
 // ---- releases: the update key, signing, latest.json ----------------------------------------------------------------------
 
 const keyFile = (c) => path.join(require('os').homedir(), '.tauri', `${c.app.id}.key`);
@@ -413,16 +374,6 @@ function releaseChecks(root, c, forTauri) {
   return true;
 }
 
-// the platform names of Tauri's update JSON: darwin-aarch64, windows-x86_64, linux-x86_64 …
-function updatePlatform(forTauri) {
-  const t = forTauri.indexOf('--target');
-  const triple = t >= 0 ? String(forTauri[t + 1]) : '';
-  const os = /apple|darwin/.test(triple) ? 'darwin' : /windows/.test(triple) ? 'windows' : /linux/.test(triple) ? 'linux' : { darwin: 'darwin', win32: 'windows' }[process.platform] || 'linux';
-  const arch = triple ? (/^aarch64|^arm64/.test(triple) ? 'aarch64' : /^i686/.test(triple) ? 'i686' : /^armv7/.test(triple) ? 'armv7' : 'x86_64')
-    : { arm64: 'aarch64', ia32: 'i686', arm: 'armv7' }[process.arch] || 'x86_64';
-  return { os, arch };
-}
-
 // Tauri signs the update files but does not write the JSON the updater reads (tauri-action does, on GitHub). This writes
 // it for this system next to the installers, with the addresses under updates.url. Upload both.
 function writeUpdateJson(root, c, forTauri) {
@@ -453,20 +404,17 @@ function writeUpdateJson(root, c, forTauri) {
 
 async function build(args = []) {
   const root = getProjectRoot();
+  try { const env = require('./env.js'); env.loadEnv(root); env.normalizeEnv(); } catch (_) {}
   // check the settings first: a mistake should stop the build before it spends minutes compiling
   const r = await desktop.resolveOrExit('tauri', root, { args, mode: 'production' });
   if (!r.config.security.csp) console.warn('  Note: security.csp is not set, so the installed app has no Content-Security-Policy. Set it in config/tauri.config.js for releases, like "default-src \'self\'" (add the sites your app uses).');
-  const bin = prepare(root, r.config);
-  args = r.rest;
-  const tauriFlags = /^(--debug|--ci|--verbose|--no-bundle)$/;
-  const withValue = /^(--bundles|--target|--features|--config)$/;
-  const forTauri = [];
-  const forBuild = [];
-  for (let i = 0; i < args.length; i++) {
-    if (tauriFlags.test(args[i])) forTauri.push(args[i]);
-    else if (withValue.test(args[i])) { forTauri.push(args[i]); if (args[i + 1] !== undefined) forTauri.push(args[++i]); }
-    else forBuild.push(args[i]);
+  const { forTauri, forBuild } = parseBuildArgs(r.rest);
+  const targetErr = checkTargetSupport(forTauri, r.config);
+  if (targetErr) {
+    console.error('\n  ' + targetErr + '\n');
+    process.exit(1);
   }
+  const runner = prepare(root, r.config, { bundling: !forTauri.includes('--no-bundle') });
   if (!releaseChecks(root, r.config, forTauri)) process.exit(1);
 
   console.log('\n  Step 1: Building Kreft static bundle with relative base (./)…');
@@ -474,13 +422,14 @@ async function build(args = []) {
     cwd: root,
     stdio: 'inherit',
   });
+  buildProc.on('error', (err) => { console.error('  Build error: ' + err.message); process.exit(1); });
   buildProc.on('exit', (code) => {
     if (code !== 0) {
       console.error('  Build failed with code ' + code);
       process.exit(code || 1);
     }
     console.log('\n  Step 2: Packaging the desktop app with Tauri (the first build compiles Rust and takes a few minutes)…');
-    const pack = spawn(bin, ['build', ...forTauri], { cwd: root, stdio: 'inherit' });
+    const pack = spawnTauri(runner, ['build', ...forTauri], { cwd: root, stdio: 'inherit', env: tauriBuildEnv(process.env) });
     pack.on('error', (err) => { console.error('  Packaging error: ' + err.message); process.exit(1); });
     pack.on('exit', (code) => {
       if (!code) {
@@ -530,13 +479,13 @@ async function keys(args = []) {
 `);
     return;
   }
-  const bin = resolveTauriBinary(root);
-  if (!bin) { console.error('\n  The Tauri command line is not installed. Run:  npm install\n'); process.exit(1); }
+  const runner = resolveTauriRunner(root);
+  if (!runner) { console.error('\n  The Tauri command line is not installed. Run:  npm install\n'); process.exit(1); }
   fs.mkdirSync(path.dirname(key), { recursive: true });
   const a = ['signer', 'generate', '-w', key];
   if (force) a.push('-f');
   if (args.includes('--no-password')) a.push('--ci');
-  const run = runSync(bin, a, { cwd: root, stdio: 'inherit' });
+  const run = runTauriSync(runner, a, { cwd: root, stdio: 'inherit' });
   if (run.error || run.status || !fs.existsSync(key + '.pub')) { console.error('\n  The key was not made (see the message above).\n'); process.exit(1); }
   fs.mkdirSync(path.dirname(pub), { recursive: true });
   fs.copyFileSync(key + '.pub', pub);
@@ -620,7 +569,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       # The runner has the C++ tools but not always on PATH (rustc then fails with "link.exe not found")
       - name: Windows: the Visual Studio C++ tools
@@ -637,7 +586,9 @@ jobs:
 
       - uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}${c.updates.enabled ? `
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+          NO_STRIP: true
+          APPIMAGE_EXTRACT_AND_RUN: 1${c.updates.enabled ? `
           TAURI_SIGNING_PRIVATE_KEY: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: \${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}` : ''}
           # macOS signing and notarization: add these secrets, then remove the # in front of the lines
@@ -657,4 +608,4 @@ jobs:
 `;
 }
 
-module.exports = { TAURI_CLI_VERSION, init, help, dev, portOf, run: dev, build, sync, config: configCommand, keys, ci, workflow, devConfigFile, releaseChecks, writeUpdateJson, updatePlatform, sizeReport, watchSources };
+module.exports = { TAURI_CLI_VERSION, init, help, dev, portOf, run: dev, build, sync, config: configCommand, keys, ci, workflow, devConfigFile, releaseChecks, writeUpdateJson, updatePlatform, sizeReport, watchSources, resolveTauriRunner, checkPlatformPrereqs, tauriBuildEnv, parseBuildArgs, checkTargetSupport };

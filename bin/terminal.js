@@ -33,13 +33,23 @@ const c = {
   bgWhite: (s) => (tty ? `\x1b[47m${s}\x1b[49m` : s),
 };
 
-// Strip ANSI codes when calculating visible string length
+// Strip ANSI color codes and OSC 8 hyperlinks when calculating visible string length
 function stripAnsi(str) {
-  return String(str || '').replace(/\x1b\[[0-9;]*m/g, '');
+  return String(str || '')
+    .replace(/\x1b\]8;[^;\x07\x1b]*;[^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;]*m/g, '');
 }
 
 function stringWidth(str) {
   return stripAnsi(str).length;
+}
+
+// Clickable terminal hyperlink (OSC 8) supported by VS Code, iTerm2, macOS Terminal, Warp, Ghostty & Windows Terminal.
+// Falls back to plain text when output is not a TTY (e.g. piped logs or CI).
+function link(url, label = url, { force = false } = {}) {
+  if (!url) return String(label || '');
+  if (!tty && !force) return String(label);
+  return `\x1b]8;;${url}\x07${label}\x1b]8;;\x07`;
 }
 
 // Crisp square badge
@@ -112,9 +122,12 @@ function createProgressBar(total, options) {
 
 // Render a sharp ASCII box with zero radius
 function renderBox(lines, { title = '', width = 64, borderColor = c.cyan } = {}) {
-  const contentWidth = width - 4; // account for borders and padding
+  const maxLineWidth = lines.reduce((max, line) => (
+    line === '---' || line === '<divider>' ? max : Math.max(max, stringWidth(line))
+  ), 0);
   const topTitle = title ? ` ${title} ` : '';
-  const topDashes = Math.max(0, contentWidth - stringWidth(topTitle));
+  const contentWidth = Math.max(width - 4, maxLineWidth, stringWidth(topTitle) + 1); // auto-expand so URLs never collide with borders
+  const topDashes = Math.max(0, contentWidth + 1 - stringWidth(topTitle));
   const topBorder = borderColor('┌─' + c.bold(topTitle) + '─'.repeat(topDashes) + '┐');
   const bottomBorder = borderColor('└' + '─'.repeat(contentWidth + 2) + '┘');
   const divider = borderColor('├' + '─'.repeat(contentWidth + 2) + '┤');
@@ -160,11 +173,11 @@ function renderDevBanner({
   const lines = [
     `  ${c.bold(c.white('KREFT'))} ${c.dim('v' + version)}  ${production ? badge('PRODUCTION', c.bgGreen, c.black) : badge('DEV SERVER', c.bgCyan, c.black)}${readyMs != null ? '  ' + c.dim('⚡ Ready in ' + readyMs + 'ms') : ''}`,
     '---',
-    `  ${c.cyan('➜')}  ${c.bold('Local:')}    ${c.underline(c.cyan(localUrl))}`,
+    `  ${c.cyan('➜')}  ${c.bold('Local:')}    ${link(localUrl, c.underline(c.cyan(localUrl)))}`,
   ];
 
   if (netUrl) {
-    lines.push(`  ${c.cyan('➜')}  ${c.bold('Network:')}  ${c.underline(c.cyan(netUrl))}`);
+    lines.push(`  ${c.cyan('➜')}  ${c.bold('Network:')}  ${link(netUrl, c.underline(c.cyan(netUrl)))}`);
   }
 
   lines.push('---');
@@ -184,7 +197,8 @@ function renderDevBanner({
     lines.push(`  ${c.dim('•')} ${c.bold('Server:')}   ${c.cyan(serverRoutesCount + ' custom endpoints')}`);
   }
   if (adminPath) {
-    lines.push(`  ${c.dim('•')} ${c.bold('Admin:')}    ${c.magenta(`http://localhost:${port}/admin/`)}`);
+    const adminUrl = `http://localhost:${port}/admin/`;
+    lines.push(`  ${c.dim('•')} ${c.bold('Admin:')}    ${link(adminUrl, c.underline(c.magenta(adminUrl)))}`);
   }
 
   lines.push('---');
@@ -198,6 +212,7 @@ module.exports = {
   ...c,
   stripAnsi,
   stringWidth,
+  link,
   badge,
   ProgressBar,
   createProgressBar,

@@ -91,3 +91,31 @@ test('the host flow: build in the project, then server.js serves dist/ and the A
   assert.ok(fs.existsSync(db), 'a build keeps the database');
   assert.ok(fs.existsSync(upload), 'a build keeps the uploads');
 });
+
+test('root server.js resolves kreftjs via NODE_PATH, falls back to public/, and filters launcher/stray args', (t) => {
+  const { app } = newApp(t);
+  const venv = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-root-venv-'));
+  t.after(() => fs.rmSync(venv, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(venv, 'kreftjs', 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(venv, 'kreftjs', 'package.json'), '{"name":"kreftjs","version":"0.0.0"}');
+  fs.writeFileSync(path.join(venv, 'kreftjs', 'bin', 'kreftjs.js'), 'console.log(JSON.stringify(process.argv.slice(2)));\n');
+  fs.mkdirSync(path.join(app, 'dist'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'dist', 'index.html'), '<!doctype html>');
+
+  const env = { ...cleanEnv(), NODE_PATH: venv };
+  const direct = spawnSync(process.execPath, [path.join(app, 'server.js'), 'production', '--port', '4100'], { cwd: os.tmpdir(), env, encoding: 'utf8' });
+  assert.equal(direct.status, 0, direct.stdout + direct.stderr);
+  assert.deepEqual(JSON.parse(direct.stdout.trim()), ['serve', 'dist', '--port', '4100']);
+
+  const viaHost = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(app, 'server.js'))})`, 'lsnode-arg', '--port', '9999'], { cwd: os.tmpdir(), env, encoding: 'utf8' });
+  assert.equal(viaHost.status, 0, viaHost.stdout + viaHost.stderr);
+  assert.deepEqual(JSON.parse(viaHost.stdout.trim()), ['serve', 'dist']);
+
+  // if dist/ is absent but public/ is present, server.js serves public/
+  fs.rmSync(path.join(app, 'dist'), { recursive: true, force: true });
+  fs.mkdirSync(path.join(app, 'public'), { recursive: true });
+  fs.writeFileSync(path.join(app, 'public', 'index.html'), '<!doctype html>');
+  const pubRun = spawnSync(process.execPath, [path.join(app, 'server.js')], { cwd: os.tmpdir(), env, encoding: 'utf8' });
+  assert.equal(pubRun.status, 0, pubRun.stdout + pubRun.stderr);
+  assert.deepEqual(JSON.parse(pubRun.stdout.trim()), ['serve', 'public']);
+});

@@ -19,7 +19,7 @@ const TO_REMOVE = [
   'backend/app/Http/Middleware', 'backend/app/Http/Requests/Auth',
   'backend/app/Models/User.js', 'backend/app/Models/PersonalAccessToken.js',
   'backend/config/auth.js', 'backend/database/migrations/0001_01_01_000000_create_users_table.js',
-  'lang/en/auth.json', 'lang/ar/auth.json', 'lang/en/passwords.json', 'lang/ar/passwords.json',
+  'lang/en/auth.json', 'lang/en/passwords.json',
 ];
 
 const API = (todos) => `// Your API: every address here starts with /api.
@@ -34,7 +34,7 @@ Route.apiResource('todos', TodoController)
 ` : ''}// Example public endpoint: GET /api/hello?name=World
 Route.get('/hello', (req) => ({ hello: req.input('name', 'world'), app: process.env.APP_NAME }))
 
-// This app was created without sign-in. To add it later, start a new app without --no-auth and copy its auth files.
+// This app was created without sign-in. To add full Laravel-style auth later, run: kreft make:auth
 `;
 
 const PROVIDER = `// Runs once when the backend starts (and again after a change).
@@ -154,8 +154,120 @@ function removeAuth(target) {
   }
 
   const readme = read('README.md');
-  write('README.md', readme.replace(/\n\n/, '\n\n> Created with `--no-auth`: there is no login, registration, profile or users table.\n\n'));
+  write('README.md', readme.replace(/\n\n/, '\n\n> Created with `--no-auth`: there is no login, registration, profile or users table. Run `kreft make:auth` anytime to add Laravel-style authentication.\n\n'));
   return { todos };
 }
 
-module.exports = { removeAuth, TO_REMOVE };
+// Copy a template file or directory into the project without overwriting existing files unless force is true.
+function copyAuthEntry(src, dest, { force, created, skipped }, root) {
+  if (!fs.existsSync(src)) return;
+  const st = fs.statSync(src);
+  if (st.isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const e of fs.readdirSync(src)) copyAuthEntry(path.join(src, e), path.join(dest, e), { force, created, skipped }, root);
+    return;
+  }
+  const rel = path.relative(root, dest).split(path.sep).join('/');
+  if (fs.existsSync(dest) && !force) { skipped.push(rel); return; }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+  created.push(rel);
+}
+
+// kreft make:auth [--force]: register & scaffold full Laravel-style authentication (login, register, password reset,
+// email verification, 2FA, sessions, API tokens, profile, users, middleware, migration) in an existing Kreft project.
+function addAuth(target = process.cwd(), { force = false } = {}) {
+  const lay = require('./layout.js').layout(target);
+  const root = lay.split ? lay.project : path.resolve(target);
+  const template = path.join(__dirname, '..', 'templates', 'app');
+  const created = [];
+  const skipped = [];
+  const updated = [];
+
+  for (const rel of TO_REMOVE) {
+    copyAuthEntry(path.join(template, rel), path.join(root, rel), { force, created, skipped }, root);
+  }
+  const gitkeep = path.join(root, 'backend', 'app', 'Http', 'Middleware', '.gitkeep');
+  if (fs.existsSync(gitkeep) && fs.existsSync(path.join(root, 'backend', 'app', 'Http', 'Middleware', 'Authenticate.js'))) {
+    try { fs.unlinkSync(gitkeep); } catch (_) {}
+  }
+
+  // 1. Wire backend/routes/api.js -> require('./auth')
+  const apiFile = path.join(root, 'backend', 'routes', 'api.js');
+  if (fs.existsSync(apiFile)) {
+    const apiSrc = fs.readFileSync(apiFile, 'utf8');
+    if (!/require\s*\(\s*['"]\.\/auth['"]\s*\)|from\s+['"]\.\/auth(?:\.js)?['"]/.test(apiSrc)) {
+      const next = apiSrc.replace(
+        /(\n|^)(const\s+\{\s*Route\b[^\n]*\n)/,
+        `$1$2\n// Authentication routes (login, register, password reset, email verification, 2FA, sessions, tokens)\nrequire('./auth')\n`,
+      );
+      fs.writeFileSync(apiFile, next !== apiSrc ? next : `require('./auth')\n` + apiSrc);
+      updated.push('backend/routes/api.js');
+    }
+  }
+
+  // 2. Wire frontend/routes/web.kreft -> /login, /register, /forgot-password, /reset-password, /verify-email, /dashboard, /profile, /users
+  const webFile = path.join(root, 'frontend', 'routes', 'web.kreft');
+  if (fs.existsSync(webFile)) {
+    const webSrc = fs.readFileSync(webFile, 'utf8');
+    if (!/['"]\/register['"]/.test(webSrc) && !/['"]\/login['"]/.test(webSrc)) {
+      const authBlock = `\n// Protected Dashboard & management pages (requires signed-in user)
+Route.middleware('auth').group(() => {
+  Route.view('/dashboard', 'pages/Dashboard.kreft').name('dashboard').title('Dashboard')
+  Route.view('/users', 'pages/Users.kreft').name('users').title('Users')
+  Route.view('/profile', 'pages/Profile.kreft').name('profile').title('Profile')
+})
+
+// Authentication routes (pages/auth/), wrapped in guest layout
+Route.layout('guest').group(() => {
+  Route.middleware('guest').group(() => {
+    Route.view('/login', 'pages/auth/Login.kreft').name('login').title('Log In')
+    Route.view('/register', 'pages/auth/Register.kreft').name('register').title('Register')
+    Route.view('/forgot-password', 'pages/auth/ForgotPassword.kreft').name('password.request').title('Forgot Password')
+  })
+  Route.view('/reset-password/:token', 'pages/auth/ResetPassword.kreft').name('password.reset').title('Reset Password')
+  Route.view('/verify-email/:id?/:hash?', 'pages/auth/VerifyEmail.kreft').name('verification.notice').title('Verify Email')
+  Route.view('/confirm-password', 'pages/auth/ConfirmPassword.kreft').name('password.confirm').title('Confirm Password').middleware('auth')
+})\n`;
+      fs.writeFileSync(webFile, webSrc.trimEnd() + '\n' + authBlock);
+      updated.push('frontend/routes/web.kreft');
+    }
+  }
+
+  // 3. Wire frontend/index.html -> $store.auth + auth/guest/verified middleware
+  const htmlFile = path.join(root, 'frontend', 'index.html');
+  if (fs.existsSync(htmlFile)) {
+    let html = fs.readFileSync(htmlFile, 'utf8');
+    if (!/Kreftjs\.store\(\s*['"]auth['"]/.test(html) && html.includes('const router = Kreftjs.router(')) {
+      const tplHtml = fs.readFileSync(path.join(template, 'frontend', 'index.html'), 'utf8');
+      const authSnippetStart = tplHtml.indexOf('    // Who is signed in.');
+      const authSnippetEnd = tplHtml.indexOf("    Kreftjs.app('App.kreft')");
+      const curRouterStart = html.indexOf('    const router = Kreftjs.router(');
+      const curAppStart = html.indexOf("    Kreftjs.app('App.kreft')");
+      if (authSnippetStart >= 0 && authSnippetEnd > authSnippetStart && curRouterStart >= 0 && curAppStart > curRouterStart) {
+        html = html.slice(0, curRouterStart) + tplHtml.slice(authSnippetStart, authSnippetEnd) + html.slice(curAppStart);
+        if (!html.includes("'StatCard'")) {
+          html = html.replace(/(\.component\('Field'[^\n]*\n)/, "$1      .component('StatCard', 'components/StatCard.kreft')\n");
+        }
+        fs.writeFileSync(htmlFile, html);
+        updated.push('frontend/index.html');
+      }
+    }
+  }
+
+  return { root, created, skipped, updated };
+}
+
+function makeAuthCommand(args = []) {
+  const force = args.includes('--force') || args.includes('-f');
+  const folder = args.find((a) => !a.startsWith('-')) || process.cwd();
+  const res = addAuth(folder, { force });
+  console.log(`\n  Authentication scaffolded (Laravel-style: login, register, password reset, email verification, 2FA, profile, sessions, tokens):`);
+  if (res.created.length) console.log(`    CREATED  ${res.created.length} file${res.created.length === 1 ? '' : 's'} (controllers, routes, pages, middleware, users migration, lang/en)`);
+  for (const f of res.updated) console.log(`    UPDATED  ${f}`);
+  if (res.skipped.length) console.log(`    KEPT     ${res.skipped.length} existing file${res.skipped.length === 1 ? '' : 's'} (use --force to overwrite)`);
+  console.log(`\n  Next:\n    kreft migrate          (create the users, sessions & tokens tables)\n    kreft dev              (open /register or /login)\n`);
+  return res;
+}
+
+module.exports = { removeAuth, addAuth, makeAuthCommand, TO_REMOVE };

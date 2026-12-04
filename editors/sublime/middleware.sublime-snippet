@@ -1,0 +1,8 @@
+<snippet>
+	<content><![CDATA[
+middleware ${1:auth}
+]]></content>
+	<tabTrigger>middleware</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Route middleware for file-based routing</description>
+</snippet>

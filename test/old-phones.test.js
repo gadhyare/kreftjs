@@ -10,7 +10,7 @@ const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
-const PHONE_FILES = ['kreftjs.js', 'templates/app/frontend/kreftjs.js', 'templates/mobile/kreftjs-native.js', 'tools/dev-client.js', 'tools/devtools.js'];
+const PHONE_FILES = ['kreftjs.js', 'templates/app/frontend/kreftjs.js', 'templates/mobile/kreftjs-native.js', 'templates/mobile/offline-auth.js', 'tools/dev-client.js', 'tools/devtools.js'];
 const OPTIONAL_CHAIN = /[A-Za-z_)\]]\?\.[A-Za-z_(\[]/;
 const NULLISH = /[^?\\]\?\?[^?=]/;
 

@@ -1,5 +1,246 @@
 # Changelog
 
+## 0.1.12 (latest)
+
+- **Expo Native CLI & Android Emulator Fixes (`bin/expo/index.js`, `bin/expo/runtime-template.js`, `bin/kreftjs.js`, `bin/mobile.js`)**:
+  - `kreft expo:dev --android` now checks active Android emulators/devices first (including automatic recovery of a stale `adb` daemon when a `qemu-system` emulator is already running), matches `--avd` by running AVD name, and skips the AVD prompt when one emulator is already active.
+  - Enabled Android Emulator Quick Boot snapshots (removed `-no-snapshot-load`) and added timeouts to `adb`/`emulator` calls so boot detection never stalls.
+  - Added `open()`, `migrations()`, and `reset()` to `Kreftjs.native.db` in the Expo runtime (`_kreft/runtime.js`).
+  - Added `overrides.minimatch >= 11.0.8` to generated `dist-expo/package.json` so `npm install` reports 0 vulnerabilities.
+  - `kreft new <name> --mobile --expo --offline` (without `--empty`) now scaffolds the full native Expo template (`Home`, `Explore`, `Profile` with top/bottom/side bars), while `--empty` scaffolds a clean minimal native starter.
+  - The `--offline --empty` Expo starter no longer promises SQLite: the Expo runtime's `Kreftjs.native.db` is an in-memory store, so the starter now shows "Offline · On-device" and points to `saved` state for on-device persistence (`bin/expo/index.js`, `test/expo.test.js`).
+  - **Expo app shell: where the bars live (`templates/expo/AGENTS.md`, `docs/MOBILE.md`, `bin/expo/index.js`)**: documented the one place for the top bar, side menu and bottom bar — `frontend/layouts/expo.kreft` (picked automatically), `layouts/<name>.kreft` with `Route.layout('<name>')`, `components/TopBar.kreft` / `SideBar.kreft` / `BottomBar.kreft`, or `edge.setup({ top, bottom, side })` per page — and mapped every `<edge-tabs>` prop to its bar. `kreft expo:build` and `kreft expo:check` now warn when a shell is written in `routes/web.kreft`, which Expo reads for `Route.*` calls only and never compiles.
+  - Bare `true`/`false` attributes in `.kreft` templates now compile to real booleans for Expo, matching the browser compiler: `<edge-tabs floating=false>` no longer becomes the truthy string `"false"` (which floated the bar anyway), while a quoted `topBack="false"` stays a string prop (`bin/expo/compile-view.js`, `test/expo.test.js`).
+  - `kreft expo:build` and `kreft expo:dev` now refuse a folder that is not a Kreft app (no `index.html`, `routes/web.kreft` or `pages/*.kreft`) instead of scanning every folder as frontend: run inside the framework repo, they copied `hangool-redesign/`, `demo/`, `bin/` … into `dist-expo/` (`bin/expo/index.js`, `test/expo.test.js`).
+  - Expo rebuilds no longer fail with `EACCES` when an app asset is read-only (mode 400): copied support files are normalised to mode 644, so the next build can overwrite its own output (`bin/expo/index.js`, `test/expo.test.js`).
+  - Native `<edge-top-bar>` can now render its own drawer or back button: `menu={true} onMenu={...}` and `back={true} onBack={...}` (an explicit `left` node still wins), so a custom top bar shows the menu without hand-building the button (`bin/expo/edge-native-layout.js`, `test/expo.test.js`).
+  - Split Expo bars have their full set of props: `<edge-top-bar actions={[{ icon, onTap, badge }]}>` renders right-side icon buttons, and `<edge-side-nav user="…" userSubtitle="…" avatar="…">` renders the account header. Tree-shaking now keeps `EdgeAvatar` whenever `EdgeSideNav` is used, so a split sidebar with a user header no longer renders a blank screen (`bin/expo/edge-native-layout.js`, `bin/expo/edge-native-template.js`, `test/expo.test.js`).
+  - An explicit `Route.layout('…')` never falls back to `layouts/expo.kreft` when the name is wrong: the build fails with the tried paths and the available layouts, and `Route.layout` now accepts `./`, leading `/` and any folder (`bin/expo/index.js`, `test/expo.test.js`).
+  - `kreft new <name> --expo --auth` now scaffolds offline accounts instead of silently ignoring `--auth`: `frontend/auth/auth.js` (salted + hashed passwords in AsyncStorage, saved session), `pages/auth/Login.kreft`, `pages/auth/Register.kreft`, `/login` + `/register` routes, and (with `--empty`) a Home that redirects a signed-out visitor to `/login` (`bin/expo/auth-template.js`, `bin/expo/index.js`, `bin/kreftjs.js`, `test/expo.test.js`).
+  - **Per-page layouts for Expo (Livewire-style `#[Layout]`)** (`bin/expo/index.js`): a page can say `layout 'layouts/auth.kreft'` (or `layout 'auth'`, or `layout none`) and is rendered inside that layout. Pages sharing one layout keep the existing mounted/keep-alive shell; pages with different layouts render in their own shell. A missing layout named by a page fails the build with the page name and available layouts (`test/expo.test.js`).
+  - Smaller Expo hardening: `actions` entries can be `null` without breaking a top bar, and a project whose only screens are nested (`pages/auth/Login.kreft`) is still recognised as a Kreft app.
+  - Expo app shells can be split into ordinary bar files under any name and folder (`top.kreft`, `sidebar.kreft`, `bottom.kreft`, …) imported by the layout. `components/TopBar.kreft` / `SideBar.kreft` / `BottomBar.kreft` are no longer auto-imported into `App.js` — the build warns if they exist without a layout. `Route.layout()` now normalises `./` paths and fails with the tried paths when the named layout is missing (`bin/expo/index.js`, `bin/cli/publish.js`, `test/expo.test.js`).
+  - **Kreft animations in Expo (`bin/expo/compile-view.js`, `bin/expo/edge-native-layout.js`, `bin/expo/edge-native-template.js`)**: `k-animate="fade"` now works in native screens — the same 15 presets (`fade`, `slide`, `slide-up`, `slide-down`, `slide-left`, `slide-right`, `scale`, `zoom`, `pop`, `spring`, `flip`, `blur`, `sheet`, `pulse`, `shake`) compile to an `EdgeAnimate` wrapper that animates opacity/transform on the native driver and skips motion when the platform asks for reduced motion. Enter animations only (no CSS, so `.after` leave animations stay web-only); `<edge-animate preset="…">` is available when the wrapper needs its own layout style.
+
+## 0.1.11
+
+- Version bump to `0.1.11`.
+
+## 0.1.10
+
+- **Kreft Native (Expo / React Native Compiler — 100% Native, No WebView) (`bin/expo/`, `templates/expo/`, `bin/kreftjs.js`, `bin/cli/help.js`)**:
+  - Added `kreft new my-app --expo`, `kreft expo:init` (`kreft make:expo`), `kreft expo:dev` (`kreft expo`), `kreft expo:build` (`kreft build --target expo`), and `kreft expo:check --strict --json`.
+  - Compiles `.kreft` files directly into standalone React Native (Expo) JSX and `StyleSheet` objects with zero WebView or Capacitor wrapper — Hermes-compatible scope rewriting (no `with()`), reactive `useKreft` runtime, `saved` AsyncStorage persistence, `$router.go()` / `$router.back()`, pipes, `k-if` / `k-each` / `k-model`, Tailwind utility-to-RN compilation (`bin/expo/tailwind-rn.js`), and native `<edge-*>` components (`EdgeCard`, `EdgeButton`, `EdgeTextInput`, `EdgeBottomSheet`, `EdgeModal`, `EdgeLazyGrid`, etc.) with `edge.setup()`, `edge.toast()`, `edge.alert()`, `edge.confirm()`, `edge.prompt()`, `edge.sheet()`, and `edge.loading()`.
+- **Documentation & Website Update (`README.md`, `docs/README.md`, `docs/MOBILE.md`, `templates/app/AGENTS.md`, `demo/pages/`)**:
+  - Updated the manual, Mobile Guide, Word books (`npm run book`), CLI help, and `kreftjs.com` (`Start.kreft`, `Platforms.kreft`, and prerendered `dist/kreftjs-com`) to cover Kreft Native (Expo) alongside Capacitor and v0.1.10.
+
+## 0.1.9
+
+- **Native `.kreft` syntax for browser storage, URL params & everyday JS (`kreftjs.js`, `kreftjs.d.ts`, `bin/check.js`, `editors/`)**:
+  - Added `session <name> = <value> [as '<key>']` (`sessionStorage`) and `query <name> = <value> [as '<param>']` (two-way URL query string sync with `popstate` support and clean default omission), alongside hardened `saved` (safe fallback on corrupt or wrong-shaped `localStorage` data).
+  - Added built-in helpers `toggle(list, item, key?)`, `copy(text)`, `online`, and `media(query)` directly in `.kreft` scripts/views and on `Kreftjs`.
+
+## 0.1.8
+
+- **Apple Liquid Glass on every Edge element (`templates/mobile/edge.css`, `templates/mobile/edge/*.kreft`)**: any element can now wear real glass with `glass` — `true` (regular), `'thin'` or `'thick'` — and the whole kit shares the `--edge-glass-*` tokens, so one theme change reaches every surface. The 44 elements keep their old look when `glass` is not set.
+- **`kreft restore`: automatic restore points (`bin/restore.js`, `bin/build.js`, `bin/update.js`, `bin/artisan.js`, `bin/cli/help.js`)**: Kreft now saves a restore point by itself before the three operations that can lose work — `kreft update`, `kreft migrate` / `migrate:fresh` (which also snapshots the database) and `kreft build` replacing a previous `dist/` — and a `pre-restore` snapshot before undoing one. `kreft restore` goes back to the last point, `kreft restore <id>` to a named one, and `list`, `save [label]` and `prune [keep]` manage them (`--dist`, `--db` choose what to bring back). Points live in `.kreft/restore/`.
+- **`kreft mobile:components`: the phone kit in plain English (`bin/mobile-components.js`, `bin/cli/help.js`)**: every `<edge-*>` element with what it is for, its props and defaults, the events it sends and the slots it fills, plus the everyday words it answers to. A person reads it to decide what to write; `--json` gives an AI agent the same facts without guessing.
+- **JSON data files in apps (`bin/build.js`, `bin/prerender.js`, `bin/ssr/light.js`)**: `import laundry from './data/laundry.json'` now works everywhere — `kreft build` inlines the file as a plain object (a phone app must not fetch its own data, and a browser refuses a `.json` module), while `kreft dev` and `kreft serve` answer it as a module.
+- **`server/` scripts in the full-stack contract (`bin/fullstack.js`)**: `kreft types` and `kreft check` now see the routes that `server/` scripts answer — `server/time.js` → `GET /api/time`, `server/notes/[id].js` → `/api/notes/:id` — so a frontend call to one is checked like any other.
+- **`kreft update` refreshes the phone bridge (`bin/update.js`)**: a phone app's `frontend/kreftjs-native.js` is updated with the runtime (and backed up first), instead of silently staying on the old copy.
+- **Mobile fixes (`bin/mobile.js`, `bin/mobile-ui.js`)**: `kreft mobile:dev` no longer stalls when a server address is missing and clears `androidScheme` for a plain `http://` server so the WebView is not forced to https; the stylesheet layer order now matches older apps so Tailwind/DaisyUI utilities win over the kit's own look; and a new phone app documents itself in its own `AGENTS.md`.
+- **Documentation**: `docs/MOBILE.md` is now a complete reference to every Edge element — example, props with defaults, events, slots and where each one is used — with new illustrations in `docs/images/`, and `docs/EDGE_ELEMENTS_AR.md`, `book/ar/19-mobile.md` and the manual cover the glass surfaces.
+
+## 0.1.7
+
+- **Fast Native Android Deploy for `kreft mobile:dev --android` & `kreft mobile:run --android` (`bin/mobile.js`)**:
+  - Replaced Capacitor's slow `native-run` JS ADB deploy step (which frequently stalled at `Deploying app-debug.apk` on Android 14–16 emulators and USB devices) with direct native `gradlew assembleDebug` + `adb install -r -d` + `adb shell am start`.
+  - Added automatic AVD detection & booting (`emulator -list-avds` / `-no-boot-anim`) with live boot progress before starting `adb reverse`, so emulators always connect cleanly over `localhost` instead of LAN IP.
+  - Added automatic Gradle performance tuning (`org.gradle.daemon=true`, `org.gradle.parallel=true`, `org.gradle.caching=true`) in `android/gradle.properties` and guaranteed `JAVA_HOME` detection when invoking `gradlew`. Pass `--cap-run` to opt back into Capacitor's default runner.
+
+## 0.1.6
+
+- **Plain-English Mobile Edge API & `<edge-card>` (`templates/mobile/layouts/mobile.kreft`, `templates/mobile/edge/EdgeCard.kreft`, `templates/mobile/edge/EdgeBottomNav.kreft`, `templates/mobile/kreftjs-native.js`)**:
+  - Added `edge.setup({ bg, theme, top, bottom, menu })`, `edge.title(title, subtitle)`, `edge.setBg(color)`, `edge.setTheme(vars)`, `edge.clearTheme()`, `edge.setMenu()`, `edge.openMenu()`, `edge.closeMenu()`, and global `toast(msg, tone)` / `buzz(kind)` shortcuts so mobile pages stay short, plain-English, and readable for both humans and AI.
+  - Added `<edge-card>` (bringing the Edge UI kit to **44 components**) with `title`, `subtitle`, `badge`, `price`, `clickable`, `accent`, `hero`, and `trailing` slots.
+  - Added 8 ready-made `<edge-bottom-nav>` `variant` presets (`minimal`, `glass`, `floating`, `center-action`, `pill`, `dark`, `gradient`, `line`), `top.menu: true` & `top.logo` shortcuts, and `shopping-bag` / `bag` icons.
+  - Fixed `ui.css` button hover/active rules leaking onto `[data-edge]` buttons, fixed `<edge-bottom-nav>` direct-child `.ico` styling on `variant="center-action"`, and fixed layout theme-button & route-watcher race conditions.
+- **Automatic Foldable, Apple Duo & Tablet Navigation Rail (`templates/mobile/layouts/mobile.kreft`, `templates/mobile/edge.css`)**:
+  - Every mobile app now automatically converts its bottom bar into a left navigation rail (`.edge-rail`) on tablets, iPads, and unfolded foldable/dual-screen devices (`>= 840px`), centers `.edge-page` on wide screens, and exposes reactive `edge.isPhone`, `edge.isTablet`, `edge.isFolded`, `edge.isUnfolded`, `edge.isDualScreen`, `edge.formFactor`, and `edge.sizeClass` properties.
+- **Default Theme Cascade, Tailwind CLI & Faster Mobile Startup (`bin/mobile-ui.js`, `bin/cli/publish.js`, `bin/add.js`, `templates/mobile/kreftjs-native.js`)**:
+  - Every new mobile app now ships `ui.css` → `edge.css` → `theme.css` in cascade order by default, with `:root[data-theme="light"]` specificity fixed in `theme.css` and `edge.css` visible in VS Code.
+  - Added `kreft add tailwind` (with non-blocking `defer` script loading) and tightened default mobile splash timing (`minTime: 350ms`, fade `220ms`) for snappier cold starts.
+- **Website Documentation Downloads & SQLite Download Counter (`docs/Docs.kreft`, `docs/downloads.js`, `scripts/web-docs.js`, `demo/app/Http/Controllers/DocDownloadController.js`)**:
+  - Published the 4 approved English developer guides (Manual, Mobile Guide, Mobile Edge Elements Guide, and Laravel A–Z Guide) for download on `kreftjs.com/docs` with persistent SQLite download counters (`/api/doc-downloads`).
+
+## 0.1.5-beta
+
+- **Tablets, Foldables & iPhone Duo Support (`templates/mobile/kreftjs-native.js`, `templates/mobile/edge.css`, `templates/mobile/edge/EdgeShell.kreft`, `templates/mobile/edge/EdgeBottomNav.kreft`, `bin/mobile.js`)**:
+  - Added `Kreftjs.native.display` (`info()`, `isTablet()`, `isPhone()`, `isFolded()`, `isUnfolded()`, `isDualScreen()`, `sizeClass()`, `posture()`, `hinge()`, `onChange()`) using W3C Viewport Segments & Device Posture APIs with automatic `data-edge-form`, `data-edge-size`, `data-edge-posture`, `data-edge-unfolded`, `data-edge-dual`, and `--edge-hinge-*` / `--edge-pane-*` CSS sync.
+  - Added hinge-aware `.edge-split`, `.edge-container`, `.edge-grid-adaptive`, and `.edge-rail` utilities in `edge.css`, an optional `rail` slot in `<edge-shell>`, and centered tablet tab tracks in `<edge-bottom-nav>`.
+  - Added `syncLargeScreenSupport(root)` in `bin/mobile.js` to configure `android:resizeableActivity="true"` + fold/resize `configChanges` in `AndroidManifest.xml` and iPad/iPhone Duo multitasking & orientations in `Info.plist`.
+- **All-Platform Animation Engine (`kreftjs.js`, `kreftjs.mjs`, `kreftjs.d.ts`)**:
+  - Expanded `k-animate` presets to 15 cross-platform animations (`fade`, `slide`, `slide-up`, `slide-down`, `slide-left`, `slide-right`, `scale`, `zoom`, `pop`, `spring`, `flip`, `blur`, `sheet`, `pulse`, `shake`) with automatic `prefers-reduced-motion: reduce` accessibility support.
+  - Added programmatic `Kreftjs.animate` API (`run`, `stagger`, `spring`, `register`, `presets`, `reducedMotion`, `setEnabled`) working identically across Web, Mobile (iOS/Android), Tablets/Foldables, Desktop (Tauri/Electron), and TV.
+- **Mobile Edge Elements Guides (EN & AR)**: Added element-by-element guides (`docs/EDGE_ELEMENTS.md`, `docs/EDGE_ELEMENTS_AR.md`) and illustrated Word documents (`docs/kreftjs-mobile-edge-elements.docx`, `docs/kreftjs-mobile-edge-elements-ar.docx`).
+
+## 0.1.4-beta
+
+- **Enterprise ORM Upgrade (`bin/backend/model.js`, `bin/backend/model-extras.js`, `bin/backend/index.js`, `server.d.ts`)**:
+  - **Polymorphic relations & relation shortcuts**: Added `morphOne`, `morphMany`, `morphTo`, `Model.morphMap()`, `hasOneThrough`, `withWhereHas`, `whereRelation`, and `orWhereRelation` with batched `morphTo` eager loading and `withCount` support.
+  - **Optimistic locking**: Added `static optimisticLock = true` / `static versionColumn` throwing `OptimisticLockError` (mapped to HTTP `409 Conflict`) when concurrent writes hit a stale version.
+  - **UUIDv4 & monotonic ULID primary keys**: Added `static usesUuids`, `static usesUlids`, `static keyType`, `generateUuid()`, and `generateUlid()`.
+  - **Encrypted & custom value casts**: Added `'encrypted'`, `'encrypted:json'`, `'encrypted:array'`, `'encrypted:object'`, `'encrypted:collection'`, `'lowercase'`, `'uppercase'`, `'trim'`, `'slug'`, and custom `{ get, set }` caster objects.
+  - **Built-in field-level auditing**: Added `static auditable = true`, `Model.onAudit(fn)`, and automatic `audit_logs` persistence with automatic scrubbing of `hidden`/`password` fields.
+  - **N+1 prevention, global scopes & query ergonomics**: Added `Model.preventLazyLoading(true)` (`LazyLoadingViolationError`), `static defaultWith` + `.without()`, `model.loadMissing()`, `static globalScopes` + `withoutGlobalScope(s)`, `sole()` (`MultipleRecordsFoundError`), `firstWhere()`, `getChanges()` / `wasChanged()`, and `Model.prune()`.
+- **Core Architecture Documentation, Per-File Arabic Walkthroughs & Slides**: Added English & Arabic architecture guides (`docs/ARCHITECTURE_EN.md`, `docs/ARCHITECTURE_AR.md`), Word documents, 12-slide HTML/PDF decks, and per-file Arabic core code walkthroughs (`docs/code-ar/`).
+
+## 0.1.3-beta
+
+- Release 0.1.3-beta.
+
+## 0.1.1-beta
+
+- **Lightweight Mobile Architecture & Smaller APKs (`kreftjs.js`, `bin/build.js`, `bin/mobile.js`, `bin/mobile-ui.js`)**:
+  - **One-line auto-registration (`app.components('edge-', 'components/edge/')`)**: Replaces 43 manual `.component(...)` lines in `index.html` with a single prefix-based resolver (backward-compatible with existing apps).
+  - **Edge Component Tree-Shaking, Lazy Chunking & Native Minification (`bin/build.js`)**: Automatically prunes unused `components/edge/Edge*.kreft` files from `dist/`, splits secondary-page-only Edge components into lazy chunks (cutting initial `app.js` by ~42%), and minifies `kreftjs-native.js` (~63% smaller).
+  - **Slim Default Plugins & Automatic Android R8 Shrinking (`bin/mobile.js`)**: Trims default Capacitor plugins from 14 to 7 lightweight core plugins (moving heavy plugins like `geolocation`, `camera`, `filesystem`, `browser`, `share`, `clipboard`, `local-notifications` to `kreft mobile:plugin <name>`) and enables `minifyEnabled true` + `shrinkResources true` with Capacitor-safe ProGuard rules (cutting release APK size by ~70%, from ~7.6 MB to ~2.3 MB).
+- **Mobile Starters & Instant Preview (`bin/kreftjs.js`, `bin/mobile.js`, `bin/mobile-ui.js`)**:
+  - **Instant Phone Preview (`kreft mobile:preview` / `kreft mobile:jump`)**: Starts the dev server over Wi-Fi with a scannable terminal QR code and live reload — no Android Studio or Xcode needed.
+  - **Empty & Offline SQLite Mobile Templates**: Added `--empty` (clean blank starter without demo gallery/tasks) and `--offline` / `--local` / `--no-server` (pure on-device SQLite app with no `backend/` or `server.js`) to `kreft new --mobile`, both as CLI flags and interactive prompts.
+- **Mobile UI, QR Scanner & Developer Experience Fixes**:
+  - **Full-screen zero-button auto-catch QR scanner (`templates/mobile/kreftjs-native.js`, `templates/mobile/edge.css`)**: Removes bottom buttons/prompts, fixes `BarcodeDetector` `readyState` checks, flashes green + haptics on automatic detection, and closes cleanly.
+  - **Tailwind CSS v4 Compatibility & Crisp Mobile Bars**: Renamed internal `.blur`, `.border`, `.fill`, `.center`, and `.ring` classes across `EdgeTopBar`, `EdgeBottomNav`, `EdgeTabRow`, `EdgeBadge`, and `EdgeProgressBar` to prevent collisions with Tailwind utility classes; cleaned up `EdgeTabRow` active/tap animation; fixed Android emulator WebView GPU tile corruption in `MainActivity.java`.
+  - **Auth-Gated Mobile Navigation (`layouts/mobile.kreft`, `bin/mobile-ui.js`)**: Hides `Dashboard`, `Users`, and `Profile` tabs until signed in (showing `Sign in` for guests) and keeps mobile auth routes inside the mobile layout.
+  - **Laravel-style Cache Clearing & Clean IDE Explorer**: Added `kreft clear`, `kreft clear cache`, and `kreft clear:cache` aliases in `bin/artisan-more.js`, and added `files.exclude` in `templates/app/_vscode/settings.json` to hide internal KreftJS framework files from the editor sidebar.
+  - **Documentation**: Added Kreft Mobile vs. NativePHP Mobile architectural comparison to `docs/MOBILE.md` and `book/ar/19-mobile.md`.
+
+## 0.1.0-beta
+
+- **Stable Beta Milestone (`0.1.0-beta`)**:
+  - **Android Native Permissions, Live QR Scanner & `BiometricPrompt` (`bin/mobile.js`, `templates/mobile/kreftjs-native.js`)**: Automatic `AndroidManifest.xml` & `Info.plist` permission syncing (`syncPermissions` / `syncInstalledPermissions`), unified runtime `Kreftjs.native.permissions` (`.check`, `.request`, `.ensure`), `MainActivity` runtime permission & WebView `onPermissionRequest` grants for live QR camera scanning, and built-in Android `BiometricPrompt` authentication.
+  - **Fast Cold Start & KreftJS Editorial Splash (`templates/mobile/edge.css`, `bin/mobile-ui.js`, `templates/mobile/kreftjs-native.js`)**: Non-blocking external Google Fonts in mobile builds, instant splash readiness check without waiting on `window.load`, and light/dark KreftJS Editorial splash palette (`#f4f1ea`, `#1f3a2e`, `#a8462a`, `#111a16`) with borderless floating logo.
+- Release 0.1.0-beta.
+
+## 0.0.90-beta
+
+- **Kreft Mobile Full Platform Upgrade (`templates/mobile/`, `bin/mobile.js`, `bin/mobile-ui.js`, `docs/MOBILE.md`)**:
+  - **True Edge-to-Edge Safe Areas & Animated GIF Splash**: Android 15/16 WebView insets bridge (`WindowCompat.setDecorFitsSystemWindows(false)`, `KreftBars.getInsets()` / `setBars()`), day/night `styles.xml` window backgrounds, and `1080 × 1920` full-bleed animated `.gif` splash support in `kreft mobile:splash`.
+  - **Full RTL & LTR Support**: Added `Kreftjs.native.dir()`, `.isRtl()`, `.setDir('rtl' | 'ltr' | 'auto')` with `'dirchange'` events, locale auto-detection, live sidebar switcher, and reactive mirroring across `EdgeSideNav`, `EdgeTabRow`, `EdgeBottomNav`, `EdgeTopBar`, `EdgeIcon`, and `edge.css`.
+  - **In-App Browser, Mobile API Client & Local SQLite Migrations**: Added `Kreftjs.native.browser` (native Custom Tabs / SFSafariViewController + embedded in-app sheet), `Kreftjs.native.api` (`CapacitorHttp` + `fetch` fallback with secure Bearer tokens), and `Kreftjs.native.db` / `.sqlite` with first-time automatic migrations (`_kreft_migrations`).
+  - **Native Plugins CLI & Mobile Starter**: Added `kreft mobile:plugin [name|list]` (`camera`, `biometrics`, `scanner`, `notifications`, `push`, `secure`, `sqlite`), redesigned mobile Home, interactive `/todos` Tasks app, in-app Dark/Light toggle, double-tap back to exit, and redesigned `EdgeTabRow`.
+  - **Dedicated Mobile Documentation**: Added standalone [docs/MOBILE.md](docs/MOBILE.md) guide.
+- **Mobile guides as Word files (`scripts/build-books.js`)**:
+  - `npm run book` now also writes `book/kreft-mobile-en.docx` (from `docs/MOBILE.md`) and `book/kreft-mobile-ar.docx` (from `book/ar/19-mobile.md`): the phone chapters alone, in both languages, with the version on the cover. `npm run book -- mobile` makes just those two.
+- **A simple phone app with maps (`book/ar/29-maps.md`, `docs/MOBILE.md`)**: a chapter and a guide section build "My Places" with Kreft alone — `<edge-map>`, the phone's location, places in its SQLite (`Kreftjs.native.db`, migrations once), directions and delete; no package, no plugin, no API key, and only the OpenStreetMap tiles come from outside Kreft. `test/books.test.js` builds the page into a phone app to keep it working.
+- **The map example in the phone guide (`docs/MOBILE.md`)**: section 13, "A Small Map App (Saved Places)", builds the same page as the book's chapter — `<edge-map>`, GPS, places in the phone's SQLite, directions — with one route and one tab; `book/kreft-mobile-en.docx` is rebuilt, the Arabic mobile chapter points to the full example, and a test keeps the page code identical in both places. The guide's duplicate "12." heading is fixed (13 and 14 now).
+- **A screenshot of the map app (`docs/images/places-app.png`)**: a real capture of "My Places" — the OpenStreetMap map, the location pin, three saved places, the bottom bar — shown in the phone guide's section 13 and in the book's chapter 28. `scripts/build-books.js` now puts pictures (`![caption](path)`) into the Word files with their caption under them, and a missing or non-PNG picture stops the build.
+- **Phone starter fixes (`templates/mobile/`)**:
+  - `<edge-map>` draws OpenStreetMap tiles itself (`tile.openstreetmap.org`) instead of the CARTO basemap that now answers **API KEY REQUIRED**; the map still pans, zooms, finds you and opens directions, with the OpenStreetMap credit on it — no key, no library, no iframe.
+  - The web-view demo embeds `web-demo.html`, a page the app serves itself (`frontend/web-demo.html`, added by `kreft mobile:ui` and `kreft new --mobile`), so it opens offline and no site can refuse to be framed — the iframe no longer needs the network or `example.com`. The bar says "This app" for a page of your own. "Kreft Docs" and the in-app browser demo use the native in-app browser (not an iframe), and the section says why.
+  - "Scan QR" says `kreft mobile:plugin scanner` when no camera is available, instead of asking for a code out of the blue.
+- **Phone apps: the account pages and the server address (`templates/app/frontend/`, `templates/mobile/edge.css`)**:
+  - Login, register, forgot/reset/verify/confirm pages get the `.auth-page` wrapper and phone styles (padding, 46px fields, full-width ember button, readable errors) — before this they ran flush to the screen edges inside the phone shell.
+  - `index.html` now calls `Kreftjs.api.setup({ base: Kreftjs.env.PUBLIC_API_URL || '' })`, so `kreft mobile:build --api-url https://…` is enough. A phone app with no server address answers `/api` calls at once with "This app has no server yet…" instead of a "Creating…" that never ends; local files and other sites still load.
+  - Offline apps (`--offline`, `offline-auth.js`) answer `/api` themselves and set `window.__KREFT_LOCAL_API__`, so the no-server guard never blocks them.
+- **The phone database can no longer hang the app (`templates/mobile/kreftjs-native.js`)**: every native SQLite step of `Kreftjs.native.db` (open, migrate, query, run) now has a 2.5 s bound; if the plugin is missing from the shell or the WebView's database stops answering, the bridge logs a warning and continues on storage inside the app, so a login or a save shows a result instead of a "Logging in…" that never ends.
+- **`--empty` is really blank (`bin/mobile-ui.js`)**: `kreft new my-app --mobile --empty` now writes the layout without the side drawer and without the menu button — the top and bottom bars only, as the docs say (the gallery, tasks page and components link were already left out).
+- **Phone starter polish (`templates/app/frontend/pages/`, `bin/home-variants.js`, `templates/mobile/edge.css`)**: the dashboard, users and profile pages now pad themselves inside the phone shell (16 px sides, 24 px titles, equal header buttons); the home Quick Actions are a 2×2 grid instead of a strip that cut a card at the right edge; the account pages use the same 16 px gutter and heading size; the Components tile says 43 parts.
+- **`--empty --auth` is a one-person app (`bin/mobile-ui.js`, `templates/mobile/pages/empty/`, `templates/mobile/offline-auth.js`)**: the empty starter with auth now ships a personal dashboard (your name, your account, sign out), a `/users` page that shows only the current user instead of an admin list, and a register that stops after the first account — the server answers 403 "This app already has its user. Log in instead." and offline mode does the same, without seeding its demo user when the app is empty.
+- **A one-person bottom bar for `--empty --auth` (`bin/mobile-ui.js`)**: the bar is now a floating pill with Home, Dashboard and Profile when signed in (Home and Sign in when not), instead of five flat items with a Users list and a Back button that duplicated the top bar's arrow.
+- Release 0.0.90-beta.
+
+## 0.0.89-beta
+
+- **Mobile Edge UI Redesign & Fixes (`templates/mobile/`)**:
+  - Upgraded `edge.css` tokens for crisp light (`#f8fafc` canvas, elevated cards, `--edge-brand`) and OLED dark mode (`#09090b` / `#121216` / `#1a1a21` with inner rim highlights), frosted backdrop blur on modals/sheets/dialogs, and `.edge-card-glass` / `.edge-pill` utilities.
+  - Enabled adaptive frosted top & bottom bars (`blur: true`) in `templates/mobile/layouts/mobile.kreft`.
+  - Fixed blank sidebar drawer in `EdgeSideNav.kreft` (header & items now render directly without being wiped by `<template k-slot:footer>`), redesigned with header card, close button, tinted icon tiles, and sharp corners (`border-radius: 0`).
+  - Fixed `EdgeWebView.kreft` & `EdgeGallery.kreft` Overlays WebView 404 by adding a compact browser bar (host pill + external link) and embedding `https://example.com`.
+- **Theme & File Inheritance / Cloning (`kreft publish`)**:
+  - Added `kreft publish theme|colors|edge [Component]|errors|layout [mobile|app|guest]|extend <src> <dest>` (`bin/cli/publish.js`) to clone or inherit CSS tokens (`@import` + `:root` overrides) and `.kreft` components safely without overwriting unless `--force` is passed.
+  - Documented the `.kreft`-first mobile rule in `templates/app/AGENTS.md` and added `## Using Kreft with Bun` to `docs/README.md` and both books.
+- Release 0.0.89-beta.
+
+## 0.0.88-beta
+
+- **Lightweight Bun Runtime Support & `--bun` CLI Flag (`bin/kreftjs.js`, `bin/db.js`, `bin/check.js`, `bin/build.js`)**:
+  - Added `kreft new <name> --bun` to configure new projects for Bun (`"start": "bun server.js"`, `engines.bun`, `bun install` / `bun run dev`).
+  - Added native `bun:sqlite` support in `bin/db.js` alongside `node:sqlite`.
+  - Safe in-memory ESM/TS syntax checking under Bun via `Bun.Transpiler` in `bin/check.js` (never executes user files), avoided `esbuild.transformSync` worker deadlock under Bun in `bin/build.js`, and protected `bun.lock` alongside `bun.lockb`.
+- **Upgraded Starter Dashboard, 2FA QR Fix, Account Deletion Password Confirmation & Blueprint Error Pages**:
+  - Redesigned `templates/app/frontend/pages/Dashboard.kreft` and `StatCard.kreft` with modern rounded KPI cards, SVG icons, progress bars, live searchable/filterable Recent Accounts table, System Health panel, and 30s auto-refresh toggle.
+  - Fixed blank Two-Factor QR code in `templates/app/frontend/components/profile/TwoFactor.kreft` by rendering native `<svg>` modules directly instead of `k-html` (which strips `<svg>` for XSS safety).
+  - Required current-password confirmation on account deletion in both `templates/app/frontend/pages/Profile.kreft` and `templates/app/backend/app/Http/Controllers/ProfileController.js`.
+  - Updated `templates/errors/minimal.kreft` (all error pages `401`–`503`) to the Kreft Blueprint Sheet style with the inline Kreft logo, diagnostic metadata, and Blueprint buttons.
+- Release 0.0.88-beta.
+
+## 0.0.87-beta
+
+- **Tauri & Desktop Fixes (`bin/tauri.js`, `bin/electron.js`)**:
+  - Fixed `.env` loading in `kreft tauri:dev`, `kreft tauri:build`, and `kreft electron:dev` (`env.loadEnv(root)` + `env.normalizeEnv()` instead of the non-existent `env.load(root)`), so `KREFT_TAURI_*`, `TAURI_SIGNING_PRIVATE_KEY`, `APPLE_*`, and `PUBLIC_*` variables in `.env` are properly picked up.
+  - Added `'error'` event handlers to the Tauri dev server and static build child processes so spawn errors report clearly instead of throwing unhandled events.
+- **AI Token Optimization (`bin/check.js`, `bin/kreftjs.js`, `templates/app/AGENTS.md`)**:
+  - Added `kreft check --fix` to automatically fix common LLM Vue/React→Kreft typos (`v-model`, `v-if`, `v-else-if`, `v-else`, `v-show`, `v-html`, `v-text`, `v-for`, `onClick`, `onChange`, `onInput`, `onSubmit`, `className`, and `this.<state>`) while leaving `k-skip` blocks untouched.
+  - Added `--json` compact single-line output to all `kreft make:*` generators (`{ ok, command, created, updated }`).
+  - Added a compact "Write Kreft, not React/Vue" reference table to `templates/app/AGENTS.md` and skipped generated `playground-runtime.js` in `bin/fullstack.js` route checks.
+- **Documentation, Books & Full-Stack Dashboard Benchmark**:
+  - Updated `docs/README.md`, `book/ar/` (including Chapter 28 for Laravel & WordPress), and rebuilt `book/kreft-book-ar.docx` and `book/kreft-book-en.docx`.
+  - Added `bench/tokens/fullstack/dashboard` comparing Kreft, Next.js, and Nuxt on a real full-stack analytics & orders dashboard.
+- Release 0.0.87-beta.
+
+## 0.0.86-beta
+
+- **Laravel & WordPress Integrations (`kreft init`, `kreft init laravel`, `kreft laravel:page`, `kreft init wordpress`)**:
+  - Added smart project detection in `kreft init` so adding Kreft to an existing Laravel or WordPress project is separate from `kreft new` (standalone full-stack apps).
+  - Full-page `.kreft` SPA mode for Laravel (`app/Support/Kreft.php`): `Kreft::render()`, `Kreft::share()`, `Kreft::defer()`, `Kreft::lazy()`, `Kreft::merge()`, `Kreft::can()`, `Kreft::routes()`, and `Kreft::location()`, plus `<x-kreft>` Blade/Livewire islands, automatic `@vite(['resources/css/app.css'])`, layout wrapping (`<x-layouts.app>` / `<x-app-layout>`), and cache-busted assets.
+  - Rich Laravel frontend bridge (`public/js/kreft-bridge.js`, `window.kreft`): `visit`, `prefetch`, `route`, `call`, `submit`, `update`, `put`, `patch`, `delete`, `load`, `reload`, `refresh`, `form` (with automatic `FormData` & `_method` spoofing), `crud`, `filters`, `paginate` with Livewire-style `pg.render()`, `prompt` (single & multi-field dialogs), `confirm`, `toast` (6 positions, 4 types), `config` (custom Tailwind/CSS styling for toasts, confirms, prompts, and pagination), `modal`/`closeModal`, `optimistic`, `exportCsv`/`exportExcel`/`exportJson`/`exportPdf`/`download`, `dnd`/`reorder`, `poll`, `shortcut`, `copy`, and `debounce`.
+  - WordPress plugin & widget mount integration (`templates/integrations/wordpress/`) with REST client and `[kreft]` shortcode support.
+- **Core Runtime Fixes (`kreftjs.js`, `kreftjs.mjs`, `templates/app/frontend/kreftjs.js`)**:
+  - `k-model` now binds before `@input` / `@change` handlers on the same element so event handlers always read the updated state on the same tick.
+  - `{for u, i of list | search:q | sortBy:'name.asc'}` now supports comma-separated item/index aliases without requiring parentheses.
+- **Modular CLI & Clean Architecture (`bin/integrations/`, `templates/integrations/`, `bin/cli/`, `bin/desktop/tauri-env.js`)**:
+  - Extracted all Laravel and WordPress integration templates into real source files under `templates/integrations/` (syntax-checked with `php -l` and Node) and split the CLI into focused modules (`bin/integrations/{shared,laravel,wordpress}.js`, `bin/cli/{help,vscode,mock-api}.js`, `bin/desktop/tauri-env.js`).
+  - Updated `bin/add.js` to accept a positional project directory (`kreft add laravel --force <dir>`) and updated `bin/security/install.js` to allow `inBundle: true` entries in `package-lock.json` (Tailwind v4 / Laravel 12 compatibility).
+  - Updated `ARCHITECTURE.md`, `README.md`, `templates/app/AGENTS.md`, and `templates/integrations/laravel/public/kreft/AGENTS.md` for both human developers and AI agents.
+- **Security Hardening**:
+  - Added URL scheme guards (`isSafeUrl`) in `kreft-bridge.js` and `Kreft::location()`, path-traversal guards in `Kreft::render()` and `kreft laravel:page`, prototype-pollution guards in `kreft.query()` / `params()`, and automatic keyboard shortcut cleanup on SPA navigation.
+- Release 0.0.86-beta.
+
+## 0.0.85-beta
+
+- **End-to-end type-safe Full-Stack (`kreft types` & `kreft check`)**:
+  - Added `kreft types` (`bin/fullstack.js`) to generate `frontend/kreft-api.d.ts` from backend server actions (inferring required/optional/union/primitive types from validation `rules`), API routes, models, and migrations (`--check` for CI, `--json` for AI agents, auto-synced on `kreft build`).
+  - `kreft check` now validates frontend calls to `Kreftjs.actions.*`, `Kreftjs.action(...)`, and static `Kreftjs.api.<method>('/api/...')` against backend actions, rules, and routes, and flags unvalidated raw `req.all()` / `req.body` mass-assignment in controllers as a `security` error.
+- **High-power Database, Connections & Query Engine (`bin/db.js`, `bin/backend/query.js`, `bin/backend/model.js`)**:
+  - Named multi-connections (`DB.addConnection`, `DB.on`, `DB.using`, `Model.on`), automatic read/write replica routing (`DB.configureReadWrite`), transaction deadlock/busy auto-retry (`DB.transaction(fn, { retries })`), query telemetry/slow-query profiling (`DB.listen`, `DB.onSlowQuery`, `DB.enableQueryLog`, `explain()`, `ping()`), and SQLite/MySQL/Postgres pool tuning.
+  - Added cross-dialect `upsert()`, `insertOrIgnore()`, O(1) `cursorPaginate()`, `lazy()` / `lazyById()` async streaming, `whereJson()` / `whereJsonContains()` / `whereJsonLength()`, `search()` / `whereAny()` / `whereAll()`, CTEs (`withExpression` / `withRecursive`), `union` / `unionAll`, `lockForUpdate` / `sharedLock`, `remember()` TTL query caching, and Model relation aggregates (`withSum`, `withAvg`, `withMin`, `withMax`, `withExists`).
+- **Teams & Multi-Tenant System (`bin/backend/tenant.js`, `kreft make:teams`)**:
+  - Added `Tenant` (`Tenant.run`, `Tenant.middleware`, `Tenant.strict`, `Tenant.withoutTenant`, `Tenant.registerDatabase` for database-per-tenant), automatic ORM row isolation (`static tenantScoped = true` / `static tenantColumn`), `TeamRoles` wildcard RBAC, and `kreft make:teams` scaffolding.
+- **Controller Validation Safety, Tauri Priority, English-only `lang/`, and `kreft make:auth`**:
+  - `kreft make:controller --model` now auto-creates and wires `Store<Model>Request.validate(req)` / `Update<Model>Request.validate(req)`.
+  - Tauri is now the default desktop runtime (`kreft new --desktop` and `kreft add desktop` select Tauri; Electron remains optional).
+  - Removed `templates/app/lang/ar` so new projects ship with English (`en`) only by default.
+  - Added `kreft make:auth` to scaffold and wire full Laravel-style authentication into any project.
+- Release 0.0.85-beta.
+
+## 0.0.84-beta
+
+- Fixed `.env` and host-panel environment handling for Node.js hosting deployments (Hostinger `hbuilds`, GoDaddy, cPanel/Passenger, Render, Railway, Docker):
+  - `bin/env.js`: strip UTF-8 BOMs, preserve literal `$` inside passwords when unbraced `$word` is not a defined variable, fall back to `.env.production` in production when `.env` is absent, give a clear permission error when `.env` is unreadable, ignore empty host placeholders when `.env` has a real value, and strip outer quotes stored by hosting panels (`cleanValue` / `normalizeEnv`) while safely expanding `${VAR}` in `PUBLIC_*` variables.
+  - Database configuration (`bin/db.js`, `bin/production.js`, `bin/deploy.js`): added support for `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_SSL` alongside `DATABASE_URL` (encoding special characters in credentials and detecting `mysql2` / `pg` drivers for `deploy/package.json`).
+  - `deploy/` build and `server.js` (`bin/deploy.js`, `templates/app/server.js`, `bin/build.js`): copy `package-lock.json` into `deploy/` only when dependencies match `deploy/package.json`; add a `build` script to `deploy/package.json` and exit cleanly if `kreft build` is run inside `deploy/`; normalize file permissions on non-Windows (`0644`/`0755`) and use `COPY --chown=node:node . .` in `deploy/Dockerfile`; resolve `kreftjs` through `NODE_PATH` (for cPanel/GoDaddy `nodevenv`); filter CLI arguments in `server.js` and ignore host launcher arguments when loaded via `require()`/`lsnode`/Passenger.
+  - AI-ready `deploy/` bundles & automatic build-time SEO (`bin/build-seo.js`, `bin/deploy.js`, `bin/build.js`, `bin/kreftjs.js`):
+    - Every web `kreft build` now automatically writes `sitemap.xml`, `robots.txt`, and `llms.txt` (`llmstxt.org`) for public pages (excluding `Route.dev`, `auth`/`admin` routes, and omitted folders) without overwriting user-provided files, fills missing Open Graph, Twitter Card, canonical, and JSON-LD `WebSite` tags in `index.html`, and adds `mod_deflate` gzip compression and security headers to `dist/.htaccess` (`--url` sets the site origin; `--no-seo` opts out).
+    - `kreft serve` rewrites local build placeholder URLs (`http://localhost:8000`) in `sitemap.xml`, `robots.txt`, and `llms.txt` to the live `APP_URL` automatically (stripping embedded credentials/queries and handling `HEAD` requests).
+    - `deploy/` now includes `deploy-manifest.json` (zero-secret JSON map of runtime, SEO, API routes, models, tables, env key names, and maintenance commands) plus `AGENTS.md` and `CLAUDE.md` so AI agents can inspect and maintain deployed apps in one read; all three are blocked by `deploy/.htaccess` and `secret()` so visitors can never download them.
+  - Server and path fixes (`bin/kreftjs.js`, `bin/backend/http.js`, `bin/layout.js`, `bin/guard.js`, `bin/ssr.js`): handle socket/named-pipe `PORT` values, do not silently switch ports on `EADDRINUSE` when an explicit production `PORT` is given, recognize `X-Forwarded-Scheme` / `Front-End-Https` / `X-Forwarded-Ssl` and local Unix domain socket proxies in `isTrustedProxy`, prevent `layout()` from climbing out of project roots named `src`/`app`/`public`, tolerate `EACCES`/`EPERM` in `guard.js` on restricted shared hosts, and skip SSR cleanly when listening on a Unix socket.
+- Tauri Windows & Linux build reliability (`bin/tauri.js`, `bin/desktop/tauri-adapter.js`):
+  - Windows: run `@tauri-apps/cli`'s JS entrypoint directly via Node (avoiding `cmd.exe` outer-quote stripping when paths have spaces), restore `#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]` in `src-tauri/src/main.rs`, discover Rust via `CARGO_HOME`/`USERPROFILE`, and add a pre-flight MSVC `link.exe`/`vswhere.exe` check.
+  - Linux: default `NO_STRIP=true` and `APPIMAGE_EXTRACT_AND_RUN=1` on Linux builds (preventing `linuxdeploy` `.relr.dyn` strip crashes and `libfuse.so.2` errors), add a pre-flight check for `webkit2gtk-4.1`, `gtk+-3.0`, and `patchelf`, sanitize `.deb`/`.rpm` `shortDescription`/`publisher` and digit-leading Cargo crate names, and update `kreft tauri:ci` with the full Ubuntu 22.04 Tauri 2 libraries and AppImage env vars.
+  - Cross-OS guard & CLI flags: support `--bundles=...` / `--target=...` / short flags in `kreft tauri:build` and stop early with `kreft tauri:ci` guidance when bundling for another OS.
+- Release 0.0.84-beta.
+
 ## 0.0.83-beta
 
 - The website's content now lives in SQLite (`demo/database/demo.db`): products, their installers and news. The Products page reads `/api/products`, shows a **Built with** field (Kreft, Claude, DeepSeek, Codex …) and counts every download; `/news` shows the release notes. The database README says how to add rows and run the seeders.

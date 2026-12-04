@@ -58,3 +58,74 @@ test('the site routes the sections; new apps link out to kreftjs.com instead of 
   const layout = fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'layouts', 'app.kreft'), 'utf8');
   assert.match(layout, /https:\/\/kreftjs\.com/);
 });
+
+test('web doc downloads list only the 4 approved English guides, and Arabic/unlisted files are excluded from dist', async () => {
+  const { ENGLISH_DOC_DOWNLOADS } = await import(path.join(ROOT, 'docs', 'downloads.js'));
+  const { isArabicDocEntry, cleanDistDocs } = require(path.join(ROOT, 'scripts', 'web-docs.js'));
+  const os = require('node:os');
+
+  assert.deepEqual(
+    ENGLISH_DOC_DOWNLOADS.map((group) => group.title),
+    [
+      'Complete KreftJS Manual',
+      'Mobile Guide (Android & iOS)',
+      'Mobile Edge Elements Guide',
+      'KreftJS for Laravel Developers (A–Z)',
+    ],
+  );
+  const allFiles = ENGLISH_DOC_DOWNLOADS.flatMap((group) => group.files.map((f) => f.file));
+  assert.deepEqual(allFiles, [
+    'kreft-book-en.docx',
+    'README.md',
+    'kreft-mobile-en.docx',
+    'MOBILE.md',
+    'kreftjs-mobile-edge-elements.docx',
+    'EDGE_ELEMENTS.md',
+    'kreftjs-laravel-a-z.docx',
+  ]);
+
+  for (const file of allFiles) {
+    assert.equal(isArabicDocEntry(file), false, `downloadable web doc must not be Arabic: ${file}`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'docs', file)), `docs/${file} exists for web download`);
+  }
+
+  // Arabic entries are detected and stripped from a built dist/docs folder
+  for (const ar of ['ARCHITECTURE_AR.md', 'EDGE_ELEMENTS_AR.md', 'code-ar', 'kreftjs-architecture-ar.docx', 'kreftjs-mobile-edge-elements-ar.docx', 'kreftjs-slides-ar.html', 'kreftjs-slides-ar.pdf']) {
+    assert.equal(isArabicDocEntry(ar), true, `Arabic entry is detected: ${ar}`);
+  }
+
+  const viewer = fs.readFileSync(path.join(ROOT, 'docs', 'Docs.kreft'), 'utf8');
+  assert.match(viewer, /ENGLISH_DOC_DOWNLOADS/);
+  assert.match(viewer, /id="downloads"/);
+  assert.match(viewer, /download=\{f\.file\}/);
+  assert.match(viewer, /\/api\/doc-downloads/);
+  assert.match(viewer, /trackDocDownload\(f\.file\)/);
+
+  const routes = fs.readFileSync(path.join(ROOT, 'demo', 'routes', 'api.js'), 'utf8');
+  assert.match(routes, /Route\.get\('\/doc-downloads'/);
+  assert.match(routes, /Route\.post\('\/doc-downloads\/count'/);
+  assert.ok(fs.existsSync(path.join(ROOT, 'demo', 'app', 'Http', 'Controllers', 'DocDownloadController.js')));
+  assert.ok(fs.existsSync(path.join(ROOT, 'demo', 'database', 'migrations', '2026_11_29_000001_create_doc_downloads_table.js')));
+
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-web-docs-'));
+  try {
+    const distDocs = path.join(tmp, 'docs');
+    fs.mkdirSync(path.join(distDocs, 'code-ar'), { recursive: true });
+    fs.writeFileSync(path.join(distDocs, 'code-ar', 'README.md'), 'ar');
+    fs.writeFileSync(path.join(distDocs, 'ARCHITECTURE_AR.md'), 'ar');
+    fs.writeFileSync(path.join(distDocs, 'kreftjs-slides-ar.pdf'), 'ar');
+    fs.writeFileSync(path.join(distDocs, 'kreftjs-architecture-en.docx'), 'unlisted');
+    fs.writeFileSync(path.join(distDocs, 'kreftjs-slides-en.pdf'), 'unlisted');
+    for (const file of allFiles) fs.writeFileSync(path.join(distDocs, file), 'en');
+
+    cleanDistDocs(tmp);
+
+    const remaining = fs.readdirSync(distDocs);
+    assert.ok(!remaining.some((name) => isArabicDocEntry(name)), 'no Arabic entries remain in dist/docs');
+    assert.ok(!remaining.includes('kreftjs-architecture-en.docx'), 'unlisted architecture docx is excluded');
+    assert.ok(!remaining.includes('kreftjs-slides-en.pdf'), 'unlisted slides pdf is excluded');
+    for (const file of allFiles) assert.ok(remaining.includes(file), `${file} stays in dist/docs`);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

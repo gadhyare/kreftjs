@@ -91,7 +91,7 @@ const Str = {
 // APP_KEY in .env signs links. Without one, links work until the server restarts.
 let fallbackKey = null;
 function appKey() {
-  const k = process.env.APP_KEY;
+  const k = require('../env.js').cleanValue(process.env.APP_KEY);
   // In production a missing or weak key is an error, not a warning: sessions and signed links would
   // either break on every restart (each process makes its own key) or rest on a guessable secret.
   const production = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production';

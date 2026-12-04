@@ -41,7 +41,9 @@ function copyTree(from, to, { plain = false } = {}, depth = 0) {
     if (e.isDirectory()) { n += copyTree(src, dst, { plain }, depth + 1); continue; }
     if (!e.isFile() || (!plain && SKIP_FILE.test(e.name))) continue;
     fs.mkdirSync(to, { recursive: true });
+    if (process.platform !== 'win32') { try { fs.chmodSync(to, 0o755); } catch (_) {} }
     fs.copyFileSync(src, dst);
+    if (process.platform !== 'win32') { try { fs.chmodSync(dst, 0o644); } catch (_) {} }
     n++;
   }
   return n;
@@ -69,17 +71,37 @@ function envExample(project) {
 
 const DRIVERS = { mysql: { name: 'mysql2', version: '^3.11.0' }, postgres: { name: 'pg', version: '^8.13.0' } };
 function driversFor(project) {
-  let url = process.env.DATABASE_URL || '';
+  const { parse, cleanValue } = require('./env.js');
+  const { urlFromEnv } = require('./db.js');
+  let spec = urlFromEnv(process.env) || cleanValue(process.env.DB_CONNECTION || '');
   for (const f of ['.env', '.env.example']) {
-    if (url) break;
-    try { const m = fs.readFileSync(path.join(project, f), 'utf8').match(/^\s*DATABASE_URL\s*=\s*["']?([^"'\s#]+)/m); if (m) url = m[1]; } catch (_) {}
+    if (spec) break;
+    try {
+      const parsed = parse(fs.readFileSync(path.join(project, f), 'utf8'));
+      const fileEnv = Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, cleanValue(v.value)]));
+      spec = urlFromEnv(fileEnv) || fileEnv.DB_CONNECTION || '';
+    } catch (_) {}
   }
-  const kind = /^mysql|^mariadb/i.test(url) ? 'mysql' : /^postgres/i.test(url) ? 'postgres' : null;
+  const kind = /^(mysql|mariadb)\b/i.test(spec) ? 'mysql' : /^(postgres|postgresql|pgsql|pg)\b/i.test(spec) ? 'postgres' : null;
   if (!kind) return [];
   const d = { ...DRIVERS[kind] };
   // the version this project already uses, when it has one installed
   try { d.version = '^' + JSON.parse(fs.readFileSync(path.join(project, 'node_modules', d.name, 'package.json'), 'utf8')).version; } catch (_) {}
   return [d];
+}
+
+function lockfileMatches(project, deployPkg) {
+  let own;
+  try { own = JSON.parse(fs.readFileSync(path.join(project, 'package.json'), 'utf8')); } catch (_) { return false; }
+  for (const field of ['devDependencies', 'optionalDependencies', 'peerDependencies']) {
+    if (own[field] && Object.keys(own[field]).length > 0) return false;
+  }
+  const a = own.dependencies || {};
+  const b = (deployPkg && deployPkg.dependencies) || {};
+  const keysA = Object.keys(a).sort();
+  const keysB = Object.keys(b).sort();
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every((k, i) => k === keysB[i] && a[k] === b[k]);
 }
 
 function packageJson(project, kreftVersion) {
@@ -97,6 +119,7 @@ function packageJson(project, kreftVersion) {
     description: own.description,
     main: 'server.js',
     scripts: {
+      build: "node -e \"if(!require('fs').existsSync('public/index.html')){console.error('public/index.html is missing');process.exit(1)}\"",
       start: 'node server.js',
       serve: 'kreft serve public',
       'deploy:check': 'kreft deploy:check',
@@ -118,17 +141,22 @@ function packageJson(project, kreftVersion) {
 function serverJs(esm) {
   const head = esm
     ? `import path from 'node:path';
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-const dir = path.dirname(fileURLToPath(import.meta.url));
+const selfFile = fileURLToPath(import.meta.url);
+const dir = path.dirname(selfFile);
 const require = createRequire(import.meta.url);
 `
     : `'use strict';
+const fs = require('fs');
 const path = require('path');
 
+const selfFile = __filename;
 const dir = __dirname;
 `;
+  const isMainExpr = esm ? 'Boolean(process.argv[1]) && samePath(process.argv[1], selfFile)' : 'require.main === module';
   return `// The start file of this app: the same as \`npx kreft serve public\`, from any working folder.
 // Hosts find it by themselves (cPanel / GoDaddy / Hostinger "Node.js app": startup file server.js), or: node server.js
 // PORT and HOST come from the environment or .env. Made by kreft build: do not edit it, build again instead.
@@ -138,16 +166,40 @@ if (major < 22 || (major === 22 && minor < 5)) {
   console.error('\\n  This app needs Node.js 22.5 or newer, and the server runs ' + process.version + '.\\n  Choose a newer Node.js version in the host\\'s Node.js settings.\\n');
   process.exit(1);
 }
-process.chdir(dir); // .env, public/ and backend/ are found from here, whatever folder the host started in
+try { process.chdir(dir); } catch (_) {} // .env, public/ and backend/ are found from here, whatever folder the host started in
 
+const webDir = ['public', 'dist'].find((d) => fs.existsSync(path.join(dir, d, 'index.html')));
+if (!webDir) {
+  console.error('\\n  public/ (or dist/) is missing: run \`npm run build\` first, or upload the whole deploy/ folder.\\n');
+  process.exit(1);
+}
+
+const searchPaths = [dir, ...String(process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)];
 let cli;
 try {
-  cli = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: [dir] })), 'bin', 'kreftjs.js');
+  cli = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: searchPaths })), 'bin', 'kreftjs.js');
 } catch (_) {
   console.error('\\n  The kreftjs package is not installed in ' + dir + '.\\n  Run: npm install --omit=dev   (in cPanel, GoDaddy or Hostinger: the "Run NPM Install" button)\\n');
   process.exit(1);
 }
-process.argv = [process.argv[0], cli, 'serve', 'public', ...process.argv.slice(2)];
+
+const samePath = (a, b) => {
+  try { return fs.realpathSync(a) === fs.realpathSync(b); } catch (_) { return path.resolve(a) === path.resolve(b); }
+};
+const serveArgs = (raw) => {
+  const withVal = new Set(['--port', '-p', '--db', '--migrations', '--server', '--backend', '--host']);
+  const flags = new Set(['--share', '--force', '--no-hot']);
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    const a = raw[i];
+    if (withVal.has(a) && raw[i + 1] != null) { out.push(a, raw[++i]); continue; }
+    if (/^--(port|db|migrations|server|backend|host)=/i.test(a) || flags.has(a) || /^\\d+$/.test(a)) out.push(a);
+  }
+  return out;
+};
+const extra = ${isMainExpr} ? serveArgs(process.argv.slice(2)) : [];
+const serveDir = samePath(process.cwd(), dir) ? webDir : path.join(dir, webDir);
+process.argv = [process.argv[0], cli, 'serve', serveDir, ...extra];
 require(cli);
 `;
 }
@@ -171,7 +223,7 @@ const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function rootHtaccess(publicNames) {
   const own = new Set(publicNames.map((n) => n.toLowerCase()));
   const dirs = ['backend', 'lang', 'server', 'node_modules'].filter((d) => !own.has(d));
-  const files = ['package.json', 'package-lock.json', 'README.md', 'server.js', 'ecosystem.config.cjs', 'Dockerfile', 'kreftjs.config.json', 'tsconfig.json'].filter((f) => !own.has(f.toLowerCase()));
+  const files = ['package.json', 'package-lock.json', 'README.md', 'AGENTS.md', 'CLAUDE.md', 'deploy-manifest.json', 'server.js', 'ecosystem.config.cjs', 'Dockerfile', 'kreftjs.config.json', 'tsconfig.json'].filter((f) => !own.has(f.toLowerCase()));
   return `# Written by kreft build. This folder is a Node.js app: start it with node server.js (see README.md).
 # If it was uploaded whole into public_html of an Apache host, these rules serve the website from public/
 # and refuse every request for the server's own files (backend/, .env, package.json …).
@@ -209,7 +261,7 @@ ENV NODE_ENV=production APP_ENV=production PORT=8000 HOST=0.0.0.0
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
 
-COPY . .
+COPY --chown=node:node . .
 # storage/ (logs, sessions, uploads) and database/ (SQLite) are written while the app runs: mount volumes on them
 RUN mkdir -p backend/storage/logs backend/storage/cache backend/storage/framework backend/storage/app/public backend/database \\
   && chown -R node:node backend/storage backend/database
@@ -327,12 +379,13 @@ The \`mysql2\` driver must be in package.json (it is, when your DATABASE_URL was
 \`npm install mysql2\` here). A missing setting stops the app with a clear message in the app's log, instead of restarting
 over and over.
 
-## Hostinger: Node.js app (hPanel → Websites → Node.js)
+## Hostinger: Node.js app (hPanel → Websites → Node.js / hbuilds)
 
 1. Create a Node.js app, Node.js 22 or newer, and upload this folder (or connect the Git repository that holds it).
-2. Entry file: \`server.js\`. Build command: none. Install command: \`npm install --omit=dev\`.
-3. Add the settings under "Environment variables". Hostinger sets PORT itself.
-4. Run \`npm run migrate\` once from the SSH terminal in the app's folder (or set KREFT_MIGRATE_ON_START=true).
+2. Framework preset: **Other** (if auto-detection says unsupported framework). Root directory: \`/\` (or the folder holding \`package.json\`).
+3. Entry file: \`server.js\`. Build command: \`npm run build\` (or leave blank when uploading \`deploy/\` directly). Install command: \`npm install --omit=dev\`.
+4. Add the settings under "Environment variables": \`APP_ENV=production\`, \`APP_DEBUG=false\`, \`APP_KEY\`, \`APP_URL\`, and either \`DATABASE_URL\` or \`DB_CONNECTION\` / \`DB_HOST\` / \`DB_PORT\` / \`DB_DATABASE\` / \`DB_USERNAME\` / \`DB_PASSWORD\`. Set \`TRUSTED_PROXIES=*\` if behind a proxy. Hostinger sets PORT itself.
+5. Run \`npm run migrate\` once from the SSH terminal in the app's folder (or set \`KREFT_MIGRATE_ON_START=true\`).
 
 ## A VPS with pm2
 
@@ -406,8 +459,82 @@ function clearForRebuild(target) {
   return kept;
 }
 
+// Machine-readable, zero-secret manifest so AI agents and ops tools understand the deployed app in one read.
+function deployManifest({ project, target, pkg, kreftVersion, seoInfo }) {
+  const { parse } = require('./env.js');
+  let mapData = null;
+  try { mapData = require('./map.js').build(project); } catch (_) { mapData = null; }
+  let envKeys = [];
+  try { envKeys = Object.keys(parse(fs.readFileSync(path.join(target, '.env.example'), 'utf8'))); } catch (_) {}
+  const pub = (f) => (fs.existsSync(path.join(target, 'public', f)) ? `public/${f}` : null);
+  const migrationsDir = path.join(target, 'backend', 'database', 'migrations');
+  const hasMigrations = fs.existsSync(migrationsDir) && fs.readdirSync(migrationsDir).some((f) => /\.(c?js|[cm]?ts|sql)$/i.test(f));
+  return JSON.stringify({
+    schema: 'kreft-deploy/v1',
+    name: pkg.name,
+    version: pkg.version,
+    kreft: kreftVersion,
+    builtAt: new Date().toISOString(),
+    runtime: {
+      node: (pkg.engines && pkg.engines.node) || '>=22.5',
+      entry: 'server.js',
+      start: 'npm start',
+      publicDir: 'public',
+      backendDir: 'backend',
+      healthPath: '/up',
+    },
+    seo: {
+      sitemap: pub('sitemap.xml'),
+      robots: pub('robots.txt'),
+      llms: pub('llms.txt'),
+      publicPages: seoInfo && Array.isArray(seoInfo.pages) ? seoInfo.pages : [],
+    },
+    api: mapData && Array.isArray(mapData.api)
+      ? mapData.api.map((r) => `${r.method} ${r.path}${r.handler ? ' ' + r.handler : ''}${r.middleware ? ' mw=' + r.middleware.join(',') : ''}`)
+      : [],
+    models: mapData && Array.isArray(mapData.models) ? mapData.models.map((m) => `${m.name} (${m.table})`) : [],
+    tables: mapData && mapData.tables ? Object.fromEntries(Object.entries(mapData.tables).map(([t, cols]) => [t, cols.join(',')])) : {},
+    requiredEnv: hasMigrations ? ['APP_KEY', 'APP_URL', 'DATABASE_URL (or DB_CONNECTION/DB_HOST/DB_DATABASE/DB_USERNAME/DB_PASSWORD)'] : ['APP_KEY', 'APP_URL'],
+    envKeys,
+    maintenance: {
+      check: 'npx kreft deploy:check --json',
+      migrate: 'npm run migrate',
+      seed: 'npm run db:seed',
+      logs: 'backend/storage/logs/kreft.log',
+      startupLog: 'backend/storage/logs/startup.log',
+      preservedOnRebuild: ['.env', '.env.*', 'backend/storage/', 'node_modules/', '*.db', '*.sqlite*', 'public/.well-known', 'public/storage'],
+    },
+  }, null, 2) + '\n';
+}
+
+const deployAgentsMd = (name) => `# AGENTS.md — ${name} (Production Deploy Bundle)
+
+This folder is a production Kreft app built by \`kreft build\`. Start by reading \`deploy-manifest.json\` for routes, database tables, required environment variable names, SEO files, and maintenance commands.
+
+## Quick maintenance
+
+- Verify settings before starting: \`npx kreft deploy:check --json\`
+- Run database migrations: \`npm run migrate\` (or set \`KREFT_MIGRATE_ON_START=true\` for a single-process host)
+- Start the production server: \`npm start\` (\`node server.js\`, entry file for Hostinger \`hbuilds\`, GoDaddy, cPanel, pm2, Docker)
+- Health check endpoint: \`GET /up\` → \`{"status":"ok","version":"…","database":"ok"}\`
+- Inspect logs: \`npx kreft log --lines 50\` (startup failures are also written to \`backend/storage/logs/startup.log\`)
+- Clear caches / SSR pages: \`npx kreft optimize:clear\` (\`cache:clear\` + \`view:clear\`)
+- Maintenance mode: \`npx kreft down\` / \`npx kreft up\`
+
+## Public SEO & AI discovery
+
+- \`public/sitemap.xml\`, \`public/robots.txt\`, and \`public/llms.txt\` are generated automatically at build time.
+- When served via \`node server.js\` with a real \`APP_URL\`, local build URLs (\`http://localhost:8000\`) are rewritten to \`APP_URL\` automatically.
+
+## Rules
+
+- Never edit compiled files in \`public/\`: rebuild from the source project with \`kreft build\`.
+- Never print, commit, or expose \`.env\`, \`backend/storage/\`, or database files (\`*.db\`, \`*.sqlite\`).
+- Never delete \`.env\`, \`backend/storage/\`, \`node_modules/\`, or live SQLite databases during redeploys.
+`;
+
 // → { dir, files } or null when there is nothing to deploy (no backend)
-function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log = console.log }) {
+function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, seoInfo = null, log = console.log }) {
   const target = out || path.join(project, 'deploy');
   const inside = (a, b) => a === b || a.startsWith(b + path.sep);
   if (inside(target, frontend) || inside(target, backend) || inside(dist, target) || target === project) {
@@ -434,23 +561,32 @@ function writeDeploy({ project, frontend, backend, dist, out, kreftVersion, log 
   }
   // the project's other server-side parts
   for (const d of ['lang', 'server']) if (fs.existsSync(path.join(project, d)) && !inside(path.join(project, d), frontend)) files += copyTree(path.join(project, d), path.join(target, d));
-  for (const f of ['kreftjs.config.json', 'package-lock.json', 'tsconfig.json']) {
+  const pkgText = packageJson(project, kreftVersion);
+  const deployPkg = JSON.parse(pkgText);
+  for (const f of ['kreftjs.config.json', 'tsconfig.json']) {
     if (fs.existsSync(path.join(project, f))) { fs.copyFileSync(path.join(project, f), path.join(target, f)); files++; }
   }
-  fs.writeFileSync(path.join(target, 'package.json'), packageJson(project, kreftVersion));
+  if (fs.existsSync(path.join(project, 'package-lock.json')) && lockfileMatches(project, deployPkg)) {
+    fs.copyFileSync(path.join(project, 'package-lock.json'), path.join(target, 'package-lock.json'));
+    files++;
+  }
+  fs.writeFileSync(path.join(target, 'package.json'), pkgText);
   fs.writeFileSync(path.join(target, '.env.example'), envExample(project));
   const name = (() => { try { return JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8')).name; } catch (_) { return null; } })() || path.basename(project);
   const safe = String(name).replace(/^@[^/]+\//, '').replace(/[^A-Za-z0-9._-]+/g, '-') || 'app';
   const esm = /"type"\s*:\s*"module"/.test(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
   fs.writeFileSync(path.join(target, 'README.md'), readme(safe));
+  fs.writeFileSync(path.join(target, 'AGENTS.md'), deployAgentsMd(safe));
+  fs.writeFileSync(path.join(target, 'CLAUDE.md'), '@AGENTS.md\n');
+  fs.writeFileSync(path.join(target, 'deploy-manifest.json'), deployManifest({ project, target, pkg: deployPkg, kreftVersion, seoInfo }));
   fs.writeFileSync(path.join(target, 'server.js'), serverJs(esm));
   fs.writeFileSync(path.join(target, '.htaccess'), rootHtaccess(fs.existsSync(path.join(target, 'public')) ? fs.readdirSync(path.join(target, 'public')) : []));
   for (const d of ['backend', 'lang', 'server']) if (fs.existsSync(path.join(target, d))) fs.writeFileSync(path.join(target, d, '.htaccess'), denyAll);
   fs.writeFileSync(path.join(target, 'Dockerfile'), dockerfile());
   fs.writeFileSync(path.join(target, '.dockerignore'), dockerignore());
   fs.writeFileSync(path.join(target, 'ecosystem.config.cjs'), ecosystem(safe));
-  files += 8;
-  log(`  Deploy:  ${path.relative(process.cwd(), target) || target}/  (public/ + backend/ + package.json, ${files} files): upload it, then npm install --omit=dev && node server.js  (kreft deploy:check deploy)`);
+  files += 11;
+  log(`  Deploy:  ${path.relative(process.cwd(), target) || target}/  (public/ + backend/ + package.json + AGENTS.md + deploy-manifest.json, ${files} files): upload it, then npm install --omit=dev && node server.js  (kreft deploy:check deploy)`);
   if (kept.length) log(`  Kept:    ${kept.join(', ')}  (settings and data: a build never deletes them)`);
   return { dir: target, files, kept };
 }

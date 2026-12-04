@@ -65,14 +65,16 @@ function context(o) {
   const start = path.resolve(o.dir || '.');
   const lay = require('./layout.js').layout(start);
   const project = lay.split ? lay.project : deps.projectDir(start);
-  require('./env.js').loadEnv(project);
+  const env = require('./env.js');
+  env.loadEnv(project);
+  env.normalizeEnv();
   const base = path.resolve(o.backend || (lay.split ? lay.backend : project)); // backend/ in new projects
   return { project, base, frontend: lay.split ? lay.frontend : project };
 }
 async function withDb(o, ctx, fn) {
   const { readConfig } = require('./kreftjs-config.js');
   const config = readConfig(ctx.base);
-  const url = o.db || process.env.DATABASE_URL || config.db;
+  const url = o.db || require('./db.js').urlFromEnv() || config.db;
   if (!url) { console.error('  Which database? Set DATABASE_URL in .env (for example sqlite:database/app.db), or add --db.'); process.exit(1); }
   const { connect } = require('./db.js');
   const backend = require('./backend/index.js');
@@ -99,6 +101,7 @@ const commands = {
   async migrate(args) {
     const o = options(args), ctx = context(o);
     const targetFile = o.file || (o._.length && !o._[0].startsWith('-') ? o._[0] : null);
+    try { require('./restore.js').createRestorePoint(ctx.project, { kind: 'migrate', reason: 'before kreft migrate', includeFiles: false, includeDb: true }); } catch (_) { /* best-effort db snapshot */ }
     await withDb(o, ctx, async (db, b) => {
       const ran = await b.migrator.migrate(db, migrationsOf(o, ctx), (f) => console.log(`  ${green('DONE')}  ${f}`), { file: targetFile });
       console.log(ran.length ? `\n  ${ran.length} migration${ran.length === 1 ? '' : 's'} ran.` : '  Nothing to migrate.');
@@ -118,6 +121,7 @@ const commands = {
   },
   async 'migrate:fresh'(args) {
     const o = options(args), ctx = context(o);
+    try { require('./restore.js').createRestorePoint(ctx.project, { kind: 'migrate', reason: 'before kreft migrate:fresh', includeFiles: false, includeDb: true }); } catch (_) { /* best-effort db snapshot */ }
     await withDb(o, ctx, async (db, b) => {
       const dropped = await b.migrator.dropAll(db);
       console.log(`  Dropped ${dropped.length} table${dropped.length === 1 ? '' : 's'}.`);
@@ -249,8 +253,10 @@ class ${name} extends Model {
 
 module.exports = ${name}
 `,
-  controller: (name, model, modelReq) => model ? `const { abort, response, slug } = require('kreftjs/server')
+  controller: (name, model, modelReq, reqPrefix = '../Requests/') => model ? `const { abort, response, slug } = require('kreftjs/server')
 const ${model} = require('${modelReq || '../../Models/' + model}')
+const Store${model}Request = require('${reqPrefix}Store${model}Request')
+const Update${model}Request = require('${reqPrefix}Update${model}Request')
 
 // Route.apiResource('${plural(snake(model)).replace(/_/g, '-')}', ${name})  in routes/api.js
 class ${name} {
@@ -261,10 +267,8 @@ class ${name} {
 
   // POST /api/${plural(snake(model))}
   async store(req) {
-    // const data = await req.validate({ title: 'required|max:200' })
-    // only the columns listed in static fillable on the model are taken: never req.all(), or a visitor could send
-    // { "is_admin": true } and have it saved
-    const data = req.only(...(${model}.fillable || abort(500, 'Set static fillable on the ${model} model first (the columns a visitor may fill).')))
+    // Always validate input through Request rules (never pass raw req.all() or req.body to create())
+    const data = await Store${model}Request.validate(req)
     // if (data.title && !data.slug) data.slug = await slug.unique(${model}, 'slug', data.title)
     return response(await ${model}.create(data), 201)
   }
@@ -277,8 +281,8 @@ class ${name} {
   // PUT or PATCH /api/${plural(snake(model))}/{id}
   async update(req, id) {
     const ${snake(model)} = await ${model}.findOrFail(id)
-    // const data = await req.validate({ title: 'sometimes|required|max:200' })
-    const data = req.only(...(${model}.fillable || abort(500, 'Set static fillable on the ${model} model first (the columns a visitor may fill).')))
+    // Always validate updates through Request rules
+    const data = await Update${model}Request.validate(req)
     return ${snake(model)}.update(data)
   }
 
@@ -297,6 +301,14 @@ module.exports = ${name}
 class ${name} {
   async index(req) {
     return { message: 'Hello from ${name}' }
+  }
+
+  async store(req) {
+    // Always define request validation rules before reading or saving input
+    const data = await req.validate({
+      // title: 'required|string|max:200',
+    })
+    return response({ data }, 201)
   }
 }
 
@@ -1237,8 +1249,20 @@ const make = {
     const rel = [...dirs, name].join('/');
     const auth = o.flags.has('auth');
     const hasRoute = o.flags.has('r') || o.flags.has('route') || Boolean(o.route);
+    const reqPrefix = up(1 + dirs.length) + ['Requests', ...dirs].join('/') + '/';
 
-    if (write(path.join(ctx.base, 'app', 'Http', 'Controllers', ...dirs, name + '.js'), stubs.controller(name, model, modelReq))) {
+    // Auto-create Store<Model>Request and Update<Model>Request so every controller validates input safely
+    if (model && !o.flags.has('no-requests')) {
+      const modelRel = [...m.dirs, m.name].join('/');
+      for (const prefix of ['Store', 'Update']) {
+        const reqFile = path.join(ctx.base, 'app', 'Http', 'Requests', ...dirs, `${prefix}${model}Request.js`);
+        if (!fs.existsSync(reqFile)) {
+          make.request([[...dirs, `${prefix}${model}Request`].join('/'), '--model', modelRel, ...pass(o)]);
+        }
+      }
+    }
+
+    if (write(path.join(ctx.base, 'app', 'Http', 'Controllers', ...dirs, name + '.js'), stubs.controller(name, model, modelReq, reqPrefix))) {
       if (hasRoute && model) {
         addApiRoute(ctx, model, dirs, { route: o.route, auth });
       } else {
@@ -1305,6 +1329,164 @@ const make = {
     if (!name) return console.error('  kreft make:middleware EnsureIsAdmin');
     write(path.join(ctx.base, 'app', 'Http', 'Middleware', ...dirs, name + '.js'), stubs.middleware(name));
     if (dirs.length) console.log(dim(`  In a folder, give it a name in app/Http/Kernel.js:  aliases: { '${snake(name).replace(/_/g, '-')}': 'Middleware/${[...dirs, name].join('/')}.js' }`));
+  },
+  teams(args) {
+    const o = options(args), ctx = context(o);
+    const migDir = migrationsOf(o, ctx);
+    const stamp = nextStamp(migDir);
+    write(path.join(migDir, `${stamp}_create_teams_tables.js`), `// Multi-tenant teams, memberships & invitations tables (kreft migrate)
+exports.up = async (schema) => {
+  await schema.create('teams', (t) => {
+    t.id()
+    t.string('name')
+    t.string('slug').unique()
+    t.integer('owner_id').index()
+    t.boolean('personal_team').default(false)
+    t.timestamps()
+  })
+  await schema.create('team_user', (t) => {
+    t.id()
+    t.integer('team_id').index()
+    t.integer('user_id').index()
+    t.string('role').default('member')
+    t.timestamps()
+    t.unique(['team_id', 'user_id'])
+  })
+  await schema.create('team_invitations', (t) => {
+    t.id()
+    t.integer('team_id').index()
+    t.string('email').index()
+    t.string('role').default('member')
+    t.string('token').unique()
+    t.timestamp('expires_at').nullable()
+    t.timestamps()
+  })
+}
+
+exports.down = async (schema) => {
+  await schema.dropIfExists('team_invitations')
+  await schema.dropIfExists('team_user')
+  await schema.dropIfExists('teams')
+}
+`);
+    write(path.join(ctx.base, 'app', 'Models', 'Team.js'), `const { Model, DB, TeamRoles } = require('kreftjs/server')
+
+class Team extends Model {
+  static table = 'teams'
+  static fillable = ['name', 'slug', 'owner_id', 'personal_team']
+  static casts = { personal_team: 'boolean' }
+
+  async members() {
+    return DB.table('team_user')
+      .join('users', 'users.id', '=', 'team_user.user_id')
+      .where('team_user.team_id', this.id)
+      .select('users.id', 'users.name', 'users.email', 'team_user.role')
+      .get()
+  }
+
+  async roleOf(userId) {
+    if (Number(this.owner_id) === Number(userId)) return 'owner'
+    const row = await DB.table('team_user').where({ team_id: this.id, user_id: userId }).first()
+    return row ? row.role : null
+  }
+
+  async hasMember(userId) { return Boolean(await this.roleOf(userId)) }
+
+  async userCan(userId, ability) {
+    const role = await this.roleOf(userId)
+    return role ? TeamRoles.can(role, ability) : false
+  }
+
+  async addMember(userId, role = 'member') {
+    await DB.table('team_user').upsert([{ team_id: this.id, user_id: userId, role }], ['team_id', 'user_id'], ['role'])
+  }
+
+  async removeMember(userId) {
+    await DB.table('team_user').where({ team_id: this.id, user_id: userId }).delete()
+  }
+}
+
+module.exports = Team
+`);
+    write(path.join(ctx.base, 'app', 'Http', 'Middleware', 'EnsureTenant.js'), `const { Tenant } = require('kreftjs/server')
+const Team = require('../../Models/Team')
+
+// Resolves the active team/tenant from X-Tenant-ID / X-Team-ID header, subdomain, or user.current_team_id,
+// verifies the signed-in user is a member, and isolates all tenantScoped Models automatically.
+module.exports = Tenant.middleware({
+  required: true,
+  load: (idOrSlug) => (/^\\d+$/.test(String(idOrSlug)) ? Team.find(Number(idOrSlug)) : Team.where('slug', String(idOrSlug)).first()),
+  authorize: async (req, team) => !req.user || (await team.hasMember(req.user.id)),
+})
+`);
+    write(path.join(ctx.base, 'app', 'Http', 'Controllers', 'TeamController.js'), `const crypto = require('crypto')
+const { DB, response, abort, slug, TeamRoles } = require('kreftjs/server')
+const Team = require('../../Models/Team')
+
+class TeamController {
+  // GET /api/teams
+  async index(req) {
+    return DB.table('teams')
+      .leftJoin('team_user', 'team_user.team_id', '=', 'teams.id')
+      .where((q) => q.where('teams.owner_id', req.user.id).orWhere('team_user.user_id', req.user.id))
+      .select('teams.*')
+      .distinct()
+      .get()
+  }
+
+  // POST /api/teams
+  async store(req) {
+    const data = await req.validate({
+      name: 'required|string|max:120',
+    })
+    const team = await Team.create({
+      name: data.name,
+      slug: await slug.unique(Team, 'slug', data.name),
+      owner_id: req.user.id,
+      personal_team: false,
+    })
+    await team.addMember(req.user.id, 'owner')
+    return response(team, 201)
+  }
+
+  // PATCH /api/teams/{id}
+  async update(req, id) {
+    const team = await Team.findOrFail(id)
+    if (!(await team.userCan(req.user.id, 'team:update'))) abort(403, 'Not allowed to update this team.')
+    const data = await req.validate({ name: 'required|string|max:120' })
+    return team.update(data)
+  }
+
+  // POST /api/teams/{id}/invitations
+  async invite(req, id) {
+    const team = await Team.findOrFail(id)
+    if (!(await team.userCan(req.user.id, 'members:create'))) abort(403, 'Not allowed to invite members.')
+    const data = await req.validate({
+      email: 'required|email|max:255',
+      role: 'required|in:' + TeamRoles.roles().join(','),
+    })
+    const token = crypto.randomBytes(24).toString('hex')
+    await DB.table('team_invitations').insert({
+      team_id: team.id,
+      email: data.email.toLowerCase(),
+      role: data.role,
+      token,
+    })
+    return response({ email: data.email.toLowerCase(), role: data.role, token }, 201)
+  }
+
+  // DELETE /api/teams/{id}/members/{userId}
+  async removeMember(req, id, userId) {
+    const team = await Team.findOrFail(id)
+    if (!(await team.userCan(req.user.id, 'members:delete'))) abort(403, 'Not allowed to remove members.')
+    if (Number(team.owner_id) === Number(userId)) abort(422, 'Cannot remove the team owner.')
+    await team.removeMember(userId)
+  }
+}
+
+module.exports = TeamController
+`);
+    console.log(dim(`  Add to backend/routes/api.js (inside Route.middleware('auth')):\n    Route.apiResource('teams', TeamController)\n    Route.post('/teams/{id}/invitations', [TeamController, 'invite'])\n    Route.delete('/teams/{id}/members/{userId}', [TeamController, 'removeMember'])`));
   },
   request(args) {
     const o = options(args), ctx = context(o);
@@ -1869,6 +2051,7 @@ const remove = {
   model: removeModel
 };
 
+commands['make:teams'] = make.teams;
 commands['remove:model'] = remove.model;
 commands['kreft:remove:model'] = remove.model;
 commands['remove'] = async function (args) {

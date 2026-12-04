@@ -451,3 +451,55 @@ test('the plugin table and the docs agree: every plugin is documented, and the t
   for (const f of ['onDeepLink', 'onShortcut', 'showOpenDialog', 'installUpdate', 'readonly commands: Commands']) assert.ok(dts.includes(f), f);
   assert.strictEqual(tauri.TAURI_CLI_VERSION, '^2.4.0', 'removeUnusedCommands needs the 2.4 command line');
 });
+
+// ---- Windows & Linux build reliability --------------------------------------------------------------------------------------
+
+test('Windows & Linux: main.rs hides Windows console, Cargo crate name avoids leading digit, deb/rpm metadata is sanitized', async (t) => {
+  assert.match(adapter.MAIN_RS, /#!\[cfg_attr\(not\(debug_assertions\), windows_subsystem = "windows"\)\]/);
+  const s = await synced(t, { app: { name: '3D Studio', description: 'Line one\nLine two\n', author: '<dev@acme.test>' } });
+  assert.match(s.cargo, /^name = "app-3d-studio"$/m, 'Cargo rejects package names starting with a digit');
+  assert.strictEqual(s.conf.bundle.shortDescription, 'Line one Line two', 'newlines break Linux .deb/.rpm control files');
+  assert.strictEqual(s.conf.bundle.publisher, '3D Studio', 'empty publisher after stripping <email> falls back to app name');
+});
+
+test('Windows & Linux: parseBuildArgs, target cross-OS guard, runner resolution, prereq checks, and Linux AppImage env', (t) => {
+  const parsed = tauri.parseBuildArgs(['--bundles=nsis,msi', '--target=x86_64-pc-windows-msvc', '--no-sign', '--minify']);
+  assert.deepStrictEqual(parsed.forTauri, ['--bundles=nsis,msi', '--target=x86_64-pc-windows-msvc', '--no-sign']);
+  assert.deepStrictEqual(parsed.forBuild, ['--minify']);
+  assert.deepStrictEqual(tauri.updatePlatform(['--target=x86_64-pc-windows-msvc']), { os: 'windows', arch: 'x86_64' });
+
+  // Cross-OS bundle mismatch stops early with actionable guidance
+  assert.match(tauri.checkTargetSupport(['--bundles=nsis'], {}, 'darwin'), /requires Windows.*kreft tauri:ci/s);
+  assert.match(tauri.checkTargetSupport(['--bundles', 'deb,appimage'], {}, 'darwin'), /requires Linux.*kreft tauri:ci/s);
+  assert.match(tauri.checkTargetSupport(['--target', 'x86_64-pc-windows-msvc'], {}, 'linux'), /Cannot bundle a Windows installer.*kreft tauri:ci/s);
+  assert.strictEqual(tauri.checkTargetSupport(['--bundles', 'nsis'], {}, 'win32'), null);
+  assert.strictEqual(tauri.checkTargetSupport(['--bundles', 'deb,appimage'], {}, 'linux'), null);
+  assert.strictEqual(tauri.checkTargetSupport(['--target', 'x86_64-pc-windows-msvc', '--no-bundle'], {}, 'darwin'), null);
+
+  // Linux AppImage bundler env defaults (prevents linuxdeploy strip/.relr.dyn and libfuse2 errors)
+  const linuxEnv = tauri.tauriBuildEnv({ PATH: '/usr/bin' }, 'linux');
+  assert.strictEqual(linuxEnv.NO_STRIP, 'true');
+  assert.strictEqual(linuxEnv.APPIMAGE_EXTRACT_AND_RUN, '1');
+  assert.strictEqual(tauri.tauriBuildEnv({ NO_STRIP: 'false', APPIMAGE_EXTRACT_AND_RUN: '0' }, 'linux').NO_STRIP, 'false');
+  assert.strictEqual(tauri.tauriBuildEnv({ PATH: '/usr/bin' }, 'darwin').NO_STRIP, undefined);
+
+  // Linux & Windows prerequisite checks
+  const failRunner = () => ({ status: 1, error: null, stdout: '' });
+  const okRunner = () => ({ status: 0, error: null, stdout: 'C:\\Program Files\\VS' });
+  assert.match(tauri.checkPlatformPrereqs('linux', { bundling: true, runner: failRunner }), /libwebkit2gtk-4\.1-dev/);
+  assert.strictEqual(tauri.checkPlatformPrereqs('linux', { bundling: true, runner: okRunner }), null);
+  assert.match(tauri.checkPlatformPrereqs('win32', { bundling: true, runner: failRunner }), /Visual Studio C\+\+ Build Tools/);
+  assert.strictEqual(tauri.checkPlatformPrereqs('win32', { bundling: true, runner: okRunner }), null);
+
+  // Direct Node execution for @tauri-apps/cli avoids Windows cmd.exe quoting bugs
+  const dir = project(t);
+  write(dir, 'node_modules/@tauri-apps/cli/package.json', JSON.stringify({ name: '@tauri-apps/cli', bin: { tauri: 'tauri.js' } }));
+  write(dir, 'node_modules/@tauri-apps/cli/tauri.js', '// cli');
+  const runner = tauri.resolveTauriRunner(dir);
+  assert.strictEqual(runner.cmd, process.execPath);
+  assert.strictEqual(runner.prefix[0], path.join(dir, 'node_modules', '@tauri-apps', 'cli', 'tauri.js'));
+
+  // CI workflow includes full Linux deps and AppImage env vars
+  const yml = tauri.workflow({ app: { name: 'Notes', version: '1.4.0' }, updates: { enabled: false }, packaging: { icon: 'build/icon.png' } }, true);
+  for (const s of ['libssl-dev', 'libxdo-dev', 'libayatana-appindicator3-dev', 'NO_STRIP: true', 'APPIMAGE_EXTRACT_AND_RUN: 1']) assert.ok(yml.includes(s), s);
+});

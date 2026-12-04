@@ -72,6 +72,10 @@ test('build: .htaccess keeps hashed files for a year, never index.html, and asks
     assert.match(rules, /RewriteCond %\{QUERY_STRING\} \(\^\|&\)v=\[0-9a-f\]\{6,\}\n  RewriteRule \.\* - \[E=KREFT_HASHED:1\]/);
     assert.match(rules, /Header set Cache-Control "public, max-age=31536000, immutable" env=KREFT_HASHED/);
     assert.match(rules, /Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS/);
+    assert.match(rules, /Header always set X-Content-Type-Options "nosniff"/);
+    assert.match(rules, /Header always set X-Frame-Options "SAMEORIGIN"/);
+    assert.match(rules, /Header always set Referrer-Policy "strict-origin-when-cross-origin"/);
+    assert.match(rules, /Header always set Content-Security-Policy "frame-ancestors 'self'; base-uri 'self'; object-src 'none'"/);
     assert.match(rules, /<FilesMatch "\^index\\\.html\$">\n    Header set Cache-Control "no-cache"/, 'index.html still always revalidates');
     assert.doesNotMatch(rules, /<If /, '<If> would be an error on Apache 2.2');
     assert.doesNotMatch(rules, /includeSubDomains|preload/, 'HSTS is for this host only');

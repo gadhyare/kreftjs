@@ -7,7 +7,8 @@
      left / right           buttons: [{ icon, text, src, label, id, badge, disabled, onTap }]   (showLabel: true puts the label beside the icon)
      back                   shows the back arrow (it goes back in history, or send @back yourself with autoBack={false})
      scrollTarget           a CSS selector for the box that scrolls (default: the middle of the edge-shell the bar is in)
-     slots                  left, title, right replace those parts; below adds a row under the bar (a search field, tabs) -->
+     slots                  left, title, right replace those parts; below adds a row under the bar (a search field, tabs) 
+     glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop title = ''
 prop subtitle = ''
 prop back = false
@@ -26,6 +27,9 @@ prop loading = false
 prop scrollTarget = ''
 prop left = []
 prop right = []
+prop glass = false
+derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
+
 event back
 event action
 
@@ -35,11 +39,14 @@ state lifted = false
 let box = null
 
 derive vars = ({ '--edge-top-bg': bg || null, '--edge-top-fg': color || null, '--edge-top-border': borderColor || null, '--edge-top-height': height ? height + 'px' : null })
-derive cls = 'bar' + (border ? ' border' : '') + (elevated ? ' elevated' : '') + (center ? ' center' : '') + (blur ? ' blur' : '') + (large ? ' large' : '') + (large && folded ? ' folded' : '') + (lifted ? ' lifted' : '')
+derive cls = 'bar' + (border ? ' lined' : '') + (elevated ? ' elevated' : '') + (center ? ' centered' : '') + (blur ? ' frosted' : '') + (large ? ' large' : '') + (large && folded ? ' folded' : '') + (lifted ? ' lifted' : '') + glassCls
 
 action goBack() {
+  if (Kreftjs.native) Kreftjs.native.haptics.selection()
   send('back')
-  if (autoBack) history.back()
+  if (!autoBack) return
+  if (history.length > 1) history.back()
+  else if ($router && $route && $route.path !== '/') $router.go('/')
 }
 action act(a) {
   if (a.disabled) return
@@ -52,8 +59,9 @@ action act(a) {
 action onScroll() {
   if (!box) return
   const y = box.scrollTop
-  lifted = y > 2
-  if (!large || !collapse) { folded = false; return }
+  const nextLifted = y > 2
+  if (lifted !== nextLifted) lifted = nextLifted
+  if (!large || !collapse) { if (folded) folded = false; return }
   if (!folded && y > 28 && box.scrollHeight - box.clientHeight > 140) folded = true
   else if (folded && y <= 2) folded = false
 }
@@ -103,27 +111,28 @@ watch large { onScroll() }
 </view>
 
 <style scoped>
+@layer components {
 .bar { position: relative; z-index: 20; flex: none; box-sizing: border-box;
   padding: var(--edge-safe-top, 0px) calc(4px + var(--edge-safe-right, 0px)) 0 calc(4px + var(--edge-safe-left, 0px));
   background: var(--edge-top-bg); color: var(--edge-top-fg); font-family: var(--edge-font);
   border-bottom: 1px solid transparent; transition: box-shadow var(--edge-normal) ease, border-color var(--edge-normal) ease; }
-.bar.border { border-bottom-color: var(--edge-top-border); }
-.bar.large.border { border-bottom-color: transparent; }
-.bar.large.border.folded, .bar.large.border.lifted { border-bottom-color: var(--edge-top-border); }
+.bar.lined { border-bottom-color: var(--edge-top-border); }
+.bar.large.lined { border-bottom-color: transparent; }
+.bar.large.lined.folded, .bar.large.lined.lifted { border-bottom-color: var(--edge-top-border); }
 .bar.elevated { box-shadow: var(--edge-shadow-2); }
 @supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
-  .bar.blur { background: color-mix(in srgb, var(--edge-top-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
+  .bar.frosted { background: color-mix(in srgb, var(--edge-top-bg) 78%, transparent); -webkit-backdrop-filter: saturate(1.6) blur(16px); backdrop-filter: saturate(1.6) blur(16px); }
 }
 .line { display: flex; align-items: center; gap: 4px; min-height: var(--edge-top-height); }
 .side { flex: none; min-width: 44px; display: flex; align-items: center; gap: 2px; }
 .side.end { justify-content: flex-end; }
 .mid { flex: 1 1 auto; min-width: 0; padding: 0 8px; display: flex; flex-direction: column; justify-content: center; transition: opacity var(--edge-normal) ease, transform var(--edge-normal) var(--edge-ease); }
-.bar.center .side { flex: 1 1 0; }
-.bar.center .mid { flex: 0 1 auto; max-width: 64%; align-items: center; text-align: center; }
-.title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar.centered .side { flex: 1 1 0; }
+.bar.centered .mid { flex: 0 1 auto; max-width: 64%; align-items: center; text-align: center; }
+.title { font-size: 18px; font-weight: 800; letter-spacing: -0.025em; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub { font-size: 12px; line-height: 1.3; opacity: .65; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: var(--edge-tap); min-height: var(--edge-tap); padding: 0 10px; border: 0; border-radius: var(--edge-radius-full); background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 600; transition: background var(--edge-fast) ease, transform var(--edge-fast) ease; }
-.eb:active { background: var(--edge-press); transform: scale(.94); }
+.eb { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: 15px; font-weight: 600; transition: background var(--edge-fast) ease, transform var(--edge-fast) ease; }
+.eb:active { background: var(--edge-press); transform: scale(.92); }
 .eb:disabled { opacity: .4; }
 .pin { position: absolute; top: 5px; right: 3px; }
 [dir="rtl"] .pin { right: auto; left: 3px; }
@@ -140,4 +149,5 @@ watch large { onScroll() }
 .busy::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 40%; border-radius: 3px; background: var(--edge-accent); animation: edge-top-busy 1.1s ease-in-out infinite; }
 @keyframes edge-top-busy { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .busy::after { width: 100%; animation: none; opacity: .6; } }
+}
 </style>

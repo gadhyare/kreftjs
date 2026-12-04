@@ -1,0 +1,10 @@
+<snippet>
+	<content><![CDATA[
+after ${1:2 seconds} {
+  $0
+}
+]]></content>
+	<tabTrigger>after</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>Run once after a delay</description>
+</snippet>

@@ -6,6 +6,8 @@ state tabs = [{ label: 'Bars', value: 'bars' }, { label: 'Layout', value: 'layou
 
 // bars
 state barLook = 'plain'
+state glassOn = true
+watch glassOn { if (edge.setGlass) edge.setGlass(glassOn) }
 state labels = 'always'
 state indicator = 'pill'
 // inputs
@@ -61,7 +63,20 @@ action showSafe() { const s = Kreftjs.native.safeArea(); safe = 'top ' + s.top +
 action ask() { Kreftjs.native.dialog.confirm('Delete this item?', { title: 'Delete', ok: 'Delete', danger: true }).then((v) => { log = 'confirm → ' + v }) }
 action askText() { Kreftjs.native.dialog.prompt('Your name?', { title: 'Hello', placeholder: 'Name' }).then((v) => { log = 'prompt → ' + v }) }
 action sheetOpts() { Kreftjs.native.dialog.actionSheet({ title: 'Photo', options: [{ label: 'Take photo', value: 'cam' }, { label: 'Choose from library', value: 'lib' }, { label: 'Remove', value: 'rm', danger: true }] }).then((v) => { log = 'sheet → ' + v }) }
-action pickFile() { Kreftjs.native.file.pick({ accept: 'image/*' }).then((f) => { log = f.length ? 'file → ' + f[0].name + ' (' + f[0].size + ' bytes)' : 'no file' }) }
+action pickFile() { Kreftjs.native.file.pick({ accept: 'image/*' }).then((f) => { log = f.length ? 'image → ' + f[0].name + ' (' + f[0].size + ' bytes)' : 'no image' }) }
+action browseAny() { Kreftjs.native.file.browse().then((list) => { if (!list.length) { log = 'no file selected'; return } const f = list[0]; const kb = f.size >= 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : (f.size / 1024).toFixed(1) + ' KB'; log = 'file → ' + f.name + ' · ' + (f.ext || f.type) + ' · ' + kb }) }
+action shareDemo() { Kreftjs.native.system.share({ title: 'Kreft', text: 'Build mobile apps in plain Kreft', url: 'https://kreftjs.com' }).then((ok) => { log = ok ? 'shared' : 'share cancelled' }) }
+action previewSplash() { Kreftjs.native.splash.show({ src: 'splash.gif', full: true, bg: '#0047cc', duration: 1500, name: Kreftjs.env.PUBLIC_APP_NAME || 'Kreft Mobile' }) }
+action takeShot() { Kreftjs.native.camera.takePhoto().then((p) => { log = p ? 'photo → ' + (p.name || 'camera.' + p.format) : 'camera cancelled' }) }
+action scanQr() {
+  Kreftjs.native.scanner.isSupported().then((ok) => {
+    if (!ok) { log = 'QR scanner needs the native plugin: kreft mobile:plugin scanner'; return }
+    Kreftjs.native.scanner.scan().then((r) => { log = r ? 'scanned (' + r.format + ') → ' + r.value : 'scan cancelled' })
+  })
+}
+action authBio() { Kreftjs.native.biometrics.verify({ reason: 'Confirm with Face ID or Fingerprint' }).then((r) => { log = r.verified ? 'biometrics → verified' + (r.fallback ? ' (fallback)' : '') : 'biometrics → cancelled' }) }
+action sendNotif() { Kreftjs.native.notifications.schedule({ title: 'Kreft Mobile', body: 'Local notification works!' }).then((r) => { log = 'notification #' + r.id + ' sent' }) }
+action testSecure() { Kreftjs.native.secure.set('demo_token', 'kft_' + Date.now()).then(() => Kreftjs.native.secure.get('demo_token')).then((v) => { log = 'secure storage → ' + v }) }
 action where() { Kreftjs.native.position.get().then((p) => { log = p ? 'position → ' + p.coords.latitude.toFixed(4) + ', ' + p.coords.longitude.toFixed(4) : 'position not available' }) }
 
 // the bars: every button below changes them with edge.setTop / edge.setBottom. The look the layout gave them is kept, to go back to.
@@ -92,7 +107,26 @@ action addPlus() {
   edge.setBottom({ items })
 }
 action themeBottom() { edge.setBottom({ bg: '', color: '', activeColor: '', indicatorColor: '', borderColor: '' }) }
-action pick(it) { if (it.id === 'docs') window.open('https://kreftjs.com/docs', '_blank', 'noopener') }   // the manual lives on kreftjs.com
+action pick(it) { if (it.id === 'docs') Kreftjs.native.browser.open('https://kreftjs.com/docs', { title: 'Kreft Docs' }) }   // the native in-app browser: kreftjs.com refuses to be framed
+action openInAppBrowser() {
+  Kreftjs.native.browser.open('https://example.com', { title: 'Example', embed: true }).then((r) => { log = r.opened ? 'Opened in-app (' + r.mode + ')' : (r.error || 'failed') })
+}
+action testApiGet() {
+  log = 'Fetching API...'
+  Kreftjs.native.api.get('https://jsonplaceholder.typicode.com/todos/1').then((r) => {
+    log = r.ok ? ('API ' + r.status + ': ' + (r.data && r.data.title ? r.data.title : 'OK')) : ('API error ' + r.status + ': ' + (r.error || 'failed'))
+  })
+}
+action testSqlite() {
+  Kreftjs.native.db.migrate([
+    { id: '001_create_notes', up: 'CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, title TEXT, created_at TEXT)' },
+    { id: '002_seed_welcome', up: async (d) => { await d.execute('INSERT INTO notes (title, created_at) VALUES (?, ?)', ['Welcome to Kreft SQLite', new Date().toISOString()]) } },
+  ]).then(async (res) => {
+    await Kreftjs.native.db.execute('INSERT INTO notes (title, created_at) VALUES (?, ?)', ['Saved at ' + new Date().toLocaleTimeString(), new Date().toISOString()])
+    const rows = await Kreftjs.native.db.query('SELECT * FROM notes')
+    log = 'SQLite (' + res.engine + ') · ran: ' + res.ran.length + ', skipped: ' + res.skipped.length + ' · rows: ' + rows.length
+  })
+}
 action plain() {
   topLook('plain')
   labels = 'always'
@@ -148,6 +182,26 @@ on ready {
     </section>
 
     <section k-if="tab === 'layout'" class="sec">
+      <h3>Card &amp; Hero Card</h3>
+      <edge-card hero kicker="EDGE UI" title="Zero boilerplate cards" subtitle="Title, subtitle, badge, logo, and trailing action slot built in." icon="zap"></edge-card>
+      <edge-card title="Fresh Produce" subtitle="1 kg · $1.50" badge="Fresh" icon="shopping-bag">
+        <template k-slot:trailing><edge-button label="Add" size="sm" icon="plus" @click="toast('Added!')"></edge-button></template>
+      </edge-card>
+      <h3>Apple Liquid Glass</h3>
+      <div class="edge-card">
+        <edge-row justify="between">
+          <edge-column gap={0} grow><edge-text weight={600}>Glass bars and drawer</edge-text><edge-text size="sm" muted>One switch for the whole app</edge-text></edge-column>
+          <edge-toggle k-model="glassOn"></edge-toggle>
+        </edge-row>
+        <edge-text size="sm" muted>edge.setGlass(true) turns the top bar, the bottom bar and the drawer into Apple glass. Any element can wear the material: the glass prop, or class="edge-glass" (thin for bars and chips, thick for dialogs and sheets).</edge-text>
+        <edge-row gap={8} wrap>
+          <edge-chip glass label="glass chip"></edge-chip>
+          <edge-chip glass="thin" tone="accent" label="thin"></edge-chip>
+          <edge-button variant="glass" label="Glass button" icon="heart"></edge-button>
+          <edge-button variant="glass" icon="plus" square></edge-button>
+        </edge-row>
+        <edge-card glass="thick" title="Thick glass" subtitle="The weight dialogs and sheets use"></edge-card>
+      </div>
       <h3>Row, Column, Spacer, Divider</h3>
       <div class="edge-card">
         <edge-row gap={12}><edge-shape shape="circle" size={40}>A</edge-shape><edge-column gap={0} grow><edge-text weight={600}>Amina Yusuf</edge-text><edge-text size="sm" muted>Online now</edge-text></edge-column><edge-spacer></edge-spacer><edge-badge value={5}></edge-badge></edge-row>
@@ -275,7 +329,10 @@ on ready {
         <edge-button label="Hide / show the + button" variant="text" @click="fabHidden = !fabHidden"></edge-button>
       </div>
       <h3>Web view</h3>
-      <edge-web-view src="docs/" height={180}></edge-web-view>
+      <edge-text size="sm" muted>A page inside the app: web-demo.html is served by your app, so it opens offline. Many sites refuse to be framed (X-Frame-Options) — those open in the in-app browser instead.</edge-text>
+      <edge-web-view src="web-demo.html" title="A page in the app" height={220}></edge-web-view>
+      <h3>Map</h3>
+      <edge-map lat={2.0469} lng={45.3182} zoom={14} label="Mogadishu" height={240}></edge-map>
       <edge-fab icon="plus" hidden={fabHidden} actions={[{ icon: 'camera', label: 'Photo', id: 'photo' }, { icon: 'file', label: 'File', id: 'file' }, { icon: 'edit', label: 'Note', id: 'note' }]} @action="Kreftjs.native.dialog.toast($event.label)"></edge-fab>
       <edge-modal k-model="modal" title="Modal"><p class="mp">A dialog over the page. Tap outside, press Esc or the back button to close.</p><template k-slot:footer><edge-button label="Close" variant="tonal" @click="modal = false"></edge-button><edge-button label="Save" @click="modal = false"></edge-button></template></edge-modal>
       <edge-modal k-model="ask2" title="Delete this photo?" icon="trash" tone="danger" position="bottom" closeButton={false}><p class="mp">It will be gone for good.</p><template k-slot:footer><edge-button label="Keep" variant="tonal" full @click="ask2 = false"></edge-button><edge-button label="Delete" variant="danger" full @click="ask2 = false"></edge-button></template></edge-modal>
@@ -283,19 +340,61 @@ on ready {
     </section>
 
     <section k-if="tab === 'native'" class="sec">
-      <h3>Device and system</h3>
+      <h3>Native Plugins</h3>
       <div class="edge-card">
+        <edge-text size="sm" muted>Camera, QR/Barcode scanner, Biometrics, Notifications, and Secure Storage — native on Android/iOS with clean fallbacks.</edge-text>
+        <edge-row wrap gap={8}>
+          <edge-button label="Camera" size="sm" variant="soft" icon="camera" @click="takeShot()"></edge-button>
+          <edge-button label="Scan QR" size="sm" variant="soft" icon="search" @click="scanQr()"></edge-button>
+          <edge-button label="Biometrics" size="sm" variant="soft" icon="shield" @click="authBio()"></edge-button>
+          <edge-button label="Notify" size="sm" variant="soft" icon="bell" @click="sendNotif()"></edge-button>
+          <edge-button label="Secure save" size="sm" variant="soft" icon="lock" @click="testSecure()"></edge-button>
+          <edge-button label="In-app browser" size="sm" variant="soft" icon="globe" @click="openInAppBrowser()"></edge-button>
+          <edge-button label="API GET" size="sm" variant="soft" icon="wifi" @click="testApiGet()"></edge-button>
+          <edge-button label="SQLite migrate" size="sm" variant="soft" icon="file" @click="testSqlite()"></edge-button>
+        </edge-row>
+      </div>
+      <h3>Files, Share &amp; Location</h3>
+      <div class="edge-card">
+        <edge-row wrap gap={8}>
+          <edge-button label="Browse file (any)" size="sm" variant="outline" icon="folder" @click="browseAny()"></edge-button>
+          <edge-button label="Pick image" size="sm" variant="outline" icon="image" @click="pickFile()"></edge-button>
+          <edge-button label="Share" size="sm" variant="outline" icon="share" @click="shareDemo()"></edge-button>
+          <edge-button label="My position" size="sm" variant="outline" icon="pin" @click="where()"></edge-button>
+          <edge-button label="Copy" size="sm" variant="outline" icon="copy" @click="Kreftjs.native.system.copy('Kreft').then((ok) => { log = ok ? 'copied' : 'could not copy' })"></edge-button>
+          <edge-button label="Preview splash" size="sm" variant="tonal" icon="play" @click="previewSplash()"></edge-button>
+        </edge-row>
+      </div>
+      <h3>Dialogs &amp; Sheets</h3>
+      <div class="edge-card">
+        <edge-row wrap gap={8}>
+          <edge-button label="Alert" size="sm" variant="tonal" @click="Kreftjs.native.dialog.alert('Saved successfully!', { title: 'Done' })"></edge-button>
+          <edge-button label="Confirm" size="sm" variant="tonal" @click="ask()"></edge-button>
+          <edge-button label="Prompt" size="sm" variant="tonal" @click="askText()"></edge-button>
+          <edge-button label="Action sheet" size="sm" variant="tonal" @click="sheetOpts()"></edge-button>
+          <edge-button label="Toast" size="sm" variant="tonal" @click="Kreftjs.native.dialog.toast('Hello from Kreft')"></edge-button>
+          <edge-button label="Success toast" size="sm" variant="tonal" @click="Kreftjs.native.dialog.toast('Saved', { tone: 'success' })"></edge-button>
+        </edge-row>
+      </div>
+      <h3>Haptics</h3>
+      <div class="edge-card">
+        <edge-row wrap gap={8}>
+          <edge-button label="Light" size="sm" variant="tonal" @click="Kreftjs.native.haptics.impact('light')"></edge-button>
+          <edge-button label="Heavy" size="sm" variant="tonal" @click="Kreftjs.native.haptics.impact('heavy')"></edge-button>
+          <edge-button label="Success" size="sm" variant="tonal" @click="Kreftjs.native.haptics.notification('success')"></edge-button>
+        </edge-row>
+      </div>
+      <h3>Device &amp; System</h3>
+      <div class="edge-card">
+        <edge-row gap={8}>
+          <edge-button label="LTR" size="sm" variant="tonal" full @click="Kreftjs.native.setDir('ltr'); log = 'Direction: LTR'"></edge-button>
+          <edge-button label="RTL" size="sm" variant="tonal" full @click="Kreftjs.native.setDir('rtl'); log = 'Direction: RTL'"></edge-button>
+        </edge-row>
         <edge-button label="Device info" variant="outline" icon="phone" full @click="showInfo()"></edge-button><p k-if="info" class="note">{info}</p>
         <edge-button label="Network" variant="outline" icon="wifi" full @click="showNet()"></edge-button><p k-if="net" class="note">{net}</p>
         <edge-button label="Safe area" variant="outline" icon="grid" full @click="showSafe()"></edge-button><p k-if="safe" class="note">{safe}</p>
       </div>
-      <h3>Haptics</h3>
-      <edge-row wrap><edge-button label="Light" size="sm" variant="tonal" @click="Kreftjs.native.haptics.impact('light')"></edge-button><edge-button label="Heavy" size="sm" variant="tonal" @click="Kreftjs.native.haptics.impact('heavy')"></edge-button><edge-button label="Success" size="sm" variant="tonal" @click="Kreftjs.native.haptics.notification('success')"></edge-button></edge-row>
-      <h3>Dialogs</h3>
-      <edge-row wrap><edge-button label="Alert" size="sm" variant="tonal" @click="Kreftjs.native.dialog.alert('Saved!', { title: 'Done' })"></edge-button><edge-button label="Confirm" size="sm" variant="tonal" @click="ask()"></edge-button><edge-button label="Prompt" size="sm" variant="tonal" @click="askText()"></edge-button><edge-button label="Sheet" size="sm" variant="tonal" @click="sheetOpts()"></edge-button><edge-button label="Toast" size="sm" variant="tonal" @click="Kreftjs.native.dialog.toast('Hello')"></edge-button><edge-button label="Success toast" size="sm" variant="tonal" @click="Kreftjs.native.dialog.toast('Saved', { tone: 'success' })"></edge-button></edge-row>
-      <h3>Files, share, position</h3>
-      <edge-row wrap><edge-button label="Pick image" size="sm" variant="outline" icon="image" @click="pickFile()"></edge-button><edge-button label="Share" size="sm" variant="outline" icon="share" @click="Kreftjs.native.system.share({ title: 'Kreft', text: 'Build apps in plain words', url: 'https://kreftjs.com' })"></edge-button><edge-button label="My position" size="sm" variant="outline" icon="pin" @click="where()"></edge-button><edge-button label="Copy" size="sm" variant="outline" icon="copy" @click="Kreftjs.native.system.copy('Kreft').then((ok) => { log = ok ? 'copied' : 'could not copy' })"></edge-button></edge-row>
-      <p class="note">{log}</p>
+      <div k-if="log" class="logbox"><edge-icon name="check-circle" size={16}></edge-icon><span>{log}</span></div>
     </section>
 
     <edge-side-nav k-model="drawer" @select={pick} title="Amina Yusuf" subtitle="amina@example.com" avatar="AY" items={[{ label: 'Home', icon: 'home', to: '/' }, { label: 'Components', icon: 'grid', to: '/edge', badge: 42 }, { label: 'Docs', icon: 'book', id: 'docs', subtitle: 'kreftjs.com' }, { section: 'Account' }, { label: 'Settings', icon: 'settings', id: 'settings', subtitle: 'Language, theme' }, { label: 'Help', icon: 'help', id: 'help' }, { divider: true }, { label: 'Sign out', icon: 'logout', id: 'out', danger: true }]}>
@@ -311,6 +410,7 @@ on ready {
 .sec .edge-card { display: flex; flex-direction: column; gap: 12px; }
 h3 { margin: 16px 4px 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--edge-muted); }
 .note { color: var(--edge-muted); font-size: 14px; margin: 0; word-break: break-word; }
+.logbox { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: var(--edge-radius); background: var(--edge-accent-soft); color: var(--edge-accent); font-size: 13px; font-weight: 600; word-break: break-word; }
 .mp { margin: 0; }
 .box { border: 1px solid var(--edge-border); border-radius: var(--edge-radius-lg); overflow: hidden; background: var(--edge-card); }
 .bleed { margin: 0 -16px; }

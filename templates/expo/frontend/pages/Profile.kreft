@@ -1,0 +1,43 @@
+use edge
+
+saved userName = 'Alex Rivera' as 'kreft_expo_user'
+state darkAccent = false
+
+on ready {
+  edge.setTop({ title: 'Profile', subtitle: 'Account & Preferences', menu: true, back: false })
+}
+
+action editName() {
+  edge.prompt({ title: 'Update Name', defaultValue: userName, placeholder: 'Enter your name' }).then((val) => {
+    if (val && val.trim()) {
+      userName = val.trim()
+      edge.toast('Name updated')
+    }
+  })
+}
+
+action shareApp() {
+  edge.share('Built natively with KreftJS + Expo!')
+}
+
+<view>
+  <div class="p-4 gap-3">
+    <edge-card>
+      <div class="flex-row items-center gap-4">
+        <edge-avatar :name="userName" :size="56" />
+        <div class="flex-1">
+          <p class="text-lg font-bold text-slate-900">{userName}</p>
+          <p class="text-xs text-slate-500">Kreft Native App</p>
+        </div>
+        <edge-button size="sm" variant="outline" @click={editName}>Edit</edge-button>
+      </div>
+    </edge-card>
+
+    <edge-card title="Actions">
+      <div class="gap-2">
+        <edge-button icon="share" @click={shareApp}>Share App</edge-button>
+        <edge-button variant="outline" icon="info" @click={edge.alert('Kreft Native', '100% Native React Native compiled from .kreft files.')}>About</edge-button>
+      </div>
+    </edge-card>
+  </div>
+</view>

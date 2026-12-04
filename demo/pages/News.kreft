@@ -32,8 +32,6 @@ derive countText = news.data ? String(news.data.length).padStart(2, '0') : '…'
         <p class="state">No news yet. Add the first entry from the administrator dashboard.</p>
       {/for}
     </section>
-
-    <p class="back"><span>See the builds</span> <kreft-link to="/products">Products / installers →</kreft-link></p>
   </main>
 </view>
 

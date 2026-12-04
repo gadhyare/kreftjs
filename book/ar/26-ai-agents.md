@@ -4,6 +4,17 @@
 
 في هذا الفصل ثلاث أدوات، ثم ملف يحمي سياق الوكيل، ثم ما قسناه فعلًا.
 
+## kreft ai: حزمة الذكاء الاصطناعي المتكاملة
+
+يضم KreftJS حزمة أوامر مخصصة لوكلاء الذكاء الاصطناعي (Claude Code وCursor وCopilot وWindsurf وAntigravity وCodex):
+
+```bash
+kreft ai context --json          # لقطة واحدة كاملة للمشروع (المنصات، الخريطة، الصحة، وملخص لغة .kreft)
+kreft ai setup                   # ينشئ قواعد كل المحرّرات معًا: AGENTS.md وCLAUDE.md و.cursor/rules/kreft.mdc وcopilot-instructions.md و.windsurfrules و.mcp.json
+kreft ai doctor --fix --json     # فحص وإصلاح ذاتي لأخطاء React/Vue الشائعة والمسارات المفقودة وتعبيرات القوالب
+kreft ai mcp                     # خادم MCP محلي (JSON-RPC 2.0 عبر stdio) يوفّر أدوات kreft_context وkreft_doctor وkreft_docs
+```
+
 ## AGENTS.md: دليل الوكيل في كل تطبيق جديد
 
 يكتب `kreft new` في أعلى المشروع ملف `AGENTS.md`: صفحة واحدة فيها الأوامر، ومكان كل نوع من الملفات، ولغة `.kreft` كاملة مع مثال، والقواعد التي تحمي بيانات المستخدم:
@@ -23,7 +34,11 @@ npx kreft check           # لك: كل مشكلة مع الملف:السطر و�
 npx kreft check --json    # للوكيل والمحرّرات، ورمز الخروج 1 عند وجود مشكلة
 ```
 
-يفحص كل ملف `.kreft` كما يترجمه البناء، وكل تعبير داخل القوالب، وملفات المسارات، وكود JavaScript في الخادم، في أقل من ثانية ودون بناء. وأهم ما يجده التعبيرات الناقصة مثل `{ count + }` أو `k-if="x >"`، التي كانت لا تظهر إلا في المتصفح، وهو المكان الوحيد الذي لا يراه الوكيل.
+يفحص كل ملف `.kreft` كما يترجمه البناء، وكل تعبير داخل القوالب، وملفات المسارات، وكود JavaScript في الخادم، في أقل من ثانية ودون بناء. كما يتحقق من استدعاءات الواجهة لـ `Kreftjs.actions.*` و`Kreftjs.api.*` مقابل أفعال ومسارات الخادم، وينبّه على التمرير المباشر غير المفحوص لـ `req.all()` أو `req.body` في المتحكمات كمشكلة أمان (`security`).
+
+## kreft types: أنواع TypeScript شاملة بين الواجهة والخادم
+
+يولّد الأمر `kreft types` ملف `frontend/kreft-api.d.ts` تلقائيًا من أفعال الخادم (مع استنتاج الأنواع من قواعد التحقق `rules`) ومسارات API والنماذج والترحيلات (`--check` لفحص CI و`--json` لوكلاء الذكاء الاصطناعي، ويتحدث تلقائيًا مع `kreft build`). وفي مشاريع Laravel، يثبّت `kreft init laravel` أيضًا `public/kreft/AGENTS.md` والأمر `kreft laravel:help`.
 
 ```json
 {

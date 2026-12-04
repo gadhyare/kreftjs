@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A page inside the app</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 18px; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: #f8fafc; color: #0f172a; }
+    h1 { margin: 0 0 6px; font-size: 20px; letter-spacing: -0.02em; }
+    p { margin: 0 0 14px; color: #64748b; }
+    code { font: 13px ui-monospace, monospace; background: #e2e8f0; padding: 1px 5px; border-radius: 5px; }
+    button { min-height: 38px; padding: 0 16px; font: inherit; font-weight: 600; color: #fff; background: #fb5f02; border: 0; border-radius: 10px; }
+    #out { display: block; margin-top: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #0b0b0f; color: #f1f5f9; }
+      p { color: #94a3b8; }
+      code { background: #1e293b; }
+    }
+  </style>
+</head>
+<body>
+  <h1>A page inside the app</h1>
+  <p>This file (<code>web-demo.html</code>) is served by your Kreft app, so the web view opens it
+     without the internet, and no site can refuse to be framed. Put your own pages here the same way.</p>
+  <button id="tap" type="button">Tap me</button>
+  <span id="out">0 taps</span>
+  <script>
+    let n = 0
+    const out = document.getElementById('out')
+    document.getElementById('tap').addEventListener('click', () => { n++; out.textContent = n + (n === 1 ? ' tap' : ' taps') })
+  </script>
+</body>
+</html>

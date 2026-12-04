@@ -1,0 +1,8 @@
+<snippet>
+	<content><![CDATA[
+shared ${1:settings} = { ${2:theme: 'dark'} }
+]]></content>
+	<tabTrigger>shared</tabTrigger>
+	<scope>text.html.kreft</scope>
+	<description>State shared with child components (read with receive)</description>
+</snippet>

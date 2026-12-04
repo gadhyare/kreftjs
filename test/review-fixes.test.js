@@ -145,7 +145,7 @@ test('tauri dev passes its settings as a file path, which Windows accepts, and t
   c.remove();
   assert.equal(fs.existsSync(c.file), false, 'the file is removed when tauri dev ends');
   const src = fs.readFileSync(path.join(root, 'bin', 'tauri.js'), 'utf8');
-  assert.match(src, /spawn\(bin, \['dev', '--config', devConfig\.file\]/);
+  assert.match(src, /spawnTauri\(runner, \['dev', '--config', devConfig\.file\]/);
   assert.match(src, /const stopServer = \(\) => \{ devConfig\.remove\(\);/);
 });
 

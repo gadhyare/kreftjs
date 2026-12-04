@@ -46,6 +46,7 @@ on destroy { stop() }
 </view>
 
 <style scoped>
+@layer components {
 .track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; box-sizing: border-box; scroll-padding: 0 var(--gap); }
 .track::-webkit-scrollbar { display: none; }
 .slide { flex: 0 0 calc(100% - var(--peek) - var(--gap)); min-width: 0; scroll-snap-align: start; }
@@ -54,4 +55,5 @@ on destroy { stop() }
 .dot::after { content: ''; position: absolute; left: 4px; right: 4px; top: 8px; height: 8px; border-radius: 4px; background: var(--edge-surface-strong); transition: background var(--edge-normal) ease; }
 .dot.on { width: 30px; }
 .dot.on::after { background: var(--edge-accent); }
+}
 </style>
