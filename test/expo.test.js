@@ -1213,8 +1213,23 @@ derive label = active === '/schedule'
     assert.match(appJs, /name: "schedule"/, 'preserves .name("schedule")');
     assert.match(appJs, /display: route === r \? 'flex' : 'none'/, 'preserves visited tab screen state');
     assert.match(appJs, /<ScreenShownContext\.Provider value=\{route === r\}>/, 'tells a kept tab when it is shown, so on ready runs again');
-    assert.match(appJs, /<SafeAreaView edges=\{\['top', 'left', 'right'\]\}/, 'the root leaves the bottom inset to the bar or BottomInset');
+    assert.match(appJs, /<SafeAreaView edges=\{\['left', 'right'\]\}/, 'the root leaves the top and bottom insets to the bars, TopInset and BottomInset');
     assert.match(appJs, /<BottomInset \/>/, 'BottomInset keeps pages without a flush bar clear of the home indicator');
+    assert.match(appJs, /<TopInset \/>/, 'TopInset keeps pages without a top bar clear of the status bar');
+    assert.match(appJs, /<StatusBarStyle setting=\{t\.statusBar\}/, 'the status-bar icons follow edge.setup({ statusBar })');
+
+    // The icons are light on a dark strip and dark on a light one.
+    const darkSrc = appJs.slice(appJs.indexOf('function isDarkColor'), appJs.indexOf('\n}\n', appJs.indexOf('function isDarkColor')) + 2);
+    const isDarkColor = new Function(`${darkSrc}; return isDarkColor;`)();
+    assert.equal(isDarkColor('#6C4FD6'), true, 'the purple top bar is dark');
+    assert.equal(isDarkColor('#1e1b4b'), true);
+    assert.equal(isDarkColor('#000'), true, '#rgb is read');
+    assert.equal(isDarkColor('#FFFFFF'), false);
+    assert.equal(isDarkColor('#F5F3FFcc'), false, '#rrggbbaa is read');
+    assert.equal(isDarkColor('rgba(15, 23, 42, 0.9)'), true, 'rgba() is read');
+    assert.equal(isDarkColor('rgb(250, 250, 250)'), false);
+    assert.equal(isDarkColor('white'), false, 'a colour name counts as light');
+    assert.equal(isDarkColor(undefined), false);
 
     const homeJs = fs.readFileSync(path.join(outDir, 'src', 'pages', 'Home.js'), 'utf8');
     assertValidJsx(homeJs, 'Home.js');
@@ -1306,6 +1321,7 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
       __modals: { current: {}, subscribe: () => () => {} },
       __resolveClass: () => null,
       __scaffold: { theme: {} },
+      __topBars: { claimed: () => false, claim: () => () => {}, color: () => null, subscribe: () => () => {} },
     },
     './theme-styles.js': { themeStyles: {} },
   };
@@ -1378,6 +1394,14 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
   assert.equal(styleOf(barOf(edgeMod.EdgeBottomNav({ items: navItems, variant: 'center-action' }))).paddingBottom, 42, 'center-action runs edge to edge too');
   assert.notEqual(styleOf(barOf(edgeMod.EdgeBottomNav({ items: navItems, floating: true }))).paddingBottom, 42, 'a floating bar leaves the inset to the page');
 
+  // A top bar reaches up under the status bar (47pt here) in its own colour; safeArea={false} keeps it in place.
+  assert.equal(styleOf(edgeMod.EdgeTopBar({ title: 'Home' })).paddingTop, 59, 'the top bar pads itself by 12 + the 47pt inset');
+  assert.equal(styleOf(edgeMod.EdgeTopBar({ title: 'Home', height: 56 })).minHeight, 103, 'a set height grows by the inset');
+  assert.equal(styleOf(edgeMod.EdgeTopBar({ title: 'Home', safeArea: false })).paddingTop, undefined, 'safeArea={false} adds no inset');
+  const fullModal = edgeMod.EdgeFullscreenModal({ open: true, title: 'Details', children: [] });
+  const [modalBar] = findAll(fullModal, edgeMod.EdgeTopBar);
+  assert.equal(modalBar.props.safeArea, false, 'the full-screen modal keeps its bar out of the app\'s status-bar strip');
+
   // icon before or after the text; a password field hides its text and shows an eye button unless told not to.
   const inputWrapOf = (node) => findAll(node, 'View').find((v) => v.children.some((c) => c && c.type === 'TextInput'));
   const kinds = (node) => inputWrapOf(node).children.filter(Boolean).map((c) => (typeof c.type === 'function' ? c.type.name : c.type));
@@ -1433,10 +1457,25 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
 
   assert.doesNotThrow(() => edgeMod.EdgeSideNav({ open: true, title: 'Menu', subtitle: 'Sub', items: sampleItems, active: '/' }));
   assert.doesNotThrow(() => edgeMod.EdgeSideNav({ open: true, items: null }));
-  for (const variant of ['', 'capsule', 'curved', 'center-action']) {
+  for (const variant of ['', 'capsule', 'curved', 'wave', 'expand', 'center-action', 'center-cutout']) {
     assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: sampleItems, active: '/', variant, back: true }));
     assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: null, variant, back: true }));
   }
+  for (const indicator of ['pill', 'none', 'line', 'bottom-line', 'dot', 'box']) {
+    assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: sampleItems, active: '/', indicator }));
+  }
+  for (const iconStyle of ['auto', 'outline', 'filled', 'duotone']) {
+    assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: sampleItems, active: '/', iconStyle }));
+  }
+  for (const animation of ['spring', 'scale', 'lift', 'fade', 'none']) {
+    assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: sampleItems, active: '/', animation }));
+  }
+  const avatarItems = [
+    { id: 'home', label: 'Home', icon: 'home', to: '/' },
+    { id: 'expense', label: 'Expense', icon: 'card', center: true },
+    { id: 'profile', label: 'Profile', avatar: 'https://example.com/a.png', to: '/profile' },
+  ];
+  assert.doesNotThrow(() => edgeMod.EdgeBottomNav({ items: avatarItems, active: '/', variant: 'center-cutout', scrollable: true, layout: 'horizontal' }));
   assert.doesNotThrow(() => edgeMod.EdgeTabRow({ tabs: null, items: sampleItems, active: 'Home' }));
   assert.doesNotThrow(() => edgeMod.EdgeActionSheet({ open: true, actions: null }));
   assert.doesNotThrow(() => edgeMod.EdgeMenu({ open: true, items: null }));
@@ -1597,6 +1636,19 @@ test('Expo runtime: a flush bottom bar claims the home-indicator strip while it 
   assert.equal(rt.__bottomBars.claimed(), false, 'the last bar leaving gives the strip back');
   assert.deepEqual(seen, [true, true, true, false]);
   stop();
+});
+
+test('Expo runtime: a top bar claims the status-bar strip with its colour, and edge.setup picks the icons', () => {
+  const rt = loadExpoRuntime();
+  assert.equal(rt.__topBars.color(), null, 'no top bar: no colour, the page colour is used');
+  const release = rt.__topBars.claim('#6C4FD6');
+  assert.equal(rt.__topBars.claimed(), true);
+  assert.equal(rt.__topBars.color(), '#6C4FD6', 'the icons are chosen from the bar colour');
+  release();
+  assert.equal(rt.__topBars.color(), null);
+  assert.equal(rt.__bottomBars.claimed(), false, 'the two strips are claimed apart');
+  rt.edge.setup({ statusBar: 'light' });
+  assert.equal(rt.__scaffold.theme.statusBar, 'light', 'edge.setup({ statusBar }) reaches the app entry');
 });
 
 test('Expo runtime: a screen outside a kept tab still runs on ready once, on mount', () => {

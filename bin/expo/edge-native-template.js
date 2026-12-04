@@ -151,7 +151,7 @@ import {
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOCAL_ASSETS } from './assets.js';
-import { __bottomBars, __modals, __resolveClass, __scaffold } from './runtime.js';
+import { __bottomBars, __modals, __resolveClass, __scaffold, __topBars } from './runtime.js';
 import { themeStyles } from './theme-styles.js';
 
 function pickThemeClass(name) {

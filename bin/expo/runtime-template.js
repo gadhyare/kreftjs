@@ -145,28 +145,36 @@ export const $route = { path: '/', params: {} };
 // when it is shown again, as it does in the browser when you arrive on a page.
 export const ScreenShownContext = createContext(true);
 
-// The strip under the home indicator. A bottom bar that runs edge to edge (not a floating one) paints it in its
-// own colour and claims it while it is on screen; with no claim, BottomInset in the generated App.js keeps the
-// page clear of the home indicator in the page colour.
-const bottomBarState = { count: 0, listeners: new Set() };
-export const __bottomBars = {
-  claimed: () => bottomBarState.count > 0,
-  claim() {
-    bottomBarState.count++;
-    for (const fn of bottomBarState.listeners) fn(true);
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      bottomBarState.count--;
-      for (const fn of bottomBarState.listeners) fn(bottomBarState.count > 0);
-    };
-  },
-  subscribe(fn) {
-    bottomBarState.listeners.add(fn);
-    return () => bottomBarState.listeners.delete(fn);
-  },
-};
+// The strips under the status bar and the home indicator. A top bar, or a bottom bar that runs edge to edge,
+// paints its strip in its own colour and claims it while it is on screen. With no claim, TopInset and
+// BottomInset in the generated App.js keep the page clear of the strip, in the page colour.
+function insetClaims() {
+  const state = { count: 0, color: null, listeners: new Set() };
+  const emit = () => { for (const fn of state.listeners) fn(state.count > 0); };
+  return {
+    claimed: () => state.count > 0,
+    // The colour of the bar that claimed the strip last (the status-bar icons are chosen from it).
+    color: () => (state.count > 0 ? state.color : null),
+    claim(color) {
+      state.count++;
+      state.color = color || null;
+      emit();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        state.count--;
+        emit();
+      };
+    },
+    subscribe(fn) {
+      state.listeners.add(fn);
+      return () => state.listeners.delete(fn);
+    },
+  };
+}
+export const __topBars = insetClaims();
+export const __bottomBars = insetClaims();
 
 const scaffoldState = {
   top: {},
@@ -922,6 +930,8 @@ export const edge = {
   setup: (cfg) => {
     if (!cfg) return;
     if (cfg.bg) scaffoldState.updateTheme({ bg: cfg.bg });
+    // 'light' or 'dark' status-bar icons; 'auto' (the default) picks them from the colour behind them.
+    if (cfg.statusBar) scaffoldState.updateTheme({ statusBar: cfg.statusBar });
     if (cfg.top) scaffoldState.updateTop(cfg.top);
     if (cfg.bottom) scaffoldState.updateBottom(cfg.bottom);
     if (cfg.side || cfg.sidebar) scaffoldState.updateSide(cfg.side || cfg.sidebar);

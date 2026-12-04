@@ -182,13 +182,19 @@ export function EdgeTopBar({
   title = '', subtitle = '', left, right, bg, fg, subtitleColor, border = true, borderColor,
   align = 'center', height, radius, titleSize, subtitleSize, shadow = false,
   menu = false, onMenu = null, back = false, onBack = null, menuIcon = 'menu', backIcon = 'arrow-back',
-  actions = [],
+  actions = [], safeArea = true,
   className, titleClass, subtitleClass, style, titleStyle, subtitleStyle, children,
 }) {
   const t = getTheme();
   const barBg = bg || t.topBg || t.bg;
   const barFg = fg || t.topFg || t.fg;
   const subFg = subtitleColor || t.muted;
+  // The bar reaches up under the status bar in its own colour, and the status-bar icons follow that colour.
+  // safeArea={false} is for a bar that is not at the top of the screen (one inside a full-screen modal).
+  const insets = useSafeAreaInsets();
+  const fillsTop = safeArea !== false;
+  const topPad = fillsTop ? insets.top : 0;
+  useEffect(() => (fillsTop ? __topBars.claim(barBg) : undefined), [fillsTop, barBg]);
   const isLeft = align === 'left' || align === 'start';
   // A developer's own top bar can show the menu/back button itself: menu opens the drawer
   // (pass onMenu) and back goes to the previous screen. left still wins when both are given.
@@ -238,7 +244,8 @@ export function EdgeTopBar({
         s.header,
         { backgroundColor: barBg, borderBottomColor: borderColor || t.border },
         border === false && { borderBottomWidth: 0 },
-        height != null && { minHeight: Number(height) },
+        topPad > 0 && { paddingTop: 12 + topPad },
+        height != null && { minHeight: Number(height) + topPad },
         radius != null && { borderBottomLeftRadius: Number(radius), borderBottomRightRadius: Number(radius) },
         resolveShadow(shadow, false),
         themeStyles && themeStyles['edge-top-bar'],
@@ -269,9 +276,10 @@ function resolveItemTarget(item) {
 
 export function EdgeBottomNav({
   items = [], active = '', onSelect, variant = '', floating = false, indicator = 'pill',
-  labels = 'always', border = true, borderColor, shadow, back = false, backLabel = 'Back', backIcon = 'back',
-  bg, fg, activeColor, activeLabelColor, indicatorColor, notchColor, bubbleBg, bubbleSize,
-  height, radius, iconSize, badgeBg, badgeColor,
+  labels = 'always', iconStyle = 'auto', animation = 'spring', scrollable = false, layout = 'vertical',
+  border = true, borderColor, shadow, back = false, backLabel = 'Back', backIcon = 'back',
+  bg, fg, activeColor, activeIconColor, activeLabelColor, indicatorColor, notchColor, bubbleBg, bubbleSize,
+  height, width, radius, iconSize, badgeBg, badgeColor,
   className, wrapClass, itemClass, labelClass, bubbleClass,
   style, wrapStyle, itemStyle, labelStyle, bubbleStyle,
 }) {
@@ -290,55 +298,129 @@ export function EdgeBottomNav({
   useEffect(() => { setLocalActive(active); }, [active]);
   const currentActive = localActive || active;
   useEffect(() => {
+    if (animation === 'none' || animation === false) {
+      popAnim.setValue(1);
+      return;
+    }
     popAnim.setValue(0);
-    Animated.spring(popAnim, {
-      toValue: 1,
-      friction: 6,
-      tension: 140,
-      useNativeDriver: true,
-    }).start();
-  }, [currentActive]);
+    if (animation === 'scale' || animation === 'fade' || animation === 'lift') {
+      Animated.timing(popAnim, {
+        toValue: 1,
+        duration: 200,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+    } else {
+      Animated.spring(popAnim, {
+        toValue: 1,
+        friction: 6,
+        tension: 140,
+        useNativeDriver: true,
+      }).start();
+    }
+  }, [currentActive, animation]);
 
   const barBg = bg || t.bottomBg || t.card;
   const activeCol = activeColor || t.bottomActive || t.accent;
+  const activeIconCol = activeIconColor || activeCol;
   const idleCol = fg || t.bottomFg || t.muted;
   const pillBg = indicatorColor || t.bottomIndicator || t.accentSoft;
-  const isCurved = variant === 'curved' || variant === 'notch';
+  const isWave = variant === 'wave';
+  const isCurved = variant === 'curved' || variant === 'notch' || isWave;
   const isCapsule = variant === 'capsule' || variant === 'pill' || variant === 'dark';
-  const isCenterAction = variant === 'center-action' || variant === 'action-center';
+  const isExpand = variant === 'expand' || variant === 'shift';
+  const isCenterCutout = variant === 'center-cutout';
+  const isCenterAction = variant === 'center-action' || variant === 'action-center' || isCenterCutout;
   const isGlass = variant === 'glass';
   const isLine = variant === 'line';
   const isMinimal = variant === 'minimal';
-  const isFloatingBar = Boolean(floating || variant === 'floating' || isGlass);
+  const isFloatingBar = Boolean(floating || variant === 'floating' || isGlass || (isExpand && floating !== false));
+  const isCurvedFlush = isWave || (isCurved && floating === false);
   const effectiveIndicator = isMinimal ? 'none' : isLine ? 'line' : indicator;
   const centerIdx = isCenterAction
     ? (navItems.findIndex((it) => it && (it.center || it.icon === 'plus')) >= 0
       ? navItems.findIndex((it) => it && (it.center || it.icon === 'plus'))
       : Math.floor(navItems.length / 2))
     : -1;
-  const ringBg = notchColor || activeCol;
-  const innerBubbleBg = bubbleBg || barBg;
+  const ringBg = notchColor || (isCurvedFlush ? barBg : activeCol);
+  const innerBubbleBg = bubbleBg || (isCurvedFlush ? activeCol : barBg);
   const bSize = Number(bubbleSize) || 50;
   const rSize = bSize + 12;
   const iSize = Number(iconSize) || (isCurved ? 22 : 20);
+  const barWidthStyle = width != null ? { width: typeof width === 'string' && /%$/.test(width.trim()) ? width.trim() : Number(width), alignSelf: 'center' } : null;
   const barShadow = (!isCurved && !isCapsule && !isFloatingBar)
     ? { shadowOpacity: 0, shadowRadius: 0, elevation: 0 }
     : resolveShadow(shadow, true);
   // An edge-to-edge bar reaches down under the home indicator in its own colour; a floating one leaves the
   // page colour there. While it is on screen the app adds no strip of its own (see __bottomBars).
   const insets = useSafeAreaInsets();
-  const isFlush = !isCurved && !isCapsule && !isFloatingBar;
+  const isFlush = (!isCurved || isCurvedFlush) && !isCapsule && !isFloatingBar;
   useEffect(() => (isFlush ? __bottomBars.claim() : undefined), [isFlush]);
-  const showLabelFor = (isActive) => labels !== 'never' && (labels !== 'active' || isActive);
-  const bubbleAnimStyle = {
-    transform: [
-      { translateY: popAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
-      { scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.76, 1] }) },
-    ],
+  const labelsOff = labels === false || labels === 'false' || labels === 'never' || labels === 'none' || labels === 'hide';
+  const showLabelFor = (isActive) => !labelsOff && (labels !== 'active' || isActive);
+  const resolveFilled = (isActive, defaultWhenActive = true) => {
+    if (iconStyle === 'outline') return false;
+    if (iconStyle === 'filled') return true;
+    return defaultWhenActive ? isActive : false;
   };
-  const capsuleScaleStyle = {
-    transform: [{ scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }],
+  const renderIconNode = (item, isActive, size, color, defaultFilled = true) => {
+    const avatarSrc = item.avatar || item.src;
+    if (avatarSrc) {
+      const src = typeof avatarSrc === 'string'
+        ? (/^(https?:|file:|data:)/i.test(avatarSrc) ? { uri: avatarSrc } : (LOCAL_ASSETS[avatarSrc] || { uri: avatarSrc }))
+        : avatarSrc;
+      const dim = size + 4;
+      return (
+        <Image
+          source={src}
+          style={{
+            width: dim,
+            height: dim,
+            borderRadius: dim / 2,
+            borderWidth: isActive ? 2 : 1,
+            borderColor: isActive ? activeIconCol : t.border,
+          }}
+        />
+      );
+    }
+    if (!item.icon) return null;
+    const iconEl = <EdgeIcon name={item.icon} filled={resolveFilled(isActive, defaultFilled)} size={size} color={color} />;
+    if (iconStyle === 'duotone' || iconStyle === 'tinted') {
+      const box = size + 12;
+      return (
+        <View style={{ width: box, height: box, borderRadius: box / 2, backgroundColor: isActive ? pillBg : t.surface, alignItems: 'center', justifyContent: 'center' }}>
+          {iconEl}
+        </View>
+      );
+    }
+    return iconEl;
   };
+  const bubbleAnimStyle = animation === 'none' || animation === false ? null : (
+    animation === 'fade'
+      ? { opacity: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }
+      : animation === 'scale'
+        ? { transform: [{ scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }) }] }
+        : {
+            transform: [
+              { translateY: popAnim.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) },
+              { scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.76, 1] }) },
+            ],
+          }
+  );
+  const capsuleScaleStyle = animation === 'none' || animation === false ? null : (
+    animation === 'fade'
+      ? { opacity: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }
+      : { transform: [{ scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.84, 1] }) }] }
+  );
+  const itemActiveAnimStyle = animation === 'none' || animation === false ? null : (
+    animation === 'lift'
+      ? { transform: [{ translateY: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -4] }) }] }
+      : animation === 'fade'
+        ? { opacity: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.45, 1] }) }
+        : animation === 'scale' || animation === 'spring'
+          ? { transform: [{ scale: popAnim.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) }] }
+          : null
+  );
 
   if (isCapsule) {
     const capBg = bg || t.bottomBg || '#26262C';
@@ -353,6 +435,7 @@ export function EdgeBottomNav({
             s.tabBarCapsule,
             { backgroundColor: capBg },
             border === true && borderColor ? { borderWidth: 1, borderColor } : null,
+            barWidthStyle,
             radius != null && { borderRadius: Number(radius) },
             barShadow,
             themeStyles && themeStyles['edge-bottom-bar'],
@@ -424,15 +507,131 @@ export function EdgeBottomNav({
     );
   }
 
+  if (isExpand) {
+    const pillActiveBg = bubbleBg || activeCol;
+    const pillActiveFg = activeLabelColor || '#FFFFFF';
+    const pillActiveIconFg = activeIconColor || '#FFFFFF';
+    const barContent = navItems.map((item, idx) => {
+      const target = resolveItemTarget(item);
+      const id = item.id || target || item.label || String(idx);
+      const isBack = id === 'back' || Boolean(item.isBack);
+      const isActive = !isBack && (id === currentActive || (target && target === currentActive));
+      const itemIconSize = Number(item.iconSize) || iSize;
+      const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '' && item.badge !== false && item.badge !== 0;
+      const onPressItem = () => {
+        if (!isBack) setLocalActive(target || id);
+        if (typeof item.onTap === 'function') item.onTap();
+        else if (isBack && globalThis.$router) globalThis.$router.back();
+        else if (onSelect) onSelect(target || id, item);
+        else if (target && globalThis.$router) globalThis.$router.go(target);
+      };
+      return (
+        <Pressable
+          key={id}
+          onPress={onPressItem}
+          style={({ pressed }) => [
+            {
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              paddingHorizontal: isActive ? 16 : 12,
+              paddingVertical: 10,
+              borderRadius: 999,
+              gap: 8,
+            },
+            !scrollable && !isActive && { flex: 1 },
+            themeStyles && themeStyles['edge-bottom-item'],
+            pickThemeClass(itemClass),
+            pickThemeClass(item.class || item.className),
+            itemStyle,
+            item.style,
+            pressed && s.pressedScale,
+          ]}
+        >
+          {isActive ? (
+            <Animated.View
+              style={[
+                {
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 999,
+                  backgroundColor: pillActiveBg,
+                  gap: 8,
+                },
+                capsuleScaleStyle,
+                pickThemeClass(bubbleClass),
+                bubbleStyle,
+              ]}
+            >
+              <View style={{ position: 'relative' }}>
+                {renderIconNode(item, true, itemIconSize, pillActiveIconFg, false)}
+                {hasBadge ? (
+                  <View style={[s.tabBadge, badgeBg && { backgroundColor: badgeBg }]}>
+                    <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
+                  </View>
+                ) : null}
+              </View>
+              {!labelsOff && (item.label || id) ? (
+                <Text numberOfLines={1} style={[s.tabLabel, { color: pillActiveFg, fontSize: 13, fontWeight: '700' }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
+                  {item.label || id}
+                </Text>
+              ) : null}
+            </Animated.View>
+          ) : (
+            <View style={{ position: 'relative', alignItems: 'center', justifyContent: 'center' }}>
+              {renderIconNode(item, false, itemIconSize, idleCol, false)}
+              {hasBadge ? (
+                <View style={[s.tabBadge, badgeBg && { backgroundColor: badgeBg }]}>
+                  <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
+                </View>
+              ) : null}
+            </View>
+          )}
+        </Pressable>
+      );
+    });
+    return (
+      <View style={[isFloatingBar ? s.tabBarWrap : null, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+        <View
+          style={[
+            s.tabBar,
+            { backgroundColor: barBg, borderColor: borderColor || t.border },
+            isFloatingBar && s.tabBarFloating,
+            isFlush && insets.bottom > 0 && { paddingBottom: 8 + insets.bottom },
+            border === false && { borderWidth: 0, borderTopWidth: 0 },
+            height != null && { minHeight: Number(height) },
+            barWidthStyle,
+            radius != null && { borderRadius: Number(radius) },
+            barShadow,
+            themeStyles && themeStyles['edge-bottom-bar'],
+            pickThemeClass(className),
+            style,
+          ]}
+        >
+          {scrollable ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              {barContent}
+            </ScrollView>
+          ) : barContent}
+        </View>
+      </View>
+    );
+  }
+
   if (isCurved) {
     return (
-      <View style={[s.tabBarCurvedWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+      <View style={[isCurvedFlush ? { paddingTop: 18, overflow: 'visible' } : s.tabBarCurvedWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
         <View
           style={[
             s.tabBarCurved,
             { backgroundColor: barBg, borderColor: borderColor || t.border },
+            isCurvedFlush && { borderRadius: 0, borderTopWidth: border === false ? 0 : 1, paddingBottom: 10 + (insets.bottom > 0 ? insets.bottom : 0) },
             border === false && { borderWidth: 0, borderTopWidth: 0 },
             height != null && { minHeight: Number(height) },
+            barWidthStyle,
             radius != null && { borderRadius: Number(radius) },
             barShadow,
             themeStyles && themeStyles['edge-bottom-bar'],
@@ -447,6 +646,7 @@ export function EdgeBottomNav({
             const isActive = !isBack && (id === currentActive || (target && target === currentActive));
             const itemIconSize = Number(item.iconSize) || iSize;
             const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '' && item.badge !== false && item.badge !== 0;
+            const activeBubbleIconCol = activeIconColor || (isCurvedFlush ? '#FFFFFF' : activeCol);
             return (
               <Pressable
                 key={id}
@@ -464,11 +664,20 @@ export function EdgeBottomNav({
                     style={[
                       s.tabCurvedNotch,
                       { width: rSize, height: rSize, borderRadius: rSize / 2, marginTop: -(rSize * 0.61), backgroundColor: ringBg },
+                      isCurvedFlush && { width: rSize + 8, height: rSize + 8, borderRadius: (rSize + 8) / 2, shadowOpacity: 0, elevation: 0 },
                       bubbleAnimStyle,
                     ]}
                   >
-                    <View style={[s.tabCurvedBubble, { width: bSize, height: bSize, borderRadius: bSize / 2, backgroundColor: innerBubbleBg }, pickThemeClass(bubbleClass), bubbleStyle]}>
-                      {item.icon ? <EdgeIcon name={item.icon} filled size={itemIconSize + 1} color={activeCol} /> : null}
+                    <View
+                      style={[
+                        s.tabCurvedBubble,
+                        { width: bSize, height: bSize, borderRadius: bSize / 2, backgroundColor: innerBubbleBg },
+                        isCurvedFlush && { shadowColor: innerBubbleBg, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 6 },
+                        pickThemeClass(bubbleClass),
+                        bubbleStyle,
+                      ]}
+                    >
+                      {renderIconNode(item, true, itemIconSize + 1, activeBubbleIconCol, true)}
                       {hasBadge ? (
                         <View style={[s.tabBadge, { top: 4, right: 4 }, badgeBg && { backgroundColor: badgeBg }]}>
                           <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
@@ -478,7 +687,7 @@ export function EdgeBottomNav({
                   </Animated.View>
                 ) : (
                   <View style={s.tabCurvedIconSlot}>
-                    {item.icon ? <EdgeIcon name={item.icon} filled={false} size={itemIconSize} color={idleCol} /> : null}
+                    {renderIconNode(item, false, itemIconSize, idleCol, false)}
                     {hasBadge ? (
                       <View style={[s.tabBadge, badgeBg && { backgroundColor: badgeBg }]}>
                         <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
@@ -491,7 +700,7 @@ export function EdgeBottomNav({
                     numberOfLines={1}
                     style={[
                       s.tabLabel,
-                      { color: isActive ? (activeLabelColor || t.fg) : idleCol, marginTop: isActive ? 4 : 3 },
+                      { color: isActive ? (activeLabelColor || (isCurvedFlush ? activeCol : t.fg)) : idleCol, marginTop: isActive ? 4 : 3 },
                       isActive && { fontWeight: '700' },
                       themeStyles && themeStyles['edge-bottom-label'],
                       pickThemeClass(labelClass),
@@ -509,17 +718,170 @@ export function EdgeBottomNav({
     );
   }
 
+  const isHorizontal = layout === 'horizontal';
+  const renderedItems = navItems.map((item, idx) => {
+    const target = resolveItemTarget(item);
+    const id = item.id || target || item.label || String(idx);
+    const isBack = id === 'back' || Boolean(item.isBack);
+    const isCenter = idx === centerIdx;
+    const isActive = !isBack && !isCenter && (id === currentActive || (target && target === currentActive));
+    const itemIconSize = Number(item.iconSize) || iSize;
+    const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '' && item.badge !== false && item.badge !== 0;
+    if (isCenter) {
+      const cSize = Number(bubbleSize) || (isCenterCutout ? 62 : 56);
+      const cBg = bubbleBg || activeCol;
+      const cIconSize = Number(item.iconSize) || Number(iconSize) || (isCenterCutout ? 22 : 24);
+      const archSize = cSize + 26;
+      const cutoutRing = notchColor || t.bg;
+      return (
+        <Pressable
+          key={id}
+          onPress={() => {
+            if (typeof item.onTap === 'function') item.onTap();
+            else if (onSelect) onSelect(target || id, item);
+            else if (target && globalThis.$router) globalThis.$router.go(target);
+          }}
+          style={({ pressed }) => [
+            s.tabItem,
+            { overflow: 'visible', paddingVertical: 0, justifyContent: 'center', position: 'relative' },
+            scrollable && { flex: 0, minWidth: 76 },
+            themeStyles && themeStyles['edge-bottom-item'],
+            pickThemeClass(itemClass),
+            pickThemeClass(item.class || item.className),
+            itemStyle,
+            item.style,
+            pressed && s.pressedScale,
+          ]}
+        >
+          {isCenterCutout ? (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: -22,
+                width: cSize + 12,
+                height: cSize + 12,
+                borderRadius: (cSize + 12) / 2,
+                backgroundColor: cutoutRing,
+              }}
+            />
+          ) : (
+            <View
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                top: -18,
+                width: archSize,
+                height: archSize,
+                borderRadius: archSize / 2,
+                backgroundColor: isGlass ? (bg || 'rgba(255,255,255,0.86)') : barBg,
+              }}
+            />
+          )}
+          <View
+            style={[
+              {
+                width: cSize,
+                height: cSize,
+                borderRadius: cSize / 2,
+                marginTop: isCenterCutout ? -20 : -6,
+                backgroundColor: cBg,
+                alignItems: 'center',
+                justifyContent: 'center',
+                shadowColor: cBg,
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.22,
+                shadowRadius: 8,
+                elevation: 5,
+              },
+              pickThemeClass(bubbleClass),
+              bubbleStyle,
+            ]}
+          >
+            {renderIconNode(item, true, cIconSize, activeIconColor || '#FFFFFF', true)}
+            {isCenterCutout && !labelsOff && item.label ? (
+              <Text numberOfLines={1} style={[s.tabLabel, { color: activeLabelColor || '#FFFFFF', fontSize: 10, fontWeight: '700', marginTop: 1 }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
+                {item.label}
+              </Text>
+            ) : null}
+          </View>
+          {!isCenterCutout && showLabelFor(true) && item.label ? (
+            <Text numberOfLines={1} style={[s.tabLabel, { color: activeLabelColor || activeCol, fontWeight: '700', marginTop: 2 }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
+              {item.label}
+            </Text>
+          ) : null}
+        </Pressable>
+      );
+    }
+    const isTopLine = effectiveIndicator === 'line' || effectiveIndicator === 'top-line';
+    const isBottomLine = effectiveIndicator === 'bottom-line';
+    const isDot = effectiveIndicator === 'dot';
+    const isBox = effectiveIndicator === 'box' || effectiveIndicator === 'tile';
+    const iconSlot = (
+      <View style={{ height: iSize, alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+        {renderIconNode(item, isActive, itemIconSize, isActive ? activeIconCol : idleCol, true)}
+        {hasBadge ? (
+          <View style={[s.tabBadge, badgeBg && { backgroundColor: badgeBg }]}>
+            <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
+          </View>
+        ) : null}
+      </View>
+    );
+    return (
+      <Pressable
+        key={id}
+        onPress={() => {
+          if (!isBack) setLocalActive(target || id);
+          if (typeof item.onTap === 'function') item.onTap();
+          else if (isBack && globalThis.$router) globalThis.$router.back();
+          else if (onSelect) onSelect(target || id, item);
+          else if (target && globalThis.$router) globalThis.$router.go(target);
+        }}
+        style={({ pressed }) => [
+          s.tabItem,
+          isHorizontal && { flexDirection: 'row', gap: 6 },
+          scrollable && { flex: 0, minWidth: 72 },
+          effectiveIndicator === 'pill' && isActive && { backgroundColor: pillBg, borderRadius: 999 },
+          isBox && isActive && { backgroundColor: pillBg, borderRadius: 14 },
+          isTopLine && isActive && { borderTopWidth: 2.5, borderTopColor: activeCol },
+          themeStyles && themeStyles['edge-bottom-item'],
+          pickThemeClass(itemClass),
+          pickThemeClass(item.class || item.className),
+          itemStyle,
+          item.style,
+          pressed && s.pressedScale,
+        ]}
+      >
+        {isDot && isActive ? (
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: activeCol, marginBottom: 3 }} />
+        ) : null}
+        {isActive && itemActiveAnimStyle ? (
+          <Animated.View style={itemActiveAnimStyle}>{iconSlot}</Animated.View>
+        ) : iconSlot}
+        {showLabelFor(isActive) ? (
+          <Text numberOfLines={1} style={[s.tabLabel, { color: isActive ? (activeLabelColor || activeCol) : idleCol }, isActive && { fontWeight: '700' }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
+            {item.label || id}
+          </Text>
+        ) : null}
+        {isBottomLine && isActive ? (
+          <View style={{ width: 22, height: 3, borderRadius: 999, backgroundColor: activeCol, marginTop: 4 }} />
+        ) : null}
+      </Pressable>
+    );
+  });
+
   return (
-    <View style={[isFloatingBar ? s.tabBarWrap : null, isCenterAction && { paddingTop: 18, overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+    <View style={[isFloatingBar ? s.tabBarWrap : null, isCenterAction && { overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
       <View
         style={[
           s.tabBar,
           { backgroundColor: isGlass ? (bg || 'rgba(255,255,255,0.86)') : barBg, borderColor: borderColor || (isGlass ? 'rgba(255,255,255,0.6)' : t.border) },
-          isCenterAction && { alignItems: 'flex-end', overflow: 'visible' },
+          isCenterAction && { alignItems: 'center', overflow: 'visible' },
           isFloatingBar && s.tabBarFloating,
           isFlush && insets.bottom > 0 && { paddingBottom: 8 + insets.bottom },
           (border === false || isMinimal) && { borderWidth: 0, borderTopWidth: 0 },
           height != null && { minHeight: Number(height) },
+          barWidthStyle,
           radius != null && { borderRadius: Number(radius) },
           barShadow,
           themeStyles && themeStyles['edge-bottom-bar'],
@@ -527,87 +889,11 @@ export function EdgeBottomNav({
           style,
         ]}
       >
-        {navItems.map((item, idx) => {
-          const target = resolveItemTarget(item);
-          const id = item.id || target || item.label || String(idx);
-          const isBack = id === 'back' || Boolean(item.isBack);
-          const isCenter = idx === centerIdx;
-          const isActive = !isBack && !isCenter && (id === currentActive || (target && target === currentActive));
-          const itemIconSize = Number(item.iconSize) || iSize;
-          const hasBadge = item.badge !== undefined && item.badge !== null && item.badge !== '' && item.badge !== false && item.badge !== 0;
-          if (isCenter) {
-            return (
-              <Pressable
-                key={id}
-                onPress={() => {
-                  if (typeof item.onTap === 'function') item.onTap();
-                  else if (onSelect) onSelect(target || id, item);
-                  else if (target && globalThis.$router) globalThis.$router.go(target);
-                }}
-                style={({ pressed }) => [
-                  s.tabItem,
-                  { overflow: 'visible' },
-                  themeStyles && themeStyles['edge-bottom-item'],
-                  pickThemeClass(itemClass),
-                  pickThemeClass(item.class || item.className),
-                  itemStyle,
-                  item.style,
-                  pressed && s.pressedScale,
-                ]}
-              >
-                <View style={{ height: iSize, alignItems: 'center', justifyContent: 'flex-end', overflow: 'visible' }}>
-                  <View style={{ width: 52, height: 52, borderRadius: 26, marginBottom: 2, backgroundColor: activeCol, alignItems: 'center', justifyContent: 'center', shadowColor: activeCol, shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.3, shadowRadius: 10, elevation: 6 }}>
-                    <EdgeIcon name={item.icon || 'plus'} filled size={itemIconSize} color="#FFFFFF" />
-                  </View>
-                </View>
-                {showLabelFor(true) && item.label ? (
-                  <Text numberOfLines={1} style={[s.tabLabel, { color: activeLabelColor || activeCol, fontWeight: '700' }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
-                    {item.label}
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          }
-          return (
-            <Pressable
-              key={id}
-              onPress={() => {
-                if (!isBack) setLocalActive(target || id);
-                if (typeof item.onTap === 'function') item.onTap();
-                else if (isBack && globalThis.$router) globalThis.$router.back();
-                else if (onSelect) onSelect(target || id, item);
-                else if (target && globalThis.$router) globalThis.$router.go(target);
-              }}
-              style={({ pressed }) => [
-                s.tabItem,
-                effectiveIndicator === 'pill' && isActive && { backgroundColor: pillBg, borderRadius: 999 },
-                effectiveIndicator === 'line' && isActive && { borderTopWidth: 2.5, borderTopColor: activeCol },
-                themeStyles && themeStyles['edge-bottom-item'],
-                pickThemeClass(itemClass),
-                pickThemeClass(item.class || item.className),
-                itemStyle,
-                item.style,
-                pressed && s.pressedScale,
-              ]}
-            >
-              <View style={{ height: iSize, alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
-                {item.icon ? (
-                  <EdgeIcon name={item.icon} filled={isActive} size={itemIconSize} color={isActive ? activeCol : idleCol} />
-                ) : null}
-                {hasBadge ? (
-                  <View style={[s.tabBadge, badgeBg && { backgroundColor: badgeBg }]}>
-                    <Text style={[s.tabBadgeText, badgeColor && { color: badgeColor }]}>{String(item.badge)}</Text>
-                  </View>
-                ) : null}
-              </View>
-              {showLabelFor(isActive) ? (
-                <Text numberOfLines={1} style={[s.tabLabel, { color: isActive ? (activeLabelColor || activeCol) : idleCol }, isActive && { fontWeight: '700' }, themeStyles && themeStyles['edge-bottom-label'], pickThemeClass(labelClass), labelStyle]}>
-                  {item.label || id}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
+        {scrollable ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row', alignItems: 'center' }}>
+            {renderedItems}
+          </ScrollView>
+        ) : renderedItems}
       </View>
     </View>
   );
@@ -756,8 +1042,9 @@ export function EdgeTabs({
   menu = true, search = true, showSearch = true, topBack = 'auto', actions,
   homeTitle = '', title = '', user = '', userSubtitle = '', avatar = '',
   bg, topBg, topFg, topStyle,
-  barBg, bottomBg, bottomFg, activeColor, activeLabelColor, indicatorColor, notchColor, bubbleBg,
-  floating = false, indicator = 'pill', labels = 'always', shadow, bottomStyle, bottomProps,
+  barBg, bottomBg, bottomFg, bottomWidth, activeColor, activeIconColor, activeLabelColor, indicatorColor, notchColor, bubbleBg,
+  floating = false, indicator = 'pill', labels = 'always', iconStyle = 'auto', animation = 'spring', scrollable = false, layout = 'vertical',
+  shadow, bottomStyle, bottomProps,
   sideBg = '#1E1B2E', sideFg = '#F4F4F8', sideIconColor = '#A1A1AA',
   sideActiveBg = 'rgba(124, 108, 242, 0.22)', sideActiveColor = '#A79AF8',
   sideWidth, sideRadius = 28, sidePosition = 'left', sideSearch = false, sideSearchPlaceholder = 'Search...', sideStyle, sideProps,
@@ -945,10 +1232,16 @@ export function EdgeTabs({
             floating={floating}
             indicator={indicator}
             labels={labels}
+            iconStyle={iconStyle}
+            animation={animation}
+            scrollable={scrollable}
+            layout={layout}
             shadow={shadow}
             bg={bottomBg || barBg}
             fg={bottomFg}
+            width={bottomWidth}
             activeColor={activeColor}
+            activeIconColor={activeIconColor}
             activeLabelColor={activeLabelColor}
             indicatorColor={indicatorColor}
             notchColor={notchColor}
@@ -1097,6 +1390,7 @@ export function EdgeFullscreenModal({ open = false, title = '', subtitle = '', o
     <Modal visible={Boolean(open)} animationType="slide" onRequestClose={onClose}>
       <View style={[s.shell, { backgroundColor: t.bg, paddingTop: 44 }, style]}>
         <EdgeTopBar
+          safeArea={false}
           title={title}
           subtitle={subtitle}
           right={onClose ? (

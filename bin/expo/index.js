@@ -486,6 +486,40 @@ function BottomInset() {
   const [claimed, setClaimed] = useState(__bottomBars.claimed());
   useEffect(() => __bottomBars.subscribe(setClaimed), []);
   return claimed ? null : <View style={{ height: insets.bottom }} />;
+}
+
+// The strip under the status bar. A top bar paints it in its own colour (see __topBars); without one, this
+// keeps the page clear of the status bar, in the page colour.
+function TopInset() {
+  const insets = useSafeAreaInsets();
+  const [claimed, setClaimed] = useState(__topBars.claimed());
+  useEffect(() => __topBars.subscribe(setClaimed), []);
+  return claimed ? null : <View style={{ height: insets.top }} />;
+}
+
+// Status-bar icons: light on a dark strip, dark on a light one. edge.setup({ statusBar: 'light' | 'dark' })
+// picks them instead. The status bar is see-through, so the strip is the top bar's colour, or the page's.
+function StatusBarStyle({ setting, rootBg }) {
+  const [, redraw] = useState(0);
+  useEffect(() => __topBars.subscribe(() => redraw((n) => n + 1)), []);
+  const strip = __topBars.claimed() ? __topBars.color() : rootBg;
+  const light = setting === 'light' || (setting !== 'dark' && isDarkColor(strip));
+  return <StatusBar barStyle={light ? 'light-content' : 'dark-content'} translucent backgroundColor="transparent" />;
+}
+
+// True for a colour darker than mid-grey. Reads #rgb, #rrggbb, #rrggbbaa, rgb() and rgba(); anything else
+// (a colour name) counts as light.
+function isDarkColor(color) {
+  const c = String(color || '').trim().toLowerCase();
+  let rgb = null;
+  if (c.startsWith('#') && [4, 7, 9].includes(c.length)) {
+    const h = c.length === 4 ? c.slice(1).split('').map((x) => x + x).join('') : c.slice(1, 7);
+    rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else if (c.startsWith('rgb') && c.includes('(') && c.endsWith(')')) {
+    rgb = c.slice(c.indexOf('(') + 1, -1).split(',').slice(0, 3).map((x) => parseFloat(x));
+  }
+  if (!rgb || rgb.length < 3 || rgb.some((x) => Number.isNaN(x))) return false;
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 < 0.5;
 }`;
 }
 
@@ -518,9 +552,9 @@ function generateAppEntry(entryComponentRel, routes, themeBg = '#F8FAFC', custom
   if (customShell.layout) {
     return `/* Auto-generated Expo entry by kreft build --target expo. */
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -539,7 +573,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+        <StatusBarStyle setting={t.statusBar} rootBg={t.bg || StyleSheet.flatten(s.root).backgroundColor} />
+        <TopInset />
         <CustomLayout active={active} routes={ROUTES} top={scaffold.top} bottom={scaffold.bottom} side={scaffold.side}>
           {ROUTES.filter((r) => isTab(r) && visited.includes(r.path)).map((r) => {
             const TabScreen = r.Screen;
@@ -569,9 +605,9 @@ ${PRELUDE_STYLES}
 
   return `/* Auto-generated Expo entry by kreft build --target expo. */
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
 import { EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -653,7 +689,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+        <StatusBarStyle setting={t.statusBar} rootBg={t.bg || StyleSheet.flatten(s.root).backgroundColor} />
+        <TopInset />
         {showTop ? (
           <EdgeHeader
             {...topBar}
@@ -1153,9 +1191,9 @@ function generatePerRouteLayoutApp(routes, themeBg = '#F8FAFC') {
 
   return `/* Auto-generated Expo entry by kreft build --target expo (per-page layouts). */
 import React, { useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { $route, $router, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { $route, $router, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${screenImports}
 ${layoutImports}
@@ -1177,7 +1215,9 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+        <StatusBarStyle setting={t.statusBar} rootBg={t.bg || StyleSheet.flatten(s.root).backgroundColor} />
+        <TopInset />
         {ActiveLayout ? (
           <ActiveLayout active={active} routes={ROUTES} top={scaffold.top} bottom={scaffold.bottom} side={scaffold.side}>
             {screen}
