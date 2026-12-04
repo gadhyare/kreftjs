@@ -7,8 +7,21 @@
 function controlsAndDisplaySource() {
   return `
 /* ---------- Inputs & Controls ---------- */
+// Keys that style text. A control whose label is its own Text (a button, a chip) takes these for the label.
+const TEXT_STYLE_KEYS = /^(color|font|textAlign|letterSpacing|lineHeight|textDecoration|textTransform)/;
+function splitTextStyle(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  const parts = { outer: {}, text: {} };
+  for (const key of Object.keys(flat)) {
+    if (TEXT_STYLE_KEYS.test(key)) parts.text[key] = flat[key];
+    else parts.outer[key] = flat[key];
+  }
+  return parts;
+}
+
 export function EdgeButton({ label = '', variant = 'primary', size = 'md', icon, disabled = false, loading = false, onPress, style, children }) {
   const t = getTheme();
+  const parts = splitTextStyle(style);
   const isOutline = variant === 'outline' || variant === 'ghost';
   const isSecondary = variant === 'secondary';
   const isDanger = variant === 'danger';
@@ -29,13 +42,13 @@ export function EdgeButton({ label = '', variant = 'primary', size = 'md', icon,
         isOutline && { borderWidth: 1.2, borderColor: t.border, shadowOpacity: 0, elevation: 0 },
         (disabled || loading) && s.btnDisabled,
         pressed && !disabled && s.pressedScale,
-        style,
+        parts.outer,
       ]}
     >
       {loading ? <ActivityIndicator color={fg} /> : (
         <View style={s.btnInner}>
           {icon ? <EdgeIcon name={icon} size={17} color={fg} /> : null}
-          <Text style={[s.btnText, { color: fg }]}>{children || label}</Text>
+          <Text style={[s.btnText, { color: fg }, parts.text]}>{children || label}</Text>
         </View>
       )}
     </Pressable>
@@ -48,9 +61,10 @@ export function EdgeButtonGroup({ gap = 10, style, children }) {
 
 export function EdgeFab({ icon = 'plus', label = '', onPress, style, children }) {
   const t = getTheme();
+  const parts = splitTextStyle(style);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.fab, { backgroundColor: t.accent }, pressed && s.pressedScale, style]}>
-      {children || (label ? <Text style={s.fabText}>{label}</Text> : <EdgeIcon name={icon} size={24} color="#FFFFFF" />)}
+    <Pressable onPress={onPress} style={({ pressed }) => [s.fab, { backgroundColor: t.accent }, pressed && s.pressedScale, parts.outer]}>
+      {children || (label ? <Text style={[s.fabText, parts.text]}>{label}</Text> : <EdgeIcon name={icon} size={24} color="#FFFFFF" />)}
     </Pressable>
   );
 }
@@ -71,22 +85,52 @@ export function EdgeGestureArea({ onPress, onTap, onLongPress, style, children }
   );
 }
 
-export function EdgeTextInput({ label = '', value = '', placeholder = '', icon, onChangeText, secureTextEntry = false, multiline = false, style }) {
+// A class or style on a text input styles the box the user types in (its colour, border, corners, padding and
+// shadow) and the text (colour, font). Margins and size stay on the outer view that holds the label.
+const FIELD_BOX_STYLE = /^(background|border|shadow|elevation|padding|opacity)/;
+const FIELD_TEXT_STYLE = /^(color|font|textAlign|letterSpacing|lineHeight)/;
+function splitFieldStyle(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  const parts = { outer: {}, box: {}, text: {} };
+  for (const key of Object.keys(flat)) {
+    if (FIELD_BOX_STYLE.test(key)) parts.box[key] = flat[key];
+    else if (FIELD_TEXT_STYLE.test(key)) parts.text[key] = flat[key];
+    else parts.outer[key] = flat[key];
+  }
+  return parts;
+}
+
+// icon sits before the text by default; iconPosition="right" puts it after. A password field shows an eye
+// button that shows or hides the text; passwordToggle={false} removes it.
+export function EdgeTextInput({ label = '', value = '', placeholder = '', icon, iconPosition = 'left', onChangeText, secureTextEntry = false, type = '', passwordToggle = true, multiline = false, style }) {
   const t = getTheme();
+  const parts = splitFieldStyle(style);
+  const [hidden, setHidden] = useState(true);
+  const isPassword = Boolean(secureTextEntry || type === 'password');
+  const showToggle = isPassword && passwordToggle !== false;
+  const secure = isPassword && (!showToggle || hidden);
+  const iconEl = icon ? <EdgeIcon name={icon} size={18} color={t.muted} /> : null;
+  const toggleEl = showToggle ? (
+    <Pressable onPress={() => setHidden(!hidden)} hitSlop={8} accessibilityRole="button" accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
+      <EdgeIcon name={hidden ? 'eye' : 'eye-off'} size={18} color={t.muted} />
+    </Pressable>
+  ) : null;
   return (
-    <View style={[s.field, style]}>
+    <View style={[s.field, parts.outer]}>
       {label ? <Text style={[s.fieldLabel, { color: t.fg }]}>{label}</Text> : null}
-      <View style={[s.inputWrap, { backgroundColor: t.card, borderColor: t.border }]}>
-        {icon ? <EdgeIcon name={icon} size={18} color={t.muted} /> : null}
+      <View style={[s.inputWrap, { backgroundColor: t.card, borderColor: t.border }, parts.box]}>
+        {iconPosition === 'right' ? null : iconEl}
         <TextInput
           value={String(value ?? '')}
           placeholder={placeholder}
           placeholderTextColor={t.muted}
           onChangeText={onChangeText}
-          secureTextEntry={secureTextEntry}
+          secureTextEntry={secure}
           multiline={Boolean(multiline)}
-          style={[s.inputInner, { color: t.fg }, multiline && { minHeight: 84, textAlignVertical: 'top' }]}
+          style={[s.inputInner, { color: t.fg }, multiline && { minHeight: 84, textAlignVertical: 'top' }, parts.text]}
         />
+        {iconPosition === 'right' ? iconEl : null}
+        {toggleEl}
       </View>
     </View>
   );
@@ -218,6 +262,7 @@ export function EdgeBadge({ label = '', tone = 'default', style, children }) {
 
 export function EdgeChip({ label = '', selected = false, active = false, onPress, style, children }) {
   const t = getTheme();
+  const parts = splitTextStyle(style);
   const isOn = Boolean(selected || active);
   return (
     <Pressable
@@ -227,10 +272,10 @@ export function EdgeChip({ label = '', selected = false, active = false, onPress
         { backgroundColor: t.card, borderColor: t.border },
         isOn && { backgroundColor: t.accent, borderColor: t.accent },
         pressed && s.pressedScale,
-        style,
+        parts.outer,
       ]}
     >
-      <Text style={[s.chipText, { color: isOn ? '#FFFFFF' : t.fg }]}>{children || label}</Text>
+      <Text style={[s.chipText, { color: isOn ? '#FFFFFF' : t.fg }, parts.text]}>{children || label}</Text>
     </Pressable>
   );
 }
@@ -240,6 +285,8 @@ const ION_MAP = {
   cart: ['bag-handle-outline', 'bag-handle'],
   back: ['arrow-back', 'arrow-back'],
   search: ['search-outline', 'search'],
+  eye: ['eye-outline', 'eye'],
+  'eye-off': ['eye-off-outline', 'eye-off'],
   heart: ['heart-outline', 'heart'],
   star: ['star-outline', 'star'],
   plus: ['add', 'add'],
@@ -316,7 +363,7 @@ export function EdgeImage({ src = '', height = 140, radius = 14, fit = 'cover', 
 
 export function EdgeCarousel({ gap = 12, style, children }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[{ gap, paddingHorizontal: 4 }, style]}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={{ gap, paddingHorizontal: 4 }}>
       {children}
     </ScrollView>
   );

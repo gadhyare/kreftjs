@@ -101,6 +101,9 @@ const FIXED_CLASSES = {
   'rounded-2xl': { borderRadius: 16 },
   'rounded-3xl': { borderRadius: 24 },
   'rounded-full': { borderRadius: 9999 },
+  // shadow-none must also clear elevation: on Android the shadow is elevation, so a component's own
+  // elevation (EdgeCard has elevation 2) would stay without it.
+  'shadow-none': { shadowOpacity: 0, shadowRadius: 0, elevation: 0 },
   shadow: { shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 6, elevation: 3 },
   'shadow-sm': { shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 3, elevation: 1 },
   'shadow-md': { shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, elevation: 4 },

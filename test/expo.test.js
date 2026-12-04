@@ -1213,6 +1213,8 @@ derive label = active === '/schedule'
     assert.match(appJs, /name: "schedule"/, 'preserves .name("schedule")');
     assert.match(appJs, /display: route === r \? 'flex' : 'none'/, 'preserves visited tab screen state');
     assert.match(appJs, /<ScreenShownContext\.Provider value=\{route === r\}>/, 'tells a kept tab when it is shown, so on ready runs again');
+    assert.match(appJs, /<SafeAreaView edges=\{\['top', 'left', 'right'\]\}/, 'the root leaves the bottom inset to the bar or BottomInset');
+    assert.match(appJs, /<BottomInset \/>/, 'BottomInset keeps pages without a flush bar clear of the home indicator');
 
     const homeJs = fs.readFileSync(path.join(outDir, 'src', 'pages', 'Home.js'), 'utf8');
     assertValidJsx(homeJs, 'Home.js');
@@ -1282,7 +1284,11 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     Pressable: 'Pressable',
     RefreshControl: 'RefreshControl',
     ScrollView: 'ScrollView',
-    StyleSheet: { create: (obj) => obj },
+    StyleSheet: {
+      create: (obj) => obj,
+      // Same merge as React Native: an array of styles (nested or not) becomes one object, later keys win.
+      flatten: (st) => (Array.isArray(st) ? st.reduce((acc, x) => Object.assign(acc, stubRn.StyleSheet.flatten(x)), {}) : Object.assign({}, st)),
+    },
     Switch: 'Switch',
     Text: 'Text',
     TextInput: 'TextInput',
@@ -1291,9 +1297,12 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
   const stubs = {
     react: { __esModule: true, default: stubReact, ...stubReact },
     'react-native': stubRn,
-    '@expo/vector-icons/Ionicons': 'Ionicons',
+    '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
+    // A phone with a home indicator: 34pt under the screen content.
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) },
     './assets.js': { LOCAL_ASSETS: {} },
     './runtime.js': {
+      __bottomBars: { claimed: () => false, claim: () => () => {}, subscribe: () => () => {} },
       __modals: { current: {}, subscribe: () => () => {} },
       __resolveClass: () => null,
       __scaffold: { theme: {} },
@@ -1327,6 +1336,69 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     assert.equal(typeof fn, 'function', `${name} is a callable component`);
     assert.doesNotThrow(() => fn({}), `${name}({}) renders without ReferenceError or TypeError`);
   }
+
+  // A class on <edge-text-input> styles the box the user types in, not the margin around it.
+  const findAll = (node, type, found = []) => {
+    if (Array.isArray(node)) { node.forEach((child) => findAll(child, type, found)); return found; }
+    if (!node || typeof node !== 'object') return found;
+    if (node.type === type) found.push(node);
+    for (const child of node.children || []) findAll(child, type, found);
+    return found;
+  };
+  const field = edgeMod.EdgeTextInput({ placeholder: 'you@example.com', style: { backgroundColor: 'red', marginBottom: 4, color: 'blue', borderRadius: 9 } });
+  const flatStyle = (st) => stubRn.StyleSheet.flatten(st);
+  const inputBox = findAll(field, 'View').find((v) => flatStyle(v.props.style).backgroundColor === 'red');
+  assert.ok(inputBox, 'the background reaches a View inside the field');
+  assert.equal(flatStyle(inputBox.props.style).borderRadius, 9, 'the corners go to that box too');
+  assert.equal(flatStyle(field.props.style).backgroundColor, undefined, 'the outer view keeps no background');
+  assert.equal(flatStyle(field.props.style).marginBottom, 4, 'margins stay on the outer view');
+  const [input] = findAll(field, 'TextInput');
+  assert.equal(flatStyle(input.props.style).color, 'blue', 'the text colour goes to the TextInput');
+
+  // A class or style on an edge-* tag reaches the element it names: the button's box and its label, a spacer,
+  // a list's scroll view, and a modal's panel. Margins and box colours never land on the inner content instead.
+  const styleOf = (node) => { const st = node.props.style; return stubRn.StyleSheet.flatten(typeof st === 'function' ? st({ pressed: false }) : st); };
+  const btn = edgeMod.EdgeButton({ label: 'Save', style: { backgroundColor: 'red', color: 'blue', marginTop: 7 } });
+  assert.equal(styleOf(btn).backgroundColor, 'red', 'edge-button: the background is on the button');
+  assert.equal(styleOf(btn).marginTop, 7, 'edge-button: the margin is on the button');
+  assert.equal(styleOf(btn).color, undefined, 'edge-button: text colour is not on the button box');
+  const [btnLabel] = findAll(btn, 'Text');
+  assert.equal(stubRn.StyleSheet.flatten(btnLabel.props.style).color, 'blue', 'edge-button: text colour is on the label');
+  assert.equal(styleOf(edgeMod.EdgeSpacer({ size: 4, style: { marginTop: 7 } })).marginTop, 7, 'edge-spacer takes a style');
+  const list = edgeMod.EdgeList({ style: { backgroundColor: 'red' }, children: [] });
+  assert.equal(list.props.style.backgroundColor, 'red', 'edge-list: the background is on the scroll view');
+  assert.equal(list.props.contentContainerStyle.backgroundColor, undefined, 'and not on its content');
+  const modal = edgeMod.EdgeModal({ open: true, style: { backgroundColor: 'red' }, children: [] });
+  assert.ok(findAll(modal, 'Pressable').some((p) => styleOf(p).backgroundColor === 'red'), 'edge-modal: the class styles the panel');
+
+  // An edge-to-edge bottom bar reaches under the home indicator in its own colour; a floating one does not.
+  const barOf = (node) => findAll(node, 'View').find((v) => findAll(v.children, 'Pressable').length > 0 && styleOf(v).flexDirection === 'row');
+  const navItems = [{ label: 'Home', icon: 'home', to: '/' }, { label: 'Courses', icon: 'book', to: '/courses' }];
+  assert.equal(styleOf(barOf(edgeMod.EdgeBottomNav({ items: navItems }))).paddingBottom, 42, 'a flush bar pads itself by the 34pt inset');
+  assert.equal(styleOf(barOf(edgeMod.EdgeBottomNav({ items: navItems, variant: 'center-action' }))).paddingBottom, 42, 'center-action runs edge to edge too');
+  assert.notEqual(styleOf(barOf(edgeMod.EdgeBottomNav({ items: navItems, floating: true }))).paddingBottom, 42, 'a floating bar leaves the inset to the page');
+
+  // icon before or after the text; a password field hides its text and shows an eye button unless told not to.
+  const inputWrapOf = (node) => findAll(node, 'View').find((v) => v.children.some((c) => c && c.type === 'TextInput'));
+  const kinds = (node) => inputWrapOf(node).children.filter(Boolean).map((c) => (typeof c.type === 'function' ? c.type.name : c.type));
+  const right = edgeMod.EdgeTextInput({ icon: 'search', iconPosition: 'right' });
+  assert.deepEqual(kinds(right), ['TextInput', 'EdgeIcon'], `iconPosition="right" puts the icon after the text, got ${JSON.stringify(kinds(right))}`);
+  const left = edgeMod.EdgeTextInput({ icon: 'search' });
+  assert.deepEqual(kinds(left), ['EdgeIcon', 'TextInput'], 'the icon is before the text by default');
+  const pass = edgeMod.EdgeTextInput({ secureTextEntry: true });
+  assert.equal(findAll(pass, 'TextInput')[0].props.secureTextEntry, true, 'a password hides its text at first');
+  const [eyeButton] = findAll(pass, 'Pressable');
+  assert.ok(eyeButton, 'a password field has a show/hide button');
+  assert.equal(eyeButton.props.accessibilityLabel, 'Show password');
+  const typed = edgeMod.EdgeTextInput({ type: 'password' });
+  assert.equal(findAll(typed, 'TextInput')[0].props.secureTextEntry, true, 'type="password" is a password too');
+  assert.ok(findAll(typed, 'Pressable')[0], 'and gets the show/hide button');
+  const noToggle = edgeMod.EdgeTextInput({ secureTextEntry: true, passwordToggle: false });
+  assert.equal(findAll(noToggle, 'Pressable').length, 0, 'passwordToggle={false} removes the button');
+  assert.equal(findAll(noToggle, 'TextInput')[0].props.secureTextEntry, true, 'and the text stays hidden');
+  const plain = edgeMod.EdgeTextInput({});
+  assert.equal(findAll(plain, 'Pressable').length, 0, 'a plain input has no eye button');
+  assert.equal(findAll(plain, 'TextInput')[0].props.secureTextEntry, false, 'and its text is shown');
 
   // A developer's own top bar can show the drawer button itself (menu/onMenu) or a back button.
   const pressables = (node, found = []) => {
@@ -1478,6 +1550,14 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
   };
   return rt;
 }
+test('Tailwind shadow-none clears the shadow and its Android elevation, and border-0 clears the border', () => {
+  const { resolveTailwindToken } = require('../bin/expo/tailwind-rn.js');
+  const shadow = resolveTailwindToken('shadow-none');
+  assert.equal(shadow.shadowOpacity, 0);
+  assert.equal(shadow.elevation, 0, 'Android draws a shadow from elevation, so it must be 0 too');
+  assert.deepEqual(resolveTailwindToken('border-0'), { borderWidth: 0 });
+});
+
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 test('Expo runtime: on ready runs again when a kept tab is shown again, and its teardown runs when it is hidden', () => {
@@ -1499,6 +1579,24 @@ test('Expo runtime: on ready runs again when a kept tab is shown again, and its 
   assert.equal(readyRuns, 2, 'a re-draw while still shown does not run it again');
   c.unmount();
   assert.equal(leftRuns, 2, 'unmount tears it down');
+});
+
+test('Expo runtime: a flush bottom bar claims the home-indicator strip while it is on screen', () => {
+  // The bug: the strip under the home indicator was painted in the page colour under a white bottom bar.
+  const rt = loadExpoRuntime();
+  const seen = [];
+  const stop = rt.__bottomBars.subscribe((claimed) => seen.push(claimed));
+  assert.equal(rt.__bottomBars.claimed(), false, 'no bar: the app keeps its own strip');
+  const releaseA = rt.__bottomBars.claim();
+  const releaseB = rt.__bottomBars.claim();
+  assert.equal(rt.__bottomBars.claimed(), true);
+  releaseA();
+  releaseA();
+  assert.equal(rt.__bottomBars.claimed(), true, 'releasing twice counts once; the other bar still holds it');
+  releaseB();
+  assert.equal(rt.__bottomBars.claimed(), false, 'the last bar leaving gives the strip back');
+  assert.deepEqual(seen, [true, true, true, false]);
+  stop();
 });
 
 test('Expo runtime: a screen outside a kept tab still runs on ready once, on mount', () => {

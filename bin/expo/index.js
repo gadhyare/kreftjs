@@ -477,6 +477,15 @@ function useRoute() {
   $route.path = active;
   $route.params = params;
   return { active, visited, route, params };
+}
+
+// The strip under the home indicator. A bottom bar that runs edge to edge paints it in its own colour (see
+// __bottomBars); without one, this keeps the page clear of the home indicator, in the page colour.
+function BottomInset() {
+  const insets = useSafeAreaInsets();
+  const [claimed, setClaimed] = useState(__bottomBars.claimed());
+  useEffect(() => __bottomBars.subscribe(setClaimed), []);
+  return claimed ? null : <View style={{ height: insets.bottom }} />;
 }`;
 }
 
@@ -510,8 +519,8 @@ function generateAppEntry(entryComponentRel, routes, themeBg = '#F8FAFC', custom
     return `/* Auto-generated Expo entry by kreft build --target expo. */
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, ScreenShownContext, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -530,7 +539,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
         <CustomLayout active={active} routes={ROUTES} top={scaffold.top} bottom={scaffold.bottom} side={scaffold.side}>
           {ROUTES.filter((r) => isTab(r) && visited.includes(r.path)).map((r) => {
             const TabScreen = r.Screen;
@@ -544,6 +553,7 @@ export default function App() {
           })}
           ${OTHER_SCREEN}
         </CustomLayout>
+        <BottomInset />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -560,8 +570,8 @@ ${PRELUDE_STYLES}
   return `/* Auto-generated Expo entry by kreft build --target expo. */
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, ScreenShownContext, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -643,7 +653,7 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
         {showTop ? (
           <EdgeHeader
             {...topBar}
@@ -704,6 +714,7 @@ export default function App() {
             onSelect={(id) => $router.go(id)}
           />
         ) : null}
+        <BottomInset />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -1143,8 +1154,8 @@ function generatePerRouteLayoutApp(routes, themeBg = '#F8FAFC') {
   return `/* Auto-generated Expo entry by kreft build --target expo (per-page layouts). */
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { $route, $router, __bottomBars, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${screenImports}
 ${layoutImports}
@@ -1166,12 +1177,13 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={[s.root, t.bg && { backgroundColor: t.bg }]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[s.root, t.bg && { backgroundColor: t.bg }]}>
         {ActiveLayout ? (
           <ActiveLayout active={active} routes={ROUTES} top={scaffold.top} bottom={scaffold.bottom} side={scaffold.side}>
             {screen}
           </ActiveLayout>
         ) : screen}
+        <BottomInset />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>

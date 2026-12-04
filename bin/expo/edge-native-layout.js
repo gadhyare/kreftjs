@@ -42,8 +42,8 @@ export function EdgeStack({ style, children }) {
   return <View style={[{ position: 'relative' }, style]}>{children}</View>;
 }
 
-export function EdgeSpacer({ size }) {
-  return <View style={size != null ? { width: Number(size), height: Number(size) } : { flex: 1 }} />;
+export function EdgeSpacer({ size, style }) {
+  return <View style={[size != null ? { width: Number(size), height: Number(size) } : { flex: 1 }, style]} />;
 }
 
 export function EdgeDivider({ vertical = false, style }) {
@@ -118,11 +118,11 @@ export function EdgeVirtualList({ items = [], renderItem, keyExtractor, style, c
       />
     );
   }
-  return <ScrollView contentContainerStyle={[s.list, style]}>{children}</ScrollView>;
+  return <ScrollView style={style} contentContainerStyle={s.list}>{children}</ScrollView>;
 }
 
 export function EdgeList({ style, children }) {
-  return <ScrollView contentContainerStyle={[s.list, style]}>{children}</ScrollView>;
+  return <ScrollView style={style} contentContainerStyle={s.list}>{children}</ScrollView>;
 }
 
 export function KreftLink({ to = '/', onPress, style, children }) {
@@ -324,6 +324,11 @@ export function EdgeBottomNav({
   const barShadow = (!isCurved && !isCapsule && !isFloatingBar)
     ? { shadowOpacity: 0, shadowRadius: 0, elevation: 0 }
     : resolveShadow(shadow, true);
+  // An edge-to-edge bar reaches down under the home indicator in its own colour; a floating one leaves the
+  // page colour there. While it is on screen the app adds no strip of its own (see __bottomBars).
+  const insets = useSafeAreaInsets();
+  const isFlush = !isCurved && !isCapsule && !isFloatingBar;
+  useEffect(() => (isFlush ? __bottomBars.claim() : undefined), [isFlush]);
   const showLabelFor = (isActive) => labels !== 'never' && (labels !== 'active' || isActive);
   const bubbleAnimStyle = {
     transform: [
@@ -512,6 +517,7 @@ export function EdgeBottomNav({
           { backgroundColor: isGlass ? (bg || 'rgba(255,255,255,0.86)') : barBg, borderColor: borderColor || (isGlass ? 'rgba(255,255,255,0.6)' : t.border) },
           isCenterAction && { alignItems: 'flex-end', overflow: 'visible' },
           isFloatingBar && s.tabBarFloating,
+          isFlush && insets.bottom > 0 && { paddingBottom: 8 + insets.bottom },
           (border === false || isMinimal) && { borderWidth: 0, borderTopWidth: 0 },
           height != null && { minHeight: Number(height) },
           radius != null && { borderRadius: Number(radius) },
@@ -968,7 +974,7 @@ export function EdgeTabRow({ tabs = [], items = [], active = '', value = '', onC
   const current = active || value;
   const pick = onChange || onSelect;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[s.tabRow, style]}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={s.tabRow}>
       {list.map((tab, idx) => {
         const id = typeof tab === 'string' ? tab : (tab.id || tab.value || tab.label || String(idx));
         const label = typeof tab === 'string' ? tab : (tab.label || id);
@@ -1000,12 +1006,12 @@ export function EdgePager({ style, children }) {
   );
 }
 
-export function EdgeBottomSheet({ open = false, title = '', subtitle = '', onClose, children }) {
+export function EdgeBottomSheet({ open = false, title = '', subtitle = '', onClose, style, children }) {
   const t = getTheme();
   return (
     <Modal visible={Boolean(open)} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.sheetBackdrop} onPress={onClose}>
-        <Pressable style={[s.sheetBody, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[s.sheetBody, { backgroundColor: t.card }, style]} onPress={() => {}}>
           <View style={[s.sheetHandle, { backgroundColor: t.border }]} />
           {title ? (
             <View style={s.modalHeadRow}>
@@ -1028,12 +1034,12 @@ export function EdgeBottomSheet({ open = false, title = '', subtitle = '', onClo
 }
 export const EdgeSheet = EdgeBottomSheet;
 
-export function EdgeModal({ open = false, title = '', subtitle = '', onClose, children }) {
+export function EdgeModal({ open = false, title = '', subtitle = '', onClose, style, children }) {
   const t = getTheme();
   return (
     <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={s.modalBackdrop} onPress={onClose}>
-        <Pressable style={[s.modalBody, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[s.modalBody, { backgroundColor: t.card }, style]} onPress={() => {}}>
           {title ? (
             <View style={s.modalHeadRow}>
               <View style={{ flex: 1 }}>
@@ -1056,14 +1062,14 @@ export function EdgeModal({ open = false, title = '', subtitle = '', onClose, ch
 
 export function EdgeAlertDialog({
   open = false, title = '', message = '', confirmLabel = 'OK', cancelLabel = '',
-  danger = false, onConfirm, onCancel, onClose,
+  danger = false, onConfirm, onCancel, onClose, style,
 }) {
   const t = getTheme();
   const dismiss = onCancel || onClose;
   return (
     <Modal visible={Boolean(open)} transparent animationType="fade" onRequestClose={dismiss}>
       <Pressable style={s.modalBackdrop} onPress={dismiss}>
-        <Pressable style={[s.modalBody, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[s.modalBody, { backgroundColor: t.card }, style]} onPress={() => {}}>
           {title ? <Text style={[s.sheetTitle, { color: t.fg, marginBottom: 6 }]}>{title}</Text> : null}
           {message ? <Text style={[s.bodyText, { color: t.muted, marginBottom: 18 }]}>{message}</Text> : null}
           <View style={s.dialogActions}>
@@ -1085,11 +1091,11 @@ export function EdgeAlertDialog({
   );
 }
 
-export function EdgeFullscreenModal({ open = false, title = '', subtitle = '', onClose, children }) {
+export function EdgeFullscreenModal({ open = false, title = '', subtitle = '', onClose, style, children }) {
   const t = getTheme();
   return (
     <Modal visible={Boolean(open)} animationType="slide" onRequestClose={onClose}>
-      <View style={[s.shell, { backgroundColor: t.bg, paddingTop: 44 }]}>
+      <View style={[s.shell, { backgroundColor: t.bg, paddingTop: 44 }, style]}>
         <EdgeTopBar
           title={title}
           subtitle={subtitle}
@@ -1105,13 +1111,13 @@ export function EdgeFullscreenModal({ open = false, title = '', subtitle = '', o
   );
 }
 
-export function EdgeActionSheet({ open = false, title = '', message = '', actions = [], cancelLabel = 'Cancel', onClose }) {
+export function EdgeActionSheet({ open = false, title = '', message = '', actions = [], cancelLabel = 'Cancel', onClose, style }) {
   const t = getTheme();
   const list = Array.isArray(actions) ? actions : [];
   return (
     <Modal visible={Boolean(open)} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={s.sheetBackdrop} onPress={onClose}>
-        <Pressable style={[s.sheetBody, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[s.sheetBody, { backgroundColor: t.card }, style]} onPress={() => {}}>
           <View style={[s.sheetHandle, { backgroundColor: t.border }]} />
           {title ? <Text style={[s.sheetTitle, { color: t.fg, marginBottom: message ? 4 : 12 }]}>{title}</Text> : null}
           {message ? <Text style={[s.cardSub, { color: t.muted, marginBottom: 12 }]}>{message}</Text> : null}
@@ -1136,12 +1142,12 @@ export function EdgeActionSheet({ open = false, title = '', message = '', action
   );
 }
 
-export function EdgeLoadingModal({ open = false, message = 'Loading...' }) {
+export function EdgeLoadingModal({ open = false, message = 'Loading...', style }) {
   const t = getTheme();
   return (
     <Modal visible={Boolean(open)} transparent animationType="fade">
       <View style={s.modalBackdrop}>
-        <View style={[s.loadingBox, { backgroundColor: t.card }]}>
+        <View style={[s.loadingBox, { backgroundColor: t.card }, style]}>
           <ActivityIndicator size="large" color={t.accent} />
           {message ? <Text style={[s.bodyText, { color: t.fg, marginTop: 12, fontWeight: '600' }]}>{message}</Text> : null}
         </View>
@@ -1150,11 +1156,11 @@ export function EdgeLoadingModal({ open = false, message = 'Loading...' }) {
   );
 }
 
-export function EdgeMenu({ open = false, items = [], onSelect, onClose, children }) {
+export function EdgeMenu({ open = false, items = [], onSelect, onClose, style, children }) {
   const t = getTheme();
   const list = Array.isArray(items) ? items : [];
   return (
-    <EdgeModal open={open} onClose={onClose}>
+    <EdgeModal open={open} onClose={onClose} style={style}>
       {list.map((item, idx) => {
         const label = typeof item === 'string' ? item : (item.label || String(idx));
         const icon = typeof item === 'object' ? item.icon : null;

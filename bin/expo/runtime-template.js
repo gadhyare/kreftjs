@@ -145,6 +145,29 @@ export const $route = { path: '/', params: {} };
 // when it is shown again, as it does in the browser when you arrive on a page.
 export const ScreenShownContext = createContext(true);
 
+// The strip under the home indicator. A bottom bar that runs edge to edge (not a floating one) paints it in its
+// own colour and claims it while it is on screen; with no claim, BottomInset in the generated App.js keeps the
+// page clear of the home indicator in the page colour.
+const bottomBarState = { count: 0, listeners: new Set() };
+export const __bottomBars = {
+  claimed: () => bottomBarState.count > 0,
+  claim() {
+    bottomBarState.count++;
+    for (const fn of bottomBarState.listeners) fn(true);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      bottomBarState.count--;
+      for (const fn of bottomBarState.listeners) fn(bottomBarState.count > 0);
+    };
+  },
+  subscribe(fn) {
+    bottomBarState.listeners.add(fn);
+    return () => bottomBarState.listeners.delete(fn);
+  },
+};
+
 const scaffoldState = {
   top: {},
   bottom: { show: null, items: null, floating: false, indicator: 'none', border: true },
