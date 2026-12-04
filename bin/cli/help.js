@@ -153,7 +153,7 @@ function printHelp(version) {
         --prerender [paths] Also save every page as ready HTML (needs: npm i -D jsdom)
         --include <folder>  Also copy this folder into the output
         --no-deploy         Only dist/ (with a backend, kreft build also writes deploy/: public/ + backend/ + package.json)
-        --no-htaccess       Do not write dist/.htaccess (page-address rules for Apache and Hostinger)
+        --no-htaccess       Do not write the page-address rules (.htaccess for Apache and Hostinger, _redirects, web.config, nginx-kreft.conf, 404.html)
         --no-seo            Do not auto-generate sitemap.xml, robots.txt, llms.txt or fill missing SEO head tags
         --url <address>     Site URL for sitemap.xml, robots.txt, llms.txt and canonical tags (default: APP_URL)
         --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)

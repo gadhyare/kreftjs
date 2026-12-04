@@ -2655,6 +2655,8 @@ Options: `kreft build ./site --out public` builds another folder, `--base /` cha
 
 **Static hosting: Hostinger, cPanel, any Apache host.** Upload what is *inside* `dist/` (not the `dist` folder itself) to the folder the website is served from, normally `public_html`. In Hostinger's hPanel: **Files → File Manager → public_html → Upload**, or use FTP. Do not use the "framework" or "Node.js app" importers for this: they look for a `package.json` and say *Unsupported framework or invalid project structure*, because `dist/` holds only finished files.
 
+`kreft build` also writes the page-address rules for the other hosts: `dist/_redirects` (Netlify, Cloudflare Pages, Render), `dist/web.config` (IIS, Windows hosting), `dist/nginx-kreft.conf` (nginx on a VPS: include it in the server block) and `dist/404.html`. A host with none of these rules can still serve every page: build with `kreft build --prerender`, so each page is a file of its own.
+
 `kreft build` also writes `dist/.htaccess`:
 
 ```apache

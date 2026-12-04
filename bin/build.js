@@ -14,7 +14,8 @@
  *   kreft build --with-docs      keep docs/, the Kreft manual that kreft new puts in an app (left out by default:
  *                                it is for development, kreft dev serves it at /docs; the app links to PUBLIC_DOCS_URL)
  *   kreft build --pwa            also write manifest.webmanifest + sw.js (installable, works offline)
- *   kreft build --no-htaccess    do not write dist/.htaccess (the Apache / Hostinger page-address rules)
+ *   kreft build --no-htaccess    do not write the page-address rules: dist/.htaccess (Apache, Hostinger), _redirects,
+ *                                web.config, nginx-kreft.conf and 404.html (see host-rules.js)
  *   kreft build --target electron   what the app is for: web (the default) | electron | tauri | desktop | mobile | harmony | tv.
  *                                Anything but web starts only inside its own shell: opened in a web browser it shows a page
  *                                that says so and does not mount (electron:build, tauri:build, mobile:build, harmony:build set it)
@@ -449,7 +450,10 @@ ${indent(components.join('\n\n'))}
     fs.writeFileSync(idxFile, idxHtml);
   }
   if (pwa) require('./pwa.js').apply(dist, root, { project });
-  if (htaccess) writeHtaccess(dist, html, stealth);
+  if (htaccess) {
+    writeHtaccess(dist, html, stealth);
+    require('./host-rules.js').writeHostRules(dist);
+  }
 
   const report = () => {
     const files = walk(dist, null).map((f) => [path.relative(dist, f), fs.statSync(f).size]);
