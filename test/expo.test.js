@@ -1212,6 +1212,7 @@ derive label = active === '/schedule'
     assert.match(appJs, /\$router\.registerRoutes\(ROUTES\)/, 'registers named routes');
     assert.match(appJs, /name: "schedule"/, 'preserves .name("schedule")');
     assert.match(appJs, /display: route === r \? 'flex' : 'none'/, 'preserves visited tab screen state');
+    assert.match(appJs, /<ScreenShownContext\.Provider value=\{route === r\}>/, 'tells a kept tab when it is shown, so on ready runs again');
 
     const homeJs = fs.readFileSync(path.join(outDir, 'src', 'pages', 'Home.js'), 'utf8');
     assertValidJsx(homeJs, 'Home.js');
@@ -1410,9 +1411,18 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
   const store = { ...stored };
   let current = null;
   const react = {
+    createContext: (defaultValue) => ({ defaultValue }),
+    // A screen's `shown` is set by the test; without it the default (true) is read, as outside a kept tab.
+    useContext: (ctx) => (current.shown === undefined ? ctx.defaultValue : current.shown),
     useReducer: () => [0, () => { current.renders++; }],
     useRef: (v) => { current.ref = current.ref || { current: v }; return current.ref; },
-    useEffect: (fn) => { current.effects.push(fn); },
+    // An effect runs on its first render and whenever its deps change, as React does.
+    useEffect: (fn, deps) => {
+      const slot = current.effectSlot++;
+      const prev = current.deps[slot];
+      if (!deps || !prev || deps.some((d, k) => d !== prev[k])) current.pending.push({ slot, fn });
+      current.deps[slot] = deps;
+    },
   };
   const asyncStorage = {
     setItem: async (k, v) => { store[k] = v; },
@@ -1436,17 +1446,28 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
     if (document) globalThis.document = saved.document;
   }
   const rt = m.exports;
-  // Mounts one component: setup runs once, `render(props)` draws again, `unmount()` runs the teardown.
-  rt.mount = (setup, props = {}, name = 'Screen') => {
-    const inst = { renders: 0, effects: [], ref: null, teardown: [] };
-    current = inst;
-    const $ = rt.useKreft(setup, props, name);
-    for (const fn of inst.effects.splice(0)) { const t = fn(); if (typeof t === 'function') inst.teardown.push(t); }
+  // Mounts one component: setup runs once, `render(props)` draws again, `setShown(bool)` draws it as a kept
+  // tab that is shown or hidden, and `unmount()` runs the teardown of every effect.
+  rt.mount = (setup, props = {}, name = 'Screen', options = {}) => {
+    const inst = { renders: 0, ref: null, shown: options.shown, pending: [], deps: [], teardowns: [], effectSlot: 0 };
+    const draw = (nextProps) => {
+      current = inst;
+      inst.effectSlot = 0;
+      const out = rt.useKreft(setup, nextProps, name);
+      for (const { slot, fn } of inst.pending.splice(0)) {
+        if (inst.teardowns[slot]) inst.teardowns[slot]();
+        const t = fn();
+        inst.teardowns[slot] = typeof t === 'function' ? t : null;
+      }
+      return out;
+    };
+    const $ = draw(props);
     return {
       $,
       inst,
-      render: (nextProps) => { current = inst; return rt.useKreft(setup, nextProps, name); },
-      unmount: () => inst.teardown.forEach((t) => t()),
+      render: (nextProps) => draw(nextProps),
+      setShown: (shown) => { inst.shown = shown; draw(props); },
+      unmount: () => inst.teardowns.forEach((t) => t && t()),
     };
   };
   rt.store = store;
@@ -1458,6 +1479,34 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
   return rt;
 }
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+test('Expo runtime: on ready runs again when a kept tab is shown again, and its teardown runs when it is hidden', () => {
+  // The bug: a tab stays mounted after the first visit, so `on ready` ran once. An auth check in `on ready`
+  // then never ran after login, and the screen stayed on "Checking your session…".
+  const rt = loadExpoRuntime();
+  let readyRuns = 0;
+  let leftRuns = 0;
+  const c = rt.mount(($, $h) => {
+    $h.on('ready', () => { readyRuns++; return () => { leftRuns++; }; });
+  }, {}, 'Home', { shown: true });
+  assert.equal(readyRuns, 1, 'runs on the first show');
+  c.setShown(false);
+  assert.equal(leftRuns, 1, 'hiding the tab tears down what ready started');
+  assert.equal(readyRuns, 1);
+  c.setShown(true);
+  assert.equal(readyRuns, 2, 'showing it again runs on ready again');
+  c.setShown(true);
+  assert.equal(readyRuns, 2, 'a re-draw while still shown does not run it again');
+  c.unmount();
+  assert.equal(leftRuns, 2, 'unmount tears it down');
+});
+
+test('Expo runtime: a screen outside a kept tab still runs on ready once, on mount', () => {
+  const rt = loadExpoRuntime();
+  let readyRuns = 0;
+  rt.mount(($, $h) => { $h.on('ready', () => { readyRuns++; }); }, {}, 'Detail');
+  assert.equal(readyRuns, 1);
+});
 
 test('Expo runtime: a list changed in place draws again and is saved, under the browser key Component.name', async () => {
   const rt = loadExpoRuntime();

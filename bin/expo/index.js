@@ -511,7 +511,7 @@ function generateAppEntry(entryComponentRel, routes, themeBg = '#F8FAFC', custom
 import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { $route, $router, ScreenShownContext, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -536,7 +536,9 @@ export default function App() {
             const TabScreen = r.Screen;
             return (
               <View key={r.path} style={{ flex: 1, display: route === r ? 'flex' : 'none' }}>
-                <TabScreen />
+                <ScreenShownContext.Provider value={route === r}>
+                  <TabScreen />
+                </ScreenShownContext.Provider>
               </View>
             );
           })}
@@ -559,7 +561,7 @@ ${PRELUDE_STYLES}
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { $route, $router, ScreenShownContext, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
@@ -569,10 +571,11 @@ ${routerPrelude(routeLines)}
 // (a list, <edge-scroll-view>, <edge-refreshable>): nesting one in another breaks pull to refresh and lists.
 function ScreenBox({ Screen, visible = true, children }) {
   const style = { flex: 1, display: visible ? 'flex' : 'none' };
-  if (Screen && Screen.kreftScrolls) return <View style={style}>{children}</View>;
+  const body = <ScreenShownContext.Provider value={visible}>{children}</ScreenShownContext.Provider>;
+  if (Screen && Screen.kreftScrolls) return <View style={style}>{body}</View>;
   return (
     <ScrollView style={style} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-      {children}
+      {body}
     </ScrollView>
   );
 }
