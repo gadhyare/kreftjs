@@ -237,10 +237,35 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     triggerEffects(effectsToRun);
   }
 
+  // Pages a navigation is replacing: from the moment the route changes until they are gone, their effects
+  // no longer react, so a page being left never loads or watches with the next page's params
+  // (`load listing = api.get('/api/listings/' + $route.params.slug)` asked for /listings/undefined).
+  const viewPages = new Set();
+  let leavingScopes = 0;
+
+  function inLeavingScope(scope) {
+    for (let cursor = scope; cursor; cursor = cursor.parent) if (cursor.leaving) return true;
+    return false;
+  }
+
+  // Marks the mounted pages that `nextLevels` will replace (a kept-alive page is not: it must catch up when shown).
+  function markLeavingPages(nextLevels) {
+    for (const inst of viewPages) {
+      if (inst.keep || !inst.scope || !inst.scope.active || inst.scope.leaving) continue;
+      const level = nextLevels[inst.viewDepth];
+      const next = level && level.component;
+      const resolvedNext = next && next.__loader ? next.__resolved : next;
+      if (next && (next === inst.def || resolvedNext === inst.def)) continue;
+      inst.scope.leaving = true;
+      leavingScopes++;
+    }
+  }
+
   function triggerEffects(dep) {
     for (const effect of [...dep]) {
       // An effect never re-triggers itself while it is running.
       if (effect === activeEffect) continue;
+      if (leavingScopes && effect.scope && inLeavingScope(effect.scope)) continue;
       if (effect.scheduler) {
         effect.scheduler();
       } else {
@@ -5317,6 +5342,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     instance.scope.beforeStops.push(() => {
       instance.hooks.destroy.forEach((hookFn) => safeCall(hookFn, instance.ctx));
     });
+    if (options.viewDepth != null) {
+      viewPages.add(instance);
+      instance.scope.cleanups.push(() => {
+        viewPages.delete(instance);
+        if (instance.scope.leaving) { instance.scope.leaving = false; leavingScopes--; }
+      });
+    }
     instance.scope.cleanups.push(() => {
       instance.isMounted = false;
       if (instance.keep) instance.keep.insts.delete(instance);
@@ -9447,16 +9479,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         }
       }
 
-      if (!fromBrowser) setURL(target.fullPath, replace);
-      Object.assign(route, target, { error: null });
-
       const matchedRecord = target.matched;
-      if (!matchedRecord && errorsDir) {
-        showError(404, '');
-        afterHooks.forEach((hookFn) => { try { hookFn(route, from); } catch (err) { console.error(err); } });
-        return readyResolve();
-      }
-
       const propsOf = (rec) => {
         if (!rec.props) return {};
         if (isFunction(rec.props)) return rec.props(target);
@@ -9471,6 +9494,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         // Use the layout declared by the deepest route in the chain that specifies one.
         const layoutRecord = [...matchedRecord.chain].reverse().find((rec) => hasOwn(rec, 'layout'));
         nextLevels[0].layout = layoutRecord ? layoutRecord.layout : undefined;
+      }
+
+      // The pages being left stop reacting before the route changes: they may stay on screen while the next
+      // page's file loads, and must not run their `load` / `watch` with its params meanwhile.
+      markLeavingPages(nextLevels);
+      if (!fromBrowser) setURL(target.fullPath, replace);
+      Object.assign(route, target, { error: null });
+
+      if (!matchedRecord && errorsDir) {
+        showError(404, '');
+        afterHooks.forEach((hookFn) => { try { hookFn(route, from); } catch (err) { console.error(err); } });
+        return readyResolve();
       }
 
       levels.value = nextLevels;
