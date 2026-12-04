@@ -59,14 +59,77 @@ function toPascalName(filePath) {
   return /^[A-Za-z]/.test(pascal) ? pascal : `Screen${pascal || 'Main'}`;
 }
 
-function rewriteKreftImport(importLine) {
-  return importLine.replace(/from\s+(['"])([^'"]+)\.(?:kreftjs|kreft)\1/, 'from $1$2.js$1');
+function rewriteKreftImport(importLine, resolveImport) {
+  return importLine.replace(/from\s+(['"])([^'"]+\.(?:kreftjs|kreft))\1/, (whole, quote, spec) => {
+    const target = resolveImport ? resolveImport(spec) : spec;
+    return `from ${quote}${target.replace(/\.(?:kreftjs|kreft)$/i, '.js')}${quote}`;
+  });
+}
+
+const KREFT_EXT_RE = /\.(?:kreftjs|kreft)$/i;
+
+// Every `.kreft` file under `dir`, as frontend-relative paths with '/' separators.
+function listKreftRels(root) {
+  return walkKreftFiles(root, null).map((file) => path.relative(root, file).replace(/\\/g, '/'));
+}
+
+/**
+ * Resolves a `.kreft` import written in `fromRel` (a frontend-relative path) to the frontend-relative
+ * file it names. `./bars/top.kreft` and `../ui/x.kreft` are relative to the importing file;
+ * `layouts/bars/top.kreft`, `/layouts/bars/top.kreft` and `@/layouts/bars/top.kreft` start at frontend/.
+ * Returns { rel } or { error } with a message that names the file and line, and a likely fix.
+ * The match is exact, case included: macOS finds `./Bars/Top.kreft` for bars/top.kreft, but
+ * Metro on Linux (EAS builds, CI) does not, so a wrong case fails here instead of on a build server.
+ */
+function resolveKreftImport(spec, fromRel, allRels, source = '') {
+  const clean = String(spec).replace(/\\/g, '/');
+  const relative = /^\.{1,2}\//.test(clean);
+  const target = relative
+    ? path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), clean))
+    : path.posix.normalize(clean.replace(/^@\//, '').replace(/^\/+/, ''));
+  if (allRels.includes(target)) return { rel: target };
+
+  const lineIdx = source.split(/\r?\n/).findIndex((line) => /^\s*import\b/.test(line) && line.includes(spec));
+  const where = `${fromRel}${lineIdx >= 0 ? `:${lineIdx + 1}` : ''}`;
+  if (target.startsWith('../')) {
+    return { error: `${where}: import '${spec}' points outside frontend/. Keep .kreft files inside frontend/.` };
+  }
+  const sameCase = allRels.find((r) => r.toLowerCase() === target.toLowerCase());
+  if (sameCase) {
+    return { error: `${where}: import '${spec}' names ${target}, but the file is ${sameCase}. Match the case exactly: device builds are case-sensitive.` };
+  }
+  const base = path.posix.basename(target).toLowerCase();
+  const near = allRels.filter((r) => path.posix.basename(r).toLowerCase() === base);
+  const dir = path.posix.dirname(target);
+  const siblings = near.length ? [] : allRels.filter((r) => path.posix.dirname(r) === dir);
+  const hint = near.length
+    ? ` Did you mean ${near.map((r) => relative ? relativeKreftSpec(fromRel, r) : `'${r}'`).join(' or ')}?`
+    : siblings.length ? ` Files in ${dir}/: ${siblings.map((r) => path.posix.basename(r)).join(', ')}.` : '';
+  return { error: `${where}: import '${spec}' not found (looked for frontend/${target}).${hint}` };
+}
+
+function relativeKreftSpec(fromRel, toRel) {
+  let rel = path.posix.relative(path.posix.dirname(fromRel), toRel);
+  if (!rel.startsWith('.')) rel = './' + rel;
+  return `'${rel}'`;
+}
+
+// The resolver compileKreftToExpo uses for one file: frontend-relative targets become paths
+// relative to the compiled file (src/ mirrors frontend/), and failures are collected in `errors`.
+function importResolverFor(fromRel, allRels, source, errors) {
+  return (spec) => {
+    const res = resolveKreftImport(spec, fromRel, allRels, source);
+    if (res.error) { errors.push(res.error); return spec; }
+    let rel = path.posix.relative(path.posix.dirname(fromRel), res.rel);
+    if (!rel.startsWith('.')) rel = './' + rel;
+    return rel;
+  };
 }
 
 /**
  * Compiles a single `.kreft` file into a React Native JSX module.
  */
-function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImport = './_kreft/runtime.js', edgeImport = './_kreft/edge.js', themeImport = null, themeKeys = [], cssVars = {} } = {}) {
+function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImport = './_kreft/runtime.js', edgeImport = './_kreft/edge.js', themeImport = null, themeKeys = [], cssVars = {}, resolveImport = null } = {}) {
   const { compileScript, compileStyles, compileView } = loadExpoCompiler();
   const script = compileScript(source, fileLabel);
   const styled = compileStyles(script.styles, fileLabel, cssVars);
@@ -91,6 +154,7 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
   if (view.jsx.includes('__pipes')) runtimeNames.push('__pipes');
   if (view.jsx.includes('__resolveClass')) runtimeNames.push('__resolveClass');
   if (view.jsx.includes('__resolveStyle')) runtimeNames.push('__resolveStyle');
+  if (view.jsx.includes('__text(')) runtimeNames.push('__text');
   if (/\bapi\./.test(script.setupBody)) runtimeNames.push('api');
   if (/\bedge\./.test(script.setupBody)) runtimeNames.push('edge');
   if (/\b\$router\b/.test(view.jsx) || /\b\$router\b/.test(script.setupBody)) runtimeNames.push('$router');
@@ -115,7 +179,7 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
   }
 
   for (const imp of script.imports) {
-    lines.push(rewriteKreftImport(imp) + ';');
+    lines.push(rewriteKreftImport(imp, resolveImport) + ';');
   }
 
   const componentName = toPascalName(fileLabel);
@@ -133,12 +197,16 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
       if (stmt.trim()) lines.push(`    ${stmt}`);
     }
   }
-  lines.push('  }, props);');
+  lines.push(`  }, props, ${JSON.stringify(script.name || componentName)});`);
   lines.push('');
   lines.push('  return (');
   lines.push(view.jsx);
   lines.push('  );');
   lines.push('});');
+  // A screen that is a scroll view itself is not put in another one by the default shell (see ScreenBox).
+  if (/^\s*<(?:ScrollView|EdgeScrollView|EdgeRefreshable|EdgeList|EdgeVirtualList|EdgeShell|FlatList)\b/.test(view.jsx)) {
+    lines.push(`${componentName}.kreftScrolls = true;`);
+  }
   lines.push(`export default ${componentName};`);
 
   if (usesLocalStyles) {
@@ -153,7 +221,58 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
     rnImports,
     edgeImports: view.edgeImports,
     layout: script.layout,
+    scriptSource: script.rawCode,
   };
+}
+
+/**
+ * A parser for the compiled JSX, so invalid output stops the build instead of Metro. Kreft has no dependencies,
+ * so it uses one already there: dist-expo's own Babel (installed with Expo), the app's, or esbuild.
+ * Returns null when none is found (check() then reports the syntax check as skipped).
+ */
+function findSyntaxChecker(dirs) {
+  const paths = dirs.filter(Boolean);
+  const tryLoad = (name) => {
+    try { return require(require.resolve(name, { paths })); } catch (_) { return null; }
+  };
+  const parser = tryLoad('@babel/parser');
+  if (parser && parser.parse) {
+    return { name: '@babel/parser', check: (code) => parser.parse(code, { sourceType: 'module', plugins: ['jsx'] }) };
+  }
+  const esbuild = tryLoad('esbuild');
+  if (esbuild && esbuild.transformSync) {
+    return { name: 'esbuild', check: (code, file) => esbuild.transformSync(code, { loader: 'jsx', format: 'esm', sourcefile: file, logLevel: 'silent' }) };
+  }
+  return null;
+}
+
+// One line per file. When the page's own script does not parse either, the mistake is the author's, and the
+// message shows the line; otherwise the compiler made it: "pages/A.kreft: compiles to invalid JavaScript (…)".
+function syntaxError(checker, code, rel, scriptSource = null) {
+  if (!checker) return null;
+  const outRel = 'src/' + rel.replace(KREFT_EXT_RE, '.js');
+  const describe = (err) => {
+    const first = err.errors && err.errors[0];
+    const loc = err.loc ? { line: err.loc.line, column: err.loc.column + 1 } : (first && first.location) || {};
+    const text = String((first && first.text) || err.message || err).split('\n')[0].replace(/\s*\(\d+:\d+\)$/, '');
+    return { loc, text };
+  };
+  try {
+    checker.check(code, outRel);
+    return null;
+  } catch (err) {
+    const { loc, text } = describe(err);
+    if (scriptSource != null) {
+      try {
+        checker.check(`(function () {\n${scriptSource}\n});`, rel);
+      } catch (_) {
+        const near = loc.line != null ? (code.split('\n')[loc.line - 1] || '').trim() : '';
+        return `${rel}: its script is not valid JavaScript: ${text}${near ? `, at: ${near}` : ''}`;
+      }
+    }
+    const where = loc.line != null ? `:${loc.line}:${loc.column}` : '';
+    return `${rel}: compiles to invalid JavaScript (dist-expo/${outRel}${where}: ${text}). This is a Kreft bug: please report it with this file.`;
+  }
 }
 
 const SKIP_SUPPORT_FILES = new Set([
@@ -277,45 +396,32 @@ function resolveLayoutRel(spec, compiledRels) {
   return compiledRels.find((rel) => candidates.some((candidate) => rel.toLowerCase() === candidate.toLowerCase()));
 }
 
-function generateAppEntry(entryComponentRel, routes, themeBg = '#F8FAFC', customShell = {}) {
-  const effectiveRoutes = routes.length > 0
-    ? routes
-    : [{ path: '/', component: entryComponentRel, name: 'home' }];
-  const routeLines = effectiveRoutes
-    .map((r, i) => `  { path: ${JSON.stringify(r.path)}, name: ${JSON.stringify(r.name || (r.path === '/' ? 'home' : r.path.replace(/^\/+/, '').replace(/\/+/g, '.')))}, Screen: Screen${i} },`)
-    .join('\n');
-  const imports = effectiveRoutes
-    .map((r, i) => `import Screen${i} from ${JSON.stringify(toSrcImport(r.component))};`)
-    .join('\n');
+function routeNameOf(route) {
+  return route.name || (route.path === '/' ? 'home' : route.path.replace(/^\/+/, '').replace(/\/+/g, '.'));
+}
 
-  // Only the layout is imported here. Bars are ordinary components: the layout imports the files
-  // it wants (any name, any folder), so nothing is wired by a fixed filename.
-  const customImports = customShell.layout
-    ? [`import CustomLayout from ${JSON.stringify(toSrcImport(customShell.layout))};`]
-    : [];
-  const extraImportBlock = customImports.length ? '\n' + customImports.join('\n') : '';
-
-  if (customShell.layout) {
-    return `/* Auto-generated Expo entry by kreft build --target expo. */
-import React, { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __scaffold } from './_kreft/runtime.js';
-import { EdgeModalHost } from './_kreft/edge.js';
-${imports}${extraImportBlock}
-
-const ROUTES = [
+/**
+ * The part every App.js shares: the route table, matching (`:id` params, a `?query` ignored, `*` as the
+ * catch-all), a "Page not found" screen instead of silently showing the first page, Android's back
+ * button, and waiting for `saved` values so a screen never draws its defaults first.
+ */
+function routerPrelude(routeLines) {
+  return `const ROUTES = [
 ${routeLines}
 ];
 $router.registerRoutes(ROUTES);
+const START = (ROUTES.find((r) => r.path !== '*') || ROUTES[0]).path;
+const FALLBACK = ROUTES.find((r) => r.path === '*') || null;
 
 function matchRoute(currentPath) {
+  const clean = String(currentPath || '/').split('?')[0].split('#')[0] || '/';
   for (const r of ROUTES) {
-    if (r.path === currentPath) return { route: r, params: {} };
+    if (r.path === '*') continue;
+    if (r.path === clean) return { route: r, params: {} };
     if (r.path.includes(':')) {
       const keys = [];
       const re = new RegExp('^' + r.path.replace(/:([A-Za-z0-9_]+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-      const m = String(currentPath).match(re);
+      const m = clean.match(re);
       if (m) {
         const params = {};
         keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
@@ -323,41 +429,118 @@ function matchRoute(currentPath) {
       }
     }
   }
-  return { route: ROUTES[0], params: {} };
+  return { route: FALLBACK, params: {} };
 }
 
-export default function App() {
-  const [active, setActive] = useState(ROUTES[0].path);
-  const [visited, setVisited] = useState([ROUTES[0].path]);
-  const [scaffold, setScaffold] = useState({ top: __scaffold.top, bottom: __scaffold.bottom, side: __scaffold.side, theme: __scaffold.theme });
+// A screen that is not a tab: a path with :params, the catch-all, or no route at all.
+const isTab = (r) => Boolean(r) && !r.path.includes(':') && r.path !== '*';
+
+function NotFound({ path }) {
+  return (
+    <View style={s.notFound}>
+      <Text style={s.notFoundTitle}>Page not found</Text>
+      <Text style={s.notFoundPath}>{path}</Text>
+      <Pressable onPress={() => $router.go('/')} style={s.notFoundButton}><Text style={s.notFoundLink}>Go home</Text></Pressable>
+    </View>
+  );
+}
+
+// Android's back button goes back one screen (or closes what onBack closes), and leaves the app from the first.
+function useHardwareBack(onBack) {
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (onBack && onBack()) return true;
+      if ($router.canGoBack()) { $router.back(); return true; }
+      return false;
+    });
+    return () => sub.remove();
+  }, [onBack]);
+}
+
+// saved values are read from the device before the first screen draws.
+function useStoreReady() {
+  const [ready, setReady] = useState(__storeReady());
+  useEffect(() => { if (!ready) __hydrateStore().then(() => setReady(true)); }, []);
+  return ready;
+}
+
+function useRoute() {
+  const [active, setActive] = useState(START);
+  const [visited, setVisited] = useState([START]);
   useEffect(() => $router.subscribe((next) => {
     setActive(next);
-    setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
+    const r = matchRoute(next).route;
+    if (isTab(r)) setVisited((prev) => (prev.includes(r.path) ? prev : [...prev, r.path]));
   }), []);
-  useEffect(() => __scaffold.subscribe(setScaffold), []);
-
   const { route, params } = matchRoute(active);
   $router.params = params;
   $route.path = active;
   $route.params = params;
-  const ActiveScreen = route.Screen;
-  const isDynamic = route.path.includes(':');
+  return { active, visited, route, params };
+}`;
+}
+
+const PRELUDE_STYLES = `  notFound: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
+  notFoundTitle: { fontSize: 20, fontWeight: '700', color: '#0F172A' },
+  notFoundPath: { fontSize: 14, color: '#64748B' },
+  notFoundButton: { marginTop: 8, paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.06)' },
+  notFoundLink: { fontSize: 15, fontWeight: '600', color: '#2563EB' },`;
+
+// The screen of a route that is not a tab: keyed by its path, so /posts/1 -> /posts/2 starts afresh.
+const OTHER_SCREEN = `{!route ? <NotFound path={active} /> : !isTab(route) ? <ActiveScreen key={active} {...params} /> : null}`;
+
+function generateAppEntry(entryComponentRel, routes, themeBg = '#F8FAFC', customShell = {}) {
+  const effectiveRoutes = routes.length > 0
+    ? routes
+    : [{ path: '/', component: entryComponentRel, name: 'home' }];
+  const routeLines = effectiveRoutes
+    .map((r, i) => `  { path: ${JSON.stringify(r.path)}, name: ${JSON.stringify(routeNameOf(r))}, Screen: Screen${i} },`)
+    .join('\n');
+  const imports = effectiveRoutes
+    .map((r, i) => `import Screen${i} from ${JSON.stringify(toSrcImport(r.component))};`)
+    .join('\n');
+
+  // Only the layout is imported here. Bars are ordinary components: the layout imports the files
+  // it wants (any name, any folder), so nothing is wired by a fixed filename.
+  const extraImportBlock = customShell.layout
+    ? `\nimport CustomLayout from ${JSON.stringify(toSrcImport(customShell.layout))};`
+    : '';
+
+  if (customShell.layout) {
+    return `/* Auto-generated Expo entry by kreft build --target expo. */
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
+import { EdgeModalHost } from './_kreft/edge.js';
+${imports}${extraImportBlock}
+
+${routerPrelude(routeLines)}
+
+export default function App() {
+  const ready = useStoreReady();
+  const { active, visited, route, params } = useRoute();
+  const [scaffold, setScaffold] = useState({ top: __scaffold.top, bottom: __scaffold.bottom, side: __scaffold.side, theme: __scaffold.theme });
+  useEffect(() => __scaffold.subscribe(setScaffold), []);
+  useHardwareBack();
+  if (!ready) return null;
+
+  const ActiveScreen = route && route.Screen;
   const t = scaffold.theme || {};
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={[s.root, t.bg && { backgroundColor: t.bg }]}>
         <CustomLayout active={active} routes={ROUTES} top={scaffold.top} bottom={scaffold.bottom} side={scaffold.side}>
-          {ROUTES.filter((r) => !r.path.includes(':') && visited.includes(r.path)).map((r) => {
+          {ROUTES.filter((r) => isTab(r) && visited.includes(r.path)).map((r) => {
             const TabScreen = r.Screen;
-            const visible = !isDynamic && r.path === route.path;
             return (
-              <View key={r.path} style={{ flex: 1, display: visible ? 'flex' : 'none' }}>
+              <View key={r.path} style={{ flex: 1, display: route === r ? 'flex' : 'none' }}>
                 <TabScreen />
               </View>
             );
           })}
-          {isDynamic ? <ActiveScreen {...params} /> : null}
+          ${OTHER_SCREEN}
         </CustomLayout>
         <EdgeModalHost />
       </SafeAreaView>
@@ -367,58 +550,45 @@ export default function App() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: ${JSON.stringify(themeBg)} },
+${PRELUDE_STYLES}
 });
 `;
   }
 
   return `/* Auto-generated Expo entry by kreft build --target expo. */
-import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __scaffold } from './_kreft/runtime.js';
+import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
-const ROUTES = [
-${routeLines}
-];
-$router.registerRoutes(ROUTES);
+${routerPrelude(routeLines)}
 
-function matchRoute(currentPath) {
-  for (const r of ROUTES) {
-    if (r.path === currentPath) return { route: r, params: {} };
-    if (r.path.includes(':')) {
-      const keys = [];
-      const re = new RegExp('^' + r.path.replace(/:([A-Za-z0-9_]+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-      const m = String(currentPath).match(re);
-      if (m) {
-        const params = {};
-        keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
-        return { route: r, params };
-      }
-    }
-  }
-  return { route: ROUTES[0], params: {} };
+// Each screen scrolls on its own (its own position per tab), unless it is a scroll view itself
+// (a list, <edge-scroll-view>, <edge-refreshable>): nesting one in another breaks pull to refresh and lists.
+function ScreenBox({ Screen, visible = true, children }) {
+  const style = { flex: 1, display: visible ? 'flex' : 'none' };
+  if (Screen && Screen.kreftScrolls) return <View style={style}>{children}</View>;
+  return (
+    <ScrollView style={style} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  );
 }
 
 export default function App() {
-  const [active, setActive] = useState(ROUTES[0].path);
-  const [visited, setVisited] = useState([ROUTES[0].path]);
+  const ready = useStoreReady();
+  const { active, visited, route, params } = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const [scaffold, setScaffold] = useState({ top: __scaffold.top, bottom: __scaffold.bottom, side: __scaffold.side, theme: __scaffold.theme });
-  useEffect(() => $router.subscribe((next) => {
-    setActive(next);
-    setVisited((prev) => (prev.includes(next) ? prev : [...prev, next]));
-  }), []);
   useEffect(() => __scaffold.subscribe(setScaffold), []);
+  // The back button closes the side menu first.
+  useHardwareBack(useCallback(() => { if (!menuOpen) return false; setMenuOpen(false); return true; }, [menuOpen]));
+  if (!ready) return null;
 
-  const { route, params } = matchRoute(active);
-  $router.params = params;
-  $route.path = active;
-  $route.params = params;
-  const ActiveScreen = route.Screen;
-  const isDynamic = route.path.includes(':');
-  const tabRoutes = ROUTES.filter((r) => !r.path.includes(':'));
+  const ActiveScreen = route && route.Screen;
+  const tabRoutes = ROUTES.filter(isTab);
   const topBar = scaffold.top || {};
   const bottomBar = scaffold.bottom || {};
   const sideBar = scaffold.side || {};
@@ -428,7 +598,7 @@ export default function App() {
   const topIconBg = topBar.iconBg !== undefined ? topBar.iconBg : (t.surface || 'rgba(0,0,0,0.06)');
   const rawBottomItems = (bottomBar.items && bottomBar.items.length)
     ? bottomBar.items
-    : tabRoutes.map((r) => ({ id: r.path, to: r.path, label: r.path === '/' ? 'Home' : r.path.replace(/^\\//, '') }));
+    : tabRoutes.map((r) => ({ id: r.path, to: r.path, label: r.path === '/' ? 'Home' : r.path.replace(/^[/]/, '') }));
   const bottomItems = bottomBar.back && !rawBottomItems.some((item) => item.id === 'back' || item.isBack)
     ? [
         ...rawBottomItems,
@@ -500,18 +670,21 @@ export default function App() {
           onSelect={(id, item) => { if (item && typeof item.onTap === 'function') item.onTap(); else $router.go(id); }}
           onClose={() => setMenuOpen(false)}
         />
-        <ScrollView style={s.body} contentContainerStyle={s.content}>
-          {ROUTES.filter((r) => !r.path.includes(':') && visited.includes(r.path)).map((r) => {
+        <View style={s.body}>
+          {tabRoutes.filter((r) => visited.includes(r.path)).map((r) => {
             const TabScreen = r.Screen;
-            const visible = !isDynamic && r.path === route.path;
             return (
-              <View key={r.path} style={{ flex: 1, display: visible ? 'flex' : 'none' }}>
+              <ScreenBox key={r.path} Screen={TabScreen} visible={route === r}>
                 <TabScreen />
-              </View>
+              </ScreenBox>
             );
           })}
-          {isDynamic ? <ActiveScreen {...params} /> : null}
-        </ScrollView>
+          {!route ? <NotFound path={active} /> : !isTab(route) ? (
+            <ScreenBox key={active} Screen={ActiveScreen}>
+              <ActiveScreen {...params} />
+            </ScreenBox>
+          ) : null}
+        </View>
         {showBottom ? (
           <EdgeTabBar
             {...bottomBar}
@@ -539,6 +712,7 @@ const s = StyleSheet.create({
   body: { flex: 1 },
   content: { flexGrow: 1 },
   backBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+${PRELUDE_STYLES}
 });
 `;
 }
@@ -650,17 +824,23 @@ function buildExpoProject(args = []) {
   const runtimeFile = path.join(outDir, '_kreft', 'runtime.js');
   const edgeFile = path.join(outDir, '_kreft', 'edge.js');
   const themeFile = path.join(outDir, '_kreft', 'theme-styles.js');
-  writeIfChanged(runtimeFile, runtimeSource({ apiUrl: opts.apiUrl, publicEnv }));
+  // --api-url wins; PUBLIC_API_URL in .env is the address a phone uses without the flag.
+  const apiUrl = opts.apiUrl || publicEnv.PUBLIC_API_URL || '';
+  writeIfChanged(runtimeFile, runtimeSource({ apiUrl, publicEnv }));
   writeIfChanged(themeFile, `/* Auto-generated from theme.css by kreft build --target expo. */\nimport { StyleSheet } from 'react-native';\nexport const themeStyles = StyleSheet.create(${JSON.stringify(themeCompiled.styles, null, 2)});\n`);
 
   const warnings = [];
   const compiledRels = [];
   const pageLayouts = new Map();
   const usedEdge = new Set(['EdgeModalHost']);
+  const allRels = allFiles.map((file) => path.relative(root, file).replace(/\\/g, '/'));
+  const importErrors = [];
+  const apiUsers = [];
+  const checker = findSyntaxChecker([outDir, lay.project, process.cwd()]);
 
   for (const file of compFiles) {
     const rel = path.relative(root, file).replace(/\\/g, '/');
-    const outFile = path.join(outDir, 'src', rel.replace(/\.(?:kreftjs|kreft)$/i, '.js'));
+    const outFile = path.join(outDir, 'src', rel.replace(KREFT_EXT_RE, '.js'));
 
     const source = fs.readFileSync(file, 'utf8');
     const compiled = compileKreftToExpo(source, rel, {
@@ -669,13 +849,29 @@ function buildExpoProject(args = []) {
       themeImport: relativeImportPath(outFile, themeFile),
       themeKeys,
       cssVars: themeCompiled.vars,
+      resolveImport: importResolverFor(rel, allRels, source, importErrors),
     });
 
+    const invalid = syntaxError(checker, compiled.code, rel, compiled.scriptSource);
+    if (invalid) importErrors.push(invalid);
     writeIfChanged(outFile, compiled.code);
     for (const comp of compiled.edgeImports) usedEdge.add(comp);
     warnings.push(...compiled.warnings);
     compiledRels.push(rel);
     if (compiled.layout !== undefined) pageLayouts.set(rel.toLowerCase(), compiled.layout);
+    if (/\bapi\.(?:get|post|put|patch|delete|request)\(\s*(?:'[A-Z]+',\s*)?['"`]\//.test(source)) apiUsers.push(rel);
+  }
+
+  // In a browser /api/... reaches the page's own server; on a phone it reaches nothing.
+  if (apiUsers.length && !apiUrl) {
+    warnings.push(`${apiUsers.join(', ')} call${apiUsers.length === 1 ? 's' : ''} api with a path like /api/..., but the app has no server address, `
+      + 'so every request fails on a phone. Build with --api-url https://your-server or set PUBLIC_API_URL in .env.');
+  }
+
+  // A wrong import path used to build "fine" and fail later inside Metro with a bundler error.
+  if (importErrors.length) {
+    for (const err of importErrors) console.error(`  Kreft Expo: ${err}`);
+    process.exit(1);
   }
 
   const parsedRoutes = parseRouteConfig(path.join(root, 'routes', 'web.kreft'));
@@ -846,16 +1042,16 @@ function checkExpoProject(args = []) {
   const routeShellWarning = routesFileShellWarning(path.join(root, 'routes', 'web.kreft'));
   if (routeShellWarning) warnings.push(routeShellWarning);
 
-  let babel = null;
-  try { babel = require('@babel/core'); } catch (_) { /* optional */ }
+  const checker = findSyntaxChecker([path.join(lay.project, 'dist-expo'), lay.project, process.cwd()]);
 
+  const allRels = listKreftRels(root);
   for (const file of files) {
     const rel = path.relative(root, file).replace(/\\/g, '/');
     try {
-      const result = compileKreftToExpo(fs.readFileSync(file, 'utf8'), rel);
-      if (babel) {
-        babel.parseSync(result.code, { filename: rel, sourceType: 'module', parserOpts: { plugins: ['jsx'] } });
-      }
+      const source = fs.readFileSync(file, 'utf8');
+      const result = compileKreftToExpo(source, rel, { resolveImport: importResolverFor(rel, allRels, source, errors) });
+      const invalid = syntaxError(checker, result.code, rel, result.scriptSource);
+      if (invalid) errors.push(invalid);
       warnings.push(...result.warnings);
     } catch (err) {
       errors.push(`${rel}: ${err.message}`);
@@ -864,14 +1060,15 @@ function checkExpoProject(args = []) {
 
   const ok = errors.length === 0 && (!strict || warnings.length === 0);
   if (asJson) {
-    console.log(JSON.stringify({ ok, files: files.length, errors, warnings }));
+    console.log(JSON.stringify({ ok, files: files.length, errors, warnings, syntax: checker ? checker.name : 'skipped' }));
   } else {
     console.log(`  Kreft Expo Check: ${files.length} file(s), ${errors.length} error(s), ${warnings.length} warning(s)`);
+    if (!checker) console.log('    Syntax of the compiled code not checked: no parser found (run npm install in dist-expo).');
     for (const e of errors) console.error(`    [error] ${e}`);
     for (const w of warnings) console.log(`    [warn]  ${w}`);
   }
   if (!ok) process.exit(1);
-  return { ok, files: files.length, errors, warnings };
+  return { ok, files: files.length, errors, warnings, syntax: checker ? checker.name : 'skipped' };
 }
 
 function copyTemplateDir(srcDir, dstDir) {
@@ -926,10 +1123,6 @@ ${body}
 }
 
 /**
- * Scaffolds a clean, standalone 100% Native Expo Kreft project from `templates/expo/`
- * with zero web DOM/CSS baggage (called by `kreft new my-app --expo` and `--mobile --expo --offline`).
- */
-/**
  * App entry for apps whose pages declare different `layout` directives. Each route renders inside
  * its own layout (the layout owns the bars); moving between pages remounts the screen, because a
  * different shell cannot keep the previous layout mounted. Pages with `layout none` render bare.
@@ -940,56 +1133,33 @@ function generatePerRouteLayoutApp(routes, themeBg = '#F8FAFC') {
     if (route.layout && route.layout !== 'none' && !layoutRels.includes(route.layout)) layoutRels.push(route.layout);
   }
   const layoutRef = (rel) => (!rel || rel === 'none' ? 'null' : `Layout${layoutRels.indexOf(rel)}`);
-  const routeName = (route) => route.name || (route.path === '/' ? 'home' : route.path.replace(/^\/+/, '').replace(/\/+/g, '.'));
   const screenImports = routes.map((route, idx) => `import Screen${idx} from ${JSON.stringify(toSrcImport(route.component))};`).join('\n');
   const layoutImports = layoutRels.map((rel, idx) => `import Layout${idx} from ${JSON.stringify(toSrcImport(rel))};`).join('\n');
-  const routeLines = routes.map((route, idx) => `  { path: ${JSON.stringify(route.path)}, name: ${JSON.stringify(routeName(route))}, Screen: Screen${idx}, Layout: ${layoutRef(route.layout)} },`).join('\n');
+  const routeLines = routes.map((route, idx) => `  { path: ${JSON.stringify(route.path)}, name: ${JSON.stringify(routeNameOf(route))}, Screen: Screen${idx}, Layout: ${layoutRef(route.layout)} },`).join('\n');
 
   return `/* Auto-generated Expo entry by kreft build --target expo (per-page layouts). */
 import React, { useEffect, useState } from 'react';
-import { StyleSheet } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { $route, $router, __scaffold } from './_kreft/runtime.js';
+import { $route, $router, __hydrateStore, __scaffold, __storeReady } from './_kreft/runtime.js';
 import { EdgeModalHost } from './_kreft/edge.js';
 ${screenImports}
 ${layoutImports}
 
-const ROUTES = [
-${routeLines}
-];
-$router.registerRoutes(ROUTES);
-
-function matchRoute(currentPath) {
-  for (const r of ROUTES) {
-    if (r.path === currentPath) return { route: r, params: {} };
-    if (r.path.includes(':')) {
-      const keys = [];
-      const re = new RegExp('^' + r.path.replace(/:([A-Za-z0-9_]+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
-      const m = String(currentPath).match(re);
-      if (m) {
-        const params = {};
-        keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
-        return { route: r, params };
-      }
-    }
-  }
-  return { route: ROUTES[0], params: {} };
-}
+${routerPrelude(routeLines)}
 
 export default function App() {
-  const [active, setActive] = useState(ROUTES[0].path);
+  const ready = useStoreReady();
+  const { active, route, params } = useRoute();
   const [scaffold, setScaffold] = useState({ top: __scaffold.top, bottom: __scaffold.bottom, side: __scaffold.side, theme: __scaffold.theme });
-  useEffect(() => $router.subscribe(setActive), []);
   useEffect(() => __scaffold.subscribe(setScaffold), []);
+  useHardwareBack();
+  if (!ready) return null;
 
-  const { route, params } = matchRoute(active);
-  $router.params = params;
-  $route.path = active;
-  $route.params = params;
-  const ActiveScreen = route.Screen;
-  const ActiveLayout = route.Layout;
+  const ActiveScreen = route && route.Screen;
+  const ActiveLayout = route && route.Layout;
   const t = scaffold.theme || {};
-  const screen = route.path.includes(':') ? <ActiveScreen {...params} /> : <ActiveScreen />;
+  const screen = !route ? <NotFound path={active} /> : <ActiveScreen key={active} {...params} />;
 
   return (
     <SafeAreaProvider>
@@ -1007,9 +1177,15 @@ export default function App() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: ${JSON.stringify(themeBg)} },
+${PRELUDE_STYLES}
 });
 `;
 }
+
+/**
+ * Scaffolds a clean, standalone 100% Native Expo Kreft project from `templates/expo/`
+ * with zero web DOM/CSS baggage (called by `kreft new my-app --expo` and `--mobile --expo --offline`).
+ */
 
 function createExpoApp(targetDir, rawName, opts = {}) {
   const { installExpoAuth } = require('./auth-template.js');
@@ -1400,6 +1576,9 @@ async function devExpoProject(args = []) {
 
 module.exports = {
   compileKreftToExpo,
+  resolveKreftImport,
+  findSyntaxChecker,
+  syntaxError,
   buildExpoProject,
   checkExpoProject,
   initExpoProject,

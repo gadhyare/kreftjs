@@ -128,6 +128,10 @@ const routerState = {
       routerState.go('/');
     }
   },
+  // True while there is a screen to go back to (Android's back button leaves the app otherwise).
+  canGoBack() {
+    return routerState.history.length > 1;
+  },
   subscribe(fn) {
     routerState.listeners.add(fn);
     return () => routerState.listeners.delete(fn);
@@ -265,6 +269,52 @@ globalThis.buzz = buzz;
 globalThis.toggle = toggle;
 globalThis.toast = (msg) => __modals.showToast(msg);
 
+// A value's fingerprint: primitives as they are, objects by their content, so a list changed in place
+// (\`items.push(x)\`, \`item.done = true\`) counts as a change for \`saved\`, \`watch\` and \`load\`.
+function fingerprint(value) {
+  if (value === null || typeof value !== 'object') return value;
+  try { return 'json:' + JSON.stringify(value); } catch (_) { return value; }
+}
+
+// The names a \`load\` reads while it starts, so it can ask again when one of them changes (as in the browser).
+let tracking = null;
+function track(key) { if (tracking) tracking.add(key); }
+
+// \`saved\` values read from the device before the first screen draws (see __hydrateStore).
+let storeHydrated = false;
+export function __storeReady() { return storeHydrated; }
+export async function __hydrateStore() {
+  if (storeHydrated) return;
+  try {
+    if (AsyncStorage && typeof AsyncStorage.getAllKeys === 'function') {
+      const keys = (await AsyncStorage.getAllKeys()).filter((k) => String(k).startsWith('kreft:'));
+      const pairs = keys.length ? await AsyncStorage.multiGet(keys) : [];
+      for (const [k, raw] of pairs) {
+        if (raw == null) continue;
+        try { memoryStore.set(k.slice(6), JSON.parse(raw)); } catch (_) { /* not JSON: skip */ }
+      }
+    } else if (typeof globalThis.localStorage !== 'undefined') {
+      for (let i = 0; i < globalThis.localStorage.length; i++) {
+        const k = globalThis.localStorage.key(i);
+        if (!k || !k.startsWith('kreft:')) continue;
+        try { memoryStore.set(k.slice(6), JSON.parse(globalThis.localStorage.getItem(k))); } catch (_) { /* skip */ }
+      }
+    }
+  } catch (_) { /* no device store: values start from their defaults */ }
+  storeHydrated = true;
+}
+
+const sessionStore = new Map();
+
+function shallowEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) return false;
+  for (const k of ka) if (a[k] !== b[k]) return false;
+  return true;
+}
+
 function wrapAction(fn, trigger) {
   let loading = false;
   let error = null;
@@ -287,6 +337,8 @@ function wrapAction(fn, trigger) {
         (err) => { loading = false; error = (err && err.message) || String(err); trigger(); throw err; }
       );
     }
+    // A sync action may change a list in place (items.push): draw again and let \`saved\` compare.
+    trigger();
     return res;
   };
 
@@ -299,7 +351,7 @@ function wrapAction(fn, trigger) {
   return wrapped;
 }
 
-export function useKreft(setupFn, props = {}) {
+export function useKreft(setupFn, props = {}, name = 'app') {
   const [, forceUpdate] = useReducer((n) => n + 1, 0);
   const boxRef = useRef(null);
 
@@ -310,31 +362,46 @@ export function useKreft(setupFn, props = {}) {
     const watchers = [];
     const timers = [];
     const cleanups = [];
+    const unmounts = [];
     const propsRef = { current: props };
+    const life = { disposed: false };
     let version = 0;
     let flushQueued = false;
+    let usesShared = false;
 
     Object.defineProperty(scope, 'props', { enumerable: false, get: () => propsRef.current });
     for (const propKey of Object.keys(props)) {
       Object.defineProperty(scope, propKey, {
         enumerable: true,
         configurable: true,
-        get: () => propsRef.current[propKey],
+        get: () => { track(propKey); return propsRef.current[propKey]; },
       });
     }
 
     const flush = () => {
       flushQueued = false;
+      if (life.disposed) return;
+      let fired = false;
       for (const w of watchers) {
         const next = w.get();
         if (w.whenOnly) {
-          if (next && !w.prev) w.cb(next, w.prev);
-        } else if (next !== w.prev) {
-          w.cb(next, w.prev);
+          const on = Boolean(next);
+          if (on && !w.prev) { fired = true; w.run(next); }
+          w.prev = on;
+          continue;
         }
-        w.prev = next;
+        const key = fingerprint(next);
+        if (key !== w.prev) {
+          const old = w.prevValue;
+          w.prev = key;
+          w.prevValue = next;
+          fired = true;
+          w.run(next, old);
+        }
       }
       forceUpdate();
+      // A callback may itself have changed state in place: look once more (stops when nothing changes).
+      if (fired) notify();
     };
 
     // Batch multiple state writes inside an action into a single React render via microtask.
@@ -345,6 +412,17 @@ export function useKreft(setupFn, props = {}) {
         queueMicrotask(flush);
       }
     };
+    // After a handler, a timer or a callback: in-place changes are seen, and shared values reach the others.
+    const touch = () => { notify(); if (usesShared) notifyShared(); };
+    const guard = (fn) => function (...args) {
+      let res;
+      try { res = fn.apply(this, args); } finally { if (!res || typeof res.then !== 'function') touch(); }
+      if (res && typeof res.then === 'function') res.then(touch, touch);
+      return res;
+    };
+    Object.defineProperty(scope, '$touch', { enumerable: false, value: touch });
+    Object.defineProperty(scope, '$wrap', { enumerable: false, value: (fn) => (typeof fn === 'function' ? guard(fn) : fn) });
+    Object.defineProperty(scope, '$bump', { enumerable: false, value: () => { version++; } });
 
     const defineSlot = (key, initialVal) => {
       const idx = slots.length;
@@ -352,7 +430,7 @@ export function useKreft(setupFn, props = {}) {
       Object.defineProperty(scope, key, {
         enumerable: true,
         configurable: true,
-        get: () => slots[idx],
+        get: () => { track(key); return slots[idx]; },
         set: (value) => {
           if (slots[idx] !== value) {
             slots[idx] = value;
@@ -361,6 +439,18 @@ export function useKreft(setupFn, props = {}) {
         },
       });
       return idx;
+    };
+
+    const sharedProp = (key) => {
+      usesShared = true;
+      Object.defineProperty(scope, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => { track(key); return sharedStore.get(key); },
+        set: (val) => { sharedStore.set(key, val); notifyShared(); },
+      });
+      sharedListeners.add(notify);
+      cleanups.push(() => () => sharedListeners.delete(notify));
     };
 
     const helpers = {
@@ -372,6 +462,7 @@ export function useKreft(setupFn, props = {}) {
           enumerable: true,
           configurable: true,
           get: () => {
+            track(key);
             if (cachedVer === version) return cachedVal;
             cachedVal = getterFn();
             cachedVer = version;
@@ -379,46 +470,49 @@ export function useKreft(setupFn, props = {}) {
           },
         });
       },
-      action: (key, fn) => { scope[key] = wrapAction(fn, notify); },
+      action: (key, fn) => { scope[key] = wrapAction(fn, touch); },
       saved: (key, initFn, customKey) => {
-        const storeKey = customKey || key;
-        const idx = defineSlot(key, memoryStore.has(storeKey) ? memoryStore.get(storeKey) : initFn());
-        watchers.push({
-          get: () => slots[idx],
-          prev: slots[idx],
-          cb: (val) => persistWrite(storeKey, val),
-        });
-        cleanups.push(() => {
-          persistHydrate(storeKey, (loaded) => {
-            slots[idx] = loaded;
-            notify();
+        // The same key as the browser (\`<Component>.<name>\`), so two pages with \`saved items\` keep two lists.
+        const storeKey = customKey || name + '.' + key;
+        // Before 0.1.13 Expo kept \`saved items\` under "items": carry that value over once.
+        const legacyKey = customKey ? null : key;
+        let start;
+        if (memoryStore.has(storeKey)) start = memoryStore.get(storeKey);
+        else if (legacyKey && memoryStore.has(legacyKey)) { start = memoryStore.get(legacyKey); persistWrite(storeKey, start); }
+        else start = initFn();
+        const idx = defineSlot(key, start);
+        const w = { get: () => slots[idx], prev: fingerprint(start), prevValue: start, run: (val) => persistWrite(storeKey, val) };
+        watchers.push(w);
+        if (!storeHydrated) {
+          // The app did not wait for __hydrateStore (a component used outside App.js): read it now,
+          // unless the user already changed the value, which must not be overwritten by the old one.
+          cleanups.push(() => {
+            persistHydrate(storeKey, (loaded) => {
+              if (w.prev !== fingerprint(start)) return;
+              slots[idx] = loaded;
+              w.prev = fingerprint(loaded);
+              w.prevValue = loaded;
+              notify();
+            });
           });
-        });
+        }
       },
-      session: (key, initFn, customKey) => helpers.saved(key, initFn, customKey),
+      // Kept while the app runs (a tab's sessionStorage in the browser), not written to the device.
+      session: (key, initFn, customKey) => {
+        const storeKey = customKey || name + '.' + key;
+        const start = sessionStore.has(storeKey) ? sessionStore.get(storeKey) : initFn();
+        const idx = defineSlot(key, start);
+        watchers.push({ get: () => slots[idx], prev: fingerprint(start), prevValue: start, run: (val) => sessionStore.set(storeKey, val) });
+      },
       query: (key, initFn) => { defineSlot(key, initFn()); },
       shared: (key, initFn) => {
         if (!sharedStore.has(key)) sharedStore.set(key, initFn());
-        Object.defineProperty(scope, key, {
-          enumerable: true,
-          configurable: true,
-          get: () => sharedStore.get(key),
-          set: (val) => { sharedStore.set(key, val); notifyShared(); },
-        });
-        sharedListeners.add(notify);
-        cleanups.push(() => () => sharedListeners.delete(notify));
+        sharedProp(key);
       },
       share: (key, initFn) => helpers.shared(key, initFn),
       receive: (key, initFn) => {
         if (!sharedStore.has(key) && initFn) sharedStore.set(key, initFn());
-        Object.defineProperty(scope, key, {
-          enumerable: true,
-          configurable: true,
-          get: () => sharedStore.get(key),
-          set: (val) => { sharedStore.set(key, val); notifyShared(); },
-        });
-        sharedListeners.add(notify);
-        cleanups.push(() => () => sharedListeners.delete(notify));
+        sharedProp(key);
       },
       use: (key, factoryFn) => {
         if (factoryFn) scope[key] = factoryFn();
@@ -426,57 +520,117 @@ export function useKreft(setupFn, props = {}) {
         else scope[key] = {};
       },
       load: (key, fetcher) => {
-        const slot = { value: null, data: null, loading: true, error: null, reload: null };
-        const run = async () => {
+        const slot = { value: null, data: null, loading: true, loaded: false, error: null, reload: null };
+        let runId = 0;
+        let deps = [];
+        const depValues = () => deps.map((k) => scope[k]);
+        const w = { get: depValues, prev: undefined, prevValue: undefined, run: () => { start(); } };
+        const start = (trackDeps = true) => {
+          const id = ++runId;
           slot.loading = true;
           slot.error = null;
+          let promise;
+          const seen = new Set();
+          const outer = tracking;
+          if (trackDeps) tracking = seen;
+          try { promise = fetcher(); } catch (err) { promise = Promise.reject(err); } finally { tracking = outer; }
+          if (trackDeps) {
+            deps = Array.from(seen).filter((k) => k !== key);
+            const values = depValues();
+            w.prev = fingerprint(values);
+            w.prevValue = values;
+          }
           notify();
-          try {
-            const data = await fetcher();
-            slot.value = data;
-            slot.data = data;
-          } catch (err) {
-            slot.error = (err && err.message) || String(err);
-          } finally {
+          return Promise.resolve(promise).then(
+            (data) => {
+              if (id !== runId || life.disposed) return data;
+              slot.value = data;
+              slot.data = data;
+              slot.loaded = true;
+              return data;
+            },
+            (err) => {
+              if (id !== runId || life.disposed) return undefined;
+              // An Error, as in the browser: \`posts.error.message\`, \`.status\`, \`.data\`.
+              slot.error = err instanceof Error ? err : new Error(String((err && err.message) || err));
+              return undefined;
+            }
+          ).finally(() => {
+            if (id !== runId || life.disposed) return;
             slot.loading = false;
             notify();
-          }
+          });
         };
-        slot.reload = run;
+        slot.reload = () => start(false);
         scope[key] = slot;
-        cleanups.push(() => { run(); });
+        watchers.push(w);
+        cleanups.push(() => { start(); });
       },
-      watch: (getter, cb) => { watchers.push({ get: getter, prev: getter(), cb, whenOnly: false }); },
-      when: (getter, cb) => { watchers.push({ get: getter, prev: Boolean(getter()), cb, whenOnly: true }); },
-      every: (msFn, cb) => { timers.push({ repeat: true, ms: msFn(), cb }); },
-      after: (msFn, cb) => { timers.push({ repeat: false, ms: msFn(), cb }); },
-      on: (event, cb) => { if (event === 'ready' || event === 'mount') cleanups.push(cb); },
+      watch: (getter, cb, delayFn, maxFn) => {
+        const first = getter();
+        const w = { get: getter, prev: fingerprint(first), prevValue: first, run: guard(cb) };
+        if (delayFn) {
+          // \`watch query after 300ms\` waits until the changes stop; \`at most 5 seconds\` caps the wait.
+          const runNow = w.run;
+          let timer = null;
+          let firstOld;
+          let latest;
+          let firstAt = 0;
+          const fire = () => { clearTimeout(timer); timer = null; runNow(latest, firstOld); };
+          w.run = (value, old) => {
+            if (timer == null) { firstOld = old; firstAt = Date.now(); } else clearTimeout(timer);
+            latest = value;
+            let wait = Number(delayFn()) || 0;
+            if (maxFn) wait = Math.max(0, Math.min(wait, firstAt + (Number(maxFn()) || 0) - Date.now()));
+            timer = setTimeout(fire, wait);
+          };
+          // A run still waiting runs when the screen goes (a draft is saved), as in the browser.
+          unmounts.push(() => { if (timer != null) fire(); });
+        }
+        watchers.push(w);
+      },
+      when: (getter, cb) => { watchers.push({ get: getter, prev: false, run: guard(cb), whenOnly: true }); },
+      every: (msFn, cb) => { timers.push({ repeat: true, ms: msFn(), cb: guard(cb) }); },
+      after: (msFn, cb) => { timers.push({ repeat: false, ms: msFn(), cb: guard(cb) }); },
+      on: (event, cb) => {
+        if (event === 'ready' || event === 'mount') cleanups.push(guard(cb));
+        else if (event === 'destroy' || event === 'unmount' || event === 'leave') unmounts.push(cb);
+      },
     };
 
     setupFn(scope, helpers);
-    boxRef.current = { scope, propsRef, timers, cleanups };
+    boxRef.current = { scope, propsRef, timers, cleanups, unmounts, life, notify };
   }
 
-  boxRef.current.propsRef.current = props;
+  const box = boxRef.current;
+  // New props (a parent drew again with other values): a derive that reads a prop must compute again.
+  if (box.propsRef.current !== props && !shallowEqual(box.propsRef.current, props)) box.scope.$bump();
+  box.propsRef.current = props;
 
   useEffect(() => {
+    const current = boxRef.current;
+    current.life.disposed = false;
     const activeTimers = [];
-    for (const t of boxRef.current.timers) {
+    for (const t of current.timers) {
       const id = t.repeat ? setInterval(t.cb, t.ms) : setTimeout(t.cb, t.ms);
       activeTimers.push({ repeat: t.repeat, id });
     }
     const teardown = [];
-    for (const fn of boxRef.current.cleanups) {
+    for (const fn of current.cleanups) {
       const res = fn();
       if (typeof res === 'function') teardown.push(res);
     }
+    // \`when\` is checked once on arrival, as in the browser.
+    current.notify();
     return () => {
       for (const t of activeTimers) (t.repeat ? clearInterval : clearTimeout)(t.id);
+      for (const fn of current.unmounts) { try { fn(); } catch (_) { /* keep tearing down */ } }
       for (const fn of teardown) fn();
+      current.life.disposed = true;
     };
   }, []);
 
-  return boxRef.current.scope;
+  return box.scope;
 }
 
 ${tailwindRuntimeSource()}
@@ -529,32 +683,101 @@ export const __pipes = {
   },
 };
 
-async function request(method, path, body) {
-  const url = /^https?:\\/\\//i.test(path) ? path : API_BASE.replace(/\\/$/, '') + path;
-  const res = await fetch(url, {
-    method,
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  let data = text;
+// The browser's ApiError: \`message\`, \`status\`, \`data\` and the server's field \`errors\`.
+export class ApiError extends Error {
+  constructor(message, status, data) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.data = data;
+    this.errors = (data && data.errors) || null;
+  }
+}
+
+let apiConfig = { base: API_BASE, headers: {}, timeout: 30000, token: null };
+
+function queryString(query) {
+  const out = [];
+  for (const k of Object.keys(query || {})) {
+    for (const v of [].concat(query[k])) {
+      if (v != null) out.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+    }
+  }
+  return out.join('&');
+}
+
+// Same options as the browser's api: { query, headers, token, timeout, signal, base, full }.
+async function request(method, path, body, opts = {}) {
+  const o = Object.assign({}, apiConfig, opts, { headers: Object.assign({}, apiConfig.headers, opts.headers || {}) });
+  const absolute = /^https?:/i.test(String(path));
+  const base = String(o.base || '').replace(/[/]+$/, '');
+  let url = absolute ? String(path) : base + path;
+  const qs = queryString(o.query);
+  if (qs) url += (url.includes('?') ? '&' : '?') + qs;
+  if (!absolute && !base && !/^https?:/i.test(url) && typeof globalThis.document === 'undefined') {
+    // A phone has no "same origin": /api/... goes nowhere without the server's address.
+    throw new ApiError('No API address for ' + path + ': build with --api-url https://your-server or set PUBLIC_API_URL in .env', 0, null);
+  }
+  const headers = { Accept: 'application/json' };
+  const token = typeof o.token === 'function' ? o.token() : o.token;
+  // The token goes only to the app's own server, never to another address.
+  if (token && (!absolute || (base && url.startsWith(base)))) headers.Authorization = 'Bearer ' + token;
+  let payload = body;
+  const asIs = body == null || (typeof FormData !== 'undefined' && body instanceof FormData) || typeof body === 'string';
+  if (!asIs) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
+  Object.assign(headers, o.headers);
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timedOut = false;
+  const timer = controller && o.timeout ? setTimeout(() => { timedOut = true; controller.abort(); }, o.timeout) : null;
+  if (controller && o.signal) {
+    if (o.signal.aborted) controller.abort();
+    else o.signal.addEventListener('abort', () => controller.abort());
+  }
+  let res;
+  try {
+    res = await fetch(url, { method, headers, body: payload == null ? undefined : payload, signal: controller ? controller.signal : undefined });
+  } catch (err) {
+    clearTimeout(timer);
+    const message = timedOut ? 'Request timed out after ' + o.timeout + ' ms'
+      : err && err.name === 'AbortError' ? 'Request was cancelled'
+        : 'Network error: ' + ((err && err.message) || err);
+    throw new ApiError(message, 0, null);
+  }
+  clearTimeout(timer);
+  const text = res.status === 204 ? '' : await res.text();
+  let data = text || null;
   try { data = text ? JSON.parse(text) : null; } catch (_) { /* plain text response */ }
   if (!res.ok) {
-    const err = new Error((data && data.message) || \`HTTP \${res.status}\`);
-    err.status = res.status;
-    err.data = data;
-    throw err;
+    throw new ApiError((data && typeof data === 'object' && data.message) || (res.status + ' ' + (res.statusText || 'Request failed')), res.status, data);
   }
-  return data;
+  return o.full ? { data, status: res.status, headers: res.headers } : data;
 }
 
 export const api = {
-  get: (path) => request('GET', path),
-  post: (path, body) => request('POST', path, body),
-  put: (path, body) => request('PUT', path, body),
-  patch: (path, body) => request('PATCH', path, body),
-  delete: (path) => request('DELETE', path),
+  get: (path, opts) => request('GET', path, undefined, opts),
+  post: (path, body, opts) => request('POST', path, body, opts),
+  put: (path, body, opts) => request('PUT', path, body, opts),
+  patch: (path, body, opts) => request('PATCH', path, body, opts),
+  delete: (path, opts = {}) => request('DELETE', path, opts.body, opts),
+  request: (method, path, opts = {}) => request(String(method).toUpperCase(), path, opts.body, opts),
+  // api.setup({ base, headers, token: () => session.token, timeout })
+  setup(opts = {}) {
+    apiConfig = Object.assign({}, apiConfig, opts, { headers: Object.assign({}, apiConfig.headers, opts.headers || {}) });
+    return api;
+  },
+  get config() { return Object.assign({}, apiConfig); },
 };
+
+// Text in a view: an object or an Error must not reach <Text> (React Native throws on an object child).
+export function __text(value) {
+  if (value == null) return '';
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value !== 'object') return value;
+  if (value instanceof Error) return value.message;
+  if (Array.isArray(value)) return value.map((v) => (v != null && typeof v === 'object' ? JSON.stringify(v) : String(v ?? ''))).join(',');
+  try { return JSON.stringify(value); } catch (_) { return String(value); }
+}
 
 export function __resolveStyle(input) {
   if (!input || typeof input === 'string') return null;

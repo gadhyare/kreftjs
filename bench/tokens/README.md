@@ -130,3 +130,43 @@ is right the first time. A test with real agents building the same feature in ea
 `editor/` has the same small code editor in the three frameworks (textarea with line numbers, language, save to
 localStorage, download, reset and a theme toggle). Run `node bench/tokens/editor/count.js`. Kreft and Next.js tie at
 1,563 code tokens; Nuxt uses 1,506. See `editor/README.md` for the full table and what was checked.
+
+## A mobile app: Kreft (Expo target) and React Native with Expo Router
+
+`expo/` has the same small phone app twice: Kreft compiled with `kreft build --target expo`, and React Native written by
+hand with Expo Router. Run `node bench/tokens/expo/count.js` (`--json` for the numbers).
+
+1. **shell**: two bottom tabs with icons (List, Posts) and a details screen opened from a row.
+2. **list**: a shopping list kept on the device after a restart: add (button or the keyboard's return key), tick, remove,
+   how many are left, and a line when it is empty.
+3. **posts**: posts from the server, with loading, an error and a retry button, a search that asks again 300 ms after the
+   typing stops, pull to refresh, and a tap on a row that opens it.
+4. **detail**: one post from its id in the address (`/posts/:id`), with loading and an error.
+
+| Part | Kreft | React Native |
+|---|---:|---:|
+| shell | 99 | 187 |
+| list | 205 | 608 |
+| posts | 189 | 517 |
+| detail | 116 | 254 |
+| **Total** | **609** | **1566** |
+| Files | 5 | 5 |
+| Lines | 68 | 160 |
+| Model tokens (chars / 4) | 487 | 1274 |
+
+React Native takes 2.57 times Kreft's code tokens. The React Native version is written the way the Expo docs write it
+(function components and hooks, `StyleSheet`, `FlatList`, `@react-native-async-storage/async-storage` for the device store,
+`expo-router` `Stack`, `Tabs`, `Link` and `useLocalSearchParams`), with no state or data library, and with the same
+cleanup Kreft does by itself (the debounce timer cleared, a request cancelled when the search changes).
+
+What the numbers do not show, in both directions:
+
+- **React Native does more in a few places, for no extra code**: `FlatList` renders only the rows on screen, where a Kreft
+  `{for}` renders every row; the `Stack` gives the details screen a native header with a title, the iOS swipe back and the
+  Android back button, where the Kreft page has a Back button only and the bottom bar stays visible on it.
+- **Kreft's code is checked, and was used, but not on a phone**: `kreft check` and `kreft expo:check --strict` pass with no
+  problem. Before 0.1.13 several of these lines compiled for Expo without working (a form's submit, a checkbox in a row, the
+  `{empty}` line, a list changed with `push` never saved, `watch … after 300ms`, a `load` that asks again, `posts.error.message`).
+  In 0.1.13 the compiled app was mounted with React 19 and react-dom, `react-native` replaced by plain elements, and used:
+  every one of those works, as do Android's back button and a keyed details screen. That run is not a phone or a simulator,
+  and `FlatList`'s virtualization and the native stack above are still things the Kreft version does not have.

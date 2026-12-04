@@ -62,3 +62,26 @@ test('every file of a full app has a part, and Kreft takes fewer code tokens in 
     for (const fw of ['next', 'nuxt']) assert.ok(f.kreft.tokens < f[fw].tokens, `${f.app}: kreft ${f.kreft.tokens} vs ${fw} ${f[fw].tokens}`);
   }
 });
+
+test('the Expo app: Kreft passes kreft check and kreft expo:check, every file has a part, and takes fewer code tokens', () => {
+  const EXPO = path.join(ROOT, 'bench', 'tokens', 'expo');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-bench-expo-'));
+  try {
+    fs.cpSync(path.join(EXPO, 'kreft'), dir, { recursive: true });
+    const expo = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'kreftjs.js'), 'expo:check', dir, '--strict', '--json'], { encoding: 'utf8' });
+    assert.equal(expo.status, 0, expo.stdout + expo.stderr);
+    fs.writeFileSync(path.join(dir, 'frontend', 'index.html'), '<!doctype html><div id="app"></div>');
+    const web = JSON.parse(spawnSync(process.execPath, [path.join(ROOT, 'bin', 'kreftjs.js'), 'check', dir, '--json'], { encoding: 'utf8' }).stdout);
+    assert.deepEqual(web.problems, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  const r = spawnSync(process.execPath, [path.join(EXPO, 'count.js'), '--json'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const result = JSON.parse(r.stdout);
+  for (const fw of ['kreft', 'react-native']) {
+    assert.equal(Object.values(result[fw].parts).reduce((a, b) => a + b, 0), result[fw].tokens, fw);
+    for (const [part, n] of Object.entries(result[fw].parts)) assert.ok(n > 0, `${fw}/${part} has code`);
+  }
+  for (const part of Object.keys(result.kreft.parts)) assert.ok(result.kreft.parts[part] < result['react-native'].parts[part], part);
+});

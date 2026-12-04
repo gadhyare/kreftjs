@@ -1,0 +1,16 @@
+prop id = ''
+load post = api.get('/api/posts/' + id)
+
+<view>
+  <div class="p-4">
+    <button @click="$router.back()">Back</button>
+    {if post.loading}
+      <edge-activity-indicator />
+    {elif post.error}
+      <p>{post.error.message}</p>
+    {else}
+      <h1 class="text-2xl font-semibold">{post.data.title}</h1>
+      <p>{post.data.body}</p>
+    {/if}
+  </div>
+</view>

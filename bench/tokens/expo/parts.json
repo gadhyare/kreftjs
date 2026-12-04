@@ -1,0 +1,17 @@
+{
+  "parts": ["shell", "list", "posts", "detail"],
+  "kreft": {
+    "frontend/routes/web.kreft": "shell",
+    "frontend/layouts/expo.kreft": "shell",
+    "frontend/pages/List.kreft": "list",
+    "frontend/pages/Posts.kreft": "posts",
+    "frontend/pages/Post.kreft": "detail"
+  },
+  "react-native": {
+    "app/_layout.jsx": "shell",
+    "app/(tabs)/_layout.jsx": "shell",
+    "app/(tabs)/index.jsx": "list",
+    "app/(tabs)/posts.jsx": "posts",
+    "app/posts/[id].jsx": "detail"
+  }
+}

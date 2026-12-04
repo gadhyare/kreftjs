@@ -12,7 +12,7 @@ This project compiles `.kreft` files directly to **100% Native React Native (Exp
 
 Pick **one** shell setup:
 - **Layout (recommended):** `frontend/layouts/expo.kreft` is picked up automatically, with no route-file change. A named layout is `layouts/<name>.kreft` plus `Route.layout('<name>')`.
-- **Split bars (any file, any name):** write `top.kreft`, `sidebar.kreft`, `bottom.kreft` (or any filenames and folders), `import` them in the layout, and render them. Nothing is imported by a fixed filename.
+- **Split bars (any file, any name):** put `top.kreft`, `side.kreft`, `bottom.kreft` in any folder (e.g. `layouts/bars/`), `import` them in the layout, and render them. Nothing is imported by a fixed filename. Import paths: relative (`./bars/top.kreft`), or from `frontend/` (`layouts/bars/top.kreft`, `@/layouts/bars/top.kreft`). A missing file, a wrong case or a path outside `frontend/` stops the build with `file:line` and a fix.
 - **Per page:** `on ready { edge.setup({ top, bottom, side }) }`; the generated default shell renders it.
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom`, `side` and wraps the page with `<slot />`. Import your own components (`import Card from '../components/Card.kreft'`) and type props (`prop active: string = '/'`).
@@ -21,9 +21,9 @@ A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, 
 <!-- frontend/layouts/expo.kreft — one shell, three ordinary files with your own names -->
 use edge
 
-import Top from '../ui/top.kreft'
-import Side from '../ui/sidebar.kreft'
-import Bottom from '../ui/bottom.kreft'
+import Top from './bars/top.kreft'
+import Side from './bars/side.kreft'
+import Bottom from 'layouts/bars/bottom.kreft'
 
 prop active = '/'
 prop top = {}
@@ -103,4 +103,6 @@ on ready {
    - Bar details: `<edge-top-bar actions={[{ icon: 'bell', onTap }]}>` renders icon buttons (with `badge`), and `<edge-side-nav user="…" userSubtitle="…" avatar="…">` renders the account header above the menu.
    - Trigger overlays with `edge.toast(msg)`, `edge.alert(title, msg)`, `await edge.confirm(...)`, `await edge.prompt(...)`, `edge.sheet(...)`, `edge.loading(true/false)`.
 5. **Animate with `k-animate`**: `k-animate="fade"` (also `slide`, `slide-up`, `slide-down`, `slide-left`, `slide-right`, `scale`, `zoom`, `pop`, `spring`, `flip`, `blur`, `sheet`, `pulse`, `shake`) plays Kreft's preset when the element appears, on the native driver. It also works on `k-if`/`k-each`. Enter only: there are no CSS transitions, so leaving elements disappear at once and `.after` has no effect. Use `<edge-animate preset="…" style="…">` when the wrapper needs its own layout style, and `Animated` from `react-native` for anything custom.
-6. **Always verify before finishing**: `kreft expo:check --strict --json && kreft expo:build`.
+6. **Plain HTML works too**: `<form @submit>` (its button and the return key submit), `<input type="checkbox|radio|number|email|password|range">`, `<textarea>`, `<select>` + `<option>`, `<a href>` (a path opens a screen, `https:` the browser), `<img src="logo.png">`, `{for} … {empty}`. `<table>`, `<video>`, `<svg>` have no native version (the build warns).
+7. **State and data behave as in the browser**: `items.push(x)` and `item.done = true` redraw and are saved; `load` asks again when what it reads changes; `posts.error.message`; `api.get(path, { query })`. A phone needs the server address: `--api-url https://…` or `PUBLIC_API_URL` in `.env`.
+8. **Always verify before finishing**: `kreft expo:check --strict --json && kreft expo:build`.

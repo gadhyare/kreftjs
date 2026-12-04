@@ -105,11 +105,12 @@ export function EdgeToggle({ label = '', value = false, checked = false, onChang
   );
 }
 
-export function EdgeCheckbox({ label = '', value = false, checked = false, onChange, onPress, style }) {
+export function EdgeCheckbox({ label = '', value = false, checked = false, onChange, onValueChange, onPress, style }) {
   const t = getTheme();
   const on = Boolean(value || checked);
   const toggleCheck = () => {
-    if (onChange) onChange(!on);
+    if (onValueChange) onValueChange(!on);
+    else if (onChange) onChange(!on);
     if (onPress) onPress(!on);
   };
   return (
@@ -294,6 +295,13 @@ export function EdgeIcon({ name = '', filled = false, size = 18, color, style })
     return <Ionicons name={ionName} size={Number(size)} color={col} style={style} />;
   }
   return <Text style={[{ fontSize: Number(size), color: col }, style]}>•</Text>;
+}
+
+// <img src="logo.png"> or <img :src={url}>: an image from frontend/ comes from the app bundle, a web address loads.
+export function kreftAsset(src) {
+  const raw = String(src == null ? '' : src);
+  const key = raw.replace(/^[.]?[/]+/, '');
+  return LOCAL_ASSETS[key] || LOCAL_ASSETS['/' + key] || { uri: raw };
 }
 
 export function EdgeImage({ src = '', height = 140, radius = 14, fit = 'cover', style }) {

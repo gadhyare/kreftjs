@@ -129,7 +129,12 @@ export function KreftLink({ to = '/', onPress, style, children }) {
   const t = getTheme();
   return (
     <Pressable
-      onPress={() => { if (onPress) onPress(); else if (globalThis.$router) globalThis.$router.go(to); }}
+      onPress={() => {
+        if (onPress) onPress();
+        // https:, mailto:, tel: … open outside the app; a path opens a screen.
+        else if (/^[a-z][a-z0-9+.-]*:/i.test(String(to))) Linking.openURL(String(to));
+        else if (globalThis.$router) globalThis.$router.go(to);
+      }}
       style={({ pressed }) => [pressed && s.pressedScale, style]}
     >
       {typeof children === 'string' || typeof children === 'number'

@@ -2102,7 +2102,7 @@ Choose **one** shell setup:
 |---|---|---|
 | Layout (recommended) | `frontend/layouts/expo.kreft` | Picked automatically — no route-file change. |
 | Named layout | `frontend/layouts/<name>.kreft` | One `Route.layout('<name>')` line in `web.kreft` (Expo uses a single app-wide shell). |
-| Split bars (any names) | e.g. `frontend/ui/top.kreft`, `sidebar.kreft`, `bottom.kreft` | The layout imports and renders them; nothing is wired by filename. |
+| Split bars (any names) | e.g. `frontend/layouts/bars/top.kreft`, `side.kreft`, `bottom.kreft` (any folder) | The layout imports and renders them; nothing is wired by filename. |
 | Per page | `on ready { edge.setup({ top, bottom, side }) }` | The generated default shell (`EdgeHeader` / `EdgeSideNav` / `EdgeTabBar`) renders them. |
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom` and `side`, and wraps the current page with `<slot />`. It can import components (`import Card from '../components/Card.kreft'`) and declare typed props (`prop active: string = '/'`).
@@ -2129,15 +2129,15 @@ A native `<edge-top-bar>` can show its own drawer button with `menu={true} onMen
 
 
 
-Split the shell into ordinary files with your own names — the layout is the only place that imports them:
+Split the shell into ordinary files with your own names, in any folder (a subfolder of `layouts/` keeps them next to the layout) — the layout is the only place that imports them:
 
 ```html
 <!-- frontend/layouts/expo.kreft -->
 use edge
 
-import Top from '../ui/top.kreft'
-import Side from '../ui/sidebar.kreft'
-import Bottom from '../ui/bottom.kreft'
+import Top from './bars/top.kreft'                 <!-- relative to this file -->
+import Side from 'layouts/bars/nav/side.kreft'     <!-- from frontend/ -->
+import Bottom from '@/layouts/bars/bottom.kreft'   <!-- from frontend/, with @/ -->
 
 prop active = '/'
 prop top = {}
@@ -2151,6 +2151,12 @@ state menuOpen = false
   <edge-scroll-view class="flex-1"><slot /></edge-scroll-view>
   <Bottom items={bottom.items || []} active={active} />
 </view>
+```
+
+A `.kreft` import is resolved when the app builds, in every file (a bar can import from its own folder: `import Top from '../top.kreft'`). `kreft expo:build` and `kreft expo:check` stop on a file that does not exist, a path outside `frontend/`, or a case that differs from the file on disk (macOS finds `./Bars/top.kreft` for `bars/top.kreft`; an EAS or Linux build does not), with the file, the line and the likely fix:
+
+```
+Kreft Expo: layouts/expo.kreft:2: import './side.kreft' not found (looked for frontend/layouts/side.kreft). Did you mean './bars/nav/side.kreft'?
 ```
 
 A shell in `frontend/layouts/expo.kreft`, with `frontend/routes/web.kreft` left as routes:
@@ -2177,6 +2183,32 @@ use edge
 // frontend/routes/web.kreft — routes only
 Route.view('/', 'pages/Home.kreft')
 ```
+
+#### The same page on a phone: HTML, state, data and navigation
+
+Since 0.1.13 a `.kreft` page behaves on Expo the way it does in the browser:
+
+| Written in the page | On Expo |
+|---|---|
+| `items.push(x)`, `item.done = true` in an action, a handler, a timer or a `watch` | The screen draws again, and a `saved` value is written to the device. |
+| `saved items = []` | Read from the device before the first screen draws (no flash of the default), under the browser's key `<Component>.items`, so two pages with `saved items` keep two lists. A value saved by 0.1.12 under `items` is carried over. |
+| `derive shown = items.slice(0, limit)` with `prop limit` | Follows new props. |
+| `watch query after 300ms { … }`, `at most 5 seconds` | Waits until the changes stop; a run still waiting runs when the screen goes. |
+| `load posts = api.get('/api/posts?q=' + search)` | Asks again when `search` changes; an older, slower answer never overwrites a newer one; `posts.error` is an `Error` (`.message`, `.status`, `.data`). |
+| `api.get(path, { query, headers })`, `api.setup({ token: () => … })` | The browser's options; the token is only sent to the app's own server. |
+| `{for item in items} … {empty} … {/for}`, `{if}` | No extra box around the rows (a `flex-row` stays a row); `{empty}` only when the list is empty. |
+| `<form @submit.prevent={add}>` | Its button (one without its own `@click`, not `type="button"`) and the keyboard's return key submit it. |
+| `<input type="checkbox|radio|number|email|tel|url|password|range">`, `<textarea>`, `<select>` with `<option>` (static or `{for}`) | A checkbox, a radio, the right keyboard, a multi-line input, a picker. `date`, `time`, `color` and `file` stay text inputs, with a warning. |
+| `<a href="/about">`, `<a href="https://…">` | A path opens a screen; `https:`, `mailto:`, `tel:` open outside the app. |
+| `<img src="logo.png">`, `<img :src="url">` | An image from `frontend/` comes from the app bundle; a web address loads. `alt` is read by screen readers. |
+| `<strong>`, `<em>`, `<h1>`…`<h6>`, `<br>`, `<hr>` | Bold, italic, heading sizes, a line break, a divider; spaces around inline tags are kept. |
+| `<table>`, `<video>`, `<svg>`, `<iframe>`, … | No native version: they render as a plain box and the build warns. |
+
+**The server's address.** In a browser `/api/...` goes to the page's own server; a phone has none. Build with `kreft expo:build --api-url https://your-server` or put `PUBLIC_API_URL=https://your-server` in `.env`. Without either, the build warns and a request fails with a message that says so.
+
+**Navigation.** Android's back button goes back one screen (it closes the side menu first) and leaves the app from the first screen. A details screen (`/posts/:id`) starts afresh for each id. Each tab keeps its own scroll position; a page whose root is a scroll view (`<edge-scroll-view>`, `<edge-refreshable>`, `<edge-list>`) is not put inside another one, so pull to refresh works. A path with no route shows "Page not found" (or the page of `Route.view('*', …)`), no longer the first page.
+
+**Checked before Metro.** `kreft expo:build` and `kreft expo:check` parse every compiled file with the parser already installed (dist-expo's Babel after `npm install`, or esbuild) and stop with the file and line if the output is not valid JavaScript; `expo:check --json` says which parser ran (`"syntax"`).
 
 ### Step 4: Add a Splash Screen & App Icon (Expo)
 

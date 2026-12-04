@@ -302,6 +302,40 @@ function splitTextInterpolation(text) {
   return segments;
 }
 
+function getAttr(node, name) {
+  return node.attrs.find((a) => a.name === name);
+}
+
+function staticAttr(node, name) {
+  const attr = getAttr(node, name);
+  return attr && !attr.dynamic && typeof attr.value === 'string' ? attr.value : '';
+}
+
+function inputType(node) {
+  return staticAttr(node, 'type').trim().toLowerCase() || 'text';
+}
+
+// HTML tags with no native counterpart: they still render (as a View), but the build says so.
+const NO_NATIVE_TAGS = new Set([
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'caption', 'colgroup', 'video', 'audio', 'iframe', 'canvas',
+  'svg', 'picture', 'dialog', 'details', 'summary', 'fieldset', 'legend', 'datalist', 'progress', 'meter', 'object',
+  'embed', 'map', 'area', 'blockquote', 'pre', 'dl', 'dt', 'dd',
+]);
+const KNOWN_TAGS = new Set(['button', 'input', 'textarea', 'img', 'scroll-view', 'template', 'slot', 'select', 'option', 'br', 'hr', 'view']);
+const INPUT_TYPE_PROPS = {
+  email: ['keyboardType="email-address"', 'autoCapitalize="none"', 'autoComplete="email"'],
+  tel: ['keyboardType="phone-pad"', 'autoComplete="tel"'],
+  url: ['keyboardType="url"', 'autoCapitalize="none"'],
+  number: ['keyboardType="numeric"'],
+  search: ['returnKeyType="search"'],
+  password: ['secureTextEntry', 'autoCapitalize="none"'],
+};
+const NO_PICKER_TYPES = new Set(['date', 'time', 'datetime-local', 'month', 'week', 'color', 'file']);
+
+function warnOnce(ctx, message) {
+  if (!ctx.warnings.includes(message)) ctx.warnings.push(message);
+}
+
 /**
  * Resolves an HTML / Kreft tag name to its React Native component name and tracks needed imports.
  */
@@ -317,12 +351,26 @@ function resolveNativeTag(rawTag, ctx, node) {
     ctx.edgeImports.add(rawTag);
     return rawTag;
   }
-  if (lower === 'a' && node && node.attrs && node.attrs.some((a) => a.name === 'k-link' || a.name === ':k-link')) {
+  // `{if}` and `{for}` expand to <template>: a Fragment, so no extra box breaks a row or a gap.
+  if (lower === 'template') return 'React.Fragment';
+  if (lower === 'a' && node && node.attrs && node.attrs.some((a) => ['k-link', ':k-link', 'href', ':href'].includes(a.name))) {
     ctx.edgeImports.add('KreftLink');
     return 'KreftLink';
   }
   if (lower === 'button') { ctx.rnImports.add('Pressable'); return 'Pressable'; }
-  if (lower === 'input' || lower === 'textarea') { ctx.rnImports.add('TextInput'); return 'TextInput'; }
+  if (lower === 'input') {
+    const type = inputType(node);
+    if (type === 'checkbox' || type === 'radio') { ctx.edgeImports.add('EdgeCheckbox'); return 'EdgeCheckbox'; }
+    if (type === 'range') { ctx.edgeImports.add('EdgeSlider'); return 'EdgeSlider'; }
+    if (NO_PICKER_TYPES.has(type)) {
+      warnOnce(ctx, `${ctx.fileLabel}: <input type="${type}"> has no native picker on Expo; it is a text input`);
+    }
+    ctx.rnImports.add('TextInput');
+    return 'TextInput';
+  }
+  if (lower === 'textarea') { ctx.rnImports.add('TextInput'); return 'TextInput'; }
+  if (lower === 'select') { ctx.edgeImports.add('EdgeSelect'); return 'EdgeSelect'; }
+  if (lower === 'hr') { ctx.edgeImports.add('EdgeDivider'); return 'EdgeDivider'; }
   if (lower === 'img') { ctx.rnImports.add('Image'); return 'Image'; }
   if (lower === 'scroll-view') { ctx.rnImports.add('ScrollView'); return 'ScrollView'; }
   if (TEXT_TAGS.has(lower)) { ctx.rnImports.add('Text'); return 'Text'; }
@@ -340,12 +388,13 @@ function resolveNativeTag(rawTag, ctx, node) {
     return rawTag.split('-').map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join('');
   }
 
+  if (NO_NATIVE_TAGS.has(lower)) {
+    warnOnce(ctx, `${ctx.fileLabel}: <${lower}> has no native equivalent on Expo; it renders as a plain View`);
+  } else if (!KNOWN_TAGS.has(lower)) {
+    warnOnce(ctx, `${ctx.fileLabel}: <${lower}> is not a tag Expo knows; it renders as a plain View`);
+  }
   ctx.rnImports.add('View');
   return 'View';
-}
-
-function getAttr(node, name) {
-  return node.attrs.find((a) => a.name === name);
 }
 
 function hoistStyleObj(obj, ctx) {
@@ -360,10 +409,20 @@ function hoistStyleObj(obj, ctx) {
 /**
  * Builds the `style={...}` prop expression for an element from `class`, `:class`, `style`, and `k-show`.
  */
+// What a browser shows for these tags with no CSS; a class or a <style> rule for the tag still wins.
+const TAG_DEFAULTS = {
+  h1: { fontSize: 32, fontWeight: '700' }, h2: { fontSize: 26, fontWeight: '700' }, h3: { fontSize: 22, fontWeight: '700' },
+  h4: { fontSize: 19, fontWeight: '700' }, h5: { fontSize: 17, fontWeight: '700' }, h6: { fontSize: 15, fontWeight: '700' },
+  strong: { fontWeight: '700' }, b: { fontWeight: '700' }, em: { fontStyle: 'italic' }, i: { fontStyle: 'italic' },
+  small: { fontSize: 13 },
+};
+
 function buildStyleProp(node, ctx, localNames) {
   const styleParts = [];
-  const tagKey = `__tag_${node.tag.toLowerCase()}`;
+  const tag = node.tag.toLowerCase();
+  const tagKey = `__tag_${tag}`;
   if (ctx.styleKeys.has(tagKey)) styleParts.push(`styles.${tagKey}`);
+  else if (TAG_DEFAULTS[tag]) styleParts.push(hoistStyleObj(TAG_DEFAULTS[tag], ctx));
 
   const classAttr = getAttr(node, 'class');
   if (classAttr && typeof classAttr.value === 'string') {
@@ -422,21 +481,92 @@ const MODAL_LIKE_COMPONENTS = new Set([
   'EdgeSideNav', 'EdgeModal', 'EdgeFullscreenModal', 'EdgeBottomSheet',
   'EdgeSheet', 'EdgeActionSheet', 'EdgeAlertDialog', 'EdgeMenu', 'EdgeLoadingModal',
 ]);
-const BOOLEAN_MODEL_COMPONENTS = new Set(['EdgeSwitch', 'EdgeCheckbox']);
+const BOOLEAN_MODEL_COMPONENTS = new Set(['EdgeToggle', 'EdgeCheckbox']);
 const SELECT_MODEL_COMPONENTS = new Set(['EdgeSelect', 'EdgeTabRow', 'EdgeButtonGroup', 'EdgeRadioGroup', 'EdgeSlider']);
+const NUMERIC_PROPS = { EdgeSlider: new Set(['min', 'max', 'step']) };
+
+/**
+ * An event handler: a name (`@click={add}`) or a statement (`@click="count++"`). After it runs the
+ * component draws again, so a change made in place (`items.push(x)`, `item.done = true`) shows and is saved.
+ */
+function compileHandler(raw, ctx, localNames) {
+  const rewritten = rewriteScopeIdentifiers(String(raw).trim(), ctx.scopeNames, localNames);
+  const isFunctionValue = /^[A-Za-z_$][\w$.]*$/.test(rewritten)
+    || /^(?:async\s+)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/.test(rewritten)
+    || /^(?:async\s+)?function\b/.test(rewritten);
+  if (isFunctionValue) return `$.$wrap(${rewritten})`;
+  return `($event) => { try { ${rewritten}; } finally { $.$touch(); } }`;
+}
+
+// `{ value, label }` for one <option>: its value (or its text) and its text.
+function optionEntry(option, ctx, localNames) {
+  const textExpr = (option.children || [])
+    .filter((c) => c.type === 'text')
+    .map((c) => splitTextInterpolation(c.value.replace(/\s+/g, ' ')).map((seg) => (seg.type === 'literal'
+      ? JSON.stringify(seg.value)
+      : `String(${compilePipeExpr(seg.value, ctx.scopeNames, localNames)} ?? '')`)).join(' + '))
+    .filter(Boolean)
+    .join(' + ') || "''";
+  const label = `(${textExpr}).trim()`;
+  const valueAttr = getAttr(option, 'value') || getAttr(option, ':value');
+  let value = label;
+  if (valueAttr) {
+    value = valueAttr.dynamic || valueAttr.name === ':value'
+      ? rewriteScopeIdentifiers(String(valueAttr.value), ctx.scopeNames, localNames)
+      : JSON.stringify(valueAttr.value === true ? '' : valueAttr.value);
+  }
+  return `{ value: ${value}, label: ${label} }`;
+}
+
+// <select>'s options, static or from `{for}`: the `options` prop of EdgeSelect.
+function selectOptions(node, ctx, localNames) {
+  const entries = [];
+  const visit = (children, locals) => {
+    for (const child of children) {
+      if (child.type !== 'element') continue;
+      const lower = child.tag.toLowerCase();
+      const each = getAttr(child, 'k-each');
+      const match = each && typeof each.value === 'string' && each.value.match(EACH_RE);
+      if (match) {
+        const inner = new Set(locals);
+        inner.add(match[1]);
+        inner.add(match[2] || '__idx');
+        const list = rewriteScopeIdentifiers(match[3].trim(), ctx.scopeNames, locals);
+        const options = lower === 'option' ? [child] : child.children.filter((c) => c.type === 'element' && c.tag.toLowerCase() === 'option');
+        for (const option of options) {
+          entries.push(`...(${list} || []).map((${match[1]}, ${match[2] || '__idx'}) => (${optionEntry(option, ctx, inner)}))`);
+        }
+      } else if (lower === 'option') {
+        entries.push(optionEntry(child, ctx, locals));
+      } else if (lower === 'template' || lower === 'optgroup') {
+        visit(child.children, locals);
+      }
+    }
+  };
+  visit(node.children, localNames);
+  return `[${entries.join(', ')}]`;
+}
 
 /**
  * Compiles non-directive attributes on an element into JSX props.
  */
 function compileProps(node, nativeTag, ctx, localNames) {
   const props = [];
-  const skipNames = new Set(['k-if', 'k-elif', 'k-else', 'k-each', 'k-key', 'k-show', 'class', ':class', 'style', ':style']);
+  const skipNames = new Set(['k-if', 'k-elif', 'k-else', 'k-each', 'k-key', 'k-empty', 'k-show', 'class', ':class', 'style', ':style']);
+  const lower = node.tag.toLowerCase();
+  const isTextInput = nativeTag === 'TextInput';
+  const type = lower === 'input' ? inputType(node) : '';
+  let hasSubmit = false;
+
+  if (lower === 'textarea') props.push('multiline', 'textAlignVertical="top"');
+  if (isTextInput && INPUT_TYPE_PROPS[type]) props.push(...INPUT_TYPE_PROPS[type]);
+  if (lower === 'select') props.push(`options={${selectOptions(node, ctx, localNames)}}`);
 
   for (const attr of node.attrs) {
     if (skipNames.has(attr.name)) continue;
     if (attr.name.startsWith('k-slot:')) continue;
-    if (attr.name === 'k-link' || attr.name === ':k-link') {
-      if (attr.dynamic || attr.name === ':k-link') {
+    if (attr.name === 'k-link' || attr.name === ':k-link' || (nativeTag === 'KreftLink' && (attr.name === 'href' || attr.name === ':href'))) {
+      if (attr.dynamic || attr.name.startsWith(':')) {
         const expr = rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames);
         props.push(`to={${expr}}`);
       } else {
@@ -445,45 +575,79 @@ function compileProps(node, nativeTag, ctx, localNames) {
       continue;
     }
     // Skip web-only k-* directives (k-animate, k-ref, k-cloak, etc.) and dotted modifiers.
-    if (attr.name.startsWith('k-') && attr.name !== 'k-model') continue;
+    if (attr.name.startsWith('k-') && attr.name !== 'k-model' && !attr.name.startsWith('k-model.')) continue;
 
-    if (attr.name === 'k-model' && typeof attr.value === 'string') {
+    if ((attr.name === 'k-model' || attr.name.startsWith('k-model.')) && typeof attr.value === 'string') {
       const target = rewriteScopeIdentifiers(attr.value.trim(), ctx.scopeNames, localNames);
       if (MODAL_LIKE_COMPONENTS.has(nativeTag)) {
         props.push(`open={Boolean(${target})}`);
-        props.push(`onClose={() => { ${target} = false; }}`);
+        props.push(`onClose={() => { ${target} = false; $.$touch(); }}`);
+      } else if (lower === 'input' && type === 'radio') {
+        const valueAttr = getAttr(node, 'value') || getAttr(node, ':value');
+        const value = !valueAttr ? "'on'" : (valueAttr.dynamic || valueAttr.name === ':value')
+          ? rewriteScopeIdentifiers(String(valueAttr.value), ctx.scopeNames, localNames)
+          : JSON.stringify(valueAttr.value);
+        props.push(`value={${target} === ${value}}`);
+        props.push(`onValueChange={() => { ${target} = ${value}; $.$touch(); }}`);
       } else if (BOOLEAN_MODEL_COMPONENTS.has(nativeTag)) {
         props.push(`value={Boolean(${target})}`);
-        props.push(`checked={Boolean(${target})}`);
-        props.push(`onValueChange={(__val) => { ${target} = __val; }}`);
+        props.push(`onValueChange={(__val) => { ${target} = __val; $.$touch(); }}`);
       } else if (SELECT_MODEL_COMPONENTS.has(nativeTag)) {
         props.push(`value={${target}}`);
         props.push(`active={${target}}`);
-        props.push(`onChange={(__val) => { ${target} = __val; }}`);
-      } else {
+        props.push(`onChange={(__val) => { ${target} = __val; $.$touch(); }}`);
+      } else if (type === 'number' || attr.name === 'k-model.number') {
+        // A number once it is one ("12", "1.5"); "1." and "-" stay text while they are typed.
         props.push(`value={String(${target} ?? '')}`);
-        props.push(`onChangeText={(__val) => { ${target} = __val; }}`);
+        props.push(`onChangeText={(__val) => { ${target} = /^-?\\d+(?:\\.\\d+)?$/.test(__val) ? Number(__val) : __val; $.$touch(); }}`);
+      } else {
+        const trim = attr.name === 'k-model.trim' ? '.trim()' : '';
+        props.push(`value={String(${target} ?? '')}`);
+        props.push(`onChangeText={(__val) => { ${target} = __val${trim}; $.$touch(); }}`);
       }
       continue;
     }
 
     if (attr.name.startsWith('@')) {
-      const eventName = attr.name.slice(1).split('.')[0];
-      const rnEvent = eventName === 'click' || eventName === 'tap' || eventName === 'submit'
-        ? 'onPress'
-        : eventName === 'longpress' ? 'onLongPress' : `on${eventName[0].toUpperCase()}${eventName.slice(1)}`;
-      const rawHandler = String(attr.value).trim();
-      const rewritten = rewriteScopeIdentifiers(rawHandler, ctx.scopeNames, localNames);
-      const isDirectRef = /^[A-Za-z_$.][\w$.]*$/.test(rewritten);
-      props.push(`${rnEvent}={${isDirectRef ? rewritten : `() => { ${rewritten}; }`}}`);
+      const [eventName, ...mods] = attr.name.slice(1).split('.');
+      if (lower === 'form' && eventName === 'submit') continue; // given to the form's button and inputs
+      let rnEvent;
+      if (isTextInput && (eventName === 'submit' || (/^key(?:up|down|press)$/.test(eventName) && mods.includes('enter')))) {
+        rnEvent = 'onSubmitEditing';
+        hasSubmit = true;
+      } else if (isTextInput && eventName === 'input') rnEvent = 'onChangeText';
+      else if (isTextInput && eventName === 'change') rnEvent = 'onEndEditing';
+      else if (eventName === 'click' || eventName === 'tap' || eventName === 'submit') rnEvent = 'onPress';
+      else if (eventName === 'longpress') rnEvent = 'onLongPress';
+      else rnEvent = `on${eventName[0].toUpperCase()}${eventName.slice(1)}`;
+      props.push(`${rnEvent}={${compileHandler(attr.value === true ? '' : attr.value, ctx, localNames)}}`);
       continue;
+    }
+
+    if ((isTextInput || lower === 'button') && attr.name === 'type') continue;
+    if (lower === 'input' && (type === 'checkbox' || type === 'radio') && (attr.name === 'type' || attr.name === 'value' || attr.name === ':value')) continue;
+    if (lower === 'textarea' && attr.name === 'rows') continue;
+    if (lower === 'select' && attr.name === 'multiple') continue;
+    if (lower === 'img' && (attr.name === 'alt' || attr.name === ':alt')) {
+      props.push(attr.dynamic || attr.name === ':alt'
+        ? `accessibilityLabel={${rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames)}}`
+        : `accessibilityLabel=${JSON.stringify(String(attr.value))}`);
+      continue;
+    }
+    if (isTextInput) {
+      const bare = attr.name.replace(/^:/, '');
+      const expr = attr.dynamic || attr.name.startsWith(':') ? rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames) : null;
+      if (bare === 'disabled' || bare === 'readonly') { props.push(`editable={${expr ? `!(${expr})` : 'false'}}`); continue; }
+      if (bare === 'maxlength') { props.push(`maxLength={${expr || Number(attr.value)}}`); continue; }
+      if (bare === 'autofocus') { props.push(expr ? `autoFocus={${expr}}` : 'autoFocus'); continue; }
     }
 
     if (attr.name.startsWith(':')) {
       const propName = attr.name.slice(1);
       const rewritten = rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames);
       if (nativeTag === 'Image' && propName === 'src') {
-        props.push(`source={{ uri: ${rewritten} }}`);
+        ctx.edgeImports.add('kreftAsset');
+        props.push(`source={kreftAsset(${rewritten})}`);
       } else {
         props.push(`${propName}={${rewritten}}`);
       }
@@ -491,20 +655,25 @@ function compileProps(node, nativeTag, ctx, localNames) {
     }
 
     if (nativeTag === 'Image' && attr.name === 'src') {
-      props.push(`source={{ uri: ${JSON.stringify(attr.value)} }}`);
+      // An app image (frontend/logo.png) comes from the bundle; a web address loads from the network.
+      ctx.edgeImports.add('kreftAsset');
+      props.push(attr.dynamic
+        ? `source={kreftAsset(${rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames)})}`
+        : `source={kreftAsset(${JSON.stringify(attr.value)})}`);
       continue;
     }
     if (nativeTag === 'TextInput' && attr.name === 'type' && attr.value === 'password') {
       props.push('secureTextEntry');
       continue;
     }
-    if (nativeTag === 'TextInput' && attr.name === 'type') continue;
 
     if (attr.dynamic) {
       const rewritten = rewriteScopeIdentifiers(String(attr.value), ctx.scopeNames, localNames);
       props.push(`${attr.name}={${rewritten}}`);
     } else if (attr.value === true) {
       props.push(attr.name);
+    } else if (NUMERIC_PROPS[nativeTag] && NUMERIC_PROPS[nativeTag].has(attr.name) && /^-?\d+(?:\.\d+)?$/.test(attr.value)) {
+      props.push(`${attr.name}={${attr.value}}`);
     } else if (!attr.quoted && (attr.value === 'true' || attr.value === 'false')) {
       // Browser Kreft evaluates `floating=false` as the boolean false; keep native in step, or the
       // truthy string "false" turns the prop on (e.g. a bottom bar that floats when told not to).
@@ -514,26 +683,48 @@ function compileProps(node, nativeTag, ctx, localNames) {
     }
   }
 
+  // Inside <form @submit>: a button without its own handler, and the keyboard's return key, submit the form.
+  const submit = ctx.formSubmit[ctx.formSubmit.length - 1];
+  if (submit) {
+    const ownPress = node.attrs.some((a) => /^@(?:click|tap)\b/.test(a.name));
+    if (lower === 'button' && !ownPress && staticAttr(node, 'type') !== 'button') props.push(`onPress={${submit}}`);
+    if (isTextInput && lower === 'input' && !hasSubmit) props.push(`onSubmitEditing={${submit}}`);
+  }
+
   return props.length ? ' ' + props.join(' ') : '';
 }
 
 /**
- * Emits JSX for a list of sibling AST nodes, grouping `k-if` / `k-elif` / `k-else` chains.
+ * Emits JSX for a list of sibling AST nodes, grouping `k-if` / `k-elif` / `k-else` chains
+ * and a `{for}` with its `{empty}`.
  */
 function emitChildren(nodes, parentTag, ctx, localNames, indent) {
   const out = [];
   const insideText = TEXT_CONTAINERS.has(parentTag);
+  const nextElement = (from) => {
+    let cursor = from;
+    while (cursor < nodes.length && nodes[cursor].type === 'text' && !nodes[cursor].value.trim()) cursor++;
+    return cursor;
+  };
 
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
 
     if (node.type === 'text') {
-      const trimmed = node.value.replace(/\s+/g, ' ');
-      if (!trimmed.trim()) continue;
-      const rendered = emitTextSegments(trimmed.trim(), ctx, localNames);
+      const collapsed = node.value.replace(/\s+/g, ' ');
+      if (!collapsed.trim()) {
+        // Inside text, the space between two inline elements is a space ("<b>a</b> <i>b</i>").
+        if (insideText && collapsed && out.length && i < nodes.length - 1) out.push(' ');
+        continue;
+      }
       if (insideText) {
-        out.push(rendered);
+        // Keep the spaces next to inline elements: "Hello <b>x</b> world", not "Hellox world".
+        const first = i === 0;
+        const last = i === nodes.length - 1;
+        const text = (first ? collapsed.trimStart() : collapsed);
+        out.push(emitTextSegments(last ? text.trimEnd() : text, ctx, localNames));
       } else {
+        const rendered = emitTextSegments(collapsed.trim(), ctx, localNames);
         ctx.rnImports.add('Text');
         out.push(`${indent}<Text>${rendered}</Text>`);
       }
@@ -561,29 +752,46 @@ function emitChildren(nodes, parentTag, ctx, localNames, indent) {
         break;
       }
       i = cursor - 1;
-      out.push(`${indent}{${emitIfChain(branches, ctx, localNames, indent)}}`);
+      out.push(`${insideText ? '' : indent}{${emitIfChain(branches, ctx, localNames, indent, parentTag)}}`);
       continue;
     }
 
-    out.push(emitElement(node, ctx, localNames, indent));
+    if (getAttr(node, 'k-empty')) {
+      warnOnce(ctx, `${ctx.fileLabel}: {empty} without a {for} before it is left out`);
+      continue;
+    }
+
+    let emptyNode = null;
+    if (getAttr(node, 'k-each')) {
+      const after = nextElement(i + 1);
+      if (after < nodes.length && nodes[after].type === 'element' && getAttr(nodes[after], 'k-empty')) {
+        emptyNode = nodes[after];
+        i = after;
+      }
+    }
+
+    const jsx = emitElement(node, ctx, localNames, indent, parentTag, emptyNode);
+    if (jsx.trim()) out.push(insideText ? jsx.trim() : jsx);
   }
 
-  return out.join('\n');
+  // Inside text everything is inline, on one line: a line break in JSX would drop the spaces around it.
+  return insideText ? out.join('').trim() : out.join('\n');
 }
 
 function emitTextSegments(text, ctx, localNames) {
   const segments = splitTextInterpolation(text);
   return segments.map((seg) => {
     if (seg.type === 'literal') return seg.value;
-    return `{${compilePipeExpr(seg.value, ctx.scopeNames, localNames)}}`;
+    // __text: an object or an Error never reaches <Text>, where React Native would throw.
+    return `{__text(${compilePipeExpr(seg.value, ctx.scopeNames, localNames)})}`;
   }).join('');
 }
 
-function emitIfChain(branches, ctx, localNames, indent) {
+function emitIfChain(branches, ctx, localNames, indent, parentTag) {
   let expr = 'null';
   for (let i = branches.length - 1; i >= 0; i--) {
     const { cond, node } = branches[i];
-    const body = emitElement(node, ctx, localNames, indent + '  ').trim();
+    const body = emitElement(node, ctx, localNames, indent + '  ', parentTag).trim() || 'null';
     if (cond == null) {
       expr = `(${body})`;
     } else {
@@ -594,7 +802,7 @@ function emitIfChain(branches, ctx, localNames, indent) {
   return expr;
 }
 
-function emitElement(node, ctx, localNames, indent) {
+function emitElement(node, ctx, localNames, indent, parentTag = 'View', emptyNode = null) {
   if (node.tag.toLowerCase() === 'slot') return `${indent}{props.children}`;
 
   // Handle `k-each="item in items"` wrapping this element.
@@ -615,12 +823,18 @@ function emitElement(node, ctx, localNames, indent) {
         : idxVar;
 
       const withoutEach = { ...node, attrs: node.attrs.filter((a) => a.name !== 'k-each' && a.name !== 'k-key') };
-      const innerJsx = emitElementWithKey(withoutEach, keyExpr, ctx, innerLocals, indent + '  ').trim();
-      return `${indent}{(${listExpr} || []).map((${itemVar}, ${idxVar}) => (\n${indent}  ${innerJsx}\n${indent}))}`;
+      const innerJsx = emitElementWithKey(withoutEach, keyExpr, ctx, innerLocals, indent + '  ', parentTag).trim();
+      const list = `(${listExpr} || [])`;
+      const mapped = `${list}.map((${itemVar}, ${idxVar}) => (\n${indent}  ${innerJsx}\n${indent}))`;
+      if (!emptyNode) return `${indent}{${mapped}}`;
+      // `{for} … {empty} … {/for}`: the empty part shows only when the list has nothing.
+      const withoutEmpty = { ...emptyNode, attrs: emptyNode.attrs.filter((a) => a.name !== 'k-empty') };
+      const emptyJsx = emitElementWithKey(withoutEmpty, null, ctx, localNames, indent + '  ', parentTag).trim() || 'null';
+      return `${indent}{${list}.length ? ${mapped} : (${emptyJsx})}`;
     }
   }
 
-  return emitElementWithKey(node, null, ctx, localNames, indent);
+  return emitElementWithKey(node, null, ctx, localNames, indent, parentTag);
 }
 
 function extractNamedSlots(children, ctx, localNames, indent) {
@@ -656,9 +870,23 @@ function readNativeAnimate(node) {
   return { expr: name, dynamic: false };
 }
 
-function emitElementWithKey(node, keyExpr, ctx, localNames, indent) {
+function emitElementWithKey(node, keyExpr, ctx, localNames, indent, parentTag = 'View') {
+  const lower = node.tag.toLowerCase();
+  // <br> is a line break inside text, and nothing between boxes; a hidden input has nothing to show.
+  if (lower === 'br') return TEXT_CONTAINERS.has(parentTag) ? '{"\\n"}' : '';
+  if (lower === 'input' && inputType(node) === 'hidden') return '';
+  if (lower === 'option') return '';
+
   const nativeTag = resolveNativeTag(node.tag, ctx, node);
   const keyProp = keyExpr ? ` key={${keyExpr}}` : '';
+
+  if (nativeTag === 'React.Fragment') {
+    // Text inside a {for} or {if} is text of the element around it.
+    const inner = emitChildren(node.children, parentTag, ctx, localNames, indent + '  ');
+    if (!inner.trim()) return keyProp ? `${indent}<React.Fragment${keyProp} />` : '';
+    return `${indent}<React.Fragment${keyProp}>\n${inner}\n${indent}</React.Fragment>`;
+  }
+
   const anim = readNativeAnimate(node);
   // A `k-animate` element is wrapped in <EdgeAnimate>; React needs the key on the wrapper.
   const innerKeyProp = anim ? '' : keyProp;
@@ -667,11 +895,17 @@ function emitElementWithKey(node, keyExpr, ctx, localNames, indent) {
   const { slotProps, defaultChildren } = extractNamedSlots(node.children, ctx, localNames, indent);
   const slotPropStr = slotProps.length ? ' ' + slotProps.join(' ') : '';
 
+  // A <form @submit="…">: its handler goes to the button and inputs inside it (see compileProps).
+  const submitAttr = lower === 'form' && node.attrs.find((a) => a.name === '@submit' || a.name.startsWith('@submit.'));
+  if (submitAttr) ctx.formSubmit.push(compileHandler(submitAttr.value === true ? '' : submitAttr.value, ctx, localNames));
+
+  // <select>'s options became its `options` prop; inputs and images have no children.
+  const childNodes = (lower === 'select' || nativeTag === 'TextInput' || nativeTag === 'Image') ? [] : defaultChildren;
   let jsx;
-  if (defaultChildren.length === 0) {
+  if (childNodes.length === 0) {
     jsx = `${indent}<${nativeTag}${innerKeyProp}${styleProp}${otherProps}${slotPropStr} />`;
   } else {
-    const childrenJsx = emitChildren(defaultChildren, nativeTag, ctx, localNames, indent + '  ');
+    const childrenJsx = emitChildren(childNodes, nativeTag, ctx, localNames, indent + '  ');
     if (!childrenJsx) {
       jsx = `${indent}<${nativeTag}${innerKeyProp}${styleProp}${otherProps}${slotPropStr} />`;
     } else if (TEXT_CONTAINERS.has(nativeTag) && !childrenJsx.includes('\n')) {
@@ -680,6 +914,7 @@ function emitElementWithKey(node, keyExpr, ctx, localNames, indent) {
       jsx = `${indent}<${nativeTag}${innerKeyProp}${styleProp}${otherProps}${slotPropStr}>\n${childrenJsx}\n${indent}</${nativeTag}>`;
     }
   }
+  if (submitAttr) ctx.formSubmit.pop();
 
   if (!anim) return jsx;
   ctx.edgeImports.add('EdgeAnimate');
@@ -704,17 +939,22 @@ function compileView(template, { scopeNames, styleKeys, themeKeys = [], fileLabe
     hoistedBySig: new Map(),
     hoistedCount: 0,
     warnings: [],
+    formSubmit: [],
   };
 
   const expanded = expandBlocks(template || '');
   const ast = parseTemplate(expanded);
   const nonEmpty = ast.filter((n) => n.type === 'element' || (n.type === 'text' && n.value.trim()));
 
+  const onlyRoot = nonEmpty.length === 1 && nonEmpty[0].type === 'element' && !getAttr(nonEmpty[0], 'k-if')
+    && !getAttr(nonEmpty[0], 'k-each') && nonEmpty[0].tag.toLowerCase() !== 'template';
+  const rootJsx = onlyRoot ? emitElement(nonEmpty[0], ctx, new Set(), '    ') : '';
   let jsx;
   if (nonEmpty.length === 0) {
     jsx = '    <View />';
-  } else if (nonEmpty.length === 1 && nonEmpty[0].type === 'element' && !getAttr(nonEmpty[0], 'k-if') && !getAttr(nonEmpty[0], 'k-each')) {
-    jsx = emitElement(nonEmpty[0], ctx, new Set(), '    ');
+  } else if (rootJsx.trim()) {
+    // A root that is an expression (`<slot />` alone) needs an element around it to be valid JSX.
+    jsx = rootJsx.trim().startsWith('{') ? `    <>\n  ${rootJsx}\n    </>` : rootJsx;
   } else {
     const inner = emitChildren(nonEmpty, 'View', ctx, new Set(), '      ');
     jsx = `    <View style={{ flex: 1 }}>\n${inner}\n    </View>`;

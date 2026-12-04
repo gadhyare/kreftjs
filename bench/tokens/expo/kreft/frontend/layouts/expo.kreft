@@ -1,0 +1,6 @@
+prop active = '/'
+
+<view>
+  <slot />
+  <edge-bottom-nav active={active} items={[{ id: '/', label: 'List', icon: 'list' }, { id: '/posts', label: 'Posts', icon: 'newspaper' }]} onSelect={(to) => $router.go(to)} />
+</view>

@@ -40,8 +40,9 @@ action add() {
   assert.match(result.code, /\$\.count = \$\.count \+ \$\.step;/);
   assert.match(result.code, /const payload = \{ count: 99 \};/, 'object keys are not rewritten');
   assert.match(result.code, /return payload\.count;/, 'property accesses are not rewritten');
-  assert.match(result.code, /<Pressable onPress=\{\$\.add\}>/);
-  assert.match(result.code, /<Text>\{\$\.count\} x 2 = \{\$\.doubled\}<\/Text>/);
+  assert.match(result.code, /<Pressable onPress=\{\$\.\$wrap\(\$\.add\)\}>/, 'a handler draws again after it runs');
+  assert.match(result.code, /<Text>\{__text\(\$\.count\)\} x 2 = \{__text\(\$\.doubled\)\}<\/Text>/);
+  assert.match(result.code, /\}, props, "Counter"\);/, 'useKreft gets the component name for saved keys');
   assertValidJsx(result.code, 'Counter.js');
 });
 
@@ -86,7 +87,7 @@ action addItem() {
   assert.deepEqual(result.edgeImports, ['EdgeBadge', 'EdgeButton', 'EdgeCard', 'EdgeHeader', 'EdgeInput']);
   assert.match(result.code, /\[\.\.\.\$\.items,/);
   assert.match(result.code, /value=\{String\(\$\.draft \?\? ''\)\}/);
-  assert.match(result.code, /onChangeText=\{\(__val\) => \{ \$\.draft = __val; \}\}/);
+  assert.match(result.code, /onChangeText=\{\(__val\) => \{ \$\.draft = __val; \$\.\$touch\(\); \}\}/);
   assert.match(result.code, /\(\$\.items \|\| \[\]\)\.map\(\(item, __idx\) =>/);
   assert.match(result.code, /key=\{item\.id\}/, 'loop variable is not prefixed with $.');
   assert.match(result.code, /__pipes\["currency"\]\(\$\.price, 'USD'\)/);
@@ -1090,6 +1091,78 @@ state menuOpen = false
   }
 });
 
+test('bars in any subfolder of layouts/ are imported relatively, from layouts/… or @/…, and a wrong path fails the build', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-bar-folders-'));
+  const appDir = path.join(base, 'bars-app');
+  const layouts = path.join(appDir, 'frontend', 'layouts');
+  const build = () => spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+  const writeLayout = (imports) => fs.writeFileSync(path.join(layouts, 'expo.kreft'), `${imports}
+prop active = '/'
+prop top = {}
+prop side = {}
+state menuOpen = false
+
+<view>
+  <Top title={top.title || 'App'} onMenu={() => { menuOpen = true }} />
+  <Side open={menuOpen} items={side.items || []} onClose={() => { menuOpen = false }} />
+  <slot />
+  <Bottom active={active} />
+</view>
+`);
+  try {
+    const createRes = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' });
+    assert.equal(createRes.status, 0, createRes.stdout + createRes.stderr);
+    fs.mkdirSync(path.join(layouts, 'bars', 'nav', 'deep'), { recursive: true });
+    fs.writeFileSync(path.join(layouts, 'bars', 'top.kreft'), "prop title = 'App'\nprop onMenu = null\n\n<view><edge-top-bar title={title} menu={true} onMenu={onMenu} /></view>\n");
+    fs.writeFileSync(path.join(layouts, 'bars', 'nav', 'side.kreft'), 'prop open = false\nprop items = []\nprop onClose = null\n\n<view><edge-side-nav open={open} items={items} onClose={onClose} /></view>\n');
+    fs.writeFileSync(path.join(layouts, 'bars', 'nav', 'deep', 'bottom.kreft'), "prop active = '/'\n\n<view><edge-bottom-nav items={[{ id: '/', label: 'Home', icon: 'home' }]} active={active} /></view>\n");
+
+    // The three spellings: relative to the layout, from frontend/ (layouts/…), and @/…
+    writeLayout([
+      "import Top from './bars/top.kreft'",
+      "import Side from 'layouts/bars/nav/side.kreft'",
+      "import Bottom from '@/layouts/bars/nav/deep/bottom.kreft'",
+    ].join('\n'));
+    const ok = build();
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    const layoutJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'layouts', 'expo.js'), 'utf8');
+    assertValidJsx(layoutJs, 'layouts/expo.js');
+    assert.match(layoutJs, /import Top from '\.\/bars\/top\.js'/);
+    assert.match(layoutJs, /import Side from '\.\/bars\/nav\/side\.js'/, 'layouts/… becomes a path Metro can resolve');
+    assert.match(layoutJs, /import Bottom from '\.\/bars\/nav\/deep\/bottom\.js'/, '@/… becomes a path Metro can resolve');
+    for (const rel of ['bars/top.js', 'bars/nav/side.js', 'bars/nav/deep/bottom.js']) {
+      assert.ok(fs.existsSync(path.join(appDir, 'dist-expo', 'src', 'layouts', rel)), `${rel} is compiled next to the layout`);
+    }
+    // A bar that imports another file from deeper inside layouts/ resolves from its own folder.
+    fs.writeFileSync(path.join(layouts, 'bars', 'nav', 'deep', 'bottom.kreft'), "import Top from '../../top.kreft'\nprop active = '/'\n\n<view><Top title=\"x\" /><edge-bottom-nav items={[]} active={active} /></view>\n");
+    assert.equal(build().status, 0);
+    assert.match(fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'layouts', 'bars', 'nav', 'deep', 'bottom.js'), 'utf8'), /import Top from '\.\.\/\.\.\/top\.js'/);
+
+    // A missing file fails the build (it used to pass and break later in Metro), naming the line and a fix.
+    writeLayout("import Top from './bars/top.kreft'\nimport Side from './side.kreft'\nimport Bottom from 'layouts/bars/nav/deep/bottom.kreft'");
+    let res = build();
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /layouts\/expo\.kreft:2: import '\.\/side\.kreft' not found \(looked for frontend\/layouts\/side\.kreft\)\. Did you mean '\.\/bars\/nav\/side\.kreft'\?/);
+
+    // A wrong case works on macOS but not on a case-sensitive build server: caught here.
+    writeLayout("import Top from './Bars/top.kreft'\nimport Side from 'layouts/bars/nav/side.kreft'\nimport Bottom from 'layouts/bars/nav/deep/bottom.kreft'");
+    res = build();
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /names layouts\/Bars\/top\.kreft, but the file is layouts\/bars\/top\.kreft/);
+
+    // Outside frontend/ is refused, and expo:check reports the same errors as JSON.
+    writeLayout("import Top from '../../outside.kreft'\nimport Side from 'layouts/bars/nav/side.kreft'\nimport Bottom from 'layouts/bars/nav/deep/bottom.kreft'");
+    assert.match(build().stderr, /points outside frontend\//);
+    const check = spawnSync(process.execPath, [CLI, 'expo:check', appDir, '--json'], { encoding: 'utf8' });
+    assert.equal(check.status, 1);
+    const report = JSON.parse(check.stdout.trim());
+    assert.equal(report.ok, false);
+    assert.match(report.errors.join('\n'), /layouts\/expo\.kreft:1: import '\.\.\/\.\.\/outside\.kreft' points outside frontend\//);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('multiline derive/state expressions, named routes, kept tabs, and <edge-tabs> compile cleanly', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-tabs-'));
   try {
@@ -1138,7 +1211,7 @@ derive label = active === '/schedule'
     assertValidJsx(appJs, 'App.js');
     assert.match(appJs, /\$router\.registerRoutes\(ROUTES\)/, 'registers named routes');
     assert.match(appJs, /name: "schedule"/, 'preserves .name("schedule")');
-    assert.match(appJs, /display: visible \? 'flex' : 'none'/, 'preserves visited tab screen state');
+    assert.match(appJs, /display: route === r \? 'flex' : 'none'/, 'preserves visited tab screen state');
 
     const homeJs = fs.readFileSync(path.join(outDir, 'src', 'pages', 'Home.js'), 'utf8');
     assertValidJsx(homeJs, 'Home.js');
@@ -1324,5 +1397,387 @@ test('loadExpoCompiler refreshes cached bin/expo modules when file mtimes change
   } finally {
     fs.utimesSync(layoutPath, origStat.atime, origStat.mtime);
     loadExpoCompiler();
+  }
+});
+
+/* ------------------------------------------------------------------------------------------------
+ * 0.1.13: the Expo runtime behaves like the browser one. The generated _kreft/runtime.js runs here
+ * with React's hooks stubbed (one component instance per mount()), a fake device store and fetch.
+ * ---------------------------------------------------------------------------------------------- */
+function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document = false } = {}) {
+  const { runtimeSource } = require('../bin/expo/runtime-template.js');
+  const cjs = esbuild.transformSync(runtimeSource({ apiUrl }), { format: 'cjs', loader: 'jsx' }).code;
+  const store = { ...stored };
+  let current = null;
+  const react = {
+    useReducer: () => [0, () => { current.renders++; }],
+    useRef: (v) => { current.ref = current.ref || { current: v }; return current.ref; },
+    useEffect: (fn) => { current.effects.push(fn); },
+  };
+  const asyncStorage = {
+    setItem: async (k, v) => { store[k] = v; },
+    getItem: async (k) => (k in store ? store[k] : null),
+    getAllKeys: async () => Object.keys(store),
+    multiGet: async (keys) => keys.map((k) => [k, store[k]]),
+  };
+  const mods = {
+    react,
+    'react-native': { Alert: {}, Linking: { openURL() {} }, Share: {} },
+    '@react-native-async-storage/async-storage': { default: asyncStorage },
+  };
+  const m = { exports: {} };
+  const saved = { fetch: globalThis.fetch, document: globalThis.document };
+  if (fetchImpl) globalThis.fetch = fetchImpl;
+  if (document) globalThis.document = {};
+  try {
+    new Function('require', 'module', 'exports', cjs)((n) => mods[n], m, m.exports);
+  } finally {
+    globalThis.fetch = saved.fetch;
+    if (document) globalThis.document = saved.document;
+  }
+  const rt = m.exports;
+  // Mounts one component: setup runs once, `render(props)` draws again, `unmount()` runs the teardown.
+  rt.mount = (setup, props = {}, name = 'Screen') => {
+    const inst = { renders: 0, effects: [], ref: null, teardown: [] };
+    current = inst;
+    const $ = rt.useKreft(setup, props, name);
+    for (const fn of inst.effects.splice(0)) { const t = fn(); if (typeof t === 'function') inst.teardown.push(t); }
+    return {
+      $,
+      inst,
+      render: (nextProps) => { current = inst; return rt.useKreft(setup, nextProps, name); },
+      unmount: () => inst.teardown.forEach((t) => t()),
+    };
+  };
+  rt.store = store;
+  rt.withFetch = (fn) => async (...args) => {
+    const prev = globalThis.fetch;
+    globalThis.fetch = fn;
+    try { return await args[0](); } finally { globalThis.fetch = prev; }
+  };
+  return rt;
+}
+const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+test('Expo runtime: a list changed in place draws again and is saved, under the browser key Component.name', async () => {
+  const rt = loadExpoRuntime();
+  await rt.__hydrateStore();
+  const c = rt.mount(($, $h) => {
+    $h.saved('items', () => []);
+    $h.action('add', function () { $.items.push({ name: 'milk', picked: false }); });
+  }, {}, 'List');
+  await tick();
+  c.inst.renders = 0;
+  c.$.add();
+  await tick(5);
+  assert.ok(c.inst.renders > 0, 'items.push in an action draws again');
+  assert.equal(rt.store['kreft:List.items'], JSON.stringify([{ name: 'milk', picked: false }]), 'and is written to the device');
+  // A checkbox's k-model handler changes a row in place, then calls $touch.
+  c.$.items[0].picked = true;
+  c.$.$touch();
+  await tick(5);
+  assert.match(rt.store['kreft:List.items'], /"picked":true/, 'a change inside a row is saved too');
+  // A handler written in the view ($wrap) also counts.
+  rt.store['kreft:List.items'] = '';
+  c.$.$wrap(() => { c.$.items.push({ name: 'eggs' }); })();
+  await tick(5);
+  assert.match(rt.store['kreft:List.items'], /eggs/);
+});
+
+test('Expo runtime: saved values are read before the first screen, two pages keep two lists, and the old key carries over', async () => {
+  const rt = loadExpoRuntime({ stored: { 'kreft:List.items': '["a"]', 'kreft:notes': '"old"' } });
+  assert.equal(rt.__storeReady(), false);
+  await rt.__hydrateStore();
+  assert.equal(rt.__storeReady(), true);
+  const list = rt.mount(($, $h) => { $h.saved('items', () => []); }, {}, 'List');
+  assert.deepEqual(list.$.items, ['a'], 'the stored value is there on the first render, not after it');
+  const other = rt.mount(($, $h) => { $h.saved('items', () => ['default']); }, {}, 'Other');
+  assert.deepEqual(other.$.items, ['default'], 'another page with `saved items` has its own list');
+  const legacy = rt.mount(($, $h) => { $h.saved('notes', () => ''); }, {}, 'Notes');
+  assert.equal(legacy.$.notes, 'old', 'a value saved by 0.1.12 under the bare name is kept');
+  await tick(5);
+  assert.equal(rt.store['kreft:Notes.notes'], '"old"', 'and moved to the new key');
+});
+
+test('Expo runtime: a derive that reads a prop follows new props', () => {
+  const rt = loadExpoRuntime();
+  const setup = ($, $h) => { $h.state('items', () => [1, 2, 3, 4]); $h.derive('shown', () => $.items.slice(0, $.limit)); };
+  const c = rt.mount(setup, { limit: 1 });
+  assert.equal(c.$.shown.length, 1);
+  c.render({ limit: 3 });
+  assert.equal(c.$.shown.length, 3);
+});
+
+test('Expo runtime: watch … after waits until changes stop, at most caps it, and a waiting run runs on unmount', async () => {
+  const rt = loadExpoRuntime();
+  const runs = [];
+  const c = rt.mount(($, $h) => {
+    $h.state('query', () => '');
+    $h.watch(() => $.query, function (value) { runs.push(value); }, () => 40);
+  });
+  for (const q of ['a', 'ab', 'abc']) { c.$.query = q; await tick(10); }
+  assert.deepEqual(runs, [], 'nothing runs while the typing goes on');
+  await tick(60);
+  assert.deepEqual(runs, ['abc'], 'one run, with the last value');
+
+  const capped = [];
+  const d = rt.mount(($, $h) => {
+    $h.state('draft', () => '');
+    $h.watch(() => $.draft, function (value) { capped.push(value); }, () => 50, () => 70);
+  });
+  for (let i = 1; i <= 8; i++) { d.$.draft = 'x'.repeat(i); await tick(15); }
+  assert.ok(capped.length >= 1, `at most 70 ms: ran ${capped.length} time(s) during 120 ms of typing`);
+  d.$.draft = 'last';
+  await tick(5);
+  d.unmount();
+  assert.equal(capped[capped.length - 1], 'last', 'the waiting run is not lost when the screen goes');
+});
+
+test('Expo runtime: load asks again when what it reads changes, drops a stale answer, and gives an Error', async () => {
+  const calls = [];
+  const rt = loadExpoRuntime();
+  const c = rt.mount(($, $h) => {
+    $h.state('search', () => '');
+    $h.load('posts', () => {
+      const q = $.search;
+      calls.push(q);
+      return new Promise((resolve, reject) => setTimeout(() => (q === 'bad' ? reject(new Error('HTTP 500')) : resolve([q])), q === 'slow' ? 40 : 5));
+    });
+  });
+  await tick(15);
+  assert.deepEqual(c.$.posts.data, ['']);
+  c.$.search = 'slow';
+  await tick(1);
+  c.$.search = 'fast';
+  await tick(60);
+  assert.deepEqual(calls, ['', 'slow', 'fast'], 'a new search asks again');
+  assert.deepEqual(c.$.posts.data, ['fast'], 'the slow, older answer does not overwrite the newer one');
+  c.$.search = 'bad';
+  await tick(15);
+  assert.ok(c.$.posts.error instanceof Error, 'posts.error is an Error, as in the browser');
+  assert.equal(c.$.posts.error.message, 'HTTP 500');
+  assert.equal(rt.__text(c.$.posts.error), 'HTTP 500', 'and {posts.error} in a view shows its message');
+  c.$.posts.reload();
+  await tick(15);
+  assert.deepEqual(calls.slice(-1), ['bad'], 'reload asks again with the same values');
+});
+
+test('Expo runtime: api takes query, headers and a token, throws ApiError, and says when a phone has no server address', async () => {
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push({ url, init });
+    if (url.includes('/missing')) return { ok: false, status: 404, statusText: 'Not Found', text: async () => '{"message":"No such post"}' };
+    return { ok: true, status: 200, text: async () => '[1]' };
+  };
+  const rt = loadExpoRuntime({ apiUrl: 'https://api.example.test/' });
+  const prev = globalThis.fetch;
+  globalThis.fetch = fakeFetch;
+  try {
+    rt.api.setup({ token: () => 'abc' });
+    assert.deepEqual(await rt.api.get('/api/posts', { query: { q: 'a b', tag: ['x', 'y'], none: null }, headers: { 'X-App': '1' } }), [1]);
+    assert.equal(seen[0].url, 'https://api.example.test/api/posts?q=a%20b&tag=x&tag=y');
+    assert.equal(seen[0].init.headers.Authorization, 'Bearer abc');
+    assert.equal(seen[0].init.headers['X-App'], '1');
+    await rt.api.get('https://elsewhere.test/data');
+    assert.equal(seen[1].init.headers.Authorization, undefined, 'the token never goes to another address');
+    await assert.rejects(rt.api.get('/api/missing'), (err) => err instanceof rt.ApiError && err.status === 404 && err.message === 'No such post');
+  } finally {
+    globalThis.fetch = prev;
+  }
+  const noBase = loadExpoRuntime();
+  await assert.rejects(noBase.api.get('/api/posts'), /No API address for \/api\/posts: build with --api-url/);
+});
+
+test('Expo runtime: the router knows when there is a screen to go back to', () => {
+  const rt = loadExpoRuntime();
+  assert.equal(rt.$router.canGoBack(), false);
+  rt.$router.go('/posts');
+  assert.equal(rt.$router.canGoBack(), true);
+  rt.$router.back();
+  assert.equal(rt.$router.canGoBack(), false);
+});
+
+test('a parameter or local with a state name stays local, and invalid compiled code fails expo:build', () => {
+  const result = compileKreftToExpo(`
+state title = 'x'
+state items = []
+action rename(title) { items = items.map((i) => ({ ...i, title })) }
+action label() { const title = 'local'; return title + items.length }
+derive count = items.filter((i) => /done"/.test(i.title)).length
+
+<view><p>{title} {count}</p></view>
+`, 'pages/Shadow.kreft');
+  assertValidJsx(result.code, 'Shadow.js');
+  assert.match(result.code, /function rename\(title\) \{ \$\.items = \$\.items\.map\(\(i\) => \(\{ \.\.\.i, title \}\)\)/);
+  assert.match(result.code, /const title = 'local'; return title \+ \$\.items\.length/);
+  assert.match(result.code, /\/done"\/\.test\(i\.title\)/, 'a regex literal is left as written');
+
+  const { findSyntaxChecker, syntaxError } = require('../bin/expo/index.js');
+  const checker = findSyntaxChecker([ROOT]);
+  assert.ok(checker, 'esbuild is found in the repo');
+  assert.equal(syntaxError(checker, result.code, 'pages/Shadow.kreft'), null);
+  assert.match(syntaxError(checker, 'const a = (\n  <View>\n  </Vie>);', 'pages/A.kreft'),
+    /^pages\/A\.kreft: compiles to invalid JavaScript \(dist-expo\/src\/pages\/A\.js:3:\d+: .*Vie/);
+  // A mistake in the page's own script is the author's, not Kreft's: the message shows the line.
+  const broken = compileKreftToExpo('use edge\nedge.setup {\n  title: "x"\n}\n<view></view>\n', 'pages/Nav.kreft');
+  assert.match(syntaxError(checker, broken.code, 'pages/Nav.kreft', broken.scriptSource),
+    /^pages\/Nav\.kreft: its script is not valid JavaScript: .*, at: \$\.edge\.setup \{$/);
+});
+
+test('HTML in a native view: {if}/{for} add no box, {empty}, forms, input types, select, links, images, br and hr', () => {
+  const result = compileKreftToExpo(`
+saved items = []
+state name = ''
+state age = 0
+state show = 'all'
+state color = 'red'
+state agree = false
+state photo = 'https://example.test/p.png'
+action add() { items.push({ id: Date.now(), name }) }
+
+<view>
+  <form @submit.prevent={add}>
+    <input k-model="name" type="email" placeholder="Email" maxlength="40">
+    <input k-model="age" type="number">
+    <input type="hidden" value="x">
+    <button>Add</button>
+    <button type="button" @click="name = ''">Clear</button>
+  </form>
+  <div class="flex-row">
+    {for item in items key item.id}<span>{item.name}</span>{empty}<p>Nothing yet</p>{/for}
+    {if agree}<span>yes</span>{/if}
+  </div>
+  <input type="checkbox" k-model="agree">
+  <input type="radio" k-model="color" value="red">
+  <textarea k-model="name" rows="3"></textarea>
+  <select k-model="show"><option value="all">All</option>{for i in items key i.id}<option value={i.id}>{i.name}</option>{/for}</select>
+  <a href="/about">About</a> <a href="https://kreftjs.com">Site</a>
+  <img src="logo.png" alt="Logo"> <img :src="photo">
+  <p>One<br>two</p>
+  <hr>
+  <table><tr><td>x</td></tr></table>
+</view>
+`, 'pages/Form.kreft');
+  const code = result.code;
+  assertValidJsx(code, 'Form.js');
+  assert.doesNotMatch(code, /<View>\s*<Text>\{__text\(item\.name\)\}/, '{for} adds no View around a row');
+  assert.match(code, /<React\.Fragment key=\{item\.id\}>/);
+  assert.match(code, /\(\$\.items \|\| \[\]\)\.length \? \(\$\.items \|\| \[\]\)\.map\(/, '{empty} shows only for an empty list');
+  assert.match(code, /<Pressable onPress=\{\$\.\$wrap\(\$\.add\)\}>\s*<Text>Add<\/Text>/, 'a form button submits the form');
+  assert.match(code, /<Pressable onPress=\{\(\$event\) => \{ try \{ \$\.name = ''; \} finally \{ \$\.\$touch\(\); \} \}\}>\s*<Text>Clear/, 'a type="button" keeps its own handler');
+  assert.match(code, /keyboardType="email-address"[^\n]*maxLength=\{40\}[^\n]*onSubmitEditing=\{\$\.\$wrap\(\$\.add\)\}/, 'return on the keyboard submits too');
+  assert.match(code, /keyboardType="numeric"[^\n]*\? Number\(__val\) : __val/, 'a number input gives a number');
+  assert.doesNotMatch(code, /value="x"/, 'a hidden input renders nothing');
+  assert.match(code, /<EdgeCheckbox value=\{Boolean\(\$\.agree\)\} onValueChange=/);
+  assert.match(code, /<EdgeCheckbox value=\{\$\.color === "red"\} onValueChange=\{\(\) => \{ \$\.color = "red";/);
+  assert.match(code, /<TextInput multiline textAlignVertical="top"/);
+  assert.match(code, /<EdgeSelect options=\{\[\{ value: "all", label: \("All"\)\.trim\(\) \}, \.\.\.\(\$\.items \|\| \[\]\)\.map\(\(i, __idx\) => \(\{ value: i\.id, label:/);
+  assert.match(code, /<KreftLink to="\/about">About<\/KreftLink>/);
+  assert.match(code, /<KreftLink to="https:\/\/kreftjs\.com">Site<\/KreftLink>/);
+  assert.match(code, /<Image source=\{kreftAsset\("logo\.png"\)\} accessibilityLabel="Logo" \/>/);
+  assert.match(code, /<Image source=\{kreftAsset\(\$\.photo\)\} \/>/);
+  assert.match(code, /One\{"\\n"\}two/, '<br> in text is a line break');
+  assert.match(code, /<EdgeDivider \/>/);
+  assert.ok(result.edgeImports.includes('kreftAsset'));
+  assert.deepEqual(result.warnings, [
+    'pages/Form.kreft: <table> has no native equivalent on Expo; it renders as a plain View',
+    'pages/Form.kreft: <tr> has no native equivalent on Expo; it renders as a plain View',
+    'pages/Form.kreft: <td> has no native equivalent on Expo; it renders as a plain View',
+  ]);
+  const edge = edgeNativeSource({ used: new Set(result.edgeImports) });
+  assert.match(edge, /else if \(\/\^\[a-z\]\[a-z0-9\+\.-\]\*:\/i\.test\(String\(to\)\)\) Linking\.openURL/, 'KreftLink opens a web address outside the app');
+  assert.match(edge, /if \(onValueChange\) onValueChange\(!on\)/, 'EdgeCheckbox answers k-model');
+});
+
+test('navigation: Android back, a keyed details screen, a scroll per screen, Page not found, and saved values first', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-nav-'));
+  const appDir = path.join(base, 'nav-app');
+  try {
+    assert.equal(spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' }).status, 0);
+    const pages = path.join(appDir, 'frontend', 'pages');
+    fs.writeFileSync(path.join(pages, 'Feed.kreft'), '<view><edge-refreshable><p>Feed</p></edge-refreshable></view>\n');
+    fs.writeFileSync(path.join(pages, 'Post.kreft'), "prop id = ''\n<view><p>{id}</p></view>\n");
+    fs.writeFileSync(path.join(appDir, 'frontend', 'routes', 'web.kreft'),
+      "Route.view('/', 'pages/Home.kreft')\nRoute.view('/feed', 'pages/Feed.kreft')\nRoute.view('/posts/:id', 'pages/Post.kreft')\n");
+    let res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const app = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(app, 'App.js');
+    assert.match(app, /BackHandler\.addEventListener\('hardwareBackPress'/);
+    assert.match(app, /if \(\$router\.canGoBack\(\)\) \{ \$router\.back\(\); return true; \}/);
+    assert.match(app, /if \(!menuOpen\) return false; setMenuOpen\(false\); return true;/, 'back closes the side menu first');
+    assert.match(app, /<ScreenBox key=\{active\} Screen=\{ActiveScreen\}>/, '/posts/1 -> /posts/2 remounts the details screen');
+    assert.match(app, /keyboardShouldPersistTaps="handled"/);
+    assert.doesNotMatch(app, /<ScrollView style=\{s\.body\}/, 'no single ScrollView around every tab');
+    assert.match(app, /<NotFound path=\{active\} \/>/);
+    assert.match(app, /if \(!ready\) return null;/);
+    assert.match(fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'pages', 'Feed.js'), 'utf8'), /Feed\.kreftScrolls = true;/);
+    assert.doesNotMatch(fs.readFileSync(path.join(appDir, 'dist-expo', 'src', 'pages', 'Post.js'), 'utf8'), /kreftScrolls/);
+
+    // The layout entry and the per-page-layout entry have the same back button, keys and Page not found.
+    fs.mkdirSync(path.join(appDir, 'frontend', 'layouts'), { recursive: true });
+    fs.writeFileSync(path.join(appDir, 'frontend', 'layouts', 'expo.kreft'), '<view><slot /></view>\n');
+    assert.equal(spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' }).status, 0);
+    const layoutApp = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(layoutApp, 'App.js (layout)');
+    for (const re of [/hardwareBackPress/, /<ActiveScreen key=\{active\} \{\.\.\.params\} \/>/, /<NotFound path=\{active\} \/>/, /useStoreReady\(\)/]) assert.match(layoutApp, re);
+    fs.writeFileSync(path.join(pages, 'Post.kreft'), "layout none\nprop id = ''\n<view><p>{id}</p></view>\n");
+    res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const perPage = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assertValidJsx(perPage, 'App.js (per-page layouts)');
+    for (const re of [/hardwareBackPress/, /<ActiveScreen key=\{active\} \{\.\.\.params\} \/>/, /<NotFound path=\{active\} \/>/]) assert.match(perPage, re);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('an app that calls /api/... with no server address is warned at build time', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-api-'));
+  const appDir = path.join(base, 'api-app');
+  try {
+    assert.equal(spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' }).status, 0);
+    fs.writeFileSync(path.join(appDir, 'frontend', 'pages', 'Home.kreft'), "load posts = api.get('/api/posts')\n<view><p>{posts.data}</p></view>\n");
+    let res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.match(res.stdout, /pages\/Home\.kreft calls api with a path like \/api\/\.\.\., but the app has no server address/);
+    res = spawnSync(process.execPath, [CLI, 'expo:build', appDir, '--api-url', 'https://api.example.test'], { encoding: 'utf8' });
+    assert.doesNotMatch(res.stdout, /no server address/);
+    assert.match(fs.readFileSync(path.join(appDir, 'dist-expo', '_kreft', 'runtime.js'), 'utf8'), /const API_BASE = "https:\/\/api\.example\.test";/);
+    fs.appendFileSync(path.join(appDir, '.env'), 'PUBLIC_API_URL=https://env.example.test\n');
+    res = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.doesNotMatch(res.stdout, /no server address/, 'PUBLIC_API_URL in .env is the address');
+    assert.match(fs.readFileSync(path.join(appDir, 'dist-expo', '_kreft', 'runtime.js'), 'utf8'), /const API_BASE = "https:\/\/env\.example\.test";/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('routes: :params, a ?query, the * catch-all, and no route at all', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-routes-'));
+  const appDir = path.join(base, 'routes-app');
+  try {
+    assert.equal(spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' }).status, 0);
+    const pages = path.join(appDir, 'frontend', 'pages');
+    fs.writeFileSync(path.join(pages, 'Post.kreft'), "prop id = ''\n<view><p>{id}</p></view>\n");
+    fs.writeFileSync(path.join(pages, 'Missing.kreft'), '<view><p>Missing</p></view>\n');
+    const routes = path.join(appDir, 'frontend', 'routes', 'web.kreft');
+    const matcher = () => {
+      assert.equal(spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' }).status, 0);
+      const app = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+      const src = app.slice(app.indexOf('const ROUTES = ['), app.indexOf('// A screen that is not a tab'));
+      const screens = [...src.matchAll(/Screen: (Screen\d+)/g)].map((m) => m[1]);
+      return new Function('$router', ...screens, `${src}; return matchRoute;`)({ registerRoutes() {} }, ...screens.map((n) => n));
+    };
+    fs.writeFileSync(routes, "Route.view('/', 'pages/Home.kreft')\nRoute.view('/posts/:id', 'pages/Post.kreft')\n");
+    let match = matcher();
+    assert.deepEqual(match('/posts/7?from=list').params, { id: '7' }, 'a ?query does not break matching');
+    assert.equal(match('/?tab=1').route.path, '/');
+    assert.equal(match('/nope').route, null, 'no route: Page not found, not the first page');
+    fs.writeFileSync(routes, "Route.view('/', 'pages/Home.kreft')\nRoute.view('/posts/:id', 'pages/Post.kreft')\nRoute.view('*', 'pages/Missing.kreft')\n");
+    match = matcher();
+    assert.equal(match('/nope').route.path, '*', 'Route.view("*", …) catches the rest');
+    assert.equal(match('/posts/1').route.path, '/posts/:id');
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

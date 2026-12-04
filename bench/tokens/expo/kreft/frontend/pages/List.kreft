@@ -1,0 +1,26 @@
+saved items = []
+state name = ''
+derive left = items.filter((i) => !i.picked).length
+
+action add() {
+  if (!name.trim()) return
+  items.push({ id: Date.now(), name, picked: false })
+  name = ''
+}
+
+<view>
+  <form class="flex-row items-center gap-2 p-4" @submit.prevent={add}>
+    <input k-model="name" placeholder="Add an item" class="flex-1">
+    <button>Add</button>
+  </form>
+  {for item in items key item.id}
+    <div class="flex-row items-center gap-2 px-4 py-2">
+      <edge-checkbox k-model="item.picked" />
+      <span class="flex-1">{item.name}</span>
+      <button @click="items = items.filter((i) => i !== item)">Remove</button>
+    </div>
+  {empty}
+    <p class="p-4">Nothing yet</p>
+  {/for}
+  <p class="p-4">{left} to buy</p>
+</view>

@@ -1,0 +1,22 @@
+state query = ''
+state search = ''
+load posts = api.get('/api/posts?q=' + encodeURIComponent(search))
+watch query after 300ms { search = query }
+
+<view>
+  <input k-model="query" placeholder="Search" class="m-4">
+  {if posts.loading}
+    <edge-activity-indicator />
+  {elif posts.error}
+    <p>Failed: {posts.error.message}</p>
+    <button @click={posts.reload}>Retry</button>
+  {else}
+    <edge-refreshable onRefresh={posts.reload}>
+      {for post in posts.data key post.id}
+        <kreft-link to={'/posts/' + post.id} class="p-4">{post.title}</kreft-link>
+      {empty}
+        <p class="p-4">No posts</p>
+      {/for}
+    </edge-refreshable>
+  {/if}
+</view>
