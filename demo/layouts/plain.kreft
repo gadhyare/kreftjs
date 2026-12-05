@@ -18,7 +18,8 @@ on destroy {
   <site-header menu open={menuOpen} @toggle="menuOpen = !menuOpen"></site-header>
   <field-marquee></field-marquee>
   <div class="drawer-backdrop {menuOpen ? 'open' : ''}" @click="menuOpen = false" aria-hidden="true"></div>
-  <aside class="drawer {menuOpen ? 'open' : ''}" aria-label="Menu" aria-hidden={menuOpen ? 'false' : 'true'}>
+  <!-- inert, not aria-hidden: a closed drawer must not keep focus (the link just tapped) or be reached with Tab -->
+  <aside class="drawer {menuOpen ? 'open' : ''}" aria-label="Menu" inert={!menuOpen}>
     <div class="drawer-head">
       <span class="drawer-title">Index</span>
       <button class="drawer-close" @click="menuOpen = false" aria-label="Close menu">

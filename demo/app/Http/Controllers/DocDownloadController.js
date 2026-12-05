@@ -11,24 +11,8 @@ const ALLOWED_FILES = new Set([
   'kreftjs-laravel-a-z.docx',
 ])
 
-let tableReady = false
-
-async function ensureTable() {
-  if (tableReady) return
-  await DB.raw(`
-    CREATE TABLE IF NOT EXISTS doc_downloads (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      file VARCHAR(160) NOT NULL UNIQUE,
-      download_count INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-    )
-  `)
-  tableReady = true
-}
-
+// the doc_downloads table comes from its migration (2026_11_29_000001): run `kreft migrate` on the server
 async function readAllCounts() {
-  await ensureTable()
   const rows = await DB.table('doc_downloads').select('file', 'download_count').get()
   const counts = {}
   let total = 0
@@ -54,7 +38,6 @@ class DocDownloadController {
     if (!ALLOWED_FILES.has(file)) {
       throw new ValidationError({ file: ['Unknown documentation file.'] })
     }
-    await ensureTable()
     const visitor = Hash.sha256(String(req.ip() || 'unknown'))
     const firstClick = await Cache.add(`doc-download-count:${file}:${visitor}`, 1, 600)
     if (firstClick) {
