@@ -954,6 +954,25 @@ export const edge = {
   setToast: (toast) => { if (toast) scaffoldState.updateToast(toast); },
   setTheme: (colors) => { if (colors) scaffoldState.updateTheme(colors); },
 };
+
+// Lock pinch, double-tap, and Ctrl/Cmd+wheel zoom when running on Expo Web.
+if (typeof document !== 'undefined' && typeof window !== 'undefined' && !window.__kreftExpoZoomLocked) {
+  window.__kreftExpoZoomLocked = true;
+  try {
+    let vp = document.querySelector('meta[name="viewport"]');
+    if (!vp) {
+      vp = document.createElement('meta');
+      vp.name = 'viewport';
+      document.head && document.head.appendChild(vp);
+    }
+    vp.content = 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover';
+    if (document.documentElement) document.documentElement.style.touchAction = 'manipulation';
+    if (document.body) document.body.style.touchAction = 'manipulation';
+    document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+    document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+    window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+  } catch (_) {}
+}
 `;
 }
 

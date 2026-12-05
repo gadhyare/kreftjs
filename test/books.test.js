@@ -106,6 +106,27 @@ test('npm run book -- mobile makes the two phone guides alone, with every sectio
   }
 });
 
+test('npm run book -- edge makes both Edge Elements guides, with every element, its pictures and this version on the cover', needDocx, (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-edge-guides-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-books.js'), 'edge'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, BOOK_OUT: out } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['kreftjs-mobile-edge-elements-ar.docx', 'kreftjs-mobile-edge-elements.docx']);
+  const version = require('../package.json').version;
+
+  // both languages describe the same elements, and each guide has every one of them
+  const elementsOf = (md) => [...md.matchAll(/^### `(<edge-[a-z-]+>)`/gm)].map((m) => m[1]);
+  const en = fs.readFileSync(path.join(ROOT, 'docs', 'EDGE_ELEMENTS.md'), 'utf8');
+  const ar = fs.readFileSync(path.join(ROOT, 'docs', 'EDGE_ELEMENTS_AR.md'), 'utf8');
+  assert.deepEqual(elementsOf(ar), elementsOf(en), 'EDGE_ELEMENTS_AR.md has the same elements as EDGE_ELEMENTS.md');
+  for (const [file, md] of [['kreftjs-mobile-edge-elements.docx', en], ['kreftjs-mobile-edge-elements-ar.docx', ar]]) {
+    const text = documentText(path.join(out, file));
+    assert.ok(text.includes('kreftjs ' + version), file + ' shows ' + version);
+    for (const element of elementsOf(md)) assert.ok(text.includes(element), file + ' has ' + element);
+    assert.equal(zipNames(path.join(out, file)).filter((n) => n.startsWith('word/media/')).length, 8, file + ' carries a picture for each group');
+  }
+});
+
 test('the map example in the Arabic book builds into a phone app', (t) => {
   const index = fs.readFileSync(path.join(ROOT, 'book', 'ar', 'README.md'), 'utf8');
   assert.ok(index.includes('](29-maps.md)'), 'the index lists the maps chapter');

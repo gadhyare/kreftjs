@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 /*
- * The two Kreft books, the two mobile guides and the Laravel A–Z guide, made from their Markdown:
+ * The two Kreft books, the two mobile guides, the two Edge Elements guides and the Laravel A–Z guide, made from their Markdown:
  *   book/kreft-book-ar.docx        from book/ar/README.md and the chapters it lists (grouped by its parts)
  *   book/kreft-book-en.docx        from docs/README.md, the manual
  *   book/kreft-mobile-ar.docx      from book/ar/19-mobile.md, the phone chapter alone
  *   book/kreft-mobile-en.docx      from docs/MOBILE.md, the phone guide alone
  *   book/kreftjs-laravel-a-z.docx  from book/laravel-az, the Laravel integration guide
+ *   docs/kreftjs-mobile-edge-elements.docx     from docs/EDGE_ELEMENTS.md, every <edge-*> element
+ *   docs/kreftjs-mobile-edge-elements-ar.docx  from docs/EDGE_ELEMENTS_AR.md, the same in Arabic
  *
  *   npm run book               every book
  *   npm run book:laravel       only the Laravel A–Z guide
- *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, laravel)
+ *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, edge-ar, edge-en, laravel)
  *   npm run book -- mobile     only the two mobile guides
+ *   npm run book -- edge       only the two Edge Elements guides
  *   BOOK_OUT=/some/folder npm run book   write them elsewhere (the tests do)
  *
  * The version on the cover is the one in package.json. A chapter file in book/ar that the index does not list stops
@@ -139,10 +142,11 @@ function pngSize(file) {
   return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) }
 }
 
+// A phone screenshot (taller than wide) is shown 320 px wide; a wide banner may use the page's width (642 px).
 function picture(file, caption) {
   const size = pngSize(file)
   if (!size) throw new Error('a picture must be a PNG: ' + file)
-  const width = Math.min(320, size.width)
+  const width = Math.min(size.width > size.height ? 600 : 320, size.width)
   const height = Math.round(size.height * (width / size.width))
   return [
     new Paragraph({ alignment: AlignmentType.CENTER, keepNext: Boolean(caption), spacing: { before: 200, after: caption ? 60 : 200 },
@@ -402,6 +406,30 @@ function mobileArabic() {
   })
 }
 
+// ---------- the Edge Elements guides: every <edge-*> element, one by one, in both languages ----------
+// They live in docs/ beside their Markdown (docs/EDGE_ELEMENTS.md, docs/EDGE_ELEMENTS_AR.md), where the site lists
+// the English one for download; BOOK_OUT still sends them elsewhere.
+const EDGE_OUT_DIR = process.env.BOOK_OUT || path.join(REPO, 'docs')
+
+function edgeEnglish() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'EDGE_ELEMENTS.md'), 'utf8')
+  return book({
+    rtl: false, title: 'Kreft Edge Elements', subtitle: 'Every <edge-*> mobile component, one by one',
+    note: 'Props, events, slots and an example for each element, with Light/Dark mode, RTL and tablets.',
+    contentsTitle: 'Contents', contents: sectionsOf(md), body: [md],
+    footer: ['Page ', ' of '], out: path.join(EDGE_OUT_DIR, 'kreftjs-mobile-edge-elements.docx'), base: path.join(REPO, 'docs'),
+  })
+}
+
+function edgeArabic() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'EDGE_ELEMENTS_AR.md'), 'utf8')
+  return book({
+    rtl: true, title: 'عناصر Edge في Kreft', subtitle: 'كل مكوّنات <edge-*> للموبايل، واحدًا واحدًا',
+    note: 'الخصائص والأحداث والخانات ومثال لكل عنصر، مع الوضع الداكن والعربية (RTL) والأجهزة اللوحية.',
+    contentsTitle: 'المحتويات', contents: sectionsOf(md), body: [md],
+    footer: ['صفحة ', ' من '], out: path.join(EDGE_OUT_DIR, 'kreftjs-mobile-edge-elements-ar.docx'), base: path.join(REPO, 'docs'),
+  })
+}
 
 // ---------- the Laravel A–Z guide: book/laravel-az, one chapter per letter ----------
 function laravel() {
@@ -430,16 +458,17 @@ function laravel() {
 }
 
 // Each document gets its own list numbering: a Word numbering reference cannot be shared by two files.
-const builds = { ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish, laravel }
+const builds = { ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish, 'edge-ar': edgeArabic, 'edge-en': edgeEnglish, laravel }
 const choice = process.argv[2] || 'all'
 const names = {
-  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'laravel'],
+  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'edge-ar', 'edge-en', 'laravel'],
   both: ['ar', 'en'],
   mobile: ['mobile-ar', 'mobile-en'],
+  edge: ['edge-ar', 'edge-en'],
   laravel: ['laravel'],
 }[choice] || [choice]
 if (!builds[names[0]]) {
-  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en or laravel')
+  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en, edge, edge-ar, edge-en or laravel')
   process.exit(1)
 }
 ;(async () => {

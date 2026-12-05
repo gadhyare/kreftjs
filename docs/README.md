@@ -78,7 +78,7 @@ node --version      # v22.5.0 or higher
 
 Always ask npm for the newest version with `@latest`. Pick one way.
 
-**1. Once, for every project (recommended).** The `kreft` command then works in any folder (the package is called `kreftjs`):
+**1. Once, for every project (recommended).** The `kreft` command then works in any folder. Kreft is a developer tool: install it globally with `npm i -g kreftjs`:
 
 ```bash
 npm install -g kreftjs@latest
@@ -103,7 +103,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.0.88-beta
+kreft --version     # for example 0.1.13
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2723,29 +2723,20 @@ npm version <next-version> --no-git-tag-version --ignore-scripts  # updates pack
 # then set the header line and VERSION in kreftjs.js to the same number, and refresh the copies:
 cp kreftjs.js templates/app/frontend/kreftjs.js && node bin/esm.js && node scripts/playground-runtime.js
 npm pack --dry-run                     # review the package contents
-npm publish --tag beta --access public # runs the tests again; needs npm authentication
+npm publish --access public            # publishes as latest; runs the tests again; needs npm authentication
+npm view kreftjs dist-tags             # latest shows the new number
 ```
 
-Nobody gets a beta by accident: `npm install kreftjs` still gives the old `latest`. To hand it to everyone:
-
-```bash
-npm install -g kreftjs@beta && kreft --version   # try the published package first, on your computer
-npm dist-tag add kreftjs@<next-version> latest   # now `npm install kreftjs` gives it to everyone
-npm view kreftjs dist-tags                       # latest and beta both show the new number
-```
-
-Then `npm run build` and upload `dist/kreftjs-com` as above.
+`package.json` sets public access, the official npm registry and the `latest` tag, so `npm publish` puts this version on `latest`: existing installs get it with `npm i -g kreftjs@latest`. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
 
 **Trying a version before everyone gets it.** Publish it under another tag. `latest` and `beta` stay on the old version, so nobody gets it by accident:
 
 ```bash
-npm publish --tag mobile-test --access public     # npm asks you to approve in the browser
-npm install -g kreftjs@mobile-test                  # you, on any computer
+npm publish --tag beta --access public             # npm asks you to approve in the browser
+npm install -g kreftjs@beta                         # you, on any computer
 kreft --version                                     # shows the new number
-npm dist-tag add kreftjs@0.1.8 beta                 # when it is good: the tag that channel uses moves
+npm dist-tag add kreftjs@<next-version> latest      # when it is good: latest moves
 ```
-
-`package.json` sets public access, the official npm registry and the `beta` tag for prereleases. Use `npm run publish:beta` (or explicitly pass `--tag beta`) to publish a prerelease; moving `latest` is a separate maintainer decision. Unscoped packages such as `kreftjs` are public. Organization packages require an explicitly chosen name such as `@your-org/kreftjs` and access to that organization. A version number can be published only once, so the next try is the next number. To test the folder you are in without publishing anything, run `npm link` (undo with `npm unlink -g kreftjs`). `kreft --version` after `npm install -g` reads the globally installed package, not the repository.
 
 ### Ready HTML for every page: `--prerender`
 
@@ -5061,7 +5052,7 @@ Keep all shared static assets inside `frontend/assets/` (for example `frontend/a
 
 ## Kreft Mobile vs. NativePHP Mobile
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.1-beta`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.13`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native widgets (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 tree-shaken `<edge-*>` components |

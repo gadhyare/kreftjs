@@ -9,8 +9,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Complete KreftJS Manual',
     summary: 'Full reference for the .kreft language, routing, Laravel-style backend, desktop, mobile, security, and CLI.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '264 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '359 KB' },
+      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '266 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '363 KB' },
     ],
   },
   {
@@ -20,7 +20,7 @@ export const ENGLISH_DOC_DOWNLOADS = [
     summary: 'Capacitor setup, 100% Native Expo (React Native) compiler, native plugins, offline SQLite migrations, maps, live reload, and store release.',
     files: [
       { label: 'Word (.docx)', file: 'kreft-mobile-en.docx', format: 'DOCX', size: '1.6 MB', primary: true },
-      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '101 KB' },
+      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '112 KB' },
     ],
   },
   {
@@ -29,8 +29,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Mobile Edge Elements Guide',
     summary: 'Hands-on reference for all 44 <edge-*> mobile UI components with Light/Dark mode, RTL, and foldable/tablet support.',
     files: [
-      { label: 'Word (.docx)', file: 'kreftjs-mobile-edge-elements.docx', format: 'DOCX', size: '760 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'EDGE_ELEMENTS.md', format: 'MD', size: '21 KB' },
+      { label: 'Word (.docx)', file: 'kreftjs-mobile-edge-elements.docx', format: 'DOCX', size: '754 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'EDGE_ELEMENTS.md', format: 'MD', size: '22 KB' },
     ],
   },
   {

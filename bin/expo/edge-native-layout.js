@@ -14,7 +14,7 @@ export function EdgeShell({ top, bottom, scroll = true, bg, style, children }) {
       {top || null}
       {top || bottom ? (
         scroll !== false
-          ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>{children}</ScrollView>
+          ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} pinchGestureEnabled={false} maximumZoomScale={1} minimumZoomScale={1} bouncesZoom={false}>{children}</ScrollView>
           : <View style={{ flex: 1 }}>{children}</View>
       ) : children}
       {bottom || null}
@@ -78,7 +78,7 @@ export function EdgeCard({ title = '', subtitle = '', bg, color, trailing, foote
 
 export function EdgeScrollView({ horizontal = false, style, contentStyle, children }) {
   return (
-    <ScrollView horizontal={Boolean(horizontal)} showsHorizontalScrollIndicator={false} style={style} contentContainerStyle={contentStyle}>
+    <ScrollView horizontal={Boolean(horizontal)} showsHorizontalScrollIndicator={false} pinchGestureEnabled={false} maximumZoomScale={1} minimumZoomScale={1} bouncesZoom={false} style={style} contentContainerStyle={contentStyle}>
       {children}
     </ScrollView>
   );
@@ -87,6 +87,10 @@ export function EdgeScrollView({ horizontal = false, style, contentStyle, childr
 export function EdgeRefreshable({ refreshing = false, onRefresh, style, children }) {
   return (
     <ScrollView
+      pinchGestureEnabled={false}
+      maximumZoomScale={1}
+      minimumZoomScale={1}
+      bouncesZoom={false}
       style={style}
       refreshControl={<RefreshControl refreshing={Boolean(refreshing)} onRefresh={onRefresh} />}
     >
@@ -275,7 +279,7 @@ function resolveItemTarget(item) {
 }
 
 export function EdgeBottomNav({
-  items = [], active = '', onSelect, variant = '', floating = false, indicator = 'pill',
+  items = [], active = '', onSelect, variant = '', floating = false, overlay, indicator = 'pill',
   labels = 'always', iconStyle = 'auto', animation = 'spring', scrollable = false, layout = 'vertical',
   border = true, borderColor, shadow, back = false, backLabel = 'Back', backIcon = 'back',
   bg, fg, activeColor, activeIconColor, activeLabelColor, indicatorColor, notchColor, bubbleBg, bubbleSize,
@@ -335,6 +339,8 @@ export function EdgeBottomNav({
   const isLine = variant === 'line';
   const isMinimal = variant === 'minimal';
   const isFloatingBar = Boolean(floating || variant === 'floating' || isGlass || (isExpand && floating !== false));
+  const isOverlay = overlay !== undefined ? Boolean(overlay) : isFloatingBar;
+  const overlayWrapStyle = isOverlay ? { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 30 } : null;
   const isCurvedFlush = isWave || (isCurved && floating === false);
   const effectiveIndicator = isMinimal ? 'none' : isLine ? 'line' : indicator;
   const centerIdx = isCenterAction
@@ -594,7 +600,7 @@ export function EdgeBottomNav({
       );
     });
     return (
-      <View style={[isFloatingBar ? s.tabBarWrap : null, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+      <View pointerEvents="box-none" style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
         <View
           style={[
             s.tabBar,
@@ -871,7 +877,7 @@ export function EdgeBottomNav({
   });
 
   return (
-    <View style={[isFloatingBar ? s.tabBarWrap : null, isCenterAction && { overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+    <View pointerEvents="box-none" style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, isCenterAction && { overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
       <View
         style={[
           s.tabBar,
@@ -1078,7 +1084,7 @@ export function EdgeTabs({
   const derivedTitle = dynTop.title || title || (activeTab && (activeTab.title || activeTab.label)) || '';
   const isHome = currentPath === '/';
   const homeLines = homeTitle ? String(homeTitle).split(/\\\\n|\\n|\\s*\\|\\s*/) : [];
-  const isOverlayBottom = variant === 'capsule' || variant === 'pill' || variant === 'dark';
+  const isOverlayBottom = Boolean(floating || variant === 'capsule' || variant === 'pill' || variant === 'dark' || variant === 'floating' || variant === 'glass' || variant === 'expand' || variant === 'shift');
 
   const showMenuBtn = !isHiddenFlag(side) && (
     dynTop.menu !== undefined ? !isHiddenFlag(dynTop.menu) && Boolean(dynTop.menu)
@@ -1217,7 +1223,7 @@ export function EdgeTabs({
       ) : null}
 
       {scroll !== false ? (
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: isOverlayBottom ? 100 : 16 }}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, paddingBottom: isOverlayBottom ? 100 : 16 }} pinchGestureEnabled={false} maximumZoomScale={1} minimumZoomScale={1} bouncesZoom={false}>
           {children}
         </ScrollView>
       ) : (
@@ -1230,6 +1236,7 @@ export function EdgeTabs({
             {...(bottomProps || null)}
             variant={variant}
             floating={floating}
+            overlay={false}
             indicator={indicator}
             labels={labels}
             iconStyle={iconStyle}

@@ -21,7 +21,7 @@ Kreft (يُكتب `kreftjs`) إطار عمل صغير، تفاعلي (reactive)�
 
 ```bash
 npm install -g kreftjs
-kreft --version        # مثال: 0.0.88-beta
+kreft --version        # مثال: 0.1.13
 ```
 
 ### التشغيل باستخدام Bun

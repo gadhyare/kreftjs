@@ -620,7 +620,7 @@ function ScreenBox({ Screen, visible = true, children }) {
   const body = <ScreenShownContext.Provider value={visible}>{children}</ScreenShownContext.Provider>;
   if (Screen && Screen.kreftScrolls) return <View style={style}>{body}</View>;
   return (
-    <ScrollView style={style} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={style} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" pinchGestureEnabled={false} maximumZoomScale={1} minimumZoomScale={1} bouncesZoom={false}>
       {body}
     </ScrollView>
   );

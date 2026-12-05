@@ -141,7 +141,7 @@ derive results = (() => {
 const wanted = typeof window !== 'undefined' ? decodeURIComponent(window.location.hash.slice(1)) : ''
 state ctl = { moving: false, moveId: 0, hashPending: !!wanted }
 
-function target(id) {
+function sectionTarget(id) {
   return article && article.querySelector('[id="' + id.replace(/["\\]/g, '\\$&') + '"]')
 }
 
@@ -184,8 +184,8 @@ watch sectionPieces { queueMicrotask(paint) }
 
 // Go to a chapter or section. One that is in another section opens that section at it.
 action go(id, instant) {
-  if (!target(id)) paintAll()
-  const el = target(id)
+  if (!sectionTarget(id)) paintAll()
+  const el = sectionTarget(id)
   if (!el) {
     const sec = sectionFor(id)
     if (sec && sec !== sectionId) {
@@ -234,9 +234,9 @@ action scrollToDownloads() {
   el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
-function cardDownloads(item) {
-  return (item.files || []).reduce((sum, f) => sum + Number(dlCounts[f.file] || 0), 0)
-}
+// downloads of each card (its Word and Markdown files together), by card id: the view sees derives, not functions
+derive cardDownloads = Object.fromEntries(downloads.map((item) =>
+  [item.id, (item.files || []).reduce((sum, f) => sum + Number(dlCounts[f.file] || 0), 0)]))
 
 action loadDocDownloads() {
   if (drawing) return
@@ -342,7 +342,7 @@ watch sectionId {
   current = ''
   menuOpen = false
   const id = decodeURIComponent(window.location.hash.slice(1))
-  setTimeout(() => { if (id && target(id)) go(id, true); else window.scrollTo({ top: 0, behavior: 'instant' }) }, 60)
+  setTimeout(() => { if (id && sectionTarget(id)) go(id, true); else window.scrollTo({ top: 0, behavior: 'instant' }) }, 60)
 }
 
 // an old link to the whole manual (/docs#authentication) opens the section that has that heading
@@ -408,7 +408,7 @@ on ready {
   // keep putting the section in place until the reader takes over (wheel, touch, key) or about 6 seconds pass
   const settle = () => {
     if (gone) return
-    const el = id && target(id)
+    const el = id && sectionTarget(id)
     if (el) {
       const want = parseFloat(getComputedStyle(el).scrollMarginTop) || 80
       if (Math.abs(el.getBoundingClientRect().top - want) > 40) go(id, true)
@@ -532,7 +532,7 @@ on ready {
             <article class="dv-dl-card">
               <div class="dv-dl-top">
                 <p class="dv-dl-cat">{item.category}</p>
-                <span class="dv-dl-count" k-if="dlLoaded"><b>{cardDownloads(item).toLocaleString()}</b> downloads</span>
+                <span class="dv-dl-count" k-if="dlLoaded"><b>{(cardDownloads[item.id] || 0).toLocaleString()}</b> downloads</span>
               </div>
               <h3>{item.title}</h3>
               <p class="dv-dl-sum">{item.summary}</p>

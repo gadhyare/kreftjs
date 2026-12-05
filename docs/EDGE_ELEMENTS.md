@@ -76,6 +76,8 @@ Need a quick one-line update? Use `edge.title('Orders', '12 pending')`, `edge.se
 
 ## 2. Shell & Navigation (5)
 
+![The Shell & Navigation elements, live.](images/edge-guide-2.png)
+
 ### `<edge-shell>`
 The frame of a mobile screen. It locks your top bar and bottom bar in place so only the middle content scrolls.
 - **Props:** `scroll=true`, `bg=''` | **Slots:** `top`, default, `bottom`
@@ -128,6 +130,8 @@ A horizontal row of tabs that scrolls smoothly sideways when you have more tabs 
 ---
 
 ## 3. Layout Primitives (7)
+
+![Layout primitives: row, spacer, divider, stack and a horizontal scroll view.](images/edge-guide-3.png)
 
 ### `<edge-card>`
 Ready-made mobile card (standard item row with `trailing` slot, titled panel, or rich `hero` banner) with zero boilerplate CSS.
@@ -199,6 +203,8 @@ A self-contained scrollable area — ideal for horizontal chip strips or snappin
 
 ## 4. Buttons & Actions (5)
 
+![The Buttons & Actions elements, live.](images/edge-guide-4.png)
+
 ### `<edge-button>`
 A thumb-sized button with seven visual styles, built-in loading spinner, icons, and a light haptic tap on phones.
 - **Props:** `label=''`, `icon=''`, `iconEnd=''`, `variant='filled'` (`filled|tonal|soft|outline|text|danger|success`), `size='md'` (`sm|md|lg`), `full=false`, `round=false`, `square=false`, `loading=false`, `disabled=false`, `badge=''`, `type='button'`, `bg=''`, `color=''`, `haptics=true`
@@ -247,6 +253,8 @@ Turns any custom card or container into a tactile button with scale/opacity pres
 ---
 
 ## 5. Forms & Inputs (6)
+
+![The Forms & Inputs elements, live.](images/edge-guide-5.png)
 
 ### `<edge-text-input>`
 A mobile-friendly input that prevents iOS auto-zoom, with built-in labels, hints, error states, password toggle, clear button, and multiline mode.
@@ -302,6 +310,8 @@ A smooth drag slider for numbers like volume, price filters, or ratings, with an
 ---
 
 ## 6. Lists, Grids & Paging (7)
+
+![The Lists, Grids & Paging elements, live.](images/edge-guide-6.png)
 
 ### `<edge-list>`
 Ready-made mobile list rows — pass an `items` array for instant settings screens, or customize each row with the `item` slot.
@@ -380,6 +390,8 @@ Adds the familiar pull-down-to-refresh gesture around any list or feed.
 
 ## 7. Overlays & Menus (3)
 
+![The Overlays & Menus elements, live.](images/edge-guide-7.png)
+
 ### `<edge-bottom-sheet>`
 A drawer that slides up from the bottom of the phone — users can drag it back down to dismiss.
 - **Props:** `k-model`, `title=''`, `subtitle=''`, `size='auto'`, `handle=true`, `closeButton=false`, `dismissible=true`
@@ -416,6 +428,8 @@ Opens a compact menu from any trigger button — add `sheet` to make it slide up
 ---
 
 ## 8. Text, Media & Feedback (7)
+
+![The Text, Media & Feedback elements, live.](images/edge-guide-8.png)
 
 ### `<edge-text>`
 Consistent mobile typography with clean size steps, muted tones, and automatic multi-line truncation (`lines={2}`).
@@ -472,6 +486,8 @@ A colored circle, star, or rounded tile — handy for initials avatars and icon 
 ---
 
 ## 9. Gestures, Map, Canvas & WebView (4)
+
+![Gestures, the map, the canvas and the web view, live.](images/edge-guide-9.png)
 
 ### `<edge-gesture-area>`
 Listens for touch gestures — taps, double-taps, long-presses, and swipes in any direction — around whatever you put inside it.

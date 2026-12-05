@@ -1,5 +1,5 @@
 /*!
- * Kreft v0.1.12 — reactive by nature
+ * Kreft v0.1.13 — reactive by nature
  * The .kreft component language (state · derive · action · when · watch · on),
  * { } views with k-if / k-each / k-model, components, slots, router, stores,
  * share / receive, event bus and a template engine.
@@ -10269,7 +10269,7 @@
     busLog,
   };
 
-  const VERSION = '0.1.12';
+  const VERSION = '0.1.13';
   const Kreftjs = {
     version: VERSION,
 

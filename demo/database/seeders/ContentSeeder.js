@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-13',
+    data: {
+      title: 'Kreft 0.1.13 is out',
+      slug: 'kreft-0-1-13',
+      tag: 'Release',
+      published_at: '2026-12-05T10:00:00.000Z',
+      published: true,
+      body: 'A web build that reloads any page on every host, not only Apache; pages that no longer load with the next page\'s params; and Expo apps that behave like the browser. 0.1.13 is the latest release: npm i -g kreftjs. The manual and the books are in step with it.',
+    },
+  },
+  {
     slug: 'kreft-0-0-82-beta',
     data: {
       title: 'Kreft 0.0.82-beta is out',
