@@ -49,7 +49,11 @@ Laravel for Rust cannot list its routes from code. Write the ones your pages cal
 
 ```rust
 const ROUTES: &[KreftRoute] = &[
-    KreftRoute { name: "posts::update", uri: "/posts/{post}", methods: &["PUT", "PATCH"] },
+    KreftRoute {
+        name: "posts::update",
+        uri: "/posts/{post}",
+        methods: &["PUT", "PATCH"],
+    },
 ];
 ```
 

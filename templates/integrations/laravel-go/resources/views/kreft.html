@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{csrfToken}}">
+  <title>{{.Title}}</title>
+  <script{{with cspNonce}} nonce="{{.}}"{{end}}>window.__KREFT_ROUTES__ = {{.Routes}};</script>
+  <script src="/js/kreftjs.js?v={{.Version}}"{{with cspNonce}} nonce="{{.}}"{{end}}></script>
+  <script src="/js/kreft-bridge.js?v={{.Version}}" defer{{with cspNonce}} nonce="{{.}}"{{end}}></script>
+</head>
+<body>
+  <div data-kreft-page="1" data-kreft="{{.Src}}"><script type="application/json" data-kreft-props>{{.Props}}</script></div>
+</body>
+</html>

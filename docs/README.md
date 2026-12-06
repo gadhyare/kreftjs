@@ -24,7 +24,7 @@ action add() { count++ }
 | **The `.kreft` language** | `state`, `derive`, `action`, `watch`, props, events, slots, stores, a router with layouts and nested routes, forms with validation, pipes, animations. |
 | **The backend** | `Route`, controllers, an Active Record `Model`, multi-connection DB & read/write replicas, migrations, seeders, factories, teams/multi-tenancy, jobs, mail, cache, file storage, policies, scheduling. |
 | **Authentication** | Sign-in pages, password reset, email verification, two-factor codes, device sessions and API tokens, ready in every new project (leave them out with `--no-auth`, or add later with `kreft make:auth`). |
-| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`, or `kreft::page` in Laravel for Rust) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
+| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`, or `kreft::page` / `kreft.Page` in Laravel for Rust / Go) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
 | **Tooling** | `kreft dev` with hot reload that keeps state, DevTools, `kreft types` end-to-end TypeScript generation, `kreft check`, `kreft map`, `kreft build`, Vite, and targets for every platform: Tauri, Electron, iOS/Android (Capacitor), HarmonyOS and PWA. |
 | **Platforms** | The web, desktop apps for macOS, Linux and Windows (Tauri by default, or Electron), and phone apps for iOS, Android and HarmonyOS. TV apps are coming soon. See [One codebase, every screen](#one-codebase-every-screen). |
 | **Security by default** | Escaped views, CSRF protection, hashed passwords, rate limits, hardened package installs, URL/path-traversal guards. See [Security overview](#security-overview). |
@@ -2266,7 +2266,7 @@ Inside an existing Laravel or WordPress project, run:
 
 ```bash
 kreft init                  # auto-detects Laravel or WordPress
-kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands) or a Laravel for Rust app
+kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands), or a Laravel for Rust or Go app
 kreft init wordpress        # install the Kreft WordPress widget plugin & REST client
 ```
 
@@ -2383,7 +2383,11 @@ Embed any `.kreft` component inside an existing Blade or Livewire view:
   `kreft.call()` may use, because Laravel for Rust cannot list its routes from code.
 - `resources/views/kreft.html`: the page a first visit gets (CSRF token, route table, scripts, and your
   `resources/css/app.css` through Vite when the app has it).
-- `public/js/kreftjs.js`, `public/js/kreft-bridge.js`, `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md`.
+- `public/js/kreftjs.js`, `public/js/kreft-bridge.js`, `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md`. The
+  two `.js` files are listed in `.prettierignore`, so the app's `npm run check` does not reformat them.
+
+The app's CI checks (`cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`, `npm run check`) still pass
+after `kreft init`.
 
 Return a page from a handler:
 
@@ -2413,6 +2417,37 @@ app. `src/kreft.rs` comes with its own tests, which run with `cargo test`. There
 
 To build the CSS with `npm run build`, add `resources/css/app.css` to `input` in `vite.config.ts`. For Tailwind
 classes in `.kreft` pages, add `@source "../../public/kreft";` to `resources/css/app.css`.
+
+### Laravel for Go
+
+[Laravel for Go](https://laravel.com/go/docs) apps get the same pages. Run `kreft init` (or `kreft init laravel`) in
+the app's folder: Kreft finds `go.laravel.com` in `go.mod` and installs:
+
+- `kreft/kreft.go` (the server helper: `kreft.Page`, `kreft.Location`) and `kreft/kreft_test.go`, which runs with
+  `go test ./...`. `shared` at the top of `kreft.go` gives props to every page; the file is yours to change.
+- `kreft.Register(app)` in `services.New` (`services/services.go`), so a page can call any named route:
+  `route.Put("/posts/{post}", posts.Update).Name("posts.update")` and `kreft.call('posts.update', post.id, data)`.
+  When `services.New` is not in the shape a new app has, Kreft leaves it alone and prints the two lines to add.
+- `resources/views/kreft.html`, the runtime and bridge in `public/js/`, `public/kreft/Counter.kreft`,
+  `public/kreft/AGENTS.md`, and the `.prettierignore` lines described for Rust above.
+
+```go
+import "app/kreft"
+
+func Index(r *web.Request) *web.Response {
+	return kreft.Page("Users"). // public/kreft/Users.kreft
+		Title("Users").
+		Prop("users", users).
+		Defer("stats", func() (any, error) { return stats.Summary(r) }).
+		Lazy("logs", func() (any, error) { return logs.Recent(r) }).
+		Merge("feed", posts).
+		Render(r)
+}
+```
+
+Flash messages (`web.Back().With("success", "Saved.")`), validation errors (`web.Fail(err)` after `r.Validate`),
+`PUT`, `PATCH` and `DELETE`, and `kreft.Location(r, url)` work as in Laravel for Rust. `resources/views` is built
+into the app, so restart it after `kreft init`. The CSS notes for Rust above apply too.
 
 ### WordPress integration
 

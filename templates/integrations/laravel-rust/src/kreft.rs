@@ -38,7 +38,11 @@ async fn shared(request: &Request) -> laravel::Result<Map<String, Value>> {
 /// from code, so write the ones your pages call here. The name is any string; the handler path that
 /// `laravel route:list` prints (`posts::update`) is a good choice. This table is public: it is in the page source.
 const ROUTES: &[KreftRoute] = &[
-    // KreftRoute { name: "posts::update", uri: "/posts/{post}", methods: &["PUT", "PATCH"] },
+    // KreftRoute {
+    //     name: "posts::update",
+    //     uri: "/posts/{post}",
+    //     methods: &["PUT", "PATCH"],
+    // },
 ];
 
 pub struct KreftRoute {

@@ -1,6 +1,6 @@
 // Laravel integration (`kreft add laravel` / `kreft init:laravel`)
 // Supports both pure .kreft Inertia-style pages + Blade/Livewire islands inside Laravel (PHP),
-// .kreft pages inside Laravel for Rust (laravel-rust.js),
+// .kreft pages inside Laravel for Rust (laravel-rust.js) and Laravel for Go (laravel-go.js),
 // and a Sanctum API client when run inside a standalone KreftJS app.
 'use strict';
 
@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { readTemplate, writeSafe, copyTemplate, copyRuntime, appendEnvExample } = require('./shared.js');
 const { isLaravelRustApp, initLaravelRust, rustPageUsage } = require('./laravel-rust.js');
+const { isLaravelGoApp, initLaravelGo, goPageUsage } = require('./laravel-go.js');
 
 function buildLaravelShell(root) {
   const hasLivewireLayout = fs.existsSync(path.join(root, 'resources', 'views', 'components', 'layouts', 'app.blade.php'));
@@ -42,6 +43,7 @@ function initLaravel(args = []) {
   const root = path.resolve(folder);
   const isLaravelApp = forceBlade || (fs.existsSync(path.join(root, 'artisan')) && fs.existsSync(path.join(root, 'composer.json')));
   if (!isLaravelApp && isLaravelRustApp(root)) return initLaravelRust(root, { force });
+  if (!isLaravelApp && isLaravelGoApp(root)) return initLaravelGo(root, { force });
   const created = [];
   const skipped = [];
   const ctx = { force, created, skipped };
@@ -128,6 +130,10 @@ derive pg = kreft.paginate(${propKey}, { only: ['${propKey}'] })
     console.log(rustPageUsage(cleanName, baseName, propKey));
     return { dest, created, skipped };
   }
+  if (isLaravelGoApp(root)) {
+    console.log(goPageUsage(cleanName, baseName, propKey));
+    return { dest, created, skipped };
+  }
   console.log(`\n  Return it from your Laravel Controller:\n    use App\\Support\\Kreft;\n    return Kreft::render('${cleanName}', ['${propKey}' => /* query */->paginate(10)->withQueryString()], '${baseName}');\n`);
   return { dest, created, skipped };
 }
@@ -163,6 +169,14 @@ function laravelHelp() {
         .render(&request).await
     kreft::location(&request, "/export.csv")   Leave the single-page app
     Shared props and the route table for kreft.call() live in src/kreft.rs (see public/kreft/AGENTS.md).
+
+  Laravel for Go (kreft init laravel in a Go module that requires go.laravel.com):
+    kreft.Page("Users").
+        Prop("users", users).
+        Defer("stats", func() (any, error) { return stats(r) }).
+        Render(r)
+    kreft.Location(r, "/export.csv")             Leave the single-page app
+    Named routes (.Name("posts.update")) reach kreft.call() through kreft.Register(app) in services.New.
 `);
 }
 

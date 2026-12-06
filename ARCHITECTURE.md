@@ -61,7 +61,7 @@ that says what it does; read that first.
 | database         | `db.js` (SQLite, MySQL, PostgreSQL), `db-api.js`, `kreftjs-config.js`                      |
 | npm packages     | `deps.js` (packages in the browser), `add.js`, `update.js`, `security/` (install review)  |
 | other platforms  | `electron.js`, `tauri.js`, `desktop/` (`tauri-env.js`, `tauri-adapter.js`, `config.js`, `validate.js`), `mobile.js`, `mobile-ui.js`, `harmony.js`, `release.js` |
-| integrations     | `integrations.js`, `integrations/` (`laravel.js`, `laravel-rust.js`, `wordpress.js`, `shared.js`) and `templates/integrations/` |
+| integrations     | `integrations.js`, `integrations/` (`laravel.js`, `laravel-rust.js`, `laravel-go.js`, `laravel-ports.js`, `wordpress.js`, `shared.js`) and `templates/integrations/` |
 | editors          | `editors.js` and the plugins in `editors/`                                                |
 | helpers          | `terminal.js` (colours, output), `safe-json.js`, `win-spawn.js`, `guard.js`               |
 
@@ -87,7 +87,7 @@ turns errors into safe answers. The other files are the pieces an app uses:
 | Folder            | What is in it                                                                 |
 | ----------------- | ----------------------------------------------------------------------------- |
 | `templates/app/`          | the project `kreft new` creates. Its `AGENTS.md` teaches AI agents the framework |
-| `templates/integrations/` | real PHP, Blade, Rust (`laravel-rust/`), JS and `.kreft` template files copied by `kreft add laravel` / `kreft add wordpress`. How the Laravel helper and `kreft-bridge.js` talk is written down in [docs/PAGE_PROTOCOL.md](docs/PAGE_PROTOCOL.md) |
+| `templates/integrations/` | real PHP, Blade, Rust (`laravel-rust/`), Go (`laravel-go/`), JS and `.kreft` template files copied by `kreft add laravel` / `kreft add wordpress`. How the Laravel helper and `kreft-bridge.js` talk is written down in [docs/PAGE_PROTOCOL.md](docs/PAGE_PROTOCOL.md) |
 | `tools/`          | the hot reload client, DevTools, the Vite plugin                              |
 | `editors/`        | `.kreft` support for VS Code, Sublime, Zed, JetBrains and Vim                 |
 | `docs/`           | the manual (`README.md`) and its viewer                                       |

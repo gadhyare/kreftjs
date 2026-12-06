@@ -70,15 +70,22 @@ test('kreft init laravel in a Laravel for Rust app installs the Rust helper, its
   assert.ok(!fs.existsSync(path.join(dir, 'lib', 'laravel.js')), 'no Sanctum client in a Rust app');
 });
 
-test('the kreft module is declared once, after the last module line of src/lib.rs', (t) => {
+// A new Laravel for Rust app runs `cargo fmt --check` in CI, and rustfmt keeps module lines in alphabetical order.
+test('the kreft module is declared once, in the alphabetical place rustfmt keeps it', (t) => {
   const dir = makeRustApp(t);
   kreft(dir, 'init', 'laravel');
   const lib = read(dir, 'src/lib.rs');
-  assert.match(lib, /pub mod seeders;\npub mod kreft;\n\npub use app/);
+  assert.match(lib, /pub mod http;\npub mod kreft;\n#\[path = "\.\.\/database\/seeders\/mod\.rs"\]\npub mod seeders;/);
 
   const again = kreft(dir, 'init', 'laravel');
   assert.equal(read(dir, 'src/lib.rs'), lib, 'a second run does not add the line again');
   assert.match(again, /KEPT\s+src\/kreft\.rs/);
+});
+
+test('the kreft module goes last when every other module sorts before it', (t) => {
+  const dir = makeRustApp(t, { 'src/lib.rs': 'mod app;\npub mod http;\n\npub use app::create;\n' });
+  kreft(dir, 'init', 'laravel');
+  assert.equal(read(dir, 'src/lib.rs'), 'mod app;\npub mod http;\npub mod kreft;\n\npub use app::create;\n');
 });
 
 test('a plain kreft init finds a Laravel for Rust app by its Cargo.toml', (t) => {
@@ -105,6 +112,23 @@ test('the page links the app CSS only when the app builds resources/css/app.css 
   assert.match(read(withVite, 'resources/views/kreft.html'), /\{\{ vite\("resources\/css\/app\.css"\) \}\}\n<\/head>/);
   assert.match(out, /add it to `input` in\s+vite\.config\.ts/);
   assert.match(out, /@source "\.\.\/\.\.\/public\/kreft";/);
+});
+
+// A new Laravel for Rust app runs `npm run check` (Vite+), which reads .prettierignore and would reformat the copies.
+test('the copied Kreft runtime files are kept out of the frontend formatter', (t) => {
+  const dir = makeRustApp(t, { 'package.json': '{}', '.prettierignore': 'storage/\n' });
+  const out = kreft(dir, 'init', 'laravel');
+  const ignore = read(dir, '.prettierignore');
+  assert.match(ignore, /^storage\/\n/, 'the lines already there are kept');
+  assert.match(ignore, /\npublic\/js\/kreftjs\.js\npublic\/js\/kreft-bridge\.js\n$/);
+  assert.match(out, /UPDATED\s+\.prettierignore/);
+
+  kreft(dir, 'init', 'laravel');
+  assert.equal(read(dir, '.prettierignore'), ignore, 'a second run does not add the lines again');
+
+  const withoutNode = makeRustApp(t);
+  kreft(withoutNode, 'init', 'laravel');
+  assert.ok(!fs.existsSync(path.join(withoutNode, '.prettierignore')), 'no frontend tooling, no ignore file');
 });
 
 test('a missing serde_json is named with the cargo command that adds it', (t) => {

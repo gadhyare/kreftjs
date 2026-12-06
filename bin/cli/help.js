@@ -102,7 +102,7 @@ function printHelp(version) {
   Use Inside Existing Frameworks (Laravel, WordPress):
     kreft init                  Auto-detect Laravel or WordPress in this folder and attach KreftJS
     kreft init laravel          Attach KreftJS to Laravel (pure .kreft Inertia mode + Blade/Livewire islands)
-                                (in a Laravel for Rust app: src/kreft.rs and .kreft pages)
+                                (Laravel for Rust: src/kreft.rs; Laravel for Go: the kreft package)
     kreft laravel:page <Name>   Scaffold public/kreft/<Name>.kreft with filters & Livewire-style pagination
     kreft laravel:help          Quick reference for KreftJS in Laravel (routes, controllers, forms, dialogs)
     kreft init wordpress        Attach KreftJS to WordPress (Headless REST/WooCommerce client, or --plugin)
