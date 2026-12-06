@@ -87,7 +87,7 @@ turns errors into safe answers. The other files are the pieces an app uses:
 | Folder            | What is in it                                                                 |
 | ----------------- | ----------------------------------------------------------------------------- |
 | `templates/app/`          | the project `kreft new` creates. Its `AGENTS.md` teaches AI agents the framework |
-| `templates/integrations/` | real PHP, Blade, JS and `.kreft` template files copied by `kreft add laravel` / `kreft add wordpress` |
+| `templates/integrations/` | real PHP, Blade, JS and `.kreft` template files copied by `kreft add laravel` / `kreft add wordpress`. How the Laravel helper and `kreft-bridge.js` talk is written down in [docs/PAGE_PROTOCOL.md](docs/PAGE_PROTOCOL.md) |
 | `tools/`          | the hot reload client, DevTools, the Vite plugin                              |
 | `editors/`        | `.kreft` support for VS Code, Sublime, Zed, JetBrains and Vim                 |
 | `docs/`           | the manual (`README.md`) and its viewer                                       |

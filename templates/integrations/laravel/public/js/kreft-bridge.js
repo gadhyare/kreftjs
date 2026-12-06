@@ -275,16 +275,13 @@
         body = JSON.stringify(body);
       }
       const res = await fetch(url, {
-        method,
+        method: methodToSend(method, url, headers),
         credentials: opts.credentials || 'same-origin',
         headers,
         body: method === 'GET' || method === 'HEAD' ? undefined : body,
         signal: controller ? controller.signal : undefined,
       });
-      if (res.status === 409) {
-        const loc = res.headers && res.headers.get && res.headers.get('X-Kreft-Location');
-        if (loc && isSafeUrl(loc)) { window.location.href = loc; return { ok: true, redirected: true }; }
-      }
+      if (followKreftLocation(res)) return { ok: true, redirected: true };
       const isKreft = res.headers && res.headers.get && res.headers.get('X-Kreft') === 'true';
       if (isKreft && pageEl) {
         const page = await res.json();
@@ -314,6 +311,36 @@
     return m ? (m.getAttribute('content') || '') : '';
   }
 
+  // A path (/posts, posts/1, ?page=2) or a URL on the page's own origin.
+  function isOwnSite(url) {
+    const s = String(url || '').trim();
+    if (!/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(s)) return true;
+    try { return new URL(s).origin === window.location.origin; } catch (_) { return false; }
+  }
+
+  // fetch() follows a 302 redirect by sending a PUT, PATCH or DELETE again to the new URL, and Laravel answers
+  // `return back()` and `redirect()->route(...)` with a 302: the change was sent twice, and the second request
+  // usually fails with 405. Sent as POST with X-HTTP-Method-Override, Laravel still routes the real method, and
+  // fetch() follows the redirect with a GET, as after an HTML form. Only for this site's own URLs: another
+  // server may not read the header. Adds the header to `headers` and returns the method to give fetch().
+  function methodToSend(method, url, headers) {
+    const upper = String(method || 'GET').toUpperCase();
+    if ((upper === 'PUT' || upper === 'PATCH' || upper === 'DELETE') && isOwnSite(url)) {
+      headers['X-HTTP-Method-Override'] = upper;
+      return 'POST';
+    }
+    return upper;
+  }
+
+  // Kreft::location() answers a Kreft request with 409 and X-Kreft-Location: load that URL as a full page.
+  function followKreftLocation(res) {
+    if (res.status !== 409) return false;
+    const loc = res.headers && res.headers.get && res.headers.get('X-Kreft-Location');
+    if (!loc || !isSafeUrl(loc)) return false;
+    window.location.href = loc;
+    return true;
+  }
+
   async function req(method, url, body, opts = {}) {
     if (opts.confirm) {
       const ok = await confirmAction(opts.confirm, null, { danger: String(opts.method || method).toUpperCase() === 'DELETE' });
@@ -331,7 +358,7 @@
       payload = JSON.stringify(body);
     }
     const res = await fetch(url, {
-      method: (opts.method || method).toUpperCase(),
+      method: methodToSend(opts.method || method, url, headers),
       credentials: opts.credentials || 'same-origin',
       headers,
       body: payload,
@@ -1310,7 +1337,8 @@
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(data);
     }
-    const res = await fetch(url, { method, credentials: opts.credentials || 'same-origin', headers, body: payload });
+    const res = await fetch(url, { method: methodToSend(method, url, headers), credentials: opts.credentials || 'same-origin', headers, body: payload });
+    if (followKreftLocation(res)) return { ok: true, redirected: true };
     const isKreft = res.headers && res.headers.get && res.headers.get('X-Kreft') === 'true';
     if (isKreft && pageEl) {
       const page = await res.json();

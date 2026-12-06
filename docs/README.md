@@ -2279,6 +2279,8 @@ kreft init wordpress        # install the Kreft WordPress widget plugin & REST c
 - `resources/views/components/kreft.blade.php` — `<x-kreft>` Blade/Livewire island component.
 - `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md` — starter component and AI guide.
 
+How `Kreft.php` and `kreft-bridge.js` talk to each other (headers, the page object, deferred and partial props) is written down in [the Kreft page protocol](PAGE_PROTOCOL.md), for anyone writing the same helper for another backend.
+
 Scaffold a new `.kreft` page at any time with:
 
 ```bash
@@ -2360,6 +2362,8 @@ action deleteUser(id) {
 | `kreft.paginate(paginator, opts)` | Livewire-style paginator helper (`pg.items`, `pg.links`, `pg.next()`, `pg.prev()`, `pg.render()`). |
 | `kreft.toast(msg, opts)` / `confirm(msg, opts)` / `prompt(title, val, opts)` | Modern dialogs & toasts (6 positions, 4 types, multi-field prompts). Customize globally with `kreft.config({ toast, confirm, prompt, pagination })` using CSS classes or Tailwind utilities. |
 | `kreft.modal` / `optimistic` / `exportCsv` / `exportExcel` / `exportJson` / `exportPdf` / `dnd` / `poll` / `shortcut` / `copy` | Built-in UI & data helpers; shortcuts and polls are automatically cleaned up on navigation. |
+
+A `PUT`, `PATCH` or `DELETE` to your own site is sent as `POST` with an `X-HTTP-Method-Override` header. Laravel routes it by the header, so your `Route::put(...)` and `Route::delete(...)` work as usual, and a controller that ends with `return back()` or `redirect()->route(...)` brings the page it redirects to, without sending the change twice. In your server's access log these requests show as `POST`.
 
 ### Blade and Livewire islands
 

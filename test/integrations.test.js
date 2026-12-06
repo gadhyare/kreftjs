@@ -10,6 +10,11 @@ const { spawnSync } = require('node:child_process');
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
 
+// The method Laravel routes: the bridge sends PUT, PATCH and DELETE as POST with X-HTTP-Method-Override.
+function routedMethod(init) {
+  return (init.headers && init.headers['X-HTTP-Method-Override']) || init.method;
+}
+
 test('kreft add laravel: generates Sanctum client in a Kreft app and Blade islands inside a Laravel app', async (t) => {
   // 1. Headless SPA mode (inside a Kreft app)
   const kreftDir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-laravel-spa-'));
@@ -167,7 +172,7 @@ test('kreft-bridge.js kreft / KreftBlade helpers (submit, update, delete, confir
     Object,
     Error,
     fetch: async (url, init) => {
-      requests.push({ url, method: init.method, headers: init.headers, body: init.body });
+      requests.push({ url, method: routedMethod(init), headers: init.headers, body: init.body });
       if (url === '/api/fail') {
         return { ok: false, status: 422, text: async () => JSON.stringify({ message: 'Invalid', errors: { name: ['Required'] } }) };
       }
@@ -379,9 +384,10 @@ test('kreft.crud collapses CRUD state + actions into a single reactive variable'
     console, setInterval, clearInterval, setTimeout, clearTimeout,
     Intl, Date, Math, JSON, Promise, Set, Array, Number, String, Object, Error, encodeURIComponent,
     fetch: async (url, init) => {
-      if (init.method === 'POST') return { ok: true, status: 201, text: async () => JSON.stringify({ id: 3, ...JSON.parse(init.body) }) };
-      if (init.method === 'PUT') return { ok: true, status: 200, text: async () => JSON.stringify({ id: 1, ...JSON.parse(init.body) }) };
-      if (init.method === 'DELETE') return { ok: true, status: 200, text: async () => JSON.stringify({ deleted: true }) };
+      const method = routedMethod(init);
+      if (method === 'POST') return { ok: true, status: 201, text: async () => JSON.stringify({ id: 3, ...JSON.parse(init.body) }) };
+      if (method === 'PUT') return { ok: true, status: 200, text: async () => JSON.stringify({ id: 1, ...JSON.parse(init.body) }) };
+      if (method === 'DELETE') return { ok: true, status: 200, text: async () => JSON.stringify({ deleted: true }) };
       return { ok: true, status: 200, text: async () => '[]' };
     },
     document: { readyState: 'complete', querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} },
@@ -745,8 +751,8 @@ test('Laravel named routes (kreft.route) & direct controller calls (kreft.call) 
     console, setInterval, clearInterval, setTimeout, clearTimeout, URLSearchParams,
     Intl, Date, Math, JSON, Promise, Set, Map, Array, Number, String, Object, Error, encodeURIComponent, decodeURIComponent,
     fetch: async (url, init) => {
-      calls.push({ url, method: init.method, body: init.body });
-      if (init.method === 'POST') {
+      calls.push({ url, method: routedMethod(init), body: init.body });
+      if (routedMethod(init) === 'POST') {
         // Simulate Laravel controller returning redirect()->route('users.index')->with('success', 'User created!')
         return {
           ok: true, status: 200,
