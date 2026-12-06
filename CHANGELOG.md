@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **kreftjs.com: a large announcement on the home page for Laravel for Go and Rust (`demo/pages/Start.kreft`, `test/demo-content.test.js`)**: under the hero, a full-width band says "We support Laravel for Go & Rust" in the site's large serif type, shows the same page returned from PHP, Go and Rust, and links to the two manual sections and the Laravel A–Z guide. It has fixed colours, so it reads the same in the light and dark themes, stacks on phones, and avoids the class names ad blockers hide. A test checks its links land on headings the manual has.
+
 ## 0.1.14-beta
 
 - **0.1.14-beta is the `latest` release (`package.json`, `package-lock.json`, `kreftjs.js`, `templates/app/frontend/kreftjs.js`)**: the version moves from 0.1.13 to 0.1.14-beta in the manifest, the lockfile and the runtime (`Kreftjs.version` and `kreft --version`), and a new app lists `kreftjs` at the same version. It is published on the `latest` tag, so `npm i -g kreftjs` installs it. The manual, the books and the site are rebuilt with this version.

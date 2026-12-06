@@ -206,6 +206,25 @@ action copy() {
       </div>
     </section>
 
+    <!-- Announcement: Kreft pages in Laravel for Go and Laravel for Rust (no "ad" in the class names: ad blockers hide those) -->
+    <section class="announce" aria-labelledby="announce-title" k-reveal>
+      <div class="announce-inner">
+        <p class="announce-kicker"><span class="announce-new">New</span><span>Kreft 0.1.14-beta</span><span class="announce-dot" aria-hidden="true">◆</span><span>Laravel</span></p>
+        <h2 id="announce-title" class="announce-title">We support Laravel for <strong class="announce-lang">Go</strong> <span class="announce-amp">&amp;</span> <strong class="announce-lang">Rust</strong></h2>
+        <p class="announce-sub">Kreft pages already ran in PHP Laravel. Now <code>kreft init</code> in a Laravel for Go or Laravel for Rust app installs the helper for its language, and your handlers return the same <code>.kreft</code> pages: no rewrite, no build step.</p>
+        <ul class="announce-code" aria-label="The same page from three languages">
+          <li><span class="announce-tag">PHP</span><code>Kreft::render('Users', $props)</code></li>
+          <li><span class="announce-tag">Go</span><code>kreft.Page("Users")<wbr>.Render(r)</code></li>
+          <li><span class="announce-tag">Rust</span><code>kreft::page("Users")<wbr>.render(&amp;request)</code></li>
+        </ul>
+        <div class="announce-actions">
+          <kreft-link to="/docs/web#laravel-for-go" class="announce-btn primary">Laravel for Go</kreft-link>
+          <kreft-link to="/docs/web#laravel-for-rust" class="announce-btn">Laravel for Rust</kreft-link>
+          <kreft-link to="/docs#downloads" class="announce-btn ghost">Laravel A–Z guide</kreft-link>
+        </div>
+      </div>
+    </section>
+
     <!-- Origin statement -->
     <section class="origin-banner" aria-label="From Africa to the world" k-reveal>
       <div class="origin-kente origin-kente-top" aria-hidden="true"></div>
@@ -1423,6 +1442,114 @@ dd { margin: 0; color: var(--muted); font-size: 13px; }
   .origin-rule { width: 20px; }
   .origin-text { font-size: clamp(26px, 8.2vw, 42px); letter-spacing: .025em; }
   .origin-sub { font-size: 13.5px; }
+}
+
+/* Announcement band: fixed colours, so it reads the same in the light and the dark theme */
+.announce {
+  position: relative;
+  z-index: 1;
+  margin: 40px 0 8px;
+  padding: clamp(40px, 6vw, 76px) clamp(20px, 4.5vw, 52px);
+  background-color: #8f3a22;
+  background-image:
+    radial-gradient(ellipse 70% 60% at 18% 0%, rgba(255, 214, 153, .22) 0%, transparent 70%),
+    radial-gradient(ellipse 60% 70% at 100% 100%, rgba(20, 12, 8, .35) 0%, transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 250, 240, .045) 0 2px, transparent 2px 14px);
+  border: 1px solid #6f2c18;
+  box-shadow: 0 18px 42px -24px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 214, 153, .18);
+  color: #fffaf0;
+  overflow: hidden;
+}
+.announce-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-width: 1080px; }
+.announce-kicker {
+  margin: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: #ffd699;
+}
+.announce-new { padding: 3px 9px; background: #fffaf0; color: #8f3a22; letter-spacing: .14em; }
+.announce-dot { color: #ffd699; font-size: 9px; }
+.announce-title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(38px, 7.4vw, 104px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .01em;
+  text-transform: uppercase;
+  color: #fffaf0;
+  text-shadow: 0 3px 18px rgba(0, 0, 0, .35);
+  text-wrap: balance;
+}
+.announce-lang {
+  font-weight: 900;
+  color: #ffd699;
+  background: linear-gradient(transparent 80%, rgba(20, 12, 8, .45) 80%, rgba(20, 12, 8, .45) 94%, transparent 94%);
+}
+.announce-amp { font-style: italic; font-weight: 400; color: #fffaf0; }
+.announce-sub { margin: 0; max-width: 680px; font-size: 17px; line-height: 1.6; color: #f6e9dc; }
+.announce-sub code {
+  padding: 1px 6px;
+  font-family: var(--mono);
+  font-size: .86em;
+  background: rgba(20, 12, 8, .32);
+  border: 1px solid rgba(255, 214, 153, .25);
+  color: #fffaf0;
+}
+.announce-code {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.announce-code li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: rgba(20, 12, 8, .34);
+  border: 1px solid rgba(255, 214, 153, .22);
+}
+.announce-tag { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #ffd699; }
+.announce-code code { padding: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.5; color: #fffaf0; background: none; border: 0; overflow-wrap: break-word; }
+.announce-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.announce-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  font-weight: 700;
+  font-size: 15px;
+  text-decoration: none;
+  color: #fffaf0;
+  border: 1px solid rgba(255, 250, 240, .55);
+  transition: background .15s ease, color .15s ease;
+}
+.announce-btn:hover { background: rgba(255, 250, 240, .12); }
+.announce-btn.primary { background: #fffaf0; color: #8f3a22; border-color: #fffaf0; }
+.announce-btn.primary:hover { background: #ffd699; border-color: #ffd699; }
+.announce-btn.ghost { border-style: dashed; }
+.announce-btn:focus-visible { outline: 3px solid #ffd699; outline-offset: 3px; }
+@media (max-width: 960px) {
+  .announce-code { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .announce { margin: 28px 0 6px; padding: 34px 16px; }
+  .announce-title { font-size: clamp(32px, 10.5vw, 48px); }
+  .announce-sub { font-size: 15px; }
+  .announce-kicker { font-size: 10px; letter-spacing: .14em; }
+  .announce-btn { flex: 1 1 100%; justify-content: center; }
 }
 
 @media (prefers-reduced-motion: reduce) {

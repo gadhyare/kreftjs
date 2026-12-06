@@ -68,3 +68,25 @@ test('the sample content shows the tools it was built with', () => {
   assert.match(seeder, /built_with: \['Kreft 0\.0\.82-beta', 'Codex'\]/);
   assert.match(seeder, /downloads\/kudo-0\.1\.4-macos-arm64\.dmg/);
 });
+
+test('the home page announces Laravel for Go and Rust, links to their manual sections, and is not hidden by ad blockers', () => {
+  const page = read('demo/pages/Start.kreft');
+  const band = /<section class="announce"[\s\S]*?<\/section>/.exec(page);
+  assert.ok(band, 'the announcement band is on the home page');
+  assert.match(band[0], /We support Laravel for <strong class="announce-lang">Go<\/strong>[\s\S]*<strong class="announce-lang">Rust<\/strong>/);
+  for (const code of ["Kreft::render('Users'", 'kreft.Page("Users")', 'kreft::page("Users")']) {
+    assert.ok(band[0].includes(code), `the band shows ${code}`);
+  }
+
+  // Each link must land on a heading the manual really has (the docs page gives each heading an id from its text).
+  const manual = read('docs/README.md');
+  const headingIds = new Set(manual.split('\n').filter((line) => /^#{2,3} /.test(line))
+    .map((line) => line.replace(/^#+ /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')));
+  const anchors = [...band[0].matchAll(/to="\/docs\/web#([a-z0-9-]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(anchors.sort(), ['laravel-for-go', 'laravel-for-rust']);
+  for (const id of anchors) assert.ok(headingIds.has(id), `docs/README.md has a heading with the id ${id}`);
+
+  // EasyList-style filters hide elements whose class is "ad", "ads" or starts with "ad-"/"ads-".
+  const classes = [...band[0].matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/));
+  for (const name of classes) assert.doesNotMatch(name, /^(ad|ads)$|^ads?[-_]|[-_]ads?$/, `${name} looks like an ad to blockers`);
+});
