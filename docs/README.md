@@ -24,7 +24,7 @@ action add() { count++ }
 | **The `.kreft` language** | `state`, `derive`, `action`, `watch`, props, events, slots, stores, a router with layouts and nested routes, forms with validation, pipes, animations. |
 | **The backend** | `Route`, controllers, an Active Record `Model`, multi-connection DB & read/write replicas, migrations, seeders, factories, teams/multi-tenancy, jobs, mail, cache, file storage, policies, scheduling. |
 | **Authentication** | Sign-in pages, password reset, email verification, two-factor codes, device sessions and API tokens, ready in every new project (leave them out with `--no-auth`, or add later with `kreft make:auth`). |
-| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
+| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`, or `kreft::page` in Laravel for Rust) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
 | **Tooling** | `kreft dev` with hot reload that keeps state, DevTools, `kreft types` end-to-end TypeScript generation, `kreft check`, `kreft map`, `kreft build`, Vite, and targets for every platform: Tauri, Electron, iOS/Android (Capacitor), HarmonyOS and PWA. |
 | **Platforms** | The web, desktop apps for macOS, Linux and Windows (Tauri by default, or Electron), and phone apps for iOS, Android and HarmonyOS. TV apps are coming soon. See [One codebase, every screen](#one-codebase-every-screen). |
 | **Security by default** | Escaped views, CSRF protection, hashed passwords, rate limits, hardened package installs, URL/path-traversal guards. See [Security overview](#security-overview). |
@@ -2266,7 +2266,7 @@ Inside an existing Laravel or WordPress project, run:
 
 ```bash
 kreft init                  # auto-detects Laravel or WordPress
-kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands)
+kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands) or a Laravel for Rust app
 kreft init wordpress        # install the Kreft WordPress widget plugin & REST client
 ```
 
@@ -2372,6 +2372,47 @@ Embed any `.kreft` component inside an existing Blade or Livewire view:
 ```blade
 <x-kreft component="Counter" :props="['start' => 5]" />
 ```
+
+### Laravel for Rust
+
+[Laravel for Rust](https://laravel.com/rust/docs) apps get the same `.kreft` pages. Run `kreft init` (or
+`kreft init laravel`) in the app's folder: Kreft finds `laravel-rust` in `Cargo.toml` and installs:
+
+- `src/kreft.rs`: the server helper (`kreft::page`, `kreft::location`), and adds `pub mod kreft;` to `src/lib.rs`.
+  It is yours to change: `shared()` at its top gives props to every page, and `ROUTES` lists the routes
+  `kreft.call()` may use, because Laravel for Rust cannot list its routes from code.
+- `resources/views/kreft.html`: the page a first visit gets (CSRF token, route table, scripts, and your
+  `resources/css/app.css` through Vite when the app has it).
+- `public/js/kreftjs.js`, `public/js/kreft-bridge.js`, `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md`.
+
+Return a page from a handler:
+
+```rust
+use laravel::http::Response;
+use laravel::prelude::*;
+
+use crate::kreft;
+
+pub async fn index(request: Request) -> laravel::Result<Response> {
+    kreft::page("Users")                                       // public/kreft/Users.kreft
+        .title("Users")
+        .prop("users", User::query().get().await?)
+        .defer("stats", async || Ok(stats::summary().await?))     // loaded right after the page shows
+        .lazy("logs", async || Ok(logs::recent().await?))         // only on kreft.reload({ only: ['logs'] })
+        .merge("feed", posts)                                     // appended to the list the page has
+        .render(&request)
+        .await
+}
+```
+
+Everything else works as in PHP Laravel: `Redirect::back().with("success", "Saved.")` updates the page and shows a
+toast, a failed `Valid<T>` gives `kreft.form()` its field errors, `PUT`, `PATCH` and `DELETE` from a page reach
+`route.put(…)`, `route.patch(…)` and `route.delete(…)`, and `kreft::location(&request, url)` leaves the single-page
+app. `src/kreft.rs` comes with its own tests, which run with `cargo test`. There are no Blade-style islands
+(`<x-kreft>`) yet; write the island's `<div data-kreft="/kreft/Counter.kreft">` into a view by hand.
+
+To build the CSS with `npm run build`, add `resources/css/app.css` to `input` in `vite.config.ts`. For Tailwind
+classes in `.kreft` pages, add `@source "../../public/kreft";` to `resources/css/app.css`.
 
 ### WordPress integration
 

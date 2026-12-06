@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <title>{{ title }}</title>
+  {% set nonce = csp_nonce() %}
+  <script{% if nonce %} nonce="{{ nonce }}"{% endif %}>window.__KREFT_ROUTES__ = {{ routes_json|safe }};</script>
+  <script src="/js/kreftjs.js?v={{ version }}"{% if nonce %} nonce="{{ nonce }}"{% endif %}></script>
+  <script src="/js/kreft-bridge.js?v={{ version }}" defer{% if nonce %} nonce="{{ nonce }}"{% endif %}></script>
+</head>
+<body>
+  <div data-kreft-page="1" data-kreft="{{ src }}"><script type="application/json" data-kreft-props>{{ props_json|safe }}</script></div>
+</body>
+</html>

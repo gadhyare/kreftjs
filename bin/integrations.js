@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { initLaravel, makeLaravelPage, laravelHelp } = require('./integrations/laravel.js');
+const { isLaravelRustApp } = require('./integrations/laravel-rust.js');
 const { initWordPress } = require('./integrations/wordpress.js');
 const { BAAS_PROVIDERS, initBaas } = require('./integrations/baas.js');
 
@@ -15,7 +16,8 @@ function initCommand(args = []) {
   if (first && BAAS_PROVIDERS[String(first).toLowerCase()]) return initBaas(first, args.slice(1));
   const folder = args.find((a) => !a.startsWith('-')) || process.cwd();
   const root = path.resolve(folder);
-  if (fs.existsSync(path.join(root, 'artisan')) && fs.existsSync(path.join(root, 'composer.json'))) {
+  const isLaravelPhp = fs.existsSync(path.join(root, 'artisan')) && fs.existsSync(path.join(root, 'composer.json'));
+  if (isLaravelPhp || isLaravelRustApp(root)) {
     return initLaravel(args);
   }
   if (fs.existsSync(path.join(root, 'wp-config.php')) || fs.existsSync(path.join(root, 'wp-content'))) {
@@ -23,7 +25,7 @@ function initCommand(args = []) {
   }
   console.log(`
   Attach KreftJS to an existing framework or BaaS backend (Web, Mobile & Desktop):
-    kreft init laravel      Add KreftJS to a Laravel project (or generate a Sanctum client)
+    kreft init laravel      Add KreftJS to a Laravel or Laravel for Rust project (or generate a Sanctum client)
     kreft init wordpress    Add KreftJS to a WordPress project (--plugin for shortcode plugin)
     kreft add supabase      Add Supabase client (Auth, PostgREST, Storage, Edge Functions)
     kreft add firebase      Add Firebase client (Auth, Firestore, Realtime DB, Storage)

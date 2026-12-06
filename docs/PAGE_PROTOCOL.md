@@ -4,9 +4,9 @@ This is how a server sends `.kreft` pages to the browser, so they behave like a 
 first visit gets HTML, later visits get JSON, and the page is swapped without a full reload.
 
 The browser half is `kreft-bridge.js` and is the same for every server. The server half is small and is written once
-per backend. Today there is one: the Laravel PHP helper `App\Support\Kreft` (`kreft init laravel`). This document
-exists so that a helper for another backend, such as Laravel Rust or Laravel Go, can be written from it and stay
-compatible.
+per backend. Today there are two, both installed by `kreft init laravel`: the Laravel PHP helper `App\Support\Kreft`
+and the Laravel for Rust module `src/kreft.rs`. This document exists so that a helper for another backend, such as
+Laravel Go, can be written from it and stay compatible.
 
 The source of truth is the code. When this document and the code disagree, the code wins and this document is fixed:
 
@@ -15,6 +15,8 @@ The source of truth is the code. When this document and the code disagree, the c
 | browser        | `templates/integrations/laravel/public/js/kreft-bridge.js`               |
 | server (PHP)   | `templates/integrations/laravel/app/Support/Kreft.php`                   |
 | HTML shell     | `templates/integrations/laravel/resources/views/kreft.blade.php`         |
+| server (Rust)  | `templates/integrations/laravel-rust/src/kreft.rs`                       |
+| HTML shell (Rust) | `templates/integrations/laravel-rust/resources/views/kreft.html`      |
 | island (Blade) | `templates/integrations/laravel/resources/views/components/kreft.blade.php` |
 
 The words **must**, **should** and **may** mean what they mean in RFC 2119.
@@ -293,6 +295,9 @@ A helper for a new backend is compatible when it:
 
 ## Appendix: Laravel Rust and Laravel Go
 
+The Laravel Rust helper now exists (`src/kreft.rs`, above); it was checked against `laravel-rust` 0.2.0 in a browser.
+The notes below were written before it, and are kept for Laravel Go.
+
 Notes for writing their helpers, from the official 0.x beta documentation as read on 6 December 2026
 ([Laravel Rust](https://laravel.com/rust/docs), [Laravel Go](https://laravel.com/go/docs)). Both are betas and may
 change before 1.0; check again before relying on a detail.
@@ -313,13 +318,15 @@ change before 1.0; check again before relying on a detail.
 Points that need care:
 
 - **Route table.** Neither documents a way to list routes from code, only the `route:list --json` command. For Rust,
-  the handler path (`users::show`) can serve as the key, since the bridge accepts any string.
+  the handler path (`users::show`) can serve as the key, since the bridge accepts any string. The Rust helper reads
+  a `ROUTES` list that the app writes in `src/kreft.rs`.
 - **Parameter syntax.** Both use `{id}` and `{id?}` like PHP Laravel, but also `{post:slug}` (binding by column) and
   wildcards (Rust `{*path}`, Go `{path...}`). The helper should export these as plain `{post}` and `{path}`.
-- **Method override.** The pages read did not say whether either framework routes a `POST` by an
-  `X-HTTP-Method-Override` header or a `_method` field (section 3.1). Without it, every `kreft.call()`,
-  `kreft.update()` and `kreft.delete()` reaches the `POST` route. Check the routing and middleware pages; if
-  neither is supported, the helper adds a small middleware that rewrites the method before routing.
+- **Method override.** Laravel Rust routes a `POST` by the `X-HTTP-Method-Override` header and by a `_method` field,
+  also in a `multipart/form-data` body (its `SpoofMethods` middleware, on by default), so its helper needs nothing
+  for section 3.1. For Laravel Go the pages read did not say. Without it, every `kreft.call()`, `kreft.update()` and
+  `kreft.delete()` reaches the `POST` route; the helper then adds a small middleware that rewrites the method before
+  routing.
 - **Sanctum client mode.** The other Laravel integration, the API client `lib/laravel.js` that `kreft init` installs
   in a standalone Kreft app, calls `/sanctum/csrf-cookie`, `/login`, `/logout`, `/register` and `/api/user`. Neither
   Laravel Rust nor Laravel Go provides these routes: the app writes its own login routes, and there is no

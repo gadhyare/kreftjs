@@ -1,11 +1,13 @@
 // Laravel integration (`kreft add laravel` / `kreft init:laravel`)
-// Supports both pure .kreft Inertia-style pages + Blade/Livewire islands inside Laravel,
+// Supports both pure .kreft Inertia-style pages + Blade/Livewire islands inside Laravel (PHP),
+// .kreft pages inside Laravel for Rust (laravel-rust.js),
 // and a Sanctum API client when run inside a standalone KreftJS app.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { readTemplate, writeSafe, copyTemplate, copyRuntime, appendEnvExample } = require('./shared.js');
+const { isLaravelRustApp, initLaravelRust, rustPageUsage } = require('./laravel-rust.js');
 
 function buildLaravelShell(root) {
   const hasLivewireLayout = fs.existsSync(path.join(root, 'resources', 'views', 'components', 'layouts', 'app.blade.php'));
@@ -39,6 +41,7 @@ function initLaravel(args = []) {
   const folder = args.find((a) => !a.startsWith('-')) || process.cwd();
   const root = path.resolve(folder);
   const isLaravelApp = forceBlade || (fs.existsSync(path.join(root, 'artisan')) && fs.existsSync(path.join(root, 'composer.json')));
+  if (!isLaravelApp && isLaravelRustApp(root)) return initLaravelRust(root, { force });
   const created = [];
   const skipped = [];
   const ctx = { force, created, skipped };
@@ -121,6 +124,10 @@ derive pg = kreft.paginate(${propKey}, { only: ['${propKey}'] })
   writeSafe(dest, content, { force, created, skipped }, root);
   for (const f of created) console.log(`  CREATED  ${f}`);
   for (const f of skipped) console.log(`  KEPT     ${f}  (pass --force to overwrite)`);
+  if (isLaravelRustApp(root)) {
+    console.log(rustPageUsage(cleanName, baseName, propKey));
+    return { dest, created, skipped };
+  }
   console.log(`\n  Return it from your Laravel Controller:\n    use App\\Support\\Kreft;\n    return Kreft::render('${cleanName}', ['${propKey}' => /* query */->paginate(10)->withQueryString()], '${baseName}');\n`);
   return { dest, created, skipped };
 }
@@ -148,6 +155,14 @@ function laravelHelp() {
     kreft.paginate(users, { only: ['users'] })           pg.items + <div k-html="pg.render()"></div>
     kreft.form(data) / kreft.crud('/users', users)       Reactive forms & 1-line CRUD
     kreft.prompt(...) / kreft.confirm(...) / kreft.toast(...) / kreft.modal('/url') / kreft.config({...})
+
+  Laravel for Rust (kreft init laravel in a Cargo project that uses laravel-rust):
+    kreft::page("Users")
+        .prop("users", users)
+        .defer("stats", async || Ok(stats().await?))
+        .render(&request).await
+    kreft::location(&request, "/export.csv")   Leave the single-page app
+    Shared props and the route table for kreft.call() live in src/kreft.rs (see public/kreft/AGENTS.md).
 `);
 }
 
