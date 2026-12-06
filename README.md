@@ -32,7 +32,7 @@ npm run dev
 
 Open the address in the terminal (normally `http://localhost:8000`). A new project already has sign-in, registration, password reset, a dashboard and a profile page. The development database has a test user, **test@example.com** with the password **password**, for local use only.
 
-The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.13 is published as `latest`.
+The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.14-beta is published as `latest`.
 
 ## Use inside Laravel or WordPress (Zero Build Step)
 

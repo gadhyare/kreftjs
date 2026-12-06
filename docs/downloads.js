@@ -20,7 +20,7 @@ export const ENGLISH_DOC_DOWNLOADS = [
     summary: 'Capacitor setup, 100% Native Expo (React Native) compiler, native plugins, offline SQLite migrations, maps, live reload, and store release.',
     files: [
       { label: 'Word (.docx)', file: 'kreft-mobile-en.docx', format: 'DOCX', size: '1.6 MB', primary: true },
-      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '112 KB' },
+      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '113 KB' },
     ],
   },
   {

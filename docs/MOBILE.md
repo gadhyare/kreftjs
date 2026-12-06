@@ -2020,7 +2020,7 @@ Developers coming from Laravel often ask how **Kreft Mobile** compares with **Na
 
 ### Side-by-side comparison
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.13`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14-beta`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native UI controls (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 `<edge-*>` components |

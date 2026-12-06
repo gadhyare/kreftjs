@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-14-beta',
+    data: {
+      title: 'Kreft 0.1.14-beta is out',
+      slug: 'kreft-0-1-14-beta',
+      tag: 'Release',
+      published_at: '2026-12-06T14:00:00.000Z',
+      published: true,
+      body: 'Kreft pages in Laravel for Rust and Laravel for Go: kreft init installs the helper for the app\'s language, and the app\'s own checks still pass. In PHP Laravel, a PUT, PATCH or DELETE that ends in back() is no longer sent twice, and the page protocol is written down. 0.1.14-beta is the latest release: npm i -g kreftjs. The manual and the books are in step with it.',
+    },
+  },
+  {
     slug: 'kreft-pages-laravel-rust-go',
     data: {
       title: 'Kreft pages in Laravel for Rust and Laravel for Go',
@@ -77,7 +88,7 @@ const news = [
       tag: 'Integration',
       published_at: '2026-12-06T12:00:00.000Z',
       published: true,
-      body: 'Run kreft init in a Laravel for Rust or Laravel for Go app and return .kreft pages from your handlers: kreft::page("Users") in Rust, kreft.Page("Users") in Go. Deferred and lazy props, flash toasts, validation errors, PUT and DELETE work as in PHP Laravel, and the app\'s own checks (cargo fmt, gofmt, npm run check) still pass. Coming in Kreft 0.1.14; the manual, the Laravel A–Z guide and the Arabic book cover it.',
+      body: 'Run kreft init in a Laravel for Rust or Laravel for Go app and return .kreft pages from your handlers: kreft::page("Users") in Rust, kreft.Page("Users") in Go. Deferred and lazy props, flash toasts, validation errors, PUT and DELETE work as in PHP Laravel, and the app\'s own checks (cargo fmt, gofmt, npm run check) still pass. Out in Kreft 0.1.14-beta; the manual, the Laravel A–Z guide and the Arabic book cover it.',
     },
   },
   {

@@ -103,7 +103,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.1.13
+kreft --version     # for example 0.1.14-beta
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -5132,7 +5132,7 @@ Keep all shared static assets inside `frontend/assets/` (for example `frontend/a
 
 ## Kreft Mobile vs. NativePHP Mobile
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.13`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14-beta`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native widgets (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 tree-shaken `<edge-*>` components |

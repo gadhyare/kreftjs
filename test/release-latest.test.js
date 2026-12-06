@@ -1,5 +1,5 @@
 'use strict';
-// 0.1.13 is the public `latest` release of the unscoped `kreftjs` package.
+// 0.1.14-beta is the public `latest` release of the unscoped `kreftjs` package.
 // Kreft is a developer tool: install it with `npm i -g kreftjs`, then run `kreft new` in a project.
 // These tests keep the name, the version and the publish settings in step.   Run: npm test
 const { test } = require('node:test');
@@ -15,9 +15,9 @@ const pkg = require('../package.json');
 const lock = require('../package-lock.json');
 const runtime = require('../kreftjs.js');
 
-test('the package is kreftjs 0.1.13, and the version is the same everywhere it is written', () => {
+test('the package is kreftjs 0.1.14-beta, and the version is the same everywhere it is written', () => {
   assert.equal(pkg.name, 'kreftjs');
-  assert.equal(pkg.version, '0.1.13');
+  assert.equal(pkg.version, '0.1.14-beta');
   assert.equal(runtime.version, pkg.version, 'Kreftjs.version');
   assert.deepEqual([lock.name, lock.version], [pkg.name, pkg.version], 'package-lock.json');
   assert.deepEqual([lock.packages[''].name, lock.packages[''].version], [pkg.name, pkg.version], 'package-lock.json -> packages[""]');
