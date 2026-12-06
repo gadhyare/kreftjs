@@ -44,7 +44,7 @@ One project, many targets. The pages are the same `.kreft` files everywhere; onl
 
 - The backend never runs inside a desktop or phone app: it runs on your computer or a server, and the app reaches it with `--api-url` (or `PUBLIC_API_URL` in `.env`).
 - Combine flags for one project that targets several platforms, for example `kreft new app --mobile --tauri`. `--desktop` defaults to `--tauri` (use `--electron` to choose Electron).
-- To add Kreft to an **existing** Laravel or WordPress project instead of creating a new standalone app, run `kreft init` inside that project. See [Laravel and WordPress integrations](#laravel-and-wordpress-integrations).
+- To add Kreft to an **existing** Laravel (PHP, [Rust](#laravel-for-rust) or [Go](#laravel-for-go)) or WordPress project instead of creating a new standalone app, run `kreft init` inside that project. See [Laravel and WordPress integrations](#laravel-and-wordpress-integrations).
 
 ### How the docs are organised
 
@@ -2265,7 +2265,7 @@ Kreft separates **creating a standalone full-stack app** (`kreft new my-app`) fr
 Inside an existing Laravel or WordPress project, run:
 
 ```bash
-kreft init                  # auto-detects Laravel or WordPress
+kreft init                  # auto-detects Laravel (PHP, Rust or Go) or WordPress
 kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Livewire islands), or a Laravel for Rust or Go app
 kreft init wordpress        # install the Kreft WordPress widget plugin & REST client
 ```
@@ -2488,8 +2488,8 @@ Run `kreft list` to see every command your installed version has, and `kreft hel
 | Command | What it does |
 |---|---|
 | `kreft new my-app` | Makes a standalone full-stack project (`--js`, `--ts`, `--bun`, `--db sqlite`, `--ui tailwind\|daisyui`, `--no-auth`, `--desktop` (Tauri default), `--tauri`, `--electron`, `--mobile`, `--harmony`, `--vite`, `--redis`). |
-| `kreft init [laravel\|wordpress]` | Adds Kreft to an **existing** Laravel or WordPress project (auto-detects the framework when omitted). |
-| `kreft laravel:page <Name>` | Scaffolds a new `.kreft` page inside a Laravel project (`public/kreft/<Name>.kreft`). |
+| `kreft init [laravel\|wordpress]` | Adds Kreft to an **existing** Laravel (PHP, Rust or Go) or WordPress project (auto-detects the framework when omitted). |
+| `kreft laravel:page <Name>` | Scaffolds a new `.kreft` page inside a Laravel project (`public/kreft/<Name>.kreft`), and prints the handler for PHP, Rust or Go. |
 | `kreft types` | Generates `frontend/kreft-api.d.ts` from backend actions, routes, models and migrations (`--check` for CI, `--json` for agents). |
 | `kreft dev` | Development server with hot reload (`--port`, `--host`, `--db`, `--api`, `--server`, `--backend`, `--seed`, `--no-hot`, `--gc`). |
 | `kreft build` | Compiles the app into minified files in `dist/`, excludes `tests/` (`--out`, `--base`, `--prerender`, `--obfuscate`, `--no-minify`). |

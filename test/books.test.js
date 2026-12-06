@@ -180,4 +180,5 @@ test('npm run book -- laravel makes the A–Z guide, with every letter and this 
   }
   assert.ok(text.includes('Appendix I — The Complete Task Board, File by File'), 'the guide has the full example');
   assert.ok(text.includes('Appendix II — A–Z Quick Reference'), 'the guide has the quick reference');
+  assert.ok(text.includes('Appendix V — Laravel for Rust and Laravel for Go'), 'the guide covers Laravel for Rust and Go');
 });

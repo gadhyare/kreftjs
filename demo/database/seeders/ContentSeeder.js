@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-pages-laravel-rust-go',
+    data: {
+      title: 'Kreft pages in Laravel for Rust and Laravel for Go',
+      slug: 'kreft-pages-laravel-rust-go',
+      tag: 'Integration',
+      published_at: '2026-12-06T12:00:00.000Z',
+      published: true,
+      body: 'Run kreft init in a Laravel for Rust or Laravel for Go app and return .kreft pages from your handlers: kreft::page("Users") in Rust, kreft.Page("Users") in Go. Deferred and lazy props, flash toasts, validation errors, PUT and DELETE work as in PHP Laravel, and the app\'s own checks (cargo fmt, gofmt, npm run check) still pass. Coming in Kreft 0.1.14; the manual, the Laravel A–Z guide and the Arabic book cover it.',
+    },
+  },
+  {
     slug: 'kreft-0-1-13',
     data: {
       title: 'Kreft 0.1.13 is out',

@@ -9,8 +9,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Complete KreftJS Manual',
     summary: 'Full reference for the .kreft language, routing, Laravel-style backend, desktop, mobile, security, and CLI.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '266 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '363 KB' },
+      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '270 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '368 KB' },
     ],
   },
   {
@@ -37,9 +37,9 @@ export const ENGLISH_DOC_DOWNLOADS = [
     id: 'laravel-az',
     category: 'Backend & Laravel',
     title: 'KreftJS for Laravel Developers (A–Z)',
-    summary: 'A–Z guide mapping Laravel routes, controllers, models, migrations, queues, and Blade workflows to KreftJS.',
+    summary: 'A–Z guide mapping Laravel routes, controllers, models, migrations, queues, and Blade workflows to KreftJS, with the same pages served by Laravel for Rust and Laravel for Go.',
     files: [
-      { label: 'Word (.docx)', file: 'kreftjs-laravel-a-z.docx', format: 'DOCX', size: '121 KB', primary: true },
+      { label: 'Word (.docx)', file: 'kreftjs-laravel-a-z.docx', format: 'DOCX', size: '127 KB', primary: true },
     ],
   },
 ];

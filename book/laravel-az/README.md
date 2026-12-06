@@ -64,7 +64,7 @@ Each chapter has the same shape:
 4. **In the Task Board** — where this piece lives in the example.
 5. **Watch out** — the mistakes that cost the most time.
 
-At the end, **Appendix I** prints the whole application file by file, **Appendix II** is a quick reference for every letter, **Appendix III** lists the errors you are most likely to see, and **Appendix IV** is the production checklist.
+At the end, **Appendix I** prints the whole application file by file, **Appendix II** is a quick reference for every letter, **Appendix III** lists the errors you are most likely to see, **Appendix IV** is the production checklist, and **Appendix V** shows the same pages served by Laravel for Rust and Laravel for Go.
 
 ### Conventions
 

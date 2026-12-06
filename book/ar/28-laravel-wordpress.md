@@ -5,11 +5,11 @@
 - **إنشاء مشروع Kreft كامل جديد** (واجهة أمامية + خادم Node.js): `kreft new my-app`.
 - **إضافة Kreft إلى مشروع قائم** مثل **Laravel** أو **WordPress**: `kreft init`.
 
-عند تشغيل `kreft init` داخل مجلد مشروعك الحالي، يكتشف الإطار تلقائيًا نوع المشروع (`artisan` لـ Laravel أو `wp-config.php` / `wp-content` لـ WordPress) ويثبّت ملفات التكامل المناسبة فقط، دون إنشاء خادم Node.js إضافي أو تغيير بنية مشروعك.
+عند تشغيل `kreft init` داخل مجلد مشروعك الحالي، يكتشف الإطار تلقائيًا نوع المشروع (`artisan` لـ Laravel، أو `laravel-rust` في `Cargo.toml` لـ Laravel for Rust، أو `go.laravel.com` في `go.mod` لـ Laravel for Go، أو `wp-config.php` / `wp-content` لـ WordPress) ويثبّت ملفات التكامل المناسبة فقط، دون إنشاء خادم Node.js إضافي أو تغيير بنية مشروعك.
 
 ```bash
-kreft init                  # اكتشاف تلقائي لـ Laravel أو WordPress
-kreft init laravel          # تثبيت Kreft داخل مشروع Laravel
+kreft init                  # اكتشاف تلقائي لـ Laravel (PHP أو Rust أو Go) أو WordPress
+kreft init laravel          # تثبيت Kreft داخل مشروع Laravel أو Laravel for Rust أو Laravel for Go
 kreft init wordpress        # تثبيت إضافة Kreft داخل WordPress
 ```
 
@@ -129,6 +129,71 @@ action deleteUser(id) {
 <x-kreft component="Counter" :props="['start' => 5]" />
 ```
 
+## Laravel for Rust وLaravel for Go
+
+يأتي Laravel الآن بلغتين أخريين: **Laravel for Rust** (حزمة `laravel-rust`) و**Laravel for Go** (الوحدة `go.laravel.com`). وكلاهما يحتفظ بشكل Laravel نفسه: المسارات والمعالجات والوسطاء والجلسات والتحقق من المدخلات والترحيلات والطوابير.
+
+يعمل Kreft معهما كما يعمل مع Laravel بلغة PHP. نصف المتصفح لا يتغير أبدًا: الملف `public/js/kreft-bridge.js` نفسه، وصفحات `.kreft` نفسها في `public/kreft/`، والدوال `kreft.visit` و`kreft.call` و`kreft.form` و`kreft.filters` و`kreft.paginate` نفسها. الذي يتغير هو مساعد الخادم الصغير وحده، فيُكتب بلغة المشروع.
+
+شغّل الأمر نفسه داخل المشروع:
+
+```bash
+kreft init
+```
+
+| المشروع يحتوي على | يثبّت Kreft | ويسجّله بـ |
+|---|---|---|
+| `laravel-rust` في `Cargo.toml` | `src/kreft.rs` و`resources/views/kreft.html` | إضافة `pub mod kreft;` إلى `src/lib.rs` |
+| `go.laravel.com` في `go.mod` | الحزمة `kreft/kreft.go` واختباراتها و`resources/views/kreft.html` | إضافة `kreft.Register(app)` إلى `services.New` |
+
+ويثبّت أيضًا `public/js/kreftjs.js` و`public/js/kreft-bridge.js` و`public/kreft/Counter.kreft` و`public/kreft/AGENTS.md`، ويضيف ملفي المحرك إلى `.prettierignore` كي لا يعيد `npm run check` تنسيقهما. ويضع سطر الوحدة حيث يتوقعه `cargo fmt` و`gofmt`، فتبقى فحوص CI في التطبيق ناجحة.
+
+### صفحة من معالج Rust
+
+```rust
+use laravel::http::Response;
+use laravel::prelude::*;
+
+use crate::kreft;
+
+pub async fn index(request: Request) -> laravel::Result<Response> {
+    kreft::page("Users")                                   // public/kreft/Users.kreft
+        .title("المستخدمون")
+        .prop("users", User::query().get().await?)
+        .defer("stats", async || Ok(stats::summary().await?)) // تُحمَّل بعد ظهور الصفحة
+        .render(&request)
+        .await
+}
+```
+
+### الصفحة نفسها من معالج Go
+
+```go
+import "app/kreft"
+
+func Index(r *web.Request) *web.Response {
+	return kreft.Page("Users").
+		Title("المستخدمون").
+		Prop("users", users).
+		Defer("stats", func() (any, error) { return stats.Summary(r) }).
+		Render(r)
+}
+```
+
+### ما الذي يختلف بين اللغات الثلاث
+
+| الحاجة | PHP | Rust | Go |
+|---|---|---|---|
+| خصائص لكل الصفحات | `Kreft::share(...)` | الدالة `shared()` في أعلى `src/kreft.rs` | الدالة `shared` في أعلى `kreft/kreft.go` |
+| رسالة تنبيه بعد الحفظ | `back()->with('success', ...)` | `Redirect::back().with("success", ...)` | `web.Back().With("success", ...)` |
+| مغادرة التطبيق إلى صفحة كاملة | `Kreft::location($url)` | `kreft::location(&request, url)` | `kreft.Location(r, url)` |
+| المسارات المسمّاة لـ `kreft.call` | كل مسار مسمّى لمتحكم | القائمة `ROUTES` في `src/kreft.rs` | كل مسار له `.Name("...")` |
+| الجُزر داخل صفحات الخادم | `<x-kreft>` | تُكتب `<div data-kreft="...">` يدويًا | تُكتب `<div data-kreft="...">` يدويًا |
+
+أخطاء التحقق تعود بالرمز `422` مع الحقول، فيعرضها `kreft.form()` تحت كل حقل، وطلبات `PUT` و`PATCH` و`DELETE` تصل إلى مساراتها كما هي. ولأن Laravel for Rust لا يستطيع سرد مساراته من الشيفرة، تُكتب المسارات التي تستدعيها الصفحات في `ROUTES` يدويًا؛ أما في Go فيكفي إعطاء المسار اسمًا.
+
+> **تنبيه:** بعد `kreft init` أعد تشغيل التطبيق، لأن Rust يترجم `src/kreft.rs` داخل البرنامج، وGo يضمّن `resources/views` داخله. وإذا احتوت كلمة مرور قاعدة البيانات في `DATABASE_URL` على `#` فاكتبه `%23`، وإلا قُرئ باقي السطر تعليقًا.
+
 ## التكامل مع WordPress
 
 ينشئ `kreft init wordpress` إضافة WordPress جاهزة (`kreftjs-widgets.php` و`assets/kreft-wp-mount.js`) مع عميل REST (`wordpress.js`)، لتضمين مكوّنات `.kreft` داخل المقالات والصفحات باستخدام shortcode:
@@ -163,5 +228,6 @@ const rows = await supabase.from('todos').select('*')
 ## تمارين
 
 1. داخل مشروع Laravel، نفّذ `kreft init laravel` ثم أنشئ صفحة جديدة بـ `kreft laravel:page Tasks/Index`.
-2. أضف بحثًا حيًا باستعمال `kreft.filters` وترقيم صفحات في أسفل الجدول باستعمال `pg.render()`.
-3. خصّص ألوان التنبيهات ونافذة التأكيد باستخدام `kreft.config({ toast: ..., confirm: ... })`.
+2. أنشئ مشروع Laravel for Rust أو Laravel for Go، ونفّذ `kreft init` فيه، ثم أعد الصفحة نفسها من معالج بلغته دون تعديل ملف `.kreft`.
+3. أضف بحثًا حيًا باستعمال `kreft.filters` وترقيم صفحات في أسفل الجدول باستعمال `pg.render()`.
+4. خصّص ألوان التنبيهات ونافذة التأكيد باستخدام `kreft.config({ toast: ..., confirm: ... })`.

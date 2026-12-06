@@ -3,6 +3,7 @@ state notes = [
   'The JavaScript framework that reads like English.',
   'Components, backend and database in one small framework.',
   'A small framework for the whole stack.',
+  'Kreft pages in Laravel: PHP, Rust and Go.',
   'KreftJS — you’ll love it from the very first line.',
 ]
 

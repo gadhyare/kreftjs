@@ -451,7 +451,7 @@ function laravel() {
   return book({
     rtl: false, title: 'KreftJS + Laravel A–Z',
     subtitle: '26 letters, 26 chapters, one complete Task Board application',
-    note: 'Full pages, Blade islands, forms, policies, queues, exports and deployment.',
+    note: 'Full pages, Blade islands, forms, policies, queues, exports and deployment. Laravel for Rust and Go too.',
     contentsTitle: 'Contents', contents, body: [md],
     footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreftjs-laravel-a-z.docx'), base: dir,
   })

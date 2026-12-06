@@ -1610,3 +1610,141 @@ Sign in as `test@example.com` with `password`. Open `/tasks`. If Tailwind is ins
 - [ ] `php artisan down` / `up` procedure is documented
 - [ ] A rollback was tested on staging
 - [ ] The queue is restarted after a rollback
+
+# Appendix V — Laravel for Rust and Laravel for Go
+
+## What it is
+
+Laravel now comes in two more languages: **Laravel for Rust** (the `laravel-rust` crate) and **Laravel for Go** (the `go.laravel.com` module). Both keep Laravel's shape: routes, handlers, middleware, sessions, validation, migrations, queues. Both ship with Inertia and React.
+
+KreftJS works with both the same way it works with PHP Laravel. The browser half does not change at all: the same `public/js/kreft-bridge.js`, the same `.kreft` pages in `public/kreft/`, the same `kreft.visit`, `kreft.call`, `kreft.form`, `kreft.filters` and `kreft.paginate`. Only the small server helper changes language. Every page in this book can be served by a Rust or a Go handler without editing the page.
+
+## How it works here
+
+Run the same command inside the project:
+
+```bash
+kreft init
+```
+
+Kreft looks at the project and installs the helper for its language:
+
+| The project has | Kreft sees | The helper it installs | Registered by |
+|---|---|---|---|
+| `artisan` and `composer.json` | Laravel (PHP) | `app/Support/Kreft.php` | Composer's autoloader |
+| `laravel-rust` in `Cargo.toml` | Laravel for Rust | `src/kreft.rs` | `pub mod kreft;` added to `src/lib.rs` |
+| `go.laravel.com` in `go.mod` | Laravel for Go | `kreft/kreft.go` and `kreft/kreft_test.go` | `kreft.Register(app)` added to `services.New` |
+
+All three also install `resources/views/kreft` (Blade, MiniJinja or Go template), `public/js/kreftjs.js`, `public/js/kreft-bridge.js`, `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md`. In Rust and Go, the two runtime files are listed in `.prettierignore` so the app's `npm run check` leaves them as they are, and the module line is placed where `cargo fmt` and `gofmt` expect it, so the app's CI keeps passing.
+
+### The same calls in three languages
+
+| Task Board needs | PHP | Rust | Go |
+|---|---|---|---|
+| Return a page | `Kreft::render('Tasks/Index', $props, 'Tasks')` | `kreft::page("Tasks/Index").title("Tasks").prop(…).render(&request).await` | `kreft.Page("Tasks/Index").Title("Tasks").Prop(…).Render(r)` |
+| Props for every page | `Kreft::share('auth', …)` | `shared()` at the top of `src/kreft.rs` | `shared` at the top of `kreft/kreft.go` |
+| Load after paint | `Kreft::defer(fn () => …)` | `.defer("stats", async \|\| Ok(…))` | `.Defer("stats", func() (any, error) { … })` |
+| Load on request | `Kreft::lazy(fn () => …)` | `.lazy("logs", async \|\| Ok(…))` | `.Lazy("logs", func() (any, error) { … })` |
+| Append a list | `Kreft::merge($items)` | `.merge("feed", items)` | `.Merge("feed", items)` |
+| Leave the single-page app | `Kreft::location($url)` | `kreft::location(&request, url)` | `kreft.Location(r, url)` |
+| Flash a toast | `back()->with('success', 'Saved.')` | `Redirect::back().with("success", "Saved.")` | `web.Back().With("success", "Saved.")` |
+| Validation errors (`422`) | `$request->validate([...])` | `Valid<T>` | `r.Validate[T]()` then `web.Fail(err)` |
+| Named routes for `kreft.call` | every named controller route | the `ROUTES` list in `src/kreft.rs` | every route with `.Name("…")` |
+| `PUT`, `PATCH`, `DELETE` | `Route::put(…)` | `route.put(…)` | `route.Put(…)` |
+| Islands in server views | `<x-kreft is="…" />` | write the `<div data-kreft="…">` by hand | write the `<div data-kreft="…">` by hand |
+
+## The code
+
+The Task Board index from Chapter C, as a Rust handler:
+
+```rust
+use laravel::http::Response;
+use laravel::prelude::*;
+
+use crate::kreft;
+
+pub async fn index(request: Request) -> laravel::Result<Response> {
+    let tasks = Task::query().order_by(Task::created_at.desc()).paginate(10).await?;
+
+    kreft::page("Tasks/Index")
+        .title("Tasks")
+        .prop("tasks", tasks)
+        .defer("stats", async || Ok(task_stats().await?))
+        .render(&request)
+        .await
+}
+
+pub async fn update(Valid(form): Valid<UpdateTask>) -> laravel::Result<Redirect> {
+    // save the task with form...
+    Ok(Redirect::back().with("success", "Task saved."))
+}
+```
+
+The same page as a Go handler:
+
+```go
+package tasks
+
+import (
+	"go.laravel.com/web"
+
+	"app/kreft"
+)
+
+func Index(r *web.Request) *web.Response {
+	tasks, err := loadTasks(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return kreft.Page("Tasks/Index").
+		Title("Tasks").
+		Prop("tasks", tasks).
+		Defer("stats", func() (any, error) { return taskStats(r) }).
+		Render(r)
+}
+
+func Update(r *web.Request) *web.Response {
+	form, err := r.Validate[UpdateTask]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	// save the task with form...
+	_ = form
+	return web.Back().With("success", "Task saved.")
+}
+```
+
+And the routes. In Go, the names are what `kreft.call('tasks.update', id, data)` uses:
+
+```go
+route.Get("/tasks", tasks.Index).Name("tasks.index")
+route.Put("/tasks/{task}", tasks.Update).Name("tasks.update")
+```
+
+In Rust, list the routes your pages call in `src/kreft.rs`, because Laravel for Rust cannot list its routes from code:
+
+```rust
+const ROUTES: &[KreftRoute] = &[
+    KreftRoute {
+        name: "tasks::update",
+        uri: "/tasks/{task}",
+        methods: &["PUT"],
+    },
+];
+```
+
+## In the Task Board
+
+`public/kreft/Tasks/Index.kreft` and every other page from Appendix I work unchanged. Only three things differ:
+
+1. The route names the pages call. Go keeps the PHP names (`tasks.update`). In Rust, use the names you wrote in `ROUTES`.
+2. Ability flags from `Kreft::can` become a plain prop: compute the booleans with the app's policies and pass them, for example `.prop("can", json!({ "create": true }))` in Rust or `Prop("can", map[string]bool{"create": true})` in Go.
+3. The quick-add island (Appendix I, section 16) has no `<x-kreft>` component. Write its `<div data-kreft="/kreft/Tasks/QuickAdd.kreft">` into the view by hand, with its props in a `<script type="application/json" data-kreft-props>` inside.
+
+## Watch out
+
+- **Rebuild after `kreft init`.** Rust compiles `src/kreft.rs` into the app, and Go builds `resources/views` into the binary. Restart `npm run dev` (or let it restart) before you open a page.
+- **Add the CSS entry for production.** `resources/views/kreft` links `resources/css/app.css` through Vite. Add that file to `input` in `vite.config.ts` before `npm run build`, and add `@source "../../public/kreft";` to it for Tailwind classes in pages.
+- **Rust route names are yours.** A route missing from `ROUTES` gives `Unknown Laravel route` in the browser console.
+- **Special characters in `DATABASE_URL`.** In `.env`, write a `#` in a password as `%23`. Unencoded, the rest of the line is read as a comment and the app cannot reach the database.
+- **The helpers are yours.** `src/kreft.rs` and `kreft/kreft.go` come with their own tests (`cargo test`, `go test ./...`). `kreft init --force` replaces them, so keep your changes to `shared` in mind when you refresh.
