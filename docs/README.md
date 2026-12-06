@@ -2270,6 +2270,108 @@ kreft init laravel          # install Kreft into a Laravel app (SPA + Blade/Live
 kreft init wordpress        # install the Kreft WordPress widget plugin & REST client
 ```
 
+### One page, three Laravels: PHP, Rust and Go
+
+Kreft works with all three Laravels: the PHP one, [Laravel for Rust](#laravel-for-rust) and
+[Laravel for Go](#laravel-for-go). You write each page once, as a `.kreft` file in `public/kreft/`, and it runs on any
+of them.
+
+A page behaves like a single-page app. The first visit gets ordinary HTML. After that, moving between pages fetches
+only JSON, and the new page replaces the old one without a reload. You do not build a separate API for your pages, and
+there is no build step for `.kreft` files. If you have used Inertia, it will feel familiar.
+
+`kreft init laravel` finds your backend by itself:
+
+| Backend | Kreft finds it by | Server helper it installs |
+|---|---|---|
+| PHP | `artisan` and `composer.json` | `app/Support/Kreft.php` |
+| Rust | `laravel-rust` in `Cargo.toml` | `src/kreft.rs` |
+| Go | `go.laravel.com` in `go.mod` | `kreft/kreft.go` |
+
+Add `--force` to refresh the installed files later.
+
+**Only the server helper is different.** Each backend gets one small helper that sends a page with its data, its
+props. The same handler answers the first visit and every visit after it:
+
+```php
+return Kreft::render('Users', ['users' => $users]);                // PHP
+```
+
+```rust
+kreft::page("Users").prop("users", users).render(&request).await   // Rust
+```
+
+```go
+return kreft.Page("Users").Prop("users", users).Render(r)          // Go
+```
+
+The browser side is the same in every app. `public/js/kreftjs.js`, `public/js/kreft-bridge.js` and your `.kreft` pages
+are copied byte for byte, and a page never knows which server sent it. So a page written for the PHP app runs
+unchanged on the Rust or Go app.
+
+**What each backend gives you:**
+
+| Feature | What it does | PHP | Rust | Go |
+|---|---|---|---|---|
+| Props | Data the page gets | `Kreft::render($name, [...])` | `.prop()` | `.Prop()` |
+| Deferred props | Loaded right after the page shows | `Kreft::defer()` | `.defer()` | `.Defer()` |
+| Lazy props | Loaded only when the page asks | `Kreft::lazy()` | `.lazy()` | `.Lazy()` |
+| Merge | Added to a list the page has, as in infinite scroll | `Kreft::merge()` | `.merge()` | `.Merge()` |
+| Shared props | On every page, like the signed-in user | `Kreft::share()` | `shared()` | `shared` |
+| Named routes | Lets a page call `kreft.call('users.update', id)` | `Kreft::routes()` | the `ROUTES` list | `kreft.Register()` |
+| Leave the app | A full page load, for downloads or other sites | `Kreft::location()` | `kreft::location()` | `kreft.Location()` |
+| Flash toasts | Redirect back with `success`, `error` or `status` | `back()->with()` | `Redirect::back().with()` | `web.Back().With()` |
+| Permissions | Policy checks sent to the page | `Kreft::can()` | PHP only | PHP only |
+| Islands | A Kreft widget inside a Blade or Livewire view | `<x-kreft>` | PHP only | PHP only |
+
+**Forms and validation.** In a page, `kreft.form()` keeps the values in `form.data`, gives you `form.error(field)` and
+`form.processing`, and sends with `form.post()`, `put()`, `patch()` or `delete()`. Validation stays on the server.
+When Laravel answers `422`, each error appears under its field with no extra code. `form.post()` follows a redirect
+quietly in the background, so call `kreft.visit()` when the page should move on:
+
+```html
+<!-- public/kreft/Login.kreft -->
+state form = kreft.form({ email: '', password: '' })
+
+action save() {
+  const result = await form.post('/login')
+  if (result.ok) kreft.visit('/')
+}
+
+<view>
+  <form @submit.prevent={save}>
+    <input k-model="form.data.email">
+    <p k-if="form.error('email')">{form.error('email')}</p>
+    <button disabled={form.processing}>Sign in</button>
+  </form>
+</view>
+```
+
+**How a visit travels.** One URL and one handler answer both kinds of request, and one header tells them apart:
+
+1. The first visit has no `X-Kreft` header, so the server sends the HTML page: a CSRF meta tag, the two scripts and
+   one `data-kreft-page` element holding the props as JSON.
+2. The bridge loads the `.kreft` file that element names, then asks for any deferred props straight away.
+3. Every later visit sends `X-Kreft: true`. The server answers with a JSON page object (`component`, `src`, `props`,
+   `title`, `url`) and the bridge swaps the page in place.
+4. A partial reload names the props to build again in `X-Kreft-Partial-Data` or `X-Kreft-Partial-Except`, so the
+   others are not computed twice.
+
+The server also sends `Vary: X-Kreft`, so a cache never gives JSON to a browser that asked for HTML.
+
+**Two things that can trip you up:**
+
+- **Use the bridge's form, not the runtime's.** The plain Kreft runtime has another form object, with `$error()` and
+  `$submit()`. Neither exists on `kreft.form()` in a Laravel page, and the page stops with an error such as
+  `login.$error is not a function`. Use `form.error()`, `form.data.email` and `form.post()`.
+- **Browsers can keep an old page.** A page's address, such as `/kreft/Login.kreft`, stays the same when you edit the
+  file, so a browser may run the old copy for hours. Add the file's modified time to the address (`?v=`) in the
+  helper, so every edit gets a new one.
+
+**Another backend?** Only the server half is new work. [The Kreft page protocol](PAGE_PROTOCOL.md) lists every header,
+the HTML page, the JSON page object and how props are built. Write one helper that follows it, and your existing pages
+work as they are. `kreft laravel:help` prints the details for the app you are in.
+
 ### Laravel: full-page `.kreft` SPA mode (no build step)
 
 `kreft init laravel` installs:
