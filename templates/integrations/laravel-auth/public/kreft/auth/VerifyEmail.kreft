@@ -1,5 +1,6 @@
 <!-- Asks the user to open the link we emailed, and can send a new one. -->
 import './kreft-auth.css'
+import AuthShell from './AuthShell.kreft'
 
 prop email = ''
 state busy = false
@@ -15,14 +16,10 @@ action logout() {
 }
 
 <view>
-  <main class="ka-page ka-center">
-    <section class="ka-card">
-      <h1>Check your email</h1>
-      <p class="ka-muted">We sent a link to <b>{email}</b>. Open it to verify your address.</p>
-      <div class="ka-form">
-        <button class="ka-button" type="button" @click={resend} disabled={busy}>{busy ? 'Sending…' : 'Send a new link'}</button>
-        <button class="ka-button ka-light" type="button" @click={logout}>Log out</button>
-      </div>
-    </section>
-  </main>
+  <auth-shell title="Check your email" lead={'We sent a link to ' + email + '. Open it to verify your address.'}>
+    <div class="ka-form">
+      <button class="ka-button ka-primary" type="button" @click={resend} disabled={busy}>{busy ? 'Sending…' : 'Send a new link'}</button>
+      <button class="ka-button ka-outline" type="button" @click={logout}>Log out</button>
+    </div>
+  </auth-shell>
 </view>

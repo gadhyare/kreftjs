@@ -7,9 +7,10 @@
 const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
-const { copyTemplate } = require('./shared.js');
+const { copyTemplate, readTemplate, writeSafe } = require('./shared.js');
 
-const ACCOUNT_PAGES = ['AccountNav', 'Dashboard', 'ForgotPassword', 'Login', 'Profile', 'Register', 'ResetPassword', 'VerifyEmail'];
+// AppLogo is written apart: it names the app's runtime. AuthShell frames the pages for guests, AppShell the signed-in ones.
+const ACCOUNT_PAGES = ['AppShell', 'AuthShell', 'Dashboard', 'ForgotPassword', 'Login', 'Profile', 'Register', 'ResetPassword', 'VerifyEmail'];
 const ADMIN_PAGES = ['Overview', 'Users'];
 
 // Whether the app already has an admin area of its own (or the one Kreft added): files or routes under admin.
@@ -36,9 +37,12 @@ async function wantsAdmin(args, appHasAdmin) {
   return askYesNo('\n  This app has no admin dashboard. Add one (users, admins, verify, delete)?');
 }
 
-// The pages in public/kreft/auth/ and, with the admin area, public/kreft/admin/.
-function installPages(root, ctx, { admin }) {
+// The pages in public/kreft/auth/ and, with the admin area, public/kreft/admin/. runtime ('go' or 'rust') is the tag in
+// the logo.
+function installPages(root, ctx, { admin, runtime }) {
   copyTemplate(['laravel-auth', 'public', 'kreft', 'auth', 'kreft-auth.css'], path.join(root, 'public', 'kreft', 'auth', 'kreft-auth.css'), ctx, root);
+  const logo = readTemplate('laravel-auth', 'public', 'kreft', 'auth', 'AppLogo.kreft').replace("prop runtime = 'go'", `prop runtime = '${runtime}'`);
+  writeSafe(path.join(root, 'public', 'kreft', 'auth', 'AppLogo.kreft'), logo, ctx, root);
   for (const page of ACCOUNT_PAGES) {
     copyTemplate(['laravel-auth', 'public', 'kreft', 'auth', `${page}.kreft`], path.join(root, 'public', 'kreft', 'auth', `${page}.kreft`), ctx, root);
   }

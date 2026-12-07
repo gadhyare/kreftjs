@@ -80,7 +80,7 @@ func (f *LoginForm) Rules() validation.Rules {
 }
 
 func ShowLogin(r *web.Request) *web.Response {
-	return kreft.Page("auth/Login").Title("Log in").Render(r)
+	return kreft.Page("auth/Login").Title("Sign in").Render(r)
 }
 
 // Login allows five wrong passwords a minute for an email from one address, then asks to wait.

@@ -1,5 +1,6 @@
-<!-- Log in. The server answers a wrong password with 422 errors, and a login with a full load of the next page. -->
+<!-- Sign in. A wrong password comes back as 422 errors; a sign-in loads the next page in full. -->
 import './kreft-auth.css'
+import AuthShell from './AuthShell.kreft'
 
 state form = { email: '', password: '', remember: false }
 state errors = {}
@@ -13,26 +14,20 @@ action async submit() {
 }
 
 <view>
-  <main class="ka-page ka-center">
-    <section class="ka-card">
-      <h1>Log in</h1>
-      <p class="ka-muted">Welcome back.</p>
-      <form class="ka-form" @submit.prevent={submit}>
-        <label>Email
-          <input type="email" k-model.trim="form.email" autocomplete="username" required autofocus>
-          <span class="ka-error" k-if="errors.email">{errors.email[0]}</span>
-        </label>
-        <label>Password
-          <input type="password" k-model="form.password" autocomplete="current-password" required>
-          <span class="ka-error" k-if="errors.password">{errors.password[0]}</span>
-        </label>
-        <label class="ka-check"><input type="checkbox" k-model="form.remember"> Remember me</label>
-        <button class="ka-button" type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
-      </form>
-      <div class="ka-links">
-        <a href="/forgot-password" kreft-link>Forgot your password?</a>
-        <a href="/register" kreft-link>Create an account</a>
+  <auth-shell title="Sign in" lead="Welcome back. Enter your details to continue.">
+    <form class="ka-form" @submit.prevent={submit}>
+      <label class="ka-field">Email
+        <input type="email" k-model.trim="form.email" placeholder="you@company.com" autocomplete="username" required autofocus>
+        <span class="ka-error" k-if="errors.email">{errors.email[0]}</span>
+      </label>
+      <div class="ka-field">
+        <div class="ka-field-row"><label for="ka-password">Password</label><a href="/forgot-password" kreft-link>Forgot password?</a></div>
+        <input id="ka-password" type="password" k-model="form.password" autocomplete="current-password" required>
+        <span class="ka-error" k-if="errors.password">{errors.password[0]}</span>
       </div>
-    </section>
-  </main>
+      <label class="ka-check"><input type="checkbox" k-model="form.remember"> Remember me</label>
+      <button class="ka-button ka-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+    </form>
+    <p class="ka-switch">No account? <a href="/register" kreft-link>Create one</a></p>
+  </auth-shell>
 </view>

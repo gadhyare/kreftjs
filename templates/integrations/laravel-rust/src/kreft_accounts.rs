@@ -78,7 +78,7 @@ pub struct LoginForm {
 
 #[laravel::auth::page(login)]
 pub async fn show_login(request: Request) -> laravel::Result<Response> {
-    kreft::page("auth/Login").title("Log in").render(&request).await
+    kreft::page("auth/Login").title("Sign in").render(&request).await
 }
 
 /// Allows five wrong passwords a minute for an email from one address, then asks to wait.

@@ -51,6 +51,11 @@ struct Row {
     created_at: Timestamp,
 }
 
+/// What the sidebar shows of the admin who is looking.
+fn signed_in(me: &User) -> Value {
+    json!({ "name": me.name, "email": me.email, "is_admin": true })
+}
+
 fn row(user: User) -> Row {
     Row {
         id: user.id,
@@ -63,9 +68,10 @@ fn row(user: User) -> Row {
 }
 
 /// Counts the users and lists the newest five. Both are deferred: the page shows first.
-pub async fn overview(request: Request) -> laravel::Result<Response> {
+pub async fn overview(me: Authenticated<User>, request: Request) -> laravel::Result<Response> {
     kreft::page("admin/Overview")
         .title("Admin")
+        .prop("user", signed_in(&me))
         .defer("stats", stats)
         .defer("latest", async || {
             let users = User::query().order_by(User::id.desc()).limit(5).get().await?;
@@ -110,6 +116,7 @@ pub async fn users(
         .map(row);
     kreft::page("admin/Users")
         .title("Users · Admin")
+        .prop("user", signed_in(&me))
         .prop("users", users)
         .prop("search", search)
         .prop("me", me.id)

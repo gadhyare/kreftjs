@@ -89,7 +89,7 @@ function initLaravelGo(root, { force, folder, auth = null }) {
   installFiles(root, ctx, folder);
   let manual = [];
   if (auth) {
-    installPages(root, ctx, auth);
+    installPages(root, ctx, { ...auth, runtime: 'go' });
     manual = installGoAuth(root, ctx, auth);
   }
   useFolder(root, folder, ctx);

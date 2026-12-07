@@ -73,7 +73,7 @@ function initLaravelRust(root, { force, folder, auth = null }) {
   installFiles(root, ctx, folder);
   let manual = [];
   if (auth) {
-    installPages(root, ctx, auth);
+    installPages(root, ctx, { ...auth, runtime: 'rust' });
     manual = installRustAuth(root, ctx, auth);
   }
   useFolder(root, folder, ctx);

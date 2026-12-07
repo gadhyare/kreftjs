@@ -1,0 +1,19 @@
+<!-- The app's logo: the Kreft mark, "Laravel" and a tag for the runtime, Go or Rust (kreft init laravel --auth sets it).
+     tone="dark" draws it for a dark background whatever the color scheme; without it, it follows light and dark mode. -->
+prop runtime = 'go'
+prop tone = ''
+prop size = 'md'
+
+derive tag = runtime === 'rust' ? 'Rust' : 'Go'
+
+<view>
+  <span class={'ka-logo ka-logo-' + size + (tone === 'dark' ? ' ka-on-dark' : '')} aria-label={'Laravel ' + tag}>
+    <svg class="ka-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <rect width="40" height="40" rx="10" fill="#5b3df0"></rect>
+      <path d="M13 11v18M27 11l-9 9 9 9" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"></path>
+      <circle cx="30.5" cy="20" r="2.4" fill="#c8f560"></circle>
+    </svg>
+    <span class="ka-wordmark">Laravel</span>
+    <span class={'ka-tag ka-tag-' + runtime}>{tag}</span>
+  </span>
+</view>

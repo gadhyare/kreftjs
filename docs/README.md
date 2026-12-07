@@ -2585,6 +2585,13 @@ kreft init laravel --auth
   ahead; with no terminal the answer is no). `/admin` shows counts and the newest users; `/admin/users` lists them, 20 a
   page, with search, make or remove admin, verify, and delete. Only users whose new `is_admin` column is true get in.
   An admin cannot remove their own admin rights or delete themself there.
+- **The look**: the pages for guests are a split screen, a dark panel with the app's logo and a line about the app
+  beside the form (change `pitch` and `line` in `AuthShell.kreft`). The signed-in pages have a sidebar, like Laravel's
+  starter kits: `AppShell.kreft` holds the sidebar (Dashboard, Profile, and Admin for admins), the top bar and its
+  button that folds the sidebar away (on a phone it opens it). The logo, `AppLogo.kreft`, is the Kreft mark, "Laravel"
+  and a Go or Rust tag. Light and dark mode follow the system setting; the colors are at the top of `kreft-auth.css`.
+  To add a page of your own, put its content in `<app-shell user={user} here="reports" title="Reports">` and its link
+  in `AppShell.kreft`.
 - **Your files**: `routes/web.go` (or `src/routes/web.rs`) gets the routes, the `User` model gets what email links need
   (and `is_admin`), and the admin area adds a migration and the `kreft:admin` command. A file that is not in the shape
   a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`

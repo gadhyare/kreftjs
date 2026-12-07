@@ -1,0 +1,29 @@
+<!-- The frame of the pages for guests (log in, register, password, verification): a dark panel with the logo and a line
+     about the app, and the form beside it. Change pitch and line to say what your app does. -->
+import AppLogo from './AppLogo.kreft'
+
+prop title = ''
+prop lead = ''
+prop pitch = 'Build fast. Ship with Kreft.'
+prop line = 'Your Laravel app, with pages written in Kreft.'
+
+<view>
+  <div class="ka-page ka-auth">
+    <aside class="ka-auth-side">
+      <a href="/" class="ka-auth-brand"><app-logo tone="dark"></app-logo></a>
+      <div class="ka-auth-pitch">
+        <h2>{pitch}</h2>
+        <p>{line}</p>
+      </div>
+      <p class="ka-auth-foot">Powered by kreft.js</p>
+    </aside>
+    <main class="ka-auth-main">
+      <div class="ka-auth-form">
+        <a href="/" class="ka-auth-brand ka-auth-brand-small"><app-logo></app-logo></a>
+        <h1>{title}</h1>
+        <p class="ka-lead" k-if="lead">{lead}</p>
+        <slot></slot>
+      </div>
+    </main>
+  </div>
+</view>

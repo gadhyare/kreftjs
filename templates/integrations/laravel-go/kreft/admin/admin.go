@@ -59,6 +59,12 @@ type row struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// signedIn is what the sidebar shows of the admin who is looking.
+func signedIn(r *web.Request) map[string]any {
+	me := r.User[models.User]()
+	return map[string]any{"name": me.Name, "email": me.Email, "is_admin": true}
+}
+
 func toRow(user models.User) row {
 	return row{ID: user.ID, Name: user.Name, Email: user.Email, Verified: user.EmailVerifiedAt != nil, IsAdmin: user.IsAdmin, CreatedAt: user.CreatedAt}
 }
@@ -67,6 +73,7 @@ func toRow(user models.User) row {
 func Overview(r *web.Request) *web.Response {
 	return kreft.Page("admin/Overview").
 		Title("Admin").
+		Prop("user", signedIn(r)).
 		Defer("stats", func() (any, error) { return stats(r) }).
 		Defer("latest", func() (any, error) {
 			users, err := model.Query[models.User]().OrderByDesc("id").Limit(5).Get(r)
@@ -113,6 +120,7 @@ func Users(r *web.Request) *web.Response {
 	}
 	return kreft.Page("admin/Users").
 		Title("Users · Admin").
+		Prop("user", signedIn(r)).
 		Prop("users", users.Map(toRow)).
 		Prop("search", search).
 		Prop("me", r.User[models.User]().ID).

@@ -22,7 +22,10 @@
 `kreft init laravel --auth` adds log in, register, password reset, email verification, `/dashboard` and `/profile`:
 the server code is `kreft/accounts/accounts.go` and the pages are in `public/kreft/auth/`. If you ask for it, the admin area comes too:
 `kreft/admin/admin.go`, with its pages in `public/kreft/admin/`. Make an admin with `laravel kreft:admin you@example.com`.
-Every one of these files is yours to change.
+Every one of these files is yours to change. A signed-in page of your own goes inside
+`<app-shell user={user} here="reports" title="Reports">` (import AppShell from `./auth/AppShell.kreft`), and its link
+goes in the sidebar in `public/kreft/auth/AppShell.kreft`. Colors for light and dark mode are at the top of
+`public/kreft/auth/kreft-auth.css`.
 
 ## Returning a page from a handler
 

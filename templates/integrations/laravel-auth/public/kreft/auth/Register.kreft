@@ -1,5 +1,6 @@
-<!-- Create an account. The server logs the new user in and emails a link to verify the address. -->
+<!-- Create an account. The server signs the new user in and emails a link to verify the address. -->
 import './kreft-auth.css'
+import AuthShell from './AuthShell.kreft'
 
 state form = { name: '', email: '', password: '', password_confirmation: '' }
 state errors = {}
@@ -13,29 +14,25 @@ action async submit() {
 }
 
 <view>
-  <main class="ka-page ka-center">
-    <section class="ka-card">
-      <h1>Create an account</h1>
-      <p class="ka-muted">It takes a minute.</p>
-      <form class="ka-form" @submit.prevent={submit}>
-        <label>Name
-          <input type="text" k-model.trim="form.name" autocomplete="name" required autofocus>
-          <span class="ka-error" k-if="errors.name">{errors.name[0]}</span>
-        </label>
-        <label>Email
-          <input type="email" k-model.trim="form.email" autocomplete="username" required>
-          <span class="ka-error" k-if="errors.email">{errors.email[0]}</span>
-        </label>
-        <label>Password
-          <input type="password" k-model="form.password" autocomplete="new-password" minlength="8" required>
-          <span class="ka-error" k-if="errors.password">{errors.password[0]}</span>
-        </label>
-        <label>Confirm password
-          <input type="password" k-model="form.password_confirmation" autocomplete="new-password" required>
-        </label>
-        <button class="ka-button" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
-      </form>
-      <div class="ka-links"><a href="/login" kreft-link>Already have an account? Log in</a></div>
-    </section>
-  </main>
+  <auth-shell title="Create an account" lead="It takes a minute.">
+    <form class="ka-form" @submit.prevent={submit}>
+      <label class="ka-field">Name
+        <input type="text" k-model.trim="form.name" placeholder="Your name" autocomplete="name" required autofocus>
+        <span class="ka-error" k-if="errors.name">{errors.name[0]}</span>
+      </label>
+      <label class="ka-field">Email
+        <input type="email" k-model.trim="form.email" placeholder="you@company.com" autocomplete="username" required>
+        <span class="ka-error" k-if="errors.email">{errors.email[0]}</span>
+      </label>
+      <label class="ka-field">Password
+        <input type="password" k-model="form.password" autocomplete="new-password" minlength="8" required>
+        <span class="ka-error" k-if="errors.password">{errors.password[0]}</span>
+      </label>
+      <label class="ka-field">Confirm password
+        <input type="password" k-model="form.password_confirmation" autocomplete="new-password" required>
+      </label>
+      <button class="ka-button ka-primary" type="submit" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+    </form>
+    <p class="ka-switch">Already have an account? <a href="/login" kreft-link>Sign in</a></p>
+  </auth-shell>
 </view>

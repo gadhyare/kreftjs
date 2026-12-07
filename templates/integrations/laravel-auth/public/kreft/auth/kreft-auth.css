@@ -1,167 +1,589 @@
-/* The look of the pages `kreft init laravel --auth` adds (public/kreft/auth/ and public/kreft/admin/).
-   One file, imported by each page: change it to match your app, or replace it with your own classes. */
+/* The look of the pages `kreft init laravel --auth` adds (public/kreft/auth/ and public/kreft/admin/), in light and
+   dark mode (it follows the system setting). One file, imported by each page: change the colors below to match your
+   app, or replace the classes with your own. */
 .ka-page {
+    --ka-brand: #5b3df0;
+    --ka-brand-hover: #4a2fd6;
+    --ka-bg: #ffffff;
+    --ka-surface: #ffffff;
+    --ka-sidebar: #fafafa;
+    --ka-muted-bg: #f4f4f5;
+    --ka-text: #18181b;
+    --ka-muted: #52525b;
+    --ka-soft: #71717a;
+    --ka-border: #e4e4e7;
+    --ka-input: #d4d4d8;
+    --ka-danger: #dc2626;
+    --ka-stripe: rgba(24, 24, 27, 0.09);
+    --ka-tag-go: #007d9c;
+    --ka-tag-go-text: #ffffff;
+    --ka-tag-rust: #b7410e;
+    --ka-tag-rust-text: #ffffff;
+    --ka-ink: #15131c;
     min-height: 100vh;
-    background: #f4f4f5;
-    color: #18181b;
+    background: var(--ka-bg);
+    color: var(--ka-text);
     font:
-        15px/1.5 system-ui,
+        15px/1.5 Inter,
+        ui-sans-serif,
+        system-ui,
         -apple-system,
         'Segoe UI',
         sans-serif;
 }
-.ka-center {
+@media (prefers-color-scheme: dark) {
+    .ka-page {
+        --ka-brand: #7c66ff;
+        --ka-brand-hover: #6a52f5;
+        --ka-bg: #15131c;
+        --ka-surface: #1c1a25;
+        --ka-sidebar: #18161f;
+        --ka-muted-bg: #24222e;
+        --ka-text: #f4f4f5;
+        --ka-muted: #a1a1aa;
+        --ka-soft: #8b8b96;
+        --ka-border: #2e2b3a;
+        --ka-input: #3a3747;
+        --ka-danger: #f87171;
+        --ka-stripe: rgba(244, 244, 245, 0.08);
+        --ka-tag-go: #00add8;
+        --ka-tag-go-text: #15131c;
+        --ka-tag-rust: #f0743e;
+        --ka-tag-rust-text: #15131c;
+        color-scheme: dark;
+    }
+}
+.ka-page *,
+.ka-page *::before,
+.ka-page *::after {
+    box-sizing: border-box;
+}
+.ka-page a {
+    color: var(--ka-brand);
+}
+.ka-page h1,
+.ka-page h2,
+.ka-wordmark {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+}
+
+/* ---------- the logo: Kreft mark + Laravel + runtime tag ---------- */
+.ka-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ka-text);
+}
+.ka-mark {
+    width: 38px;
+    height: 38px;
+    flex: none;
+}
+.ka-wordmark {
+    font-size: 28px;
+    line-height: 1;
+}
+.ka-tag {
+    font-weight: 800;
+    font-size: 18px;
+    line-height: 1;
+    padding: 6px 9px;
+    border-radius: 7px;
+}
+.ka-tag-go {
+    background: var(--ka-tag-go);
+    color: var(--ka-tag-go-text);
+}
+.ka-tag-rust {
+    background: var(--ka-tag-rust);
+    color: var(--ka-tag-rust-text);
+}
+.ka-logo-sm .ka-mark {
+    width: 30px;
+    height: 30px;
+}
+.ka-logo-sm .ka-wordmark {
+    font-size: 19px;
+}
+.ka-logo-sm .ka-tag {
+    font-size: 12px;
+    padding: 4px 6px;
+    border-radius: 5px;
+}
+/* tone="dark": for the dark panel, in light mode too */
+.ka-on-dark {
+    color: #ffffff;
+}
+.ka-on-dark .ka-tag-go {
+    background: #00add8;
+    color: var(--ka-ink);
+}
+.ka-on-dark .ka-tag-rust {
+    background: #f0743e;
+    color: var(--ka-ink);
+}
+
+/* ---------- pages for guests: dark panel + form ---------- */
+.ka-auth {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+.ka-auth-side {
+    background: var(--ka-ink);
+    border-right: 1px solid var(--ka-border);
+    color: #ffffff;
+    padding: 56px;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+.ka-auth-brand {
+    text-decoration: none;
+}
+.ka-auth-pitch {
+    margin: auto 0;
+}
+.ka-auth-pitch h2 {
+    font-size: 54px;
+    line-height: 1.08;
+    margin: 0 0 18px;
+    max-width: 12em;
+}
+.ka-auth-pitch p {
+    color: #c8c6d4;
+    font-size: 19px;
+    margin: 0;
+}
+.ka-auth-foot {
+    color: #8f8c9e;
+    font-size: 14px;
+    margin: 0;
+}
+.ka-auth-main {
     display: grid;
     place-items: center;
-    padding: 48px 16px;
+    padding: 48px 24px;
 }
-.ka-card {
+.ka-auth-form {
     width: 100%;
-    max-width: 420px;
-    background: #fff;
-    border: 1px solid #e4e4e7;
-    border-radius: 12px;
-    padding: 28px;
+    max-width: 474px;
 }
-.ka-wide {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 32px 16px;
+.ka-auth-brand-small {
+    display: none;
+    margin-bottom: 32px;
+}
+.ka-auth-form h1 {
+    font-size: 36px;
+    line-height: 1.15;
+    margin: 0 0 6px;
+}
+.ka-lead {
+    color: var(--ka-muted);
+    font-size: 17px;
+    margin: 0 0 28px;
+}
+.ka-switch {
+    text-align: center;
+    color: var(--ka-muted);
+    margin: 26px 0 0;
+}
+.ka-switch a {
+    font-weight: 600;
+}
+@media (max-width: 900px) {
+    .ka-auth {
+        grid-template-columns: 1fr;
+    }
+    .ka-auth-side {
+        display: none;
+    }
+    .ka-auth-brand-small {
+        display: inline-flex;
+    }
+}
+
+/* ---------- forms ---------- */
+.ka-form {
     display: grid;
     gap: 20px;
 }
-.ka-panel {
-    background: #fff;
-    border: 1px solid #e4e4e7;
-    border-radius: 12px;
-    padding: 24px;
-}
-.ka-page h1 {
-    font-size: 22px;
-    margin: 0 0 4px;
-}
-.ka-page h2 {
-    font-size: 17px;
-    margin: 0 0 12px;
-}
-.ka-muted {
-    color: #71717a;
-    margin: 0 0 18px;
-}
-.ka-form {
+.ka-field {
     display: grid;
-    gap: 14px;
-}
-.ka-form label {
-    display: grid;
-    gap: 6px;
-    font-weight: 500;
-}
-.ka-form input[type='text'],
-.ka-form input[type='email'],
-.ka-form input[type='password'],
-.ka-input {
-    border: 1px solid #d4d4d8;
-    border-radius: 8px;
-    padding: 9px 11px;
-    font: inherit;
-    background: #fff;
-}
-.ka-form input:focus,
-.ka-input:focus {
-    outline: 2px solid #18181b;
-    outline-offset: 1px;
-}
-.ka-check {
-    display: flex !important;
-    align-items: center;
     gap: 8px;
-    font-weight: 400 !important;
-}
-.ka-error {
-    color: #b91c1c;
-    font-size: 13px;
-    font-weight: 400;
-}
-.ka-button {
-    border: 0;
-    border-radius: 8px;
-    padding: 10px 16px;
-    font: inherit;
     font-weight: 600;
-    background: #18181b;
-    color: #fff;
-    cursor: pointer;
+    font-size: 15px;
 }
-.ka-button:disabled {
-    opacity: 0.6;
-    cursor: default;
-}
-.ka-button.ka-danger {
-    background: #b91c1c;
-}
-.ka-button.ka-light {
-    background: #fff;
-    color: #18181b;
-    border: 1px solid #d4d4d8;
-}
-.ka-links {
+.ka-field-row {
     display: flex;
     justify-content: space-between;
-    gap: 12px;
-    font-size: 14px;
-    margin-top: 18px;
+    align-items: baseline;
 }
-.ka-page a {
-    color: #18181b;
+.ka-field-row a {
+    font-weight: 500;
 }
-.ka-nav {
+.ka-field input,
+.ka-input {
+    width: 100%;
+    border: 1px solid var(--ka-input);
+    border-radius: 10px;
+    padding: 14px 16px;
+    font: inherit;
+    font-weight: 400;
+    background: var(--ka-surface);
+    color: var(--ka-text);
+}
+.ka-field input::placeholder,
+.ka-input::placeholder {
+    color: var(--ka-soft);
+}
+.ka-field input:focus,
+.ka-input:focus {
+    outline: 2px solid var(--ka-brand);
+    outline-offset: 1px;
+    border-color: transparent;
+}
+.ka-field input[readonly] {
+    background: var(--ka-muted-bg);
+}
+.ka-check {
     display: flex;
     align-items: center;
-    gap: 18px;
-    padding: 12px 24px;
-    background: #fff;
-    border-bottom: 1px solid #e4e4e7;
+    gap: 12px;
+    color: var(--ka-muted);
 }
-.ka-nav .ka-brand {
-    font-weight: 700;
-    text-decoration: none;
-    margin-right: auto;
+.ka-check input {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--ka-brand);
 }
-.ka-nav a {
-    text-decoration: none;
+.ka-error {
+    color: var(--ka-danger);
+    font-size: 14px;
+    font-weight: 400;
 }
-.ka-nav a.ka-here {
-    font-weight: 600;
-    text-decoration: underline;
+.ka-hint {
+    color: var(--ka-muted);
+    font-size: 14px;
+    margin: 0;
 }
-.ka-nav button {
-    background: none;
-    border: 0;
+.ka-button {
+    border: 1px solid transparent;
+    border-radius: 10px;
+    padding: 11px 18px;
     font: inherit;
+    font-weight: 600;
     cursor: pointer;
-    color: #71717a;
+    background: var(--ka-muted-bg);
+    color: var(--ka-text);
+}
+.ka-button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+.ka-primary {
+    background: var(--ka-brand);
+    color: #ffffff;
+}
+.ka-auth-form .ka-primary,
+.ka-auth-form .ka-outline {
+    width: 100%;
+    padding: 15px 18px;
+    font-size: 16px;
+}
+.ka-primary:not(:disabled):hover {
+    background: var(--ka-brand-hover);
+}
+.ka-outline {
+    background: transparent;
+    border-color: var(--ka-input);
+}
+.ka-outline:not(:disabled):hover {
+    background: var(--ka-muted-bg);
+}
+/* the same strong red in light and dark, so the white label stays readable (--ka-danger is for error text) */
+.ka-danger {
+    background: #dc2626;
+    color: #ffffff;
+}
+
+/* ---------- signed-in pages: sidebar + top bar ---------- */
+.ka-app {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+}
+.ka-sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 14px;
+    background: var(--ka-sidebar);
+    border-right: 1px solid var(--ka-border);
+}
+.ka-side-brand {
+    display: grid;
+    gap: 2px;
+    padding: 6px 10px 22px;
+    text-decoration: none;
+}
+.ka-side-brand small {
+    color: var(--ka-soft);
+    font-size: 14px;
+    padding-left: 40px;
+}
+.ka-side-label {
+    color: var(--ka-soft);
+    font-size: 13px;
+    font-weight: 600;
+    margin: 14px 10px 6px;
+}
+.ka-side-nav {
+    display: grid;
+    gap: 2px;
+}
+.ka-side-nav a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 10px;
+    border-radius: 9px;
+    color: var(--ka-text);
+    text-decoration: none;
+    font-weight: 500;
+}
+.ka-side-nav a:hover {
+    background: var(--ka-muted-bg);
+}
+.ka-side-nav a.ka-here {
+    background: var(--ka-muted-bg);
+    font-weight: 600;
+}
+.ka-page svg:not(.ka-mark) {
+    width: 20px;
+    height: 20px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.ka-side-nav svg {
+    color: var(--ka-soft);
+}
+.ka-side-user {
+    margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px;
+    border-top: 1px solid var(--ka-border);
+}
+.ka-avatar {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    flex: none;
+    border-radius: 9px;
+    background: var(--ka-brand);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 700;
+}
+.ka-side-who {
+    display: grid;
+    min-width: 0;
+    line-height: 1.3;
+}
+.ka-side-who b,
+.ka-side-who small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ka-side-who small {
+    color: var(--ka-soft);
+}
+.ka-icon-button {
+    display: grid;
+    place-items: center;
+    margin-left: auto;
+    padding: 7px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ka-muted);
+    cursor: pointer;
+}
+.ka-icon-button:hover {
+    background: var(--ka-muted-bg);
+    color: var(--ka-text);
+}
+.ka-app-main {
+    min-width: 0;
+}
+.ka-topbar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--ka-border);
+}
+.ka-topbar .ka-icon-button {
+    margin-left: 0;
+}
+.ka-topbar h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0;
+    margin: 0;
+}
+.ka-content {
+    display: grid;
+    gap: 20px;
+    padding: 28px;
+    align-content: start;
+}
+.ka-folded {
+    grid-template-columns: 0 1fr;
+}
+.ka-folded .ka-sidebar {
+    visibility: hidden;
+}
+.ka-scrim {
+    display: none;
+}
+@media (max-width: 900px) {
+    .ka-app,
+    .ka-folded {
+        grid-template-columns: 1fr;
+    }
+    .ka-sidebar {
+        position: fixed;
+        z-index: 20;
+        width: 280px;
+        visibility: visible;
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+    }
+    .ka-open .ka-sidebar {
+        transform: none;
+    }
+    .ka-open .ka-scrim {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        background: rgba(0, 0, 0, 0.4);
+    }
+    .ka-topbar,
+    .ka-content {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+}
+
+/* ---------- content ---------- */
+.ka-placeholders {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+.ka-placeholder {
+    aspect-ratio: 16 / 9;
+    border: 1px solid var(--ka-border);
+    border-radius: 14px;
+    background: repeating-linear-gradient(-45deg, transparent 0 9px, var(--ka-stripe) 9px 10px);
+}
+.ka-placeholder-large {
+    aspect-ratio: auto;
+    min-height: 420px;
+}
+@media (max-width: 700px) {
+    .ka-placeholders {
+        grid-template-columns: 1fr;
+    }
+}
+.ka-panel {
+    background: var(--ka-surface);
+    border: 1px solid var(--ka-border);
+    border-radius: 14px;
+    padding: 24px;
+}
+.ka-panel-flush {
+    padding: 8px 8px 16px;
+}
+.ka-panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 12px;
+}
+.ka-panel h2 {
+    font-size: 18px;
+    margin: 0 0 4px;
+}
+.ka-settings {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) 2fr;
+    gap: 24px;
+}
+.ka-settings .ka-form {
+    max-width: 520px;
+}
+@media (max-width: 900px) {
+    .ka-settings {
+        grid-template-columns: 1fr;
+    }
+}
+.ka-muted {
+    color: var(--ka-muted);
+    margin: 0;
 }
 .ka-notice {
-    background: #fefce8;
-    border: 1px solid #fde68a;
-    border-radius: 8px;
-    padding: 10px 14px;
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 10px;
+    background: #fef9c3;
+    color: #713f12;
+}
+@media (prefers-color-scheme: dark) {
+    .ka-notice {
+        background: #3b3207;
+        color: #fde68a;
+    }
+}
+.ka-notice a {
+    color: inherit;
+    font-weight: 600;
+}
+.ka-search {
+    max-width: 420px;
 }
 .ka-stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
 }
 .ka-stat {
-    background: #fff;
-    border: 1px solid #e4e4e7;
-    border-radius: 12px;
-    padding: 16px;
+    display: grid;
+    gap: 6px;
+    padding: 18px 20px;
+    border: 1px solid var(--ka-border);
+    border-radius: 14px;
+    background: var(--ka-surface);
+}
+.ka-stat small {
+    color: var(--ka-muted);
+    font-size: 14px;
 }
 .ka-stat b {
-    display: block;
-    font-size: 26px;
+    font-size: 30px;
+    letter-spacing: -0.02em;
 }
 .ka-table {
     width: 100%;
@@ -171,29 +593,65 @@
 .ka-table th,
 .ka-table td {
     text-align: left;
-    padding: 10px 8px;
-    border-bottom: 1px solid #f4f4f5;
+    padding: 12px 12px;
+    border-bottom: 1px solid var(--ka-border);
 }
 .ka-table th {
-    color: #71717a;
+    color: var(--ka-soft);
     font-weight: 500;
 }
 .ka-badge {
     display: inline-block;
     font-size: 12px;
-    padding: 1px 8px;
+    font-weight: 500;
+    padding: 2px 9px;
     border-radius: 99px;
-    background: #f4f4f5;
+    background: var(--ka-muted-bg);
+    color: var(--ka-muted);
 }
 .ka-badge.ka-on {
-    background: #dcfce7;
+    background: rgba(22, 163, 74, 0.14);
+    color: #15803d;
+}
+.ka-badge.ka-brand {
+    background: rgba(91, 61, 240, 0.14);
+    color: var(--ka-brand);
+}
+@media (prefers-color-scheme: dark) {
+    .ka-badge.ka-on {
+        color: #4ade80;
+    }
 }
 .ka-row-actions {
     display: flex;
+    justify-content: flex-end;
     gap: 6px;
     flex-wrap: wrap;
 }
-.ka-row-actions button {
+.ka-row-actions .ka-button {
     font-size: 13px;
-    padding: 5px 10px;
+    padding: 6px 11px;
+    border-radius: 8px;
+}
+.ka-pager {
+    padding: 12px 12px 0;
+}
+/* kreft.paginate().render() styles its buttons inline for a light page; these follow the theme ("!important" wins over
+   inline styles) */
+.ka-pager .kreft-pagination-info {
+    color: var(--ka-soft) !important;
+}
+.ka-pager .kreft-page-btn {
+    border-color: var(--ka-border) !important;
+    background: var(--ka-surface) !important;
+    color: var(--ka-text) !important;
+}
+.ka-pager .kreft-page-btn--disabled {
+    color: var(--ka-soft) !important;
+    opacity: 0.6;
+}
+.ka-pager .kreft-page-btn--active {
+    border-color: var(--ka-brand) !important;
+    background: var(--ka-brand) !important;
+    color: #ffffff !important;
 }

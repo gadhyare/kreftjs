@@ -1,0 +1,77 @@
+<!-- The frame of the signed-in pages: a sidebar (Dashboard, Profile, and Admin for admins; the user and Log out at the
+     bottom) and a top bar with the page title. The button in the top bar folds the sidebar away; on a phone it opens it.
+     Add your own pages to the sidebar here. -->
+import AppLogo from './AppLogo.kreft'
+
+prop user = {}
+prop here = ''
+prop title = ''
+saved folded = false as 'ka-sidebar-folded'
+state open = false
+
+derive initials = String(user.name || '?').split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase()
+
+action toggle() {
+  if (window.matchMedia('(max-width: 900px)').matches) open = !open
+  else folded = !folded
+}
+
+action logout() {
+  kreft.visit('/logout', { method: 'post' })
+}
+
+<view>
+  <div class={'ka-page ka-app' + (folded ? ' ka-folded' : '') + (open ? ' ka-open' : '')}>
+    <aside class="ka-sidebar">
+      <a href="/dashboard" kreft-link class="ka-side-brand">
+        <app-logo size="sm"></app-logo>
+        <small>Starter Kit</small>
+      </a>
+
+      <p class="ka-side-label">Platform</p>
+      <nav class="ka-side-nav">
+        <a href="/dashboard" kreft-link class={here === 'dashboard' ? 'ka-here' : ''}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+          Dashboard
+        </a>
+        <a href="/profile" kreft-link class={here === 'profile' ? 'ka-here' : ''}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+          Profile
+        </a>
+      </nav>
+
+      <p class="ka-side-label" k-if="user.is_admin">Admin</p>
+      <nav class="ka-side-nav" k-if="user.is_admin">
+        <a href="/admin" kreft-link class={here === 'admin' ? 'ka-here' : ''}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg>
+          Overview
+        </a>
+        <a href="/admin/users" kreft-link class={here === 'admin-users' ? 'ka-here' : ''}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"></path></svg>
+          Users
+        </a>
+      </nav>
+
+      <div class="ka-side-user">
+        <span class="ka-avatar">{initials}</span>
+        <span class="ka-side-who"><b>{user.name}</b><small>{user.email}</small></span>
+        <button type="button" class="ka-icon-button" @click={logout} title="Log out" aria-label="Log out">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"></path></svg>
+        </button>
+      </div>
+    </aside>
+    <div class="ka-scrim" @click="open = false"></div>
+
+    <div class="ka-app-main">
+      <header class="ka-topbar">
+        <button type="button" class="ka-icon-button" @click={toggle} aria-label="Show or hide the sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><path d="M9 4v16"></path></svg>
+        </button>
+        <h1>{title}</h1>
+      </header>
+      <main class="ka-content">
+        <slot></slot>
+      </main>
+    </div>
+  </div>
+</view>

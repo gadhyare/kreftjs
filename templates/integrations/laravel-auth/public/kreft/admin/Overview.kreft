@@ -1,34 +1,31 @@
 <!-- The admin overview: counts and the newest users. Both are deferred props, loaded right after the page shows. -->
 import '../auth/kreft-auth.css'
-import AccountNav from '../auth/AccountNav.kreft'
+import AppShell from '../auth/AppShell.kreft'
 
-state admin = { is_admin: true } // only admins reach these pages
-
+prop user = {}
 prop stats = null
 prop latest = null
 
 <view>
-  <div class="ka-page">
-    <account-nav user={admin} here="admin"></account-nav>
-    <main class="ka-wide">
-      <h1>Admin</h1>
-      <div class="ka-stats">
-        <div class="ka-stat"><b>{stats ? stats.users : '…'}</b>users</div>
-        <div class="ka-stat"><b>{stats ? stats.new_week : '…'}</b>new this week</div>
-        <div class="ka-stat"><b>{stats ? stats.unverified : '…'}</b>not verified</div>
-        <div class="ka-stat"><b>{stats ? stats.admins : '…'}</b>admins</div>
-      </div>
-      <section class="ka-panel">
+  <app-shell user={user} here="admin" title="Admin">
+    <div class="ka-stats">
+      <div class="ka-stat"><small>Users</small><b>{stats ? stats.users : '…'}</b></div>
+      <div class="ka-stat"><small>New this week</small><b>{stats ? stats.new_week : '…'}</b></div>
+      <div class="ka-stat"><small>Not verified</small><b>{stats ? stats.unverified : '…'}</b></div>
+      <div class="ka-stat"><small>Admins</small><b>{stats ? stats.admins : '…'}</b></div>
+    </div>
+    <section class="ka-panel">
+      <div class="ka-panel-head">
         <h2>Newest users</h2>
-        <p class="ka-muted" k-if="!latest">Loading…</p>
-        <table class="ka-table" k-if="latest">
-          <tr><th>Name</th><th>Email</th><th>Joined</th></tr>
-          {for u in latest key u.id}
-            <tr><td>{u.name}</td><td>{u.email}</td><td>{new Date(u.created_at).toLocaleDateString()}</td></tr>
-          {/for}
-        </table>
-        <p><a href="/admin/users" kreft-link>All users →</a></p>
-      </section>
-    </main>
-  </div>
+        <a href="/admin/users" kreft-link>All users →</a>
+      </div>
+      <p class="ka-muted" k-if="!latest">Loading…</p>
+      <table class="ka-table" k-if="latest">
+        <tr><th>Name</th><th>Email</th><th>Joined</th></tr>
+        {for u in latest key u.id}
+          <tr><td>{u.name}</td><td>{u.email}</td><td>{new Date(u.created_at).toLocaleDateString()}</td></tr>
+        {/for}
+      </table>
+    </section>
+  </app-shell>
 </view>
