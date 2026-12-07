@@ -1,0 +1,93 @@
+<!-- The thin line at the very top of every page: "Made in Africa · From Africa to the world", moving from right to left,
+     with a shine that passes over the words. It scrolls away with the page; the bar under it stays.
+     Fixed colours, so it looks the same in the light and dark themes. Reduced motion: it stands still. -->
+state lines = [
+  'Made in Africa',
+  'From Africa to the world',
+  'Proudly crafted on the African continent',
+  'Open, fast, and built for developers everywhere',
+]
+
+<view>
+  <div class="origin-line" role="note" aria-label="Made in Africa: from Africa to the world">
+    <div class="origin-track" aria-hidden="true">
+      <div class="origin-group">
+        {for (line, i) in lines key line}<span class="origin-words">{line}</span><span class={'origin-sep origin-sep-' + (i % 3)}>◆</span>{/for}
+      </div>
+      <div class="origin-group">
+        {for (line, i) in lines key line}<span class="origin-words">{line}</span><span class={'origin-sep origin-sep-' + (i % 3)}>◆</span>{/for}
+      </div>
+    </div>
+  </div>
+</view>
+
+<style scoped>
+.origin-line {
+  position: relative;
+  height: 30px;
+  overflow: hidden;
+  background: #131c16;
+  border-bottom: 3px solid transparent;
+  border-image: repeating-linear-gradient(90deg, #c83e2b 0 22px, #131c16 22px 26px, #f5b935 26px 48px, #131c16 48px 52px, #1d7a46 52px 74px, #131c16 74px 78px) 3;
+}
+/* the two ends fade into the band, so the words come and go softly */
+.origin-line::before, .origin-line::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 48px;
+  pointer-events: none;
+}
+.origin-line::before { left: 0; background: linear-gradient(90deg, #131c16, transparent); }
+.origin-line::after { right: 0; background: linear-gradient(-90deg, #131c16, transparent); }
+.origin-track {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  animation: origin-move 42s linear infinite;
+}
+.origin-line:hover .origin-track { animation-play-state: paused; }
+.origin-group {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.origin-words {
+  padding: 0 22px;
+  font-family: var(--serif);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  /* the shine: a light band in the gold that slides over the letters */
+  background: linear-gradient(110deg, #e2a92e 0%, #f5c95a 38%, #fffaf0 50%, #f5c95a 62%, #e2a92e 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: origin-shine 3.2s ease-in-out infinite;
+}
+.origin-sep { font-size: 8px; }
+.origin-sep-0 { color: #c83e2b; }
+.origin-sep-1 { color: #f5b935; }
+.origin-sep-2 { color: #2f9a5c; }
+@keyframes origin-move {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes origin-shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (max-width: 640px) {
+  .origin-line { height: 26px; }
+  .origin-words { padding: 0 16px; font-size: 10.5px; letter-spacing: .18em; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .origin-track, .origin-words { animation: none; }
+  .origin-words { background-position: 50% 0; }
+}
+</style>

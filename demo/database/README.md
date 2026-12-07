@@ -30,6 +30,9 @@ node bin/kreftjs.js db:seed --db sqlite:demo/database/demo.db --backend demo --c
 
 `AdminSeeder` and `ContentSeeder` can run again: they match accounts by email, products and news by slug.
 
+`npm run site:seed` runs the last line from the repository folder, after you add news or products to `ContentSeeder.js`. On the
+server, where `.env` sets `DATABASE_URL`, the command is `npx kreft db:seed --class ContentSeeder --force`.
+
 ## The administrator area
 
 The pages are **not linked from the public site** and have no register page:

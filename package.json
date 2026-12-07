@@ -45,6 +45,7 @@
     "publish:check": "npm publish --dry-run --tag latest --access public",
     "playground:runtime": "node scripts/playground-runtime.js",
     "prebuild": "node scripts/playground-runtime.js",
+    "site:seed": "node bin/kreftjs.js db:seed --class ContentSeeder --backend demo --db sqlite:demo/database/demo.db",
     "book": "node scripts/build-books.js",
     "book:laravel": "node scripts/build-books.js laravel",
     "book:laravel-guide": "node scripts/build-books.js laravel-guide",
