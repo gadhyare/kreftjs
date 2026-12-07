@@ -9,6 +9,7 @@ const { readTemplate, writeSafe, copyTemplate } = require('./shared.js');
 const {
   readText, hasViteCss, installBrowserFiles, ignoreRuntimeFormatting, printFiles, printViteNote,
 } = require('./laravel-ports.js');
+const { useFolder } = require('./laravel-assets.js');
 
 const MODULE_LINE = 'pub mod kreft;';
 
@@ -76,8 +77,8 @@ function missingCrates(root) {
   return ['serde', 'serde_json'].filter((crate) => !hasCargoDependency(cargoToml, crate));
 }
 
-function installFiles(root, ctx) {
-  installBrowserFiles(root, ctx, 'laravel-rust');
+function installFiles(root, ctx, folder) {
+  installBrowserFiles(root, ctx, 'laravel-rust', folder);
   copyTemplate(['laravel-rust', 'src', 'kreft.rs'], path.join(root, 'src', 'kreft.rs'), ctx, root);
   writeSafe(path.join(root, 'resources', 'views', 'kreft.html'), buildShell(root), ctx, root);
 }
@@ -104,14 +105,16 @@ function printNextSteps(root, ctx, missing) {
 `);
 }
 
-function initLaravelRust(root, { force }) {
-  const ctx = { force, created: [], skipped: [], updated: [] };
-  installFiles(root, ctx);
+// folder: where the runtime goes in public/ (laravel-assets.js)
+function initLaravelRust(root, { force, folder }) {
+  const ctx = { force, created: [], skipped: [], updated: [], removed: [] };
+  installFiles(root, ctx, folder);
+  useFolder(root, folder, ctx);
   registerModule(root, ctx);
-  ignoreRuntimeFormatting(root, ctx);
+  ignoreRuntimeFormatting(root, ctx, folder);
   const missing = missingCrates(root);
   printNextSteps(root, ctx, missing);
-  return { mode: 'laravel-rust', root, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, missing };
+  return { mode: 'laravel-rust', root, folder, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, missing };
 }
 
 // What `kreft laravel:page` prints for a Laravel for Rust app.

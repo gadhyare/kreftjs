@@ -9,6 +9,7 @@ const { readTemplate, writeSafe, copyTemplate } = require('./shared.js');
 const {
   readText, hasViteCss, installBrowserFiles, ignoreRuntimeFormatting, printFiles, printViteNote,
 } = require('./laravel-ports.js');
+const { useFolder } = require('./laravel-assets.js');
 
 const REGISTER_CALL = 'kreft.Register(app)';
 
@@ -30,8 +31,8 @@ function buildShell(root) {
   return shell.replace('</head>', '  {{vite "resources/css/app.css"}}\n</head>');
 }
 
-function installFiles(root, ctx) {
-  installBrowserFiles(root, ctx, 'laravel-go');
+function installFiles(root, ctx, folder) {
+  installBrowserFiles(root, ctx, 'laravel-go', folder);
   copyTemplate(['laravel-go', 'kreft', 'kreft.go'], path.join(root, 'kreft', 'kreft.go'), ctx, root);
   copyTemplate(['laravel-go', 'kreft', 'kreft_test.go'], path.join(root, 'kreft', 'kreft_test.go'), ctx, root);
   writeSafe(path.join(root, 'resources', 'views', 'kreft.html'), buildShell(root), ctx, root);
@@ -104,13 +105,15 @@ function printNextSteps(root, ctx, registered) {
 `);
 }
 
-function initLaravelGo(root, { force }) {
-  const ctx = { force, created: [], skipped: [], updated: [] };
-  installFiles(root, ctx);
+// folder: where the runtime goes in public/ (laravel-assets.js)
+function initLaravelGo(root, { force, folder }) {
+  const ctx = { force, created: [], skipped: [], updated: [], removed: [] };
+  installFiles(root, ctx, folder);
+  useFolder(root, folder, ctx);
   const registered = registerRoutes(root, ctx);
-  ignoreRuntimeFormatting(root, ctx);
+  ignoreRuntimeFormatting(root, ctx, folder);
   printNextSteps(root, ctx, registered);
-  return { mode: 'laravel-go', root, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, registered };
+  return { mode: 'laravel-go', root, folder, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, registered };
 }
 
 // What `kreft laravel:page` prints for a Laravel for Go app.

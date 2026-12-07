@@ -5,9 +5,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { copyTemplate, copyRuntime } = require('./shared.js');
-
-const RUNTIME_FILES = ['public/js/kreftjs.js', 'public/js/kreft-bridge.js'];
+const { copyTemplate } = require('./shared.js');
+const { installRuntime, runtimeFiles } = require('./laravel-assets.js');
 
 function readText(file) {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -20,10 +19,10 @@ function hasViteCss(root) {
   return hasCss && hasViteConfig;
 }
 
-// The runtime, the bridge (the same file the PHP integration uses), a starter page and the port's agent guide.
-function installBrowserFiles(root, ctx, port) {
-  copyRuntime(path.join(root, 'public', 'js', 'kreftjs.js'), ctx, root);
-  copyTemplate(['laravel', 'public', 'js', 'kreft-bridge.js'], path.join(root, 'public', 'js', 'kreft-bridge.js'), ctx, root);
+// The runtime and the bridge (the same file the PHP integration uses) in public/<folder>/, a starter page and the port's
+// agent guide.
+function installBrowserFiles(root, ctx, port, folder) {
+  installRuntime(root, folder, ctx);
   copyTemplate(['laravel', 'public', 'kreft', 'Counter.kreft'], path.join(root, 'public', 'kreft', 'Counter.kreft'), ctx, root);
   copyTemplate([port, 'public', 'kreft', 'AGENTS.md'], path.join(root, 'public', 'kreft', 'AGENTS.md'), ctx, root);
 }
@@ -31,18 +30,18 @@ function installBrowserFiles(root, ctx, port) {
 // The app's formatter (Vite+ in a new Laravel for Rust or Go app; it reads .prettierignore) would reformat the
 // copied runtime files, and `npm run check` in CI fails on them. They are kept byte for byte, so `kreft init` can
 // replace them.
-function ignoreRuntimeFormatting(root, ctx) {
+function ignoreRuntimeFormatting(root, ctx, folder) {
   if (!fs.existsSync(path.join(root, 'package.json'))) return false;
   const file = path.join(root, '.prettierignore');
   const existing = readText(file);
   const listed = new Set(existing.split('\n').map((line) => line.trim()));
-  const missing = RUNTIME_FILES.filter((runtimeFile) => !listed.has(runtimeFile));
+  const missing = runtimeFiles(folder).filter((runtimeFile) => !listed.has(runtimeFile));
   if (!missing.length) return false;
 
   const separator = existing && !existing.endsWith('\n') ? '\n' : '';
   const heading = '# Kreft runtime files, copied by `kreft init`: keep them byte for byte.\n';
   fs.writeFileSync(file, existing + separator + heading + missing.join('\n') + '\n', 'utf8');
-  (existing ? ctx.updated : ctx.created).push('.prettierignore');
+  if (!ctx.updated.includes('.prettierignore')) (existing ? ctx.updated : ctx.created).push('.prettierignore');
   return true;
 }
 
@@ -50,6 +49,7 @@ function printFiles(title, ctx) {
   console.log(`\n  ${title}:`);
   for (const file of ctx.created) console.log(`    CREATED  ${file}`);
   for (const file of ctx.updated) console.log(`    UPDATED  ${file}`);
+  for (const file of ctx.removed) console.log(`    REMOVED  ${file}  (the runtime moved)`);
   for (const file of ctx.skipped) console.log(`    KEPT     ${file}  (pass --force to overwrite)`);
 }
 

@@ -44,7 +44,8 @@ The server renders an ordinary HTML page that contains:
    - `<title>`: the page title.
    - Optionally, `<script>window.__KREFT_ROUTES__ = ROUTES;</script>`: the named-route table (section 7).
    - `<script src="/js/kreftjs.js"></script>` (the Kreft runtime), then
-     `<script src="/js/kreft-bridge.js" defer></script>`. Both are static files; the PHP helper adds
+     `<script src="/js/kreft-bridge.js" defer></script>`, or both in `/vendor/kreft/` when the app was set up with
+     `kreft init laravel --vendor`. Both are static files; the PHP helper adds
      `?v=<file modification time>` so a new copy is not hidden by the browser cache.
 2. In `<body>`, exactly one page element:
 

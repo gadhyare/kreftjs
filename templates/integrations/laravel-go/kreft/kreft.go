@@ -380,8 +380,8 @@ func routeTable() map[string]routeEntry {
 func assetVersion(r *web.Request) int64 {
 	app := config.From(r).App
 	var newest int64 = 1
-	for _, file := range []string{"kreftjs.js", "kreft-bridge.js"} {
-		info, err := os.Stat(app.PublicPath("js", file))
+	for _, file := range []string{"js/kreftjs.js", "js/kreft-bridge.js"} {
+		info, err := os.Stat(app.PublicPath(file))
 		if err != nil {
 			continue // the file is missing: the page shows that in the browser console
 		}

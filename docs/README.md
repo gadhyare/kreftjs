@@ -2385,6 +2385,18 @@ work as they are. `kreft laravel:help` prints the details for the app you are in
 - `resources/views/components/kreft.blade.php` — `<x-kreft>` Blade/Livewire island component.
 - `public/kreft/Counter.kreft` and `public/kreft/AGENTS.md` — starter component and AI guide.
 
+To keep the two runtime files apart from your own JavaScript, put them where Laravel puts files that packages publish:
+
+```bash
+kreft init laravel --vendor
+```
+
+They go to `public/vendor/kreft/`, and the pages, the `<x-kreft>` component (and, in Laravel for Rust and Go, the page and
+the helper) load them from there. An app that already has them in `public/js/` is moved, and Kreft's two files are
+removed from `public/js/`. Later runs of `kreft init laravel` keep the folder; `--js` moves them back. Do not edit
+them: `kreft init` replaces them as they are. To hide them in your editor as well, list them in its excluded files
+(VS Code: `files.exclude` in `.vscode/settings.json`).
+
 How `Kreft.php` and `kreft-bridge.js` talk to each other (headers, the page object, deferred and partial props) is written down in [the Kreft page protocol](PAGE_PROTOCOL.md), for anyone writing the same helper for another backend.
 
 Scaffold a new `.kreft` page at any time with:
