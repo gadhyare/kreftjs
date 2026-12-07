@@ -45,7 +45,21 @@ state targets = [
 derive cards = targets.filter((t) => t.tone !== 'soon')
 derive upcoming = targets.filter((t) => t.tone === 'soon')
 
+// the announcement band: the dashboard kreft init laravel --auth adds, drawn for Go or Rust
+state authCopied = false
+state stack = 'go'
+state stacks = [
+  { id: 'go', label: 'Go', file: 'kreft/accounts/accounts.go', code: 'kreft.Page("auth/Dashboard").Prop("user", user).Render(r)' },
+  { id: 'rust', label: 'Rust', file: 'src/kreft_accounts.rs', code: 'kreft::page("auth/Dashboard").prop("user", user).render(&request)' },
+]
+derive shown = stacks.find((s) => s.id === stack) || stacks[0]
+
 action add() { count++ }
+action copyAuth() {
+  navigator.clipboard && navigator.clipboard.writeText('kreft init laravel --auth')
+  authCopied = true
+  setTimeout(() => (authCopied = false), 1500)
+}
 action copy() {
   navigator.clipboard && navigator.clipboard.writeText('kreft new my-app --db sqlite')
   copied = true
@@ -206,51 +220,70 @@ action copy() {
       </div>
     </section>
 
-    <!-- Announcement: Kreft pages in Laravel for Go and Laravel for Rust (no "ad" in the class names: ad blockers hide those) -->
+    <!-- Announcement: what Kreft 0.1.14 brings to Laravel (no "ad" in the class names: ad blockers hide those) -->
     <section class="announce" aria-labelledby="announce-title" k-reveal>
-      <div class="announce-inner">
-        <p class="announce-kicker"><span class="announce-new">New</span><span>Kreft 0.1.14-beta</span><span class="announce-dot" aria-hidden="true">◆</span><span>Laravel</span></p>
-        <h2 id="announce-title" class="announce-title">We support Laravel for <strong class="announce-lang">Go</strong> <span class="announce-amp">&amp;</span> <strong class="announce-lang">Rust</strong></h2>
-        <p class="announce-sub">Kreft pages already ran in PHP Laravel. Now <code>kreft init</code> in a Laravel for Go or Laravel for Rust app installs the helper for its language, and your handlers return the same <code>.kreft</code> pages: no rewrite, no build step.</p>
-        <ul class="announce-code" aria-label="The same page from three languages">
-          <li><span class="announce-tag">PHP</span><code>Kreft::render('Users', $props)</code></li>
-          <li><span class="announce-tag">Go</span><code>kreft.Page("Users")<wbr>.Render(r)</code></li>
-          <li><span class="announce-tag">Rust</span><code>kreft::page("Users")<wbr>.render(&amp;request)</code></li>
-        </ul>
-        <div class="announce-actions">
-          <kreft-link to="/docs/web#laravel-for-go" class="announce-btn primary">Laravel for Go</kreft-link>
-          <kreft-link to="/docs/web#laravel-for-rust" class="announce-btn">Laravel for Rust</kreft-link>
-          <kreft-link to="/docs#downloads" class="announce-btn ghost">Laravel A–Z guide</kreft-link>
-        </div>
-      </div>
-    </section>
+      <div class="announce-grid">
+        <div class="announce-copy">
+          <p class="announce-kicker"><span class="announce-new">New</span><span>Kreft 0.1.14</span><span class="announce-dot" aria-hidden="true">◆</span><span>Laravel</span></p>
+          <h2 id="announce-title" class="announce-title">We support Laravel for <strong class="announce-lang">Go</strong> <span class="announce-amp">&amp;</span> <strong class="announce-lang">Rust</strong></h2>
+          <p class="announce-sub">Your handlers return the same <code>.kreft</code> pages in PHP, Go and Rust. Now one command also gives a Laravel for Go or Rust app the pages of Laravel's starter kits, as <code>.kreft</code> files you can change.</p>
 
-    <!-- Origin statement -->
-    <section class="origin-banner" aria-label="From Africa to the world" k-reveal>
-      <div class="origin-kente origin-kente-top" aria-hidden="true"></div>
-      <div class="origin-inner">
-        <div class="origin-emblem" aria-hidden="true">
-          <svg class="origin-africa-svg" viewBox="0 0 64 68" width="44" height="46" fill="none">
-            <path d="M23 5h12l7 4 4 7 9 6-3 7-6 5 1 6-5 8-3 10-5 5-5-2-3-8-1-9-4-6-9-4-5-7 1-8 6-6 3-5 6-3z" fill="currentColor" stroke="#fffaf0" stroke-width="1.6" stroke-linejoin="round"/>
-            <circle cx="52" cy="48" r="2.6" fill="#f5b935"/>
-          </svg>
+          <div class="announce-term">
+            <code>kreft init laravel --auth</code>
+            <button type="button" class="announce-copy-btn" @click={copyAuth} k-bump={authCopied} aria-label="Copy the command">{authCopied ? 'Copied' : 'Copy'}</button>
+          </div>
+
+          <ul class="announce-list">
+            <li>Sign in, register and log out</li>
+            <li>Password reset and email verification</li>
+            <li>Dashboard and profile, light and dark</li>
+            <li>An admin area, with <code>kreft:admin</code></li>
+          </ul>
+
+          <div class="announce-actions">
+            <kreft-link to="/docs/web#accounts-and-dashboard-pages-php-laravel-for-rust-and-go" class="announce-btn primary">Accounts &amp; dashboard</kreft-link>
+            <kreft-link to="/docs/web#laravel-for-go" class="announce-btn">Laravel for Go</kreft-link>
+            <kreft-link to="/docs/web#laravel-for-rust" class="announce-btn">Laravel for Rust</kreft-link>
+            <kreft-link to="/docs/web#commands-and-pages-php-laravel-for-rust-and-laravel-for-go" class="announce-btn ghost">Every command</kreft-link>
+          </div>
         </div>
-        <p class="origin-kicker">
-          <span class="origin-rule" aria-hidden="true"></span>
-          <span>Made in Africa</span>
-          <span class="origin-diamond" aria-hidden="true">◆</span>
-          <span>KreftJS</span>
-          <span class="origin-rule" aria-hidden="true"></span>
-        </p>
-        <p class="origin-text">FROM <strong class="origin-accent">AFRICA</strong> TO THE WORLD</p>
-        <div class="origin-tricolor" aria-hidden="true">
-          <span class="ot-red"></span>
-          <span class="ot-gold"></span>
-          <span class="ot-green"></span>
-        </div>
-        <p class="origin-sub">Proudly crafted on the African continent — open, fast, and built for developers everywhere.</p>
+
+        <figure class="announce-shot">
+          <div class="announce-tabs" role="tablist" aria-label="Show the dashboard for">
+            {for s in stacks key s.id}<button type="button" role="tab" class={'announce-tab' + (stack === s.id ? ' on' : '')} aria-selected={stack === s.id ? 'true' : 'false'} @click="stack = s.id">Laravel for {s.label}</button>{/for}
+          </div>
+          <div class="announce-window" aria-hidden="true">
+            <div class="announce-bar"><i></i><i></i><i></i><span>localhost:8000/dashboard</span></div>
+            <div class="announce-app">
+              <div class="announce-side">
+                <span class="announce-logo">
+                  <svg viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#5b3df0"></rect><path d="M13 11v18M27 11l-9 9 9 9" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30.5" cy="20" r="2.4" fill="#c8f560"></circle></svg>
+                  <b>Laravel</b><em class={'announce-rt announce-rt-' + stack}>{shown.label}</em>
+                </span>
+                <small>Platform</small>
+                <span class="announce-nav on"><i></i>Dashboard</span>
+                <span class="announce-nav"><i></i>Profile</span>
+                <small>Admin</small>
+                <span class="announce-nav"><i></i>Overview</span>
+                <span class="announce-nav"><i></i>Users</span>
+                <span class="announce-me"><b>JD</b><span>Jane Doe</span></span>
+              </div>
+              <div class="announce-main">
+                <p class="announce-top"><i></i>Dashboard</p>
+                <div class="announce-tiles"><span></span><span></span><span></span></div>
+                <span class="announce-wide"></span>
+              </div>
+            </div>
+          </div>
+          <figcaption class="announce-handler"><span>{shown.file}</span><code>{shown.code}</code></figcaption>
+        </figure>
       </div>
-      <div class="origin-kente origin-kente-bottom" aria-hidden="true"></div>
+
+      <ul class="announce-code" aria-label="The same page from three languages">
+        <li><span class="announce-tag">PHP</span><code>Kreft::render('Users', $props)</code></li>
+        <li><span class="announce-tag">Go</span><code>kreft.Page("Users")<wbr>.Render(r)</code></li>
+        <li><span class="announce-tag">Rust</span><code>kreft::page("Users")<wbr>.render(&amp;request)</code></li>
+      </ul>
     </section>
 
     <!-- Where it runs: desktop, mobile, TV -->
@@ -1303,164 +1336,36 @@ dd { margin: 0; color: var(--muted); font-size: 13px; }
 .hug-art > g:nth-of-type(4) .hug-float { animation-delay: 2.4s; }
 @media (max-width: 640px) { .hug-art { height: 130px; } }
 
-/* Editorial banner: FROM AFRICA TO THE WORLD — high-contrast typography with African Kente & earthy geometry */
-.origin-banner {
-  position: relative;
-  z-index: 1;
-  margin: 48px 0 20px;
-  padding: clamp(46px, 6.5vw, 84px) clamp(22px, 4.5vw, 52px);
-  background-color: #131c16;
-  background-image:
-    radial-gradient(ellipse 68% 58% at 50% 42%, rgba(245, 185, 53, .17) 0%, rgba(200, 62, 43, .08) 48%, transparent 78%),
-    linear-gradient(135deg, rgba(245, 185, 53, .06) 25%, transparent 25%),
-    linear-gradient(225deg, rgba(245, 185, 53, .06) 25%, transparent 25%),
-    linear-gradient(45deg, rgba(200, 62, 43, .05) 25%, transparent 25%),
-    linear-gradient(315deg, rgba(29, 111, 66, .08) 25%, transparent 25%);
-  background-size: 100% 100%, 28px 28px, 28px 28px, 28px 28px, 28px 28px;
-  background-position: 0 0, 14px 0, 14px 0, 0 0, 0 0;
-  border: 1px solid #3c4f41;
-  box-shadow: 0 18px 42px -24px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(245, 185, 53, .16);
-  text-align: center;
-  overflow: hidden;
-}
-.origin-kente {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 8px;
-  background-image: repeating-linear-gradient(
-    90deg,
-    #c83e2b 0px, #c83e2b 22px,
-    #131c16 22px, #131c16 26px,
-    #f5b935 26px, #f5b935 48px,
-    #131c16 48px, #131c16 52px,
-    #1d7a46 52px, #1d7a46 74px,
-    #131c16 74px, #131c16 78px,
-    #d97724 78px, #d97724 92px,
-    #131c16 92px, #131c16 96px
-  );
-}
-.origin-kente-top { top: 0; border-bottom: 1px solid rgba(245, 185, 53, .35); }
-.origin-kente-bottom { bottom: 0; border-top: 1px solid rgba(245, 185, 53, .35); }
-.origin-inner {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-}
-.origin-emblem {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 66px;
-  height: 66px;
-  background: radial-gradient(circle, rgba(245, 185, 53, .22) 0%, rgba(200, 62, 43, .12) 65%, transparent 100%);
-  border: 1px solid rgba(245, 185, 53, .45);
-  box-shadow: 0 0 0 4px rgba(19, 28, 22, .85), 0 0 0 5px rgba(200, 62, 43, .35);
-}
-.origin-africa-svg {
-  color: #f5b935;
-  filter: drop-shadow(0 2px 8px rgba(245, 185, 53, .35));
-}
-.origin-kicker {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  color: #f8ce6a;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .24em;
-  text-transform: uppercase;
-}
-.origin-rule {
-  display: inline-block;
-  width: 40px;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #f5b935);
-}
-.origin-rule:last-child {
-  background: linear-gradient(90deg, #f5b935, transparent);
-}
-.origin-diamond {
-  color: #e0523c;
-  font-size: 10px;
-}
-.origin-text {
-  margin: 4px 0 2px;
-  font-family: var(--serif);
-  font-size: clamp(32px, 5.8vw, 82px);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: .045em;
-  text-transform: uppercase;
-  color: #fffaf0;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, .55);
-  text-wrap: balance;
-}
-.origin-accent {
-  font-style: normal;
-  font-weight: 900;
-  color: #f5b935;
-  padding: 0 .1em;
-  text-shadow: 0 3px 22px rgba(245, 185, 53, .35), 0 2px 10px rgba(0, 0, 0, .6);
-  background: linear-gradient(transparent 78%, #c83e2b 78%, #c83e2b 93%, transparent 93%);
-}
-.origin-tricolor {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-.origin-tricolor span {
-  display: block;
-  width: 34px;
-  height: 4px;
-}
-.origin-tricolor .ot-red { background: #c83e2b; }
-.origin-tricolor .ot-gold { background: #f5b935; }
-.origin-tricolor .ot-green { background: #1d7a46; }
-.origin-sub {
-  margin: 4px 0 0;
-  max-width: 560px;
-  color: #e6dfd1;
-  font-family: var(--font);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.55;
-}
-@media (max-width: 640px) {
-  .origin-banner {
-    margin: 30px 0 12px;
-    padding: 38px 16px;
-  }
-  .origin-emblem { width: 54px; height: 54px; }
-  .origin-africa-svg { width: 34px; height: 36px; }
-  .origin-kicker { font-size: 10px; gap: 8px; letter-spacing: .16em; }
-  .origin-rule { width: 20px; }
-  .origin-text { font-size: clamp(26px, 8.2vw, 42px); letter-spacing: .025em; }
-  .origin-sub { font-size: 13.5px; }
-}
-
 /* Announcement band: fixed colours, so it reads the same in the light and the dark theme */
 .announce {
   position: relative;
   z-index: 1;
   margin: 40px 0 8px;
-  padding: clamp(40px, 6vw, 76px) clamp(20px, 4.5vw, 52px);
-  background-color: #8f3a22;
+  padding: clamp(36px, 5.5vw, 72px) clamp(20px, 4.5vw, 56px) clamp(28px, 4vw, 44px);
+  background-color: #17120e;
   background-image:
-    radial-gradient(ellipse 70% 60% at 18% 0%, rgba(255, 214, 153, .22) 0%, transparent 70%),
-    radial-gradient(ellipse 60% 70% at 100% 100%, rgba(20, 12, 8, .35) 0%, transparent 70%),
-    repeating-linear-gradient(135deg, rgba(255, 250, 240, .045) 0 2px, transparent 2px 14px);
-  border: 1px solid #6f2c18;
-  box-shadow: 0 18px 42px -24px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 214, 153, .18);
-  color: #fffaf0;
+    radial-gradient(ellipse 55% 70% at 0% 0%, rgba(201, 92, 52, .38) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 60% at 100% 100%, rgba(91, 61, 240, .22) 0%, transparent 70%),
+    repeating-linear-gradient(135deg, rgba(255, 250, 240, .03) 0 1px, transparent 1px 12px);
+  border: 1px solid #3a2a1f;
+  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 214, 153, .14);
+  color: #f6efe3;
   overflow: hidden;
 }
-.announce-inner { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; max-width: 1080px; }
+.announce::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, #c95c34 0 33%, #007d9c 33% 66%, #b7410e 66%);
+}
+.announce-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
+  gap: clamp(28px, 4vw, 56px);
+  align-items: center;
+}
+.announce-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; min-width: 0; }
 .announce-kicker {
   margin: 0;
   display: inline-flex;
@@ -1474,82 +1379,174 @@ dd { margin: 0; color: var(--muted); font-size: 13px; }
   text-transform: uppercase;
   color: #ffd699;
 }
-.announce-new { padding: 3px 9px; background: #fffaf0; color: #8f3a22; letter-spacing: .14em; }
-.announce-dot { color: #ffd699; font-size: 9px; }
+.announce-new { padding: 3px 9px; background: #c95c34; color: #fffaf0; letter-spacing: .14em; }
+.announce-dot { color: #c95c34; font-size: 9px; }
 .announce-title {
   margin: 0;
   font-family: var(--serif);
-  font-size: clamp(38px, 7.4vw, 104px);
+  font-size: clamp(36px, 5.2vw, 76px);
   font-weight: 800;
   line-height: 1;
-  letter-spacing: .01em;
-  text-transform: uppercase;
+  letter-spacing: .005em;
   color: #fffaf0;
-  text-shadow: 0 3px 18px rgba(0, 0, 0, .35);
   text-wrap: balance;
 }
-.announce-lang {
-  font-weight: 900;
-  color: #ffd699;
-  background: linear-gradient(transparent 80%, rgba(20, 12, 8, .45) 80%, rgba(20, 12, 8, .45) 94%, transparent 94%);
-}
-.announce-amp { font-style: italic; font-weight: 400; color: #fffaf0; }
-.announce-sub { margin: 0; max-width: 680px; font-size: 17px; line-height: 1.6; color: #f6e9dc; }
-.announce-sub code {
+.announce-lang { font-weight: 900; color: #ffd699; font-style: italic; }
+.announce-amp { font-weight: 400; color: #c95c34; }
+.announce-sub { margin: 0; max-width: 560px; font-size: 16.5px; line-height: 1.6; color: #d9cdbd; }
+.announce-sub code, .announce-list code {
   padding: 1px 6px;
   font-family: var(--mono);
   font-size: .86em;
-  background: rgba(20, 12, 8, .32);
-  border: 1px solid rgba(255, 214, 153, .25);
+  background: rgba(255, 250, 240, .08);
+  border: 1px solid rgba(255, 214, 153, .2);
   color: #fffaf0;
 }
-.announce-code {
-  list-style: none;
-  margin: 6px 0 0;
-  padding: 0;
-  width: 100%;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-}
-.announce-code li {
+.announce-term {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-  padding: 14px 16px;
-  background: rgba(20, 12, 8, .34);
-  border: 1px solid rgba(255, 214, 153, .22);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 460px;
+  padding: 8px 8px 8px 16px;
+  background: #0d0a08;
+  border: 1px solid rgba(255, 214, 153, .28);
 }
-.announce-tag { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #ffd699; }
-.announce-code code { padding: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.5; color: #fffaf0; background: none; border: 0; overflow-wrap: break-word; }
+.announce-term code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 15px; color: #fffaf0; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
+.announce-term code::before { content: '$ '; color: #c95c34; }
+.announce-copy-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font: 700 12.5px var(--mono);
+  letter-spacing: .06em;
+  color: #17120e;
+  background: #ffd699;
+  border: 0;
+  cursor: pointer;
+}
+.announce-copy-btn:hover { background: #fffaf0; }
+.announce-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 20px;
+  font-size: 14.5px;
+  color: #efe5d6;
+}
+.announce-list li { position: relative; padding-left: 20px; }
+.announce-list li::before { content: '✓'; position: absolute; left: 0; color: #8fd0a0; font-weight: 700; }
 .announce-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
 .announce-btn {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 20px;
+  padding: 0 15px;
   font-weight: 700;
-  font-size: 15px;
+  font-size: 14px;
   text-decoration: none;
   color: #fffaf0;
-  border: 1px solid rgba(255, 250, 240, .55);
-  transition: background .15s ease, color .15s ease;
+  border: 1px solid rgba(255, 250, 240, .45);
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
-.announce-btn:hover { background: rgba(255, 250, 240, .12); }
-.announce-btn.primary { background: #fffaf0; color: #8f3a22; border-color: #fffaf0; }
-.announce-btn.primary:hover { background: #ffd699; border-color: #ffd699; }
-.announce-btn.ghost { border-style: dashed; }
-.announce-btn:focus-visible { outline: 3px solid #ffd699; outline-offset: 3px; }
-@media (max-width: 960px) {
+.announce-btn:hover { background: rgba(255, 250, 240, .1); }
+.announce-btn.primary { background: #c95c34; border-color: #c95c34; }
+.announce-btn.primary:hover { background: #e0723f; border-color: #e0723f; }
+.announce-btn.ghost { border-style: dashed; color: #ffd699; border-color: rgba(255, 214, 153, .5); }
+.announce-btn:focus-visible, .announce-tab:focus-visible, .announce-copy-btn:focus-visible { outline: 3px solid #ffd699; outline-offset: 3px; }
+
+/* The picture of the dashboard: drawn like the starter-kit page, with the logo of the runtime chosen in the tabs */
+.announce-shot { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.announce-tabs { display: flex; gap: 6px; }
+.announce-tab {
+  min-height: 36px;
+  padding: 0 14px;
+  font: 700 12.5px var(--mono);
+  letter-spacing: .04em;
+  color: #d9cdbd;
+  background: transparent;
+  border: 1px solid rgba(255, 250, 240, .25);
+  cursor: pointer;
+}
+.announce-tab:hover { color: #fffaf0; border-color: rgba(255, 250, 240, .5); }
+.announce-tab.on { color: #17120e; background: #fffaf0; border-color: #fffaf0; }
+.announce-window {
+  background: #ffffff;
+  border: 1px solid #2c2119;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .8), 0 0 0 6px rgba(255, 250, 240, .05);
+  transform: rotate(-.6deg);
+}
+.announce-bar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #f4f4f5; border-bottom: 1px solid #e4e4e7; }
+.announce-bar i { width: 9px; height: 9px; border-radius: 50%; background: #d4d4d8; }
+.announce-bar i:first-child { background: #f87171; }
+.announce-bar i:nth-child(2) { background: #fbbf24; }
+.announce-bar i:nth-child(3) { background: #34d399; }
+.announce-bar span { margin-left: 10px; padding: 2px 10px; font: 11px var(--mono); color: #71717a; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; }
+.announce-app { display: grid; grid-template-columns: 150px minmax(0, 1fr); min-height: 270px; color: #18181b; font-family: ui-sans-serif, system-ui, sans-serif; }
+.announce-side { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; background: #fafafa; border-right: 1px solid #e4e4e7; }
+.announce-logo { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.announce-logo svg { width: 22px; height: 22px; flex: none; }
+.announce-logo b { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
+.announce-rt { padding: 1px 5px; font: 700 9.5px var(--mono); font-style: normal; color: #fff; border-radius: 4px; }
+.announce-rt-go { background: #007d9c; }
+.announce-rt-rust { background: #b7410e; }
+.announce-side small { margin: 8px 6px 2px; font-size: 9.5px; font-weight: 600; color: #a1a1aa; }
+.announce-nav { display: flex; align-items: center; gap: 7px; padding: 5px 6px; font-size: 11.5px; color: #3f3f46; border-radius: 6px; }
+.announce-nav i { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .7; }
+.announce-nav.on { background: #ececef; color: #18181b; font-weight: 600; }
+.announce-me { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 10px; font-size: 10.5px; color: #3f3f46; border-top: 1px solid #e4e4e7; }
+.announce-me b { display: grid; place-items: center; width: 20px; height: 20px; font-size: 8.5px; color: #fff; background: #5b3df0; border-radius: 50%; }
+.announce-main { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; min-width: 0; }
+.announce-top { display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 10px 14px; font-size: 12px; font-weight: 600; color: #18181b; border-bottom: 1px solid #e4e4e7; }
+.announce-top i { width: 14px; height: 12px; border: 1.5px solid #a1a1aa; border-radius: 3px; }
+.announce-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.announce-tiles span, .announce-wide {
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  background: repeating-linear-gradient(135deg, #f4f4f5 0 1px, transparent 1px 7px);
+}
+.announce-tiles span { height: 62px; }
+.announce-wide { flex: 1; min-height: 110px; }
+.announce-handler { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; background: #0d0a08; border: 1px solid rgba(255, 214, 153, .2); }
+.announce-handler span { font: 700 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #ffd699; }
+.announce-handler code { padding: 0; font: 12.5px/1.5 var(--mono); color: #fffaf0; background: none; border: 0; overflow-wrap: anywhere; }
+
+/* The same page from PHP, Go and Rust */
+.announce-code {
+  list-style: none;
+  margin: clamp(28px, 4vw, 44px) 0 0;
+  padding: 18px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px dashed rgba(255, 214, 153, .25);
+}
+.announce-code li { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.announce-tag { flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #c95c34; }
+.announce-code code { padding: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: #d9cdbd; background: none; border: 0; overflow-wrap: break-word; min-width: 0; }
+@media (max-width: 1080px) {
+  .announce-grid { grid-template-columns: minmax(0, 1fr); }
+  .announce-shot { max-width: 620px; }
+}
+@media (max-width: 760px) {
   .announce-code { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .announce { margin: 28px 0 6px; padding: 34px 16px; }
-  .announce-title { font-size: clamp(32px, 10.5vw, 48px); }
+  .announce { margin: 28px 0 6px; padding: 34px 16px 24px; }
+  .announce-title { font-size: clamp(32px, 10vw, 46px); }
   .announce-sub { font-size: 15px; }
   .announce-kicker { font-size: 10px; letter-spacing: .14em; }
+  .announce-list { grid-template-columns: minmax(0, 1fr); }
   .announce-btn { flex: 1 1 100%; justify-content: center; }
+  .announce-app { grid-template-columns: 112px minmax(0, 1fr); min-height: 220px; }
+  .announce-window { transform: none; }
+  .announce-tab { flex: 1 1 0; padding: 0 8px; font-size: 12px; }
+  .announce-term { gap: 8px; padding-left: 12px; }
+  .announce-term code { font-size: 12px; white-space: nowrap; overflow-x: auto; }
+  .announce-copy-btn { padding: 0 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

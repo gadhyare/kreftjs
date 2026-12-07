@@ -182,3 +182,29 @@ test('npm run book -- laravel makes the A–Z guide, with every letter and this 
   assert.ok(text.includes('Appendix II — A–Z Quick Reference'), 'the guide has the quick reference');
   assert.ok(text.includes('Appendix V — Laravel for Rust and Laravel for Go'), 'the guide covers Laravel for Rust and Go');
 });
+
+test('npm run book -- laravel-guide makes both Laravel (PHP, Rust & Go) guides with Contents / الفهرس and this version on the cover', needDocx, (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-laravel-guides-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-books.js'), 'laravel-guide'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, BOOK_OUT: out } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(fs.readdirSync(out).sort(), ['kreft-laravel-php-rust-go-ar.docx', 'kreft-laravel-php-rust-go-en.docx']);
+  const version = require('../package.json').version;
+
+  for (const [file, source, tocTitle] of [
+    ['kreft-laravel-php-rust-go-en.docx', path.join(ROOT, 'docs', 'LARAVEL.md'), 'Contents'],
+    ['kreft-laravel-php-rust-go-ar.docx', path.join(ROOT, 'docs', 'LARAVEL_AR.md'), 'الفهرس'],
+  ]) {
+    const text = documentText(path.join(out, file));
+    assert.ok(text.includes('kreftjs ' + version), file + ' shows ' + version);
+    assert.ok(text.includes(tocTitle), file + ' has ' + tocTitle);
+    for (const cmd of ['kreft init laravel --vendor', 'kreft init laravel --auth', 'laravel kreft:admin']) {
+      assert.ok(text.includes(cmd), file + ' includes ' + cmd);
+    }
+    let inCode = false;
+    for (const line of fs.readFileSync(source, 'utf8').split('\n')) {
+      if (/^```/.test(line)) inCode = !inCode;
+      else if (!inCode && /^## /.test(line)) assert.ok(text.includes(line.replace(/^## /, '').replace(/`/g, '')), file + ' has ' + line);
+    }
+  }
+});

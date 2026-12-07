@@ -12,6 +12,14 @@ The first way is the main road. The other two are covered too, because real proj
 
 > **The idea in one sentence.** Laravel keeps the server: routes, middleware, policies, Eloquent, validation, sessions, queues, mail and tests. KreftJS takes over the browser page: state, events, forms, lists, dialogs and navigation. The meeting point is a JSON payload and a `.kreft` file.
 
+### Table of Contents
+
+- [Part I — Foundations (A–G)](01-foundations.md): Architecture · Bootstrap · Controllers · Database · Endpoints · Forms · Gates
+- [Part II — Interaction (H–N)](02-interaction.md): Helpers · Islands · JSON Props · Keeping State · Lists · Modals · Notifications
+- [Part III — Depth (O–V)](03-depth.md): Optimistic UI · Pagination · Queues · Requests · Security · Testing · Uploads · Vite
+- [Part IV — Ship & Part V — Reference (W–Z, Commands and Pages)](04-ship.md): Wiring · eXports · Yielding · Zero-Build · Commands & Pages Reference (PHP, Rust, Go)
+- [Appendices I–V](05-appendix.md): Complete Task Board · A–Z Quick Reference · Troubleshooting · Production Checklist · Laravel for Rust and Laravel for Go
+
 ### The example you will build
 
 Every chapter adds one piece to the same application: **Task Board**, a small but complete task manager.
@@ -37,7 +45,7 @@ You do not need to read the whole book to use it. Each letter stands on its own.
 - PHP 8.2 or newer.
 - Laravel 11 or 12. The examples use conventions common to both; Laravel 12 is assumed when a file path differs.
 - Node.js 22.5 or newer, only to run the `kreft` command. Production does not need Node.js.
-- A Laravel application with a `users` table and a way to sign in. The examples assume the `auth` middleware works. Laravel Breeze, Jetstream or your own login all work.
+- A Laravel application with a `users` table and a way to sign in. The examples assume the `auth` middleware works. Laravel Breeze, Jetstream or your own login all work. In Laravel for Rust or Go, `kreft init laravel --auth` writes the sign-in, register, password reset, email verification, dashboard, profile and admin pages as `.kreft` pages (Appendix V).
 - Tailwind CSS is used in the examples for styling. If your application does not use Tailwind, the classes can be replaced with your own CSS; none of the behaviour depends on them.
 
 Install the command once:
@@ -64,7 +72,7 @@ Each chapter has the same shape:
 4. **In the Task Board** — where this piece lives in the example.
 5. **Watch out** — the mistakes that cost the most time.
 
-At the end, **Appendix I** prints the whole application file by file, **Appendix II** is a quick reference for every letter, **Appendix III** lists the errors you are most likely to see, **Appendix IV** is the production checklist, and **Appendix V** shows the same pages served by Laravel for Rust and Laravel for Go.
+At the end, **Part V** is the command and page reference for PHP, Laravel for Rust and Laravel for Go; **Appendix I** prints the whole application file by file, **Appendix II** is a quick reference for every letter, **Appendix III** lists the errors you are most likely to see, **Appendix IV** is the production checklist, and **Appendix V** shows the same pages served by Laravel for Rust and Laravel for Go.
 
 ### Conventions
 
@@ -77,7 +85,7 @@ At the end, **Appendix I** prints the whole application file by file, **Appendix
 
 ### A note on versions and truth
 
-This book is written against **KreftJS 0.1.1-beta** and current Laravel conventions. The integration is intentionally small, so the generated files are the best documentation:
+This book is written against **KreftJS 0.1.14** and current Laravel conventions. The integration is intentionally small, so the generated files are the best documentation:
 
 - `app/Support/Kreft.php` — what `Kreft::render`, `defer`, `lazy`, `merge`, `can`, `routes` and `location` really do.
 - `public/js/kreft-bridge.js` — what `kreft.form`, `kreft.filters`, `kreft.paginate` and the rest really return.

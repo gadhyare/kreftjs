@@ -4,9 +4,11 @@
 
 **المنشئ:** أنشأ Kreft **[Mohamoud Hussen Abdi](https://github.com/gadhyare)** بمساعدة Claude AI.
 
-> **ملاحظة عن الدقة:** الأمثلة المتقدمة (الفصول 11 إلى 20) **جُرِّبت فعلًا**: شُغّل خادم Kreft، وأُرسلت طلبات حقيقية، وفُتحت الصفحات في متصفح. وفصل الموبايل (19) جُرّب على محاكي Android ولم يُجرَّب على iOS، وTauri (22) جُرّب على macOS، وHarmonyOS (20) جُرّبت ملفاته على الحاسوب ولم يُفتح في DevEco Studio بعد. وما لم نستطع التحقق منه ذكرناه صراحة في موضعه. الإطار ما زال تجريبيًا (`0.0.x-beta`)، فراجع **https://kreftjs.com/docs** عند أي اختلاف مع إصدارك.
+> **ملاحظة عن الدقة:** الأمثلة المتقدمة (الفصول 11 إلى 20) **جُرِّبت فعلًا**: شُغّل خادم Kreft، وأُرسلت طلبات حقيقية، وفُتحت الصفحات في متصفح. وفصل الموبايل (19) جُرّب على محاكي Android ولم يُجرَّب على iOS، وTauri (22) جُرّب على macOS، وHarmonyOS (20) جُرّبت ملفاته على الحاسوب ولم يُفتح في DevEco Studio بعد. وما لم نستطع التحقق منه ذكرناه صراحة في موضعه. كُتب هذا الكتاب ومُورِجِع على الإصدار **0.1.14**، فراجع **https://kreftjs.com/docs** عند أي اختلاف مع إصدارك.
 
 > **فصل الموبايل وحده:** [kreft-mobile-ar.docx](kreft-mobile-ar.docx) ملف Word يحوي الفصل التاسع عشر كما هو، لمن يريد دليل الهاتف دون بقية الكتاب.
+>
+> **دليل Laravel (PHP وRust وGo):** [kreft-laravel-php-rust-go-ar.docx](kreft-laravel-php-rust-go-ar.docx) ملف Word مستقل يجمع تكامل Laravel للغات الثلاث مع أوامر `--vendor` و`--auth` و`--admin` وصفحات الحسابات والإدارة.
 
 ## الفهرس
 
@@ -72,7 +74,7 @@
 
 26. [Kreft والذكاء الاصطناعي](26-ai-agents.md): `AGENTS.md` و`kreft check` و`kreft types` و`kreft map`، وما قسناه فعلًا مع وكيل حقيقي مقابل React وVue.
 
-27. [التكامل مع Laravel وWordPress](28-laravel-wordpress.md): `kreft init` وصفحات `.kreft` الكاملة (`Kreft::render`) وجُزر `<x-kreft>` وجسر `window.kreft` وإضافة WordPress.
+27. [التكامل مع Laravel وWordPress](28-laravel-wordpress.md): `kreft init` وصفحات `.kreft` الكاملة في PHP وRust وGo (`Kreft::render` و`kreft::page` و`kreft.Page`)، وأعلام `--vendor` و`--auth` و`--admin`، وجُزر `<x-kreft>`، وجسر `window.kreft`، وإضافة WordPress.
 
 ### الجزء السادس: مثال تطبيقي: تطبيق هاتف بسيط
 

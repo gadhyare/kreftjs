@@ -9,8 +9,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Complete KreftJS Manual',
     summary: 'Full reference for the .kreft language, routing, Laravel-style backend, desktop, mobile, security, and CLI.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '270 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '368 KB' },
+      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '282 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '386 KB' },
     ],
   },
   {
@@ -20,7 +20,7 @@ export const ENGLISH_DOC_DOWNLOADS = [
     summary: 'Capacitor setup, 100% Native Expo (React Native) compiler, native plugins, offline SQLite migrations, maps, live reload, and store release.',
     files: [
       { label: 'Word (.docx)', file: 'kreft-mobile-en.docx', format: 'DOCX', size: '1.6 MB', primary: true },
-      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '113 KB' },
+      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '114 KB' },
     ],
   },
   {
@@ -30,7 +30,7 @@ export const ENGLISH_DOC_DOWNLOADS = [
     summary: 'Hands-on reference for all 44 <edge-*> mobile UI components with Light/Dark mode, RTL, and foldable/tablet support.',
     files: [
       { label: 'Word (.docx)', file: 'kreftjs-mobile-edge-elements.docx', format: 'DOCX', size: '754 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'EDGE_ELEMENTS.md', format: 'MD', size: '22 KB' },
+      { label: 'Markdown (.md)', file: 'EDGE_ELEMENTS.md', format: 'MD', size: '23 KB' },
     ],
   },
   {
@@ -39,7 +39,7 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'KreftJS for Laravel Developers (A–Z)',
     summary: 'A–Z guide mapping Laravel routes, controllers, models, migrations, queues, and Blade workflows to KreftJS, with the same pages served by Laravel for Rust and Laravel for Go.',
     files: [
-      { label: 'Word (.docx)', file: 'kreftjs-laravel-a-z.docx', format: 'DOCX', size: '127 KB', primary: true },
+      { label: 'Word (.docx)', file: 'kreftjs-laravel-a-z.docx', format: 'DOCX', size: '134 KB', primary: true },
     ],
   },
 ];

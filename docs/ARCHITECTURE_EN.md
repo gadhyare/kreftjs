@@ -1,6 +1,16 @@
 # KreftJS — Comprehensive Architecture & Investment Deep-Dive Guide
 
-This reference combines an **executive & investment overview** tailored for companies and investors with a **line-by-line engineering walkthrough** of the core **KreftJS** (`v0.1.4-beta`) codebase for contributors and technical architects.
+This reference combines an **executive & investment overview** tailored for companies and investors with a **line-by-line engineering walkthrough** of the core **KreftJS** (`v0.1.14`) codebase for contributors and technical architects.
+
+### Table of Contents
+
+- [1. Executive Summary & Investment Value Proposition](#1-executive-summary--investment-value-proposition)
+- [2. Design Philosophy, High-Level Architecture & Repository Tree](#2-design-philosophy-high-level-architecture--repository-tree)
+- [3. Browser Runtime (`kreftjs.js`) — Deep Internal Walkthrough](#3-browser-runtime-kreftjsjs--deep-internal-walkthrough)
+- [4. CLI & Development Server (`bin/`)](#4-cli--development-server-bin)
+- [5. Production AOT Build System (`bin/build.js`)](#5-production-aot-build-system-binbuildjs)
+- [6. Backend Server & Enterprise ORM (`server.js` & `bin/backend/`)](#6-backend-server--enterprise-orm-serverjs--binbackend)
+- [7. Practical Contributor Guide & Engineering Workflow](#7-practical-contributor-guide--engineering-workflow)
 
 ---
 
@@ -20,15 +30,15 @@ Modern engineering teams pay a steep complexity tax: a frontend framework, a sep
 | Metric | Actual Value in Codebase | Commercial & Engineering Impact |
 | :--- | :--- | :--- |
 | **Browser Runtime Dependencies** | **0 external dependencies** (`kreftjs.js`) | Zero frontend supply-chain risk; loads with a single `<script>` tag. |
-| **Core Runtime Size** | `10,001` structured lines | Includes Proxy reactivity, `.kreft` compiler, 13-stage TS stripper, router, stores, API client, and i18n/RTL. |
+| **Core Runtime Size** | `10,550` structured lines | Includes Proxy reactivity, `.kreft` compiler, 13-stage TS stripper, router, stores, API client, and i18n/RTL. |
 | **Backend Modules** | **35+ modules** in `bin/backend/` | Enterprise ORM (beyond Eloquent), migrations, queues, WebSockets, 2FA/CSRF auth, media streaming, and MCP server. |
-| **Target Platforms** | **6 platforms** from one codebase | Web · Android · iOS · HarmonyOS · Electron · Tauri (plus zero-build Laravel & WordPress). |
-| **Automated Tests** | **70+ test suites** (`npm test`) | Covers security, memory, performance, builds, ORM, and platforms using Node's native `node --test`. |
+| **Target Platforms** | **6 platforms** from one codebase | Web · Android · iOS · HarmonyOS · Electron · Tauri · Kreft Native (Expo) (plus zero-build Laravel PHP/Rust/Go & WordPress). |
+| **Automated Tests** | **88+ test suites (780+ tests)** (`npm test`) | Covers security, memory, performance, builds, ORM, Laravel integrations, and platforms using Node's native `node --test`. |
 | **Commercial License** | **Elastic License 2.0** | Free for developers and companies to build and sell apps, while protecting Kreft itself from competing managed-service hosting. |
 
 ## 1.3 Competitive Moat
 
-1. **Zero-Build Adoption Inside Existing Stacks**: A single `kreft init` attaches KreftJS to any existing **Laravel** or **WordPress** project without Composer, Vite, or a rewrite — unlocking immediate enterprise adoption across millions of existing sites.
+1. **Zero-Build Adoption Inside Existing Stacks**: A single `kreft init` attaches KreftJS to any existing **Laravel** (PHP, Rust, or Go — including `--vendor` and `--auth`) or **WordPress** project without Composer, Vite, or a rewrite — unlocking immediate enterprise adoption across millions of existing sites, alongside **Kreft Native (Expo)** compilation for WebView-free React Native apps.
 2. **Enterprise Security by Default**:
    - `kreft build` compiles all `.kreft` templates and expressions ahead-of-time (AOT) into real JS functions so production apps run under **strict Content-Security-Policy (CSP) with zero `eval` or `new Function`**.
    - `kreft add` (`bin/security/`) gates npm installs with publisher trust checks, typosquatting detection, license/advisory policies, and install-script protection.
@@ -59,7 +69,7 @@ KreftJS is architected around three tightly integrated pillars with minimal depe
 
 | Pillar | Entry Point | Size | Core Responsibility |
 | :--- | :--- | :--- | :--- |
-| **1. Browser Runtime** | `kreftjs.js` | `10,001` lines | Reactivity, `.kreft` compiler, zero-dep TypeScript stripper, direct DOM compiler, components, router, stores, API client, validation, i18n, and DevTools. |
+| **1. Browser Runtime** | `kreftjs.js` | `10,550` lines | Reactivity, `.kreft` compiler, zero-dep TypeScript stripper, direct DOM compiler, components, router, stores, API client, validation, i18n, and DevTools. |
 | **2. CLI & Dev Server** | `bin/kreftjs.js` | `1,508` lines (+ `bin/` modules) | Command dispatch, `kreft new`, `kreft dev` (with SSE HMR), `kreft serve`, package security gatekeeper, and native platform toolchains. |
 | **3. AOT Build System** | `bin/build.js` | `938` lines | Ahead-of-time `.kreft` compilation, CSP-safe precompiled expressions, page code splitting, scoped CSS extraction, target stamping, and prerendering. |
 | **4. Backend Server** | `server.js` → `bin/backend/index.js` | `507` lines (+ 35+ modules) | `/api/*` routing, dev hot-reload, middleware pipeline, controllers, Enterprise ORM, query builder, migrations, queues, and WebSockets. |
@@ -70,7 +80,7 @@ KreftJS is architected around three tightly integrated pillars with minimal depe
 
 ```text
 kreftjs/
-├── kreftjs.js              <- Browser runtime (10,001 lines — single source of truth)
+├── kreftjs.js              <- Browser runtime (10,550 lines — single source of truth)
 ├── kreftjs.mjs             <- Auto-generated ESM build via `node bin/esm.js` (do not hand-edit)
 ├── kreftjs.d.ts            <- Browser TypeScript definitions
 ├── server.js / server.d.ts <- Backend entry point: require('kreftjs/server')
@@ -86,7 +96,7 @@ kreftjs/
 ├── tools/                  <- Hot-reload client, DevTools panel, Vite plugin
 ├── templates/              <- Project starters (`templates/app/` + `AGENTS.md`)
 ├── editors/                <- Syntax & Emmet plugins for VS Code, Zed, Sublime, JetBrains, Vim
-├── test/                   <- 70+ automated test suites (`node --test`)
+├── test/                   <- 88+ automated test suites (780+ tests, `node --test`)
 ├── bench/                  <- Speed, bundle size, and AI token benchmarks
 └── docs/ & book/           <- Manuals, books, architecture guides, and presentation decks
 ```

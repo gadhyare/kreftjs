@@ -1617,7 +1617,7 @@ Sign in as `test@example.com` with `password`. Open `/tasks`. If Tailwind is ins
 
 Laravel now comes in two more languages: **Laravel for Rust** (the `laravel-rust` crate) and **Laravel for Go** (the `go.laravel.com` module). Both keep Laravel's shape: routes, handlers, middleware, sessions, validation, migrations, queues. Both ship with Inertia and React.
 
-KreftJS works with both the same way it works with PHP Laravel. The browser half does not change at all: the same `public/js/kreft-bridge.js`, the same `.kreft` pages in `public/kreft/`, the same `kreft.visit`, `kreft.call`, `kreft.form`, `kreft.filters` and `kreft.paginate`. Only the small server helper changes language. Every page in this book can be served by a Rust or a Go handler without editing the page.
+KreftJS works with both the same way it works with PHP Laravel. The browser half does not change at all: the same `public/js/kreft-bridge.js` (or `public/vendor/kreft/kreft-bridge.js` with `--vendor`), the same `.kreft` pages in `public/kreft/`, the same `kreft.visit`, `kreft.call`, `kreft.form`, `kreft.filters` and `kreft.paginate`. Only the small server helper changes language. Every page in this book can be served by a Rust or a Go handler without editing the page. The account and dashboard pages are already written: `kreft init laravel --auth` installs them (see [Accounts and the dashboard pages](#accounts-and-the-dashboard-pages) below).
 
 ## How it works here
 
@@ -1733,6 +1733,76 @@ const ROUTES: &[KreftRoute] = &[
 ];
 ```
 
+## Accounts and the dashboard pages
+
+A new Laravel for Rust or Go app has a `users` table but no sign-in pages; Laravel (PHP) gets them from Breeze,
+Jetstream or its own login. `kreft init laravel --auth` writes Laravel's starter-kit pages into the Rust or Go app as
+`.kreft` pages, with the server code behind them:
+
+```bash
+kreft init laravel --auth
+```
+
+Every page below then exists at the URL a Laravel starter kit uses:
+
+| Page | URL | `.kreft` page | What it does |
+|---|---|---|---|
+| Sign in | `/login` | `auth/Login.kreft` | Email, password and "Remember me". A wrong password comes back as a field error; five wrong passwords a minute are allowed. |
+| Register | `/register` | `auth/Register.kreft` | Name, email, password and confirmation. Signs the new user in and emails a verification link. |
+| Forgot password | `/forgot-password` | `auth/ForgotPassword.kreft` | Emails a reset link. The answer is the same whether the address has an account. |
+| Reset password | `/reset-password/{token}` | `auth/ResetPassword.kreft` | The page the emailed link opens: the email comes from the link, the new password from the form. |
+| Verify email | `/email/verify` | `auth/VerifyEmail.kreft` | The notice, "Send a new link" and "Log out"; the link, `/email/verify/{id}/{hash}`, marks the address verified. |
+| Dashboard | `/dashboard` | `auth/Dashboard.kreft` | The page after signing in. Striped placeholders mark where your app's content goes. |
+| Profile | `/profile` | `auth/Profile.kreft` | Name and email (`PATCH /profile`), password (`PUT /password`), delete the account (`DELETE /profile`). |
+| Admin overview | `/admin` | `admin/Overview.kreft` | Users, new this week, not verified and admins, and the newest users. Both load after the page shows. |
+| Admin users | `/admin/users` | `admin/Users.kreft` | Every user, 20 a page: search by name or email, make or remove an admin, verify, delete. |
+
+Laravel supplies the server half. Both ports have a session guard, the "remember me" cookie that lasts 400 days,
+password reset emails and email verification, with `Authenticate` and `RedirectIfAuthenticated` around your routes.
+Their own guides say the pages and forms are the application's: [Laravel for Go](https://laravel.com/go/docs/authentication)
+and [Laravel for Rust](https://laravel.com/rust/docs/authentication). `--auth` writes those pages and marks them the
+way each port finds them: Go names the routes `login`, `dashboard`, `password.reset`, `verification.notice` and
+`verification.verify`; Rust marks the handlers with `#[laravel::auth::page(…)]`, using `login`, `home`,
+`reset_password`, `verification_notice` and `verify_email`. Rename or move one and guests, reset links or
+verification links stop finding it.
+
+Kreft's code lives in `kreft/accounts/accounts.go` and `kreft/admin/admin.go` in Go, or `src/kreft_accounts.rs` and
+`src/kreft_admin.rs` in Rust. The pages are in `public/kreft/auth/` and `public/kreft/admin/`, with one stylesheet,
+`kreft-auth.css`. After a login, a registration, a logout or a password reset the next page loads in full, so it
+carries the session's new CSRF token.
+
+- **Admin area**: when the app has no admin area, Kreft asks whether to add one (`--admin` or `--no-admin` answer
+  ahead; with no terminal the answer is no). Only users whose new `is_admin` column is true get in, and an admin
+  cannot remove their own admin rights or delete themself there. `kreft:admin` makes the first one.
+- **The look**: the pages for guests are a split screen, a dark panel with the app's logo and a line about the app
+  beside the form (change `pitch` and `line` in `AuthShell.kreft`). The signed-in pages have a sidebar, like Laravel's
+  starter kits: `AppShell.kreft` holds the sidebar (Dashboard, Profile, and Admin for admins), the top bar and its
+  button that folds the sidebar away (on a phone it opens it). The logo, `AppLogo.kreft`, is the Kreft mark, "Laravel"
+  and a Go or Rust tag. Light and dark mode follow the system setting; the colors are at the top of `kreft-auth.css`.
+  To add a page of your own, put its content in `<app-shell user={user} here="reports" title="Reports">` and its link
+  in `AppShell.kreft`.
+- **Your files**: `routes/web.go` (or `src/routes/web.rs`) gets the routes, the `User` model gets what email links need
+  (and `is_admin`), and the admin area adds a migration and the `kreft:admin` command. A file that is not in the shape
+  a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`
+  later adds the admin area to the accounts you have.
+- **Laravel (PHP)**: `--auth` points you to the starter kit instead, because its routes and controllers already exist.
+  If you want the same account screens in a PHP app, copy `public/kreft/auth/` (with `kreft-auth.css`) and return a
+  page from your controller with `Kreft::render('auth/Login', [...])`; pass `user` to the signed-in pages and `token`
+  and `email` to the reset page, and the starter kit's routes answer the forms. The admin pages need routes and
+  policies of your own in PHP.
+
+Then:
+
+```bash
+laravel migrate                     # adds users.is_admin when the admin area is added
+laravel queue:work                  # sends the reset and verification emails
+laravel kreft:admin you@example.com # lets that user open /admin; --remove takes it away
+```
+
+`queue:work` sends the reset and verification emails (with `MAIL_MAILER=log` they are written to the log), and
+`kreft:admin` lets that user open `/admin`. The app's own checks (`go vet`, `gofmt`, `cargo fmt --check`,
+`cargo clippy -- -D warnings`, the app's tests and `npm run check`) still pass.
+
 ## In the Task Board
 
 `public/kreft/Tasks/Index.kreft` and every other page from Appendix I work unchanged. Only three things differ:
@@ -1747,4 +1817,7 @@ const ROUTES: &[KreftRoute] = &[
 - **Add the CSS entry for production.** `resources/views/kreft` links `resources/css/app.css` through Vite. Add that file to `input` in `vite.config.ts` before `npm run build`, and add `@source "../../public/kreft";` to it for Tailwind classes in pages.
 - **Rust route names are yours.** A route missing from `ROUTES` gives `Unknown Laravel route` in the browser console.
 - **Special characters in `DATABASE_URL`.** In `.env`, write a `#` in a password as `%23`. Unencoded, the rest of the line is read as a comment and the app cannot reach the database.
+- **`--auth` is for Rust and Go.** In Laravel (PHP) it prints where the starter kit's pages are; the pages in `public/kreft/auth/` belong to the Rust and Go app (this appendix).
+- **Keep the page markers.** Laravel finds the login, dashboard, reset and verification pages by the Go route names or the Rust `#[laravel::auth::page(…)]` attributes above. Rename or move one, and guests, reset emails or verification emails point at a 404.
+- **Migrate and queue first.** `laravel migrate` adds `users.is_admin` before `/admin` works, and `laravel queue:work` is what sends the reset and verification emails; without it they wait in the queue.
 - **The helpers are yours.** `src/kreft.rs` and `kreft/kreft.go` come with their own tests (`cargo test`, `go test ./...`). `kreft init --force` replaces them, so keep your changes to `shared` in mind when you refresh.

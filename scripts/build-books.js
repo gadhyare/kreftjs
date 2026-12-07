@@ -1,19 +1,23 @@
 #!/usr/bin/env node
 /*
- * The two Kreft books, the two mobile guides, the two Edge Elements guides and the Laravel A–Z guide, made from their Markdown:
- *   book/kreft-book-ar.docx        from book/ar/README.md and the chapters it lists (grouped by its parts)
- *   book/kreft-book-en.docx        from docs/README.md, the manual
- *   book/kreft-mobile-ar.docx      from book/ar/19-mobile.md, the phone chapter alone
- *   book/kreft-mobile-en.docx      from docs/MOBILE.md, the phone guide alone
- *   book/kreftjs-laravel-a-z.docx  from book/laravel-az, the Laravel integration guide
+ * The two Kreft books, the two mobile guides, the two Edge Elements guides, the Laravel A–Z guide, and the Laravel (PHP, Rust & Go) guides, made from their Markdown:
+ *   book/kreft-book-ar.docx                from book/ar/README.md and the chapters it lists (grouped by its parts)
+ *   book/kreft-book-en.docx                from docs/README.md, the manual
+ *   book/kreft-mobile-ar.docx              from book/ar/19-mobile.md, the phone chapter alone
+ *   book/kreft-mobile-en.docx              from docs/MOBILE.md, the phone guide alone
+ *   book/kreftjs-laravel-a-z.docx          from book/laravel-az, the Laravel integration guide
+ *   book/kreft-laravel-php-rust-go-en.docx from docs/LARAVEL.md, Laravel (PHP, Rust & Go) in English
+ *   book/kreft-laravel-php-rust-go-ar.docx from docs/LARAVEL_AR.md, Laravel (PHP, Rust & Go) in Arabic
  *   docs/kreftjs-mobile-edge-elements.docx     from docs/EDGE_ELEMENTS.md, every <edge-*> element
  *   docs/kreftjs-mobile-edge-elements-ar.docx  from docs/EDGE_ELEMENTS_AR.md, the same in Arabic
  *
  *   npm run book               every book
  *   npm run book:laravel       only the Laravel A–Z guide
- *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, edge-ar, edge-en, laravel)
+ *   npm run book:laravel-guide only the Laravel (PHP, Rust & Go) guides in English and Arabic
+ *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, edge-ar, edge-en, laravel, laravel-guide-en, laravel-guide-ar)
  *   npm run book -- mobile     only the two mobile guides
  *   npm run book -- edge       only the two Edge Elements guides
+ *   npm run book -- laravel-guide  only the two Laravel (PHP, Rust & Go) guides
  *   BOOK_OUT=/some/folder npm run book   write them elsewhere (the tests do)
  *
  * The version on the cover is the one in package.json. A chapter file in book/ar that the index does not list stops
@@ -353,7 +357,7 @@ function arabic() {
   return book({
     rtl: true, title: 'كتاب Kreft بالعربية', subtitle: 'من الأساسيات إلى الأمثلة المتقدمة جدًا — مقسّمًا حسب المنصة',
     note: 'النسخة العربية: الأساسيات، ثم الويب، ثم الهاتف، ثم سطح المكتب، ثم الأدوات. الأمثلة المتقدمة جُرّبت فعليًا.',
-    contentsTitle: 'المحتويات', contents, body: [intro, ...body],
+    contentsTitle: 'الفهرس', contents, body: [intro, ...body],
     footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-book-ar.docx'), base: dir,
   })
 }
@@ -361,13 +365,20 @@ function arabic() {
 // ---------- the English book: the manual, docs/README.md ----------
 function english() {
   const md = fs.readFileSync(path.join(REPO, 'docs', 'README.md'), 'utf8')
-  const parts = []
+  const contents = []
   let inCode = false
-  for (const l of md.split('\n')) { if (/^```/.test(l)) inCode = !inCode; else if (!inCode && /^# /.test(l)) parts.push({ title: l.replace(/^# /, '').replace(/`/g, '') }) }
+  for (const l of md.split('\n')) {
+    if (/^```/.test(l)) { inCode = !inCode; continue }
+    if (inCode) continue
+    const part = /^# (.+)$/.exec(l)
+    if (part) { contents.push({ part: part[1].replace(/`/g, '').trim() }); continue }
+    const chap = /^## (.+)$/.exec(l)
+    if (chap) contents.push({ title: chap[1].replace(/`/g, '').trim() })
+  }
   return book({
     rtl: false, title: 'The Kreft Book', subtitle: 'From the basics to the very advanced examples',
     note: 'The English edition. Built from the project documentation; the advanced examples were tested.',
-    contentsTitle: 'Contents', contents: parts, body: [md],
+    contentsTitle: 'Contents', contents, body: [md],
     footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreft-book-en.docx'), base: path.join(REPO, 'docs'),
   })
 }
@@ -401,7 +412,7 @@ function mobileArabic() {
   return book({
     rtl: true, title: 'تطبيقات الموبايل (iOS وAndroid)', subtitle: 'من إنشاء المشروع إلى النشر على Google Play وApp Store',
     note: 'هذا هو فصل تطبيقات الموبايل (التاسع عشر) من كتاب Kreft بالعربية، وحده. أرقام الفصول في النص تشير إلى الكتاب.',
-    contentsTitle: 'المحتويات', contents: sectionsOf(md), body: [md],
+    contentsTitle: 'الفهرس', contents: sectionsOf(md), body: [md],
     footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-mobile-ar.docx'), base: path.join(REPO, 'book', 'ar'),
   })
 }
@@ -426,7 +437,7 @@ function edgeArabic() {
   return book({
     rtl: true, title: 'عناصر Edge في Kreft', subtitle: 'كل مكوّنات <edge-*> للموبايل، واحدًا واحدًا',
     note: 'الخصائص والأحداث والخانات ومثال لكل عنصر، مع الوضع الداكن والعربية (RTL) والأجهزة اللوحية.',
-    contentsTitle: 'المحتويات', contents: sectionsOf(md), body: [md],
+    contentsTitle: 'الفهرس', contents: sectionsOf(md), body: [md],
     footer: ['صفحة ', ' من '], out: path.join(EDGE_OUT_DIR, 'kreftjs-mobile-edge-elements-ar.docx'), base: path.join(REPO, 'docs'),
   })
 }
@@ -457,18 +468,46 @@ function laravel() {
   })
 }
 
+// ---------- the standalone Laravel (PHP, Rust & Go) guides, in English and Arabic ----------
+function laravelGuideEnglish() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'LARAVEL.md'), 'utf8')
+  return book({
+    rtl: false, title: 'KreftJS + Laravel (PHP, Rust & Go)',
+    subtitle: 'One .kreft page across PHP Laravel, Laravel for Rust, and Laravel for Go',
+    note: 'Commands (--vendor, --js, --auth, --admin), account & admin pages, server helpers, browser bridge, and security.',
+    contentsTitle: 'Contents', contents: sectionsOf(md), body: [md],
+    footer: ['Page ', ' of '], out: path.join(OUT_DIR, 'kreft-laravel-php-rust-go-en.docx'), base: path.join(REPO, 'docs'),
+  })
+}
+
+function laravelGuideArabic() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'LARAVEL_AR.md'), 'utf8')
+  return book({
+    rtl: true, title: 'دليل KreftJS مع Laravel (PHP وRust وGo)',
+    subtitle: 'صفحة .kreft واحدة تعمل مع PHP Laravel وLaravel for Rust وLaravel for Go',
+    note: 'أوامر --vendor و--js و--auth و--admin، وصفحات الحسابات والإدارة، ومساعدات الخادم، وجسر المتصفح، والأمان.',
+    contentsTitle: 'الفهرس', contents: sectionsOf(md), body: [md],
+    footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-laravel-php-rust-go-ar.docx'), base: path.join(REPO, 'docs'),
+  })
+}
+
 // Each document gets its own list numbering: a Word numbering reference cannot be shared by two files.
-const builds = { ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish, 'edge-ar': edgeArabic, 'edge-en': edgeEnglish, laravel }
+const builds = {
+  ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish,
+  'edge-ar': edgeArabic, 'edge-en': edgeEnglish, laravel,
+  'laravel-guide-en': laravelGuideEnglish, 'laravel-guide-ar': laravelGuideArabic,
+}
 const choice = process.argv[2] || 'all'
 const names = {
-  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'edge-ar', 'edge-en', 'laravel'],
+  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'edge-ar', 'edge-en', 'laravel', 'laravel-guide-en', 'laravel-guide-ar'],
   both: ['ar', 'en'],
   mobile: ['mobile-ar', 'mobile-en'],
   edge: ['edge-ar', 'edge-en'],
   laravel: ['laravel'],
+  'laravel-guide': ['laravel-guide-en', 'laravel-guide-ar'],
 }[choice] || [choice]
 if (!builds[names[0]]) {
-  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en, edge, edge-ar, edge-en or laravel')
+  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en, edge, edge-ar, edge-en, laravel, laravel-guide, laravel-guide-en or laravel-guide-ar')
   process.exit(1)
 }
 ;(async () => {

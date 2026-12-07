@@ -69,7 +69,7 @@ test('the sample content shows the tools it was built with', () => {
   assert.match(seeder, /downloads\/kudo-0\.1\.4-macos-arm64\.dmg/);
 });
 
-test('the home page announces Laravel for Go and Rust, links to their manual sections, and is not hidden by ad blockers', () => {
+test('the home page announces Laravel for Go and Rust and kreft init laravel --auth, links to their manual sections, and is not hidden by ad blockers', () => {
   const page = read('demo/pages/Start.kreft');
   const band = /<section class="announce"[\s\S]*?<\/section>/.exec(page);
   assert.ok(band, 'the announcement band is on the home page');
@@ -83,10 +83,29 @@ test('the home page announces Laravel for Go and Rust, links to their manual sec
   const headingIds = new Set(manual.split('\n').filter((line) => /^#{2,3} /.test(line))
     .map((line) => line.replace(/^#+ /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')));
   const anchors = [...band[0].matchAll(/to="\/docs\/web#([a-z0-9-]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(anchors.sort(), ['laravel-for-go', 'laravel-for-rust']);
+  assert.ok(band[0].includes('<code>kreft init laravel --auth</code>'), 'the band shows the --auth command');
+  assert.deepEqual(anchors.sort(), [
+    'accounts-and-dashboard-pages-php-laravel-for-rust-and-go',
+    'commands-and-pages-php-laravel-for-rust-and-laravel-for-go',
+    'laravel-for-go',
+    'laravel-for-rust',
+  ]);
   for (const id of anchors) assert.ok(headingIds.has(id), `docs/README.md has a heading with the id ${id}`);
 
   // EasyList-style filters hide elements whose class is "ad", "ads" or starts with "ad-"/"ads-".
   const classes = [...band[0].matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/));
   for (const name of classes) assert.doesNotMatch(name, /^(ad|ads)$|^ads?[-_]|[-_]ads?$/, `${name} looks like an ad to blockers`);
+});
+
+test('"From Africa to the world" is a moving line above the bar of every page, not a banner on the home page', () => {
+  const line = read('demo/components/OriginLine.kreft');
+  assert.match(line, /'From Africa to the world'/);
+  assert.match(line, /@keyframes origin-move/, 'the words move');
+  assert.match(line, /@keyframes origin-shine/, 'a shine passes over them');
+  assert.match(line, /prefers-reduced-motion: reduce[\s\S]*animation: none/, 'it stands still for reduced motion');
+  assert.match(read('demo/index.html'), /\.component\('OriginLine', 'components\/OriginLine\.kreft'\)/);
+  for (const layout of ['demo/layouts/plain.kreft', 'demo/layouts/main.kreft']) {
+    assert.match(read(layout), /<origin-line><\/origin-line>\n\s*<site-header/, `${layout} draws the line above the bar`);
+  }
+  assert.doesNotMatch(read('demo/pages/Start.kreft'), /origin-banner/, 'the home page no longer has the large banner');
 });

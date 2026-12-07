@@ -2,6 +2,18 @@
 
 A plain, hands-on guide to all **44 Edge UI components** (`<edge-*>`) built for **KreftJS Mobile** (Android, iOS, Foldables, Apple Duo, and Tablets). Every element is written in `.kreft`, styled for thumbs, and works with Light/Dark mode, RTL, and automatic tablet/foldable rail out of the box.
 
+### Table of Contents
+
+- [1. Getting Started (CSS, Imports & Styling)](#1-getting-started-css-imports--styling)
+- [2. Shell & Navigation (5)](#2-shell--navigation-5)
+- [3. Layout Primitives (7)](#3-layout-primitives-7)
+- [4. Buttons & Actions (5)](#4-buttons--actions-5)
+- [5. Forms & Inputs (6)](#5-forms--inputs-6)
+- [6. Lists, Grids & Paging (7)](#6-lists-grids--paging-7)
+- [7. Overlays & Menus (3)](#7-overlays--menus-3)
+- [8. Text, Media & Feedback (7)](#8-text-media--feedback-7)
+- [9. Gestures, Map, Canvas & WebView (4)](#9-gestures-map-canvas--webview-4)
+
 ---
 
 ## 1. Getting Started (CSS, Imports & Styling)

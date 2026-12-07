@@ -1,4 +1,4 @@
-<!-- The plain layout: the bar, the shared field-notes ticker and a wide page. -->
+<!-- The plain layout: the "From Africa to the world" line, the bar, the shared field-notes ticker and a wide page. -->
 state menuOpen = false
 
 watch $route.path { menuOpen = false }
@@ -15,6 +15,7 @@ on destroy {
 }
 
 <view>
+  <origin-line></origin-line>
   <site-header menu open={menuOpen} @toggle="menuOpen = !menuOpen"></site-header>
   <field-marquee></field-marquee>
   <div class="drawer-backdrop {menuOpen ? 'open' : ''}" @click="menuOpen = false" aria-hidden="true"></div>

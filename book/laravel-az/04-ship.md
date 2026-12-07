@@ -594,3 +594,73 @@ Test the rollback on staging. A migration that drops a column is not reversible 
 > **Watch out.** If the page loads but every action returns `419`, the production host view is missing the CSRF meta tag or the session cookie is not being sent. Check HTTPS, `SESSION_SECURE_COOKIE`, the session domain and the meta tag.
 
 > **Watch out.** If the page loads but the styles are missing, Tailwind did not scan `public/kreft`. Check the `@source` line or the `content` array and rebuild the CSS.
+
+# Part V — Reference: Commands and Pages
+
+Everything `kreft init laravel` adds for the three Laravels, in one place. The rest of the book explains what each
+piece is for; this part is the map.
+
+## In this part
+
+- Kreft commands
+- The admin command
+- Laravel's own commands
+- The account and admin pages
+- Commands that were already there
+
+# Kreft commands
+
+Run these in the Laravel project folder.
+
+| Command | Works in | What it does |
+|---|---|---|
+| `kreft init laravel --vendor` | PHP, Rust, Go | Puts `kreftjs.js` and `kreft-bridge.js` in `public/vendor/kreft/` instead of `public/js/`. An app that already has them in `public/js/` is moved, and later runs keep the folder. |
+| `kreft init laravel --js` | PHP, Rust, Go | Moves those two files back to `public/js/`. |
+| `kreft init laravel --auth` | Rust, Go | Adds login, register, logout, forgot and reset password, email verification, a dashboard and a profile page. If the app has no admin area, it asks whether to add one. |
+| `kreft init laravel --auth --admin` | Rust, Go | Adds the admin area too, without asking. |
+| `kreft init laravel --auth --no-admin` | Rust, Go | Adds only the account pages, without asking. |
+| `kreft init laravel --auth` | PHP | Adds nothing, and points to Laravel's starter kits, which already have these pages. |
+
+The flags can be combined, for example `kreft init laravel --auth --admin --vendor`. `kreft add laravel` takes the
+same flags: `--vendor`, `--js`, `--auth`, `--admin` and `--no-admin`.
+
+# The admin command
+
+`--auth --admin` adds a command to the app, in Rust and Go:
+
+| Command | What it does |
+|---|---|
+| `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
+| `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
+
+# Laravel's own commands
+
+These are Laravel's commands, not Kreft's. `kreft init laravel --auth` lists them when it finishes:
+
+```bash
+laravel migrate
+laravel queue:work
+laravel kreft:admin you@example.com
+```
+
+- `laravel migrate` adds the `users.is_admin` column when you added the admin area.
+- `laravel queue:work` sends the password reset and verification emails.
+
+# The account and admin pages
+
+`--auth` adds these in Rust and Go; in Laravel (PHP), a starter kit has them.
+
+| Address | Page |
+|---|---|
+| `/login`, `/register` | Sign in, create an account |
+| `/forgot-password`, `/reset-password/{token}` | Forgot password, choose a new one |
+| `/email/verify` | Asks the user to verify their email, and sends a new link |
+| `/dashboard`, `/profile` | Dashboard; name, email, password and deleting the account |
+| `/admin`, `/admin/users` | Admin overview, and the user list (only with the admin area) |
+
+For what each page does and how Laravel finds it, see Appendix V.
+
+# Commands that were already there
+
+`kreft init laravel`, `kreft laravel:page <Name>` and `kreft laravel:help` work as before. `kreft help` and
+`kreft laravel:help` also list `--vendor` and `--auth`.

@@ -32,7 +32,7 @@ npm run dev
 
 Open the address in the terminal (normally `http://localhost:8000`). A new project already has sign-in, registration, password reset, a dashboard and a profile page. The development database has a test user, **test@example.com** with the password **password**, for local use only.
 
-The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.14-beta is published as `latest`.
+The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.14 is published as `latest`.
 
 ## Use inside Laravel or WordPress (Zero Build Step)
 
@@ -50,6 +50,8 @@ In any Laravel Controller, return a pure `.kreft` SPA page (Inertia-style, with 
 use App\Support\Kreft;
 return Kreft::render('Users', ['users' => User::latest()->paginate(10)->withQueryString()], 'Users');
 ```
+
+Laravel also comes in Rust and Go. The same `.kreft` pages run there, and `kreft init laravel --auth` (with `--admin` or `--no-admin`) adds Laravel's sign-in, register, password reset, email verification, dashboard, profile and admin pages for those apps (Laravel Breeze or Jetstream supply the PHP ones). Pass `--vendor` to place the runtime files in `public/vendor/kreft/` (`--js` moves them back to `public/js/`). See the full guides: [Laravel (PHP, Rust & Go)](docs/LARAVEL.md) · [دليل Laravel بالعربية](docs/LARAVEL_AR.md).
 
 ## What is inside
 

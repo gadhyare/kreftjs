@@ -2,6 +2,8 @@
 
 ## Setup & Scaffolding
 - Attach / update KreftJS in this Laravel project: `kreft init` (or `kreft init laravel --force`)
+- Put runtime files (`kreftjs.js`, `kreft-bridge.js`) in `public/vendor/kreft/`: `kreft init laravel --vendor` (`--js` moves them back to `public/js/`)
+- `kreft init laravel --auth` in PHP points to Laravel's starter kits (Breeze / Jetstream); `kreft add laravel` accepts `--vendor` and `--js`
 - Scaffold a new `.kreft` page with filters & pagination: `kreft laravel:page Users`
 - Quick CLI reference: `kreft laravel:help`
 

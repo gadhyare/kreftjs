@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-14',
+    data: {
+      title: 'Kreft 0.1.14 is out',
+      slug: 'kreft-0-1-14',
+      tag: 'Release',
+      published_at: '2026-12-07T17:00:00.000Z',
+      published: true,
+      body: 'kreft init laravel --auth adds sign-in, register, password reset, email verification, dashboard, profile and an optional admin area to Laravel for Go and Rust, styled like Laravel\'s starter kits in light and dark mode. --vendor puts the runtime files in public/vendor/kreft/, expired-session links go straight to login, unclosed { } expressions are reported clearly, and kreft add electron tauri installs both runtimes. 0.1.14 is the latest release: npm i -g kreftjs. The manual and the books are in step with it.',
+    },
+  },
+  {
     slug: 'kreft-0-1-14-beta',
     data: {
       title: 'Kreft 0.1.14-beta is out',

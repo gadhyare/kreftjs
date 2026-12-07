@@ -3,6 +3,8 @@
 ## Setup
 
 - Add or refresh Kreft in this app: `kreft init laravel` (`--force` overwrites the Kreft files).
+- Put `kreftjs.js` and `kreft-bridge.js` in `public/vendor/kreft/`: `kreft init laravel --vendor` (`--js` moves them back to `public/js/`).
+- Flags can be combined, e.g. `kreft init laravel --auth --admin --vendor`; `kreft add laravel` accepts `--vendor`, `--js`, `--auth`, `--admin` and `--no-admin`.
 - Make a page with search and pagination: `kreft laravel:page Users`.
 - Quick reference: `kreft laravel:help`.
 
@@ -19,8 +21,8 @@
 ## Accounts and admin
 
 `kreft init laravel --auth` adds log in, register, password reset, email verification, `/dashboard` and `/profile`:
-the server code is `src/kreft_accounts.rs` and the pages are in `public/kreft/auth/`. If you ask for it, the admin area comes too:
-`src/kreft_admin.rs`, with its pages in `public/kreft/admin/`. Make an admin with `laravel kreft:admin you@example.com`.
+the server code is `src/kreft_accounts.rs` and the pages are in `public/kreft/auth/`. Add `--admin` to include the admin area without asking (`--no-admin` skips it):
+`src/kreft_admin.rs`, with its pages in `public/kreft/admin/`. Afterwards run `laravel migrate`, `laravel queue:work`, and `laravel kreft:admin you@example.com` (`--remove` revokes admin access).
 Every one of these files is yours to change. A signed-in page of your own goes inside
 `<app-shell user={user} here="reports" title="Reports">` (import AppShell from `./auth/AppShell.kreft`), and its link
 goes in the sidebar in `public/kreft/auth/AppShell.kreft`. Colors for light and dark mode are at the top of

@@ -194,6 +194,55 @@ func Index(r *web.Request) *web.Response {
 
 > **تنبيه:** بعد `kreft init` أعد تشغيل التطبيق، لأن Rust يترجم `src/kreft.rs` داخل البرنامج، وGo يضمّن `resources/views` داخله. وإذا احتوت كلمة مرور قاعدة البيانات في `DATABASE_URL` على `#` فاكتبه `%23`، وإلا قُرئ باقي السطر تعليقًا.
 
+### أوامر Kreft داخل مشروع Laravel (PHP وRust وGo)
+
+| الأمر | يعمل في | ما يفعله |
+|---|---|---|
+| `kreft init laravel --vendor` | PHP وRust وGo | يضع `kreftjs.js` و`kreft-bridge.js` في `public/vendor/kreft/` بدلًا من `public/js/`. وإذا كانا في `public/js/` ينقلهما، وتحافظ التشغيلات اللاحقة على المجلد نفسه. |
+| `kreft init laravel --js` | PHP وRust وGo | يعيد الملفين إلى `public/js/`. |
+| `kreft init laravel --auth` | Rust وGo | يضيف تسجيل الدخول والتسجيل والخروج ونسيان وإعادة تعيين كلمة المرور وتأكيد البريد ولوحة التحكم والملف الشخصي. وإذا لم توجد لوحة إدارة يسأل هل يضيفها. |
+| `kreft init laravel --auth --admin` | Rust وGo | يضيف لوحة الإدارة أيضًا دون سؤال. |
+| `kreft init laravel --auth --no-admin` | Rust وGo | يضيف صفحات الحساب فقط دون سؤال. |
+| `kreft init laravel --auth` | PHP | لا يضيف ملفات، ويشير إلى حزم البداية الرسمية في Laravel التي تضم هذه الصفحات بالفعل. |
+
+يمكن دمج الأعلام معًا مثل `kreft init laravel --auth --admin --vendor`. كما يقبل `kreft add laravel` الأعلام نفسها: `--vendor` و`--js` و`--auth` و`--admin` و`--no-admin`.
+
+### أمر الإدارة في التطبيق (`laravel kreft:admin`)
+
+عند إضافة لوحة الإدارة عبر `--auth` في Rust وGo يُضاف الأمر التالي إلى التطبيق:
+
+| الأمر | ما يفعله |
+|---|---|
+| `laravel kreft:admin you@example.com` | يتيح لهذا المستخدم فتح `/admin`. |
+| `laravel kreft:admin you@example.com --remove` | يسحب صلاحية الإدارة من المستخدم. |
+
+### أوامر Laravel بعد `--auth`
+
+هذه أوامر Laravel نفسها، ويعرضها `kreft init laravel --auth` عند انتهائه:
+
+```bash
+laravel migrate
+laravel queue:work
+laravel kreft:admin you@example.com
+```
+
+- `laravel migrate` يضيف عمود `users.is_admin` عند إضافة لوحة الإدارة.
+- `laravel queue:work` يرسل رسائل إعادة تعيين كلمة المرور وتأكيد البريد الإلكتروني.
+
+### الصفحات التي يضيفها `--auth` (Rust وGo)
+
+| المسار | الصفحة |
+|---|---|
+| `/login`, `/register` | تسجيل الدخول، وإنشاء حساب |
+| `/forgot-password`, `/reset-password/{token}` | نسيت كلمة المرور، واختيار كلمة جديدة |
+| `/email/verify` | يطلب من المستخدم تأكيد بريده، ويرسل رابطًا جديدًا |
+| `/dashboard`, `/profile` | لوحة التحكم؛ الاسم والبريد وكلمة المرور وحذف الحساب |
+| `/admin`, `/admin/users` | ملخص الإدارة، وقائمة المستخدمين (مع لوحة الإدارة فقط) |
+
+### الأوامر القائمة كما هي
+
+تعمل `kreft init laravel` و`kreft laravel:page <Name>` و`kreft laravel:help` كما كانت دائمًا، وأصبح `kreft help` و`kreft laravel:help` يعرضان أيضًا `--vendor` و`--auth`.
+
 ## التكامل مع WordPress
 
 ينشئ `kreft init wordpress` إضافة WordPress جاهزة (`kreftjs-widgets.php` و`assets/kreft-wp-mount.js`) مع عميل REST (`wordpress.js`)، لتضمين مكوّنات `.kreft` داخل المقالات والصفحات باستخدام shortcode:

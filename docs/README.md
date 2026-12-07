@@ -24,7 +24,7 @@ action add() { count++ }
 | **The `.kreft` language** | `state`, `derive`, `action`, `watch`, props, events, slots, stores, a router with layouts and nested routes, forms with validation, pipes, animations. |
 | **The backend** | `Route`, controllers, an Active Record `Model`, multi-connection DB & read/write replicas, migrations, seeders, factories, teams/multi-tenancy, jobs, mail, cache, file storage, policies, scheduling. |
 | **Authentication** | Sign-in pages, password reset, email verification, two-factor codes, device sessions and API tokens, ready in every new project (leave them out with `--no-auth`, or add later with `kreft make:auth`). |
-| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`, or `kreft::page` / `kreft.Page` in Laravel for Rust / Go) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`, or embed widgets in WordPress with `kreft init wordpress`. |
+| **Laravel & WordPress** | Drop `.kreft` SPA pages (`Kreft::render`, or `kreft::page` / `kreft.Page` in Laravel for Rust / Go) and `<x-kreft>` Blade/Livewire islands into an existing Laravel app with `kreft init laravel`; in Laravel for Rust or Go, `kreft init laravel --auth` adds Laravel's sign-in, register, password reset, email verification, dashboard and profile pages — and, when asked for, the admin pages — as `.kreft` pages. Or embed widgets in WordPress with `kreft init wordpress`. |
 | **Tooling** | `kreft dev` with hot reload that keeps state, DevTools, `kreft types` end-to-end TypeScript generation, `kreft check`, `kreft map`, `kreft build`, Vite, and targets for every platform: Tauri, Electron, iOS/Android (Capacitor), HarmonyOS and PWA. |
 | **Platforms** | The web, desktop apps for macOS, Linux and Windows (Tauri by default, or Electron), and phone apps for iOS, Android and HarmonyOS. TV apps are coming soon. See [One codebase, every screen](#one-codebase-every-screen). |
 | **Security by default** | Escaped views, CSRF protection, hashed passwords, rate limits, hardened package installs, URL/path-traversal guards. See [Security overview](#security-overview). |
@@ -56,6 +56,15 @@ One project, many targets. The pages are the same `.kreft` files everywhere; onl
 
 > [!NOTE]
 > Some chapters mention a few tools by name only (for example `kreft make:model`). Run `kreft list` to see every command that your installed version has.
+
+### Table of contents
+
+- [Start here](#start-here): [Introduction](#introduction) · [Installation](#installation) · [Using Kreft with Bun](#using-kreft-with-bun) · [Your first app](#your-first-app) · [Project structure](#project-structure)
+- [The Kreft language](#the-kreft-language): [Components and the .kreft file](#components-and-the-kreft-file) · [Templates and directives](#templates-and-directives) · [Props, events and slots](#props-events-and-slots) · [Sharing state](#sharing-state) · [Saving data in the browser](#saving-data-in-the-browser) · [Router and layouts](#router-and-layouts) · [Fetching data](#fetching-data) · [Forms and validation](#forms-and-validation) · [Internationalization and RTL](#internationalization-and-rtl) · [Using Kreft from JavaScript](#using-kreft-from-javascript)
+- [Backend](#backend): [Routing](#routing) · [Controllers and requests](#controllers-and-requests) · [Models and the database](#models-and-the-database) · [Migrations, seeders and factories](#migrations-seeders-and-factories) · [Authentication](#authentication) · [Middleware](#middleware) · [Queues, mail, cache and files](#queues-mail-cache-and-files) · [Real-time: broadcasting and channels](#real-time-broadcasting-and-channels) · [Configuration](#configuration) · [Testing](#testing) · [Laravel and WordPress integrations](#laravel-and-wordpress-integrations) · [Supabase, Firebase and BaaS backends (Web, Mobile & Desktop)](#supabase-firebase-and-baas-backends-web-mobile--desktop)
+- [Tooling](#tooling): [Command line](#command-line) · [Developer tools](#developer-tools) · [Editor plugins](#editor-plugins) · [Build and deploy](#build-and-deploy) · [TypeScript](#typescript) · [Vite, Electron and Tauri](#vite-electron-and-tauri) · [One codebase. Every screen.](#one-codebase-every-screen) · [Desktop apps with Electron](#desktop-apps-with-electron) · [Desktop apps with Tauri](#desktop-apps-with-tauri) · [Desktop configuration](#desktop-configuration) · [HarmonyOS apps](#harmonyos-apps) · [Mobile apps (iOS and Android)](#mobile-apps-ios-and-android) · [How to Use Mobile UI, Elements and Edge](#how-to-use-mobile-ui-elements-and-edge) · [Mobile Starters, Offline SQLite and Instant Preview](#mobile-starters-offline-sqlite-and-instant-preview) · [Mobile Performance, Tree-Shaking and Slim APKs](#mobile-performance-tree-shaking-and-slim-apks) · [Kreft Mobile vs. NativePHP Mobile](#kreft-mobile-vs-nativephp-mobile) · [TV apps](#tv-apps) · [Packages](#packages) · [Built for AI agents](#built-for-ai-agents) · [MCP for AI agents](#mcp-for-ai-agents) · [Running `kreft dev` outside a project](#running-kreft-dev-outside-a-project) · [Kreft Shield](#kreft-shield) · [Memory watchdog](#memory-watchdog)
+- [Security](#security-3): [Security overview](#security-overview) · [Production checklist](#production-checklist) · [Known limits](#known-limits)
+- [Reference](#reference): [Environment variables](#environment-variables) · [API cheat sheet](#api-cheat-sheet) · [Compared with other frameworks](#compared-with-other-frameworks) · [Coming from Vue](#coming-from-vue) · [Glossary](#glossary) · [Credits](#credits)
 
 ## Installation
 
@@ -103,7 +112,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.1.14-beta
+kreft --version     # for example 0.1.14
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2567,24 +2576,47 @@ Flash messages (`web.Back().With("success", "Saved.")`), validation errors (`web
 `PUT`, `PATCH` and `DELETE`, and `kreft.Location(r, url)` work as in Laravel for Rust. `resources/views` is built
 into the app, so restart it after `kreft init`. The CSS notes for Rust above apply too.
 
-### Accounts and an admin dashboard (Laravel for Go and Rust)
+### Accounts and dashboard pages (PHP, Laravel for Rust and Go)
 
-A new Laravel for Go or Rust app has a `users` table but no login pages (PHP apps get them from a starter kit). Add
-the same pages as `.kreft` pages:
+Sign in, register, forgot and reset the password, verify an email, the dashboard and the profile are the same pages in
+every Laravel, and so is the admin dashboard you can ask for. Laravel (PHP) gets them from a starter kit such as
+Breeze or Jetstream; a new Laravel for Rust or Go app has a `users` table but no pages, so Kreft writes them as
+`.kreft` pages together with the server code behind them:
 
 ```bash
 kreft init laravel --auth
 ```
 
-- **Accounts**: `/login`, `/register`, `/forgot-password` and the reset link's page, the email verification notice and
-  link, `/dashboard`, and `/profile` (name and email, password, delete account). The server code is
-  `kreft/accounts/accounts.go` or `src/kreft_accounts.rs`; the pages are in `public/kreft/auth/`, with one stylesheet,
-  `kreft-auth.css`. Logins allow five wrong passwords a minute. After a login, a registration, a logout or a password
-  reset the next page loads in full, so it has the session's new CSRF token.
-- **Admin dashboard**: when the app has no admin area, Kreft asks whether to add one (`--admin` or `--no-admin` answer
-  ahead; with no terminal the answer is no). `/admin` shows counts and the newest users; `/admin/users` lists them, 20 a
-  page, with search, make or remove admin, verify, and delete. Only users whose new `is_admin` column is true get in.
-  An admin cannot remove their own admin rights or delete themself there.
+| Page | URL | `.kreft` page | What it does |
+|---|---|---|---|
+| Sign in | `/login` | `auth/Login.kreft` | Email, password and "Remember me". A wrong password comes back as a field error; five wrong passwords a minute are allowed. |
+| Register | `/register` | `auth/Register.kreft` | Name, email, password and confirmation. Signs the new user in and emails a verification link. |
+| Forgot password | `/forgot-password` | `auth/ForgotPassword.kreft` | Emails a reset link. The answer is the same whether the address has an account. |
+| Reset password | `/reset-password/{token}` | `auth/ResetPassword.kreft` | The page the emailed link opens: the email comes from the link, the new password from the form. |
+| Verify email | `/email/verify` | `auth/VerifyEmail.kreft` | The notice, "Send a new link" and "Log out"; the link, `/email/verify/{id}/{hash}`, marks the address verified. |
+| Dashboard | `/dashboard` | `auth/Dashboard.kreft` | The page after signing in. Striped placeholders mark where your app's content goes. |
+| Profile | `/profile` | `auth/Profile.kreft` | Name and email (`PATCH /profile`), password (`PUT /password`), delete the account (`DELETE /profile`). |
+| Admin overview | `/admin` | `admin/Overview.kreft` | Users, new this week, not verified and admins, and the newest users. Both load after the page shows. |
+| Admin users | `/admin/users` | `admin/Users.kreft` | Every user, 20 a page: search by name or email, make or remove an admin, verify, delete. |
+
+Laravel supplies the server half. Both ports have a session guard, the "remember me" cookie that lasts 400 days,
+password reset emails and email verification, with `Authenticate` (a guest goes to the login page) and
+`RedirectIfAuthenticated` (a signed-in user goes to the dashboard). Their own guides say the pages are the
+application's: [Laravel for Go](https://laravel.com/go/docs/authentication) and
+[Laravel for Rust](https://laravel.com/rust/docs/authentication). `--auth` writes those pages and marks them the way
+each port finds them: Go names the routes `login`, `dashboard`, `password.reset`, `verification.notice` and
+`verification.verify`; Rust marks the handlers with `#[laravel::auth::page(…)]`, using `login`, `home`,
+`reset_password`, `verification_notice` and `verify_email`. Rename or move one of those pages and guests, reset links
+or verification links stop finding it.
+
+Kreft's code lives in `kreft/accounts/accounts.go` and `kreft/admin/admin.go` in Go, or `src/kreft_accounts.rs` and
+`src/kreft_admin.rs` in Rust. The pages are in `public/kreft/auth/` and `public/kreft/admin/`, with one stylesheet,
+`kreft-auth.css`. After a login, a registration, a logout or a password reset the next page loads in full, so it
+carries the session's new CSRF token.
+
+- **Admin area**: when the app has no admin area, Kreft asks whether to add one (`--admin` or `--no-admin` answer
+  ahead; with no terminal the answer is no). Only users whose new `is_admin` column is true get in, and an admin
+  cannot remove their own admin rights or delete themself there. `kreft:admin` makes the first one.
 - **The look**: the pages for guests are a split screen, a dark panel with the app's logo and a line about the app
   beside the form (change `pitch` and `line` in `AuthShell.kreft`). The signed-in pages have a sidebar, like Laravel's
   starter kits: `AppShell.kreft` holds the sidebar (Dashboard, Profile, and Admin for admins), the top bar and its
@@ -2596,8 +2628,59 @@ kreft init laravel --auth
   (and `is_admin`), and the admin area adds a migration and the `kreft:admin` command. A file that is not in the shape
   a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`
   later adds the admin area to the accounts you have.
+- **Laravel (PHP)**: `--auth` points you to the starter kit instead, because its routes and controllers already exist.
+  If you want the same account screens in a PHP app, copy `public/kreft/auth/` (with `kreft-auth.css`) and return a
+  page from your controller with `Kreft::render('auth/Login', [...])`; pass `user` to the signed-in pages and `token`
+  and `email` to the reset page, and the starter kit's routes answer the forms. The admin pages need routes and
+  policies of your own in PHP.
 
 Then:
+
+```bash
+laravel migrate                     # adds users.is_admin when the admin area is added
+laravel queue:work                  # sends the reset and verification emails
+laravel kreft:admin you@example.com # lets that user open /admin; --remove takes it away
+```
+
+`queue:work` sends the reset and verification emails (with `MAIL_MAILER=log` they are written to the log). The app's
+own checks (`go vet`, `gofmt`, `cargo fmt --check`, `cargo clippy -- -D warnings`, the app's tests and `npm run check`)
+still pass.
+
+### Commands and pages: PHP, Laravel for Rust and Laravel for Go
+
+Everything `kreft init laravel` adds, in one place. The flags can be combined, for example
+`kreft init laravel --auth --admin --vendor`; `kreft add laravel` takes the same flags.
+See also the standalone guides: [Laravel (PHP, Rust & Go) — English](LARAVEL.md) and [Arabic (`LARAVEL_AR.md`)](LARAVEL_AR.md).
+
+**In this reference:** [Kreft commands](#kreft-commands) · [The admin command](#the-admin-command) ·
+[Laravel's own commands](#laravels-own-commands) · [The account and admin pages](#the-account-and-admin-pages) ·
+[Commands that were already there](#commands-that-were-already-there)
+
+#### Kreft commands
+
+Run these in the Laravel project folder.
+
+| Command | Works in | What it does |
+|---|---|---|
+| `kreft init laravel --vendor` | PHP, Rust, Go | Puts `kreftjs.js` and `kreft-bridge.js` in `public/vendor/kreft/` instead of `public/js/`. An app that already has them in `public/js/` is moved, and later runs keep the folder. |
+| `kreft init laravel --js` | PHP, Rust, Go | Moves those two files back to `public/js/`. |
+| `kreft init laravel --auth` | Rust, Go | Adds login, register, logout, forgot and reset password, email verification, a dashboard and a profile page. If the app has no admin area, it asks whether to add one. |
+| `kreft init laravel --auth --admin` | Rust, Go | Adds the admin area too, without asking. |
+| `kreft init laravel --auth --no-admin` | Rust, Go | Adds only the account pages, without asking. |
+| `kreft init laravel --auth` | PHP | Adds nothing, and points to Laravel's starter kits, which already have these pages. |
+
+#### The admin command
+
+`--auth --admin` adds a command to the app, in Rust and Go:
+
+| Command | What it does |
+|---|---|
+| `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
+| `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
+
+#### Laravel's own commands
+
+These are Laravel's commands, not Kreft's. `kreft init laravel --auth` lists them when it finishes:
 
 ```bash
 laravel migrate
@@ -2605,9 +2688,28 @@ laravel queue:work
 laravel kreft:admin you@example.com
 ```
 
-`queue:work` sends the reset and verification emails (with `MAIL_MAILER=log` they are written to the log), and
-`kreft:admin` lets that user open `/admin` (`--remove` takes it away). The app's own checks (`go vet`, `gofmt`,
-`cargo fmt --check`, `cargo clippy -- -D warnings`, the app's tests and `npm run check`) still pass.
+- `laravel migrate` adds the `users.is_admin` column when you added the admin area.
+- `laravel queue:work` sends the password reset and verification emails.
+
+#### The account and admin pages
+
+`--auth` adds these in Rust and Go; in Laravel (PHP), a starter kit has them.
+
+| Address | Page |
+|---|---|
+| `/login`, `/register` | Sign in, create an account |
+| `/forgot-password`, `/reset-password/{token}` | Forgot password, choose a new one |
+| `/email/verify` | Asks the user to verify their email, and sends a new link |
+| `/dashboard`, `/profile` | Dashboard; name, email, password and deleting the account |
+| `/admin`, `/admin/users` | Admin overview, and the user list (only with the admin area) |
+
+For what each page does and how Laravel finds it, see
+[Accounts and dashboard pages](#accounts-and-dashboard-pages-php-laravel-for-rust-and-go) above.
+
+#### Commands that were already there
+
+`kreft init laravel`, `kreft laravel:page <Name>` and `kreft laravel:help` work as before. `kreft help` and
+`kreft laravel:help` also list `--vendor` and `--auth`.
 
 ### WordPress integration
 
@@ -5292,7 +5394,7 @@ Keep all shared static assets inside `frontend/assets/` (for example `frontend/a
 
 ## Kreft Mobile vs. NativePHP Mobile
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14-beta`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native widgets (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 tree-shaken `<edge-*>` components |

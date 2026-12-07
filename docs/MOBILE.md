@@ -2,6 +2,28 @@
 
 Build native Android, iOS, Foldable, Apple Duo, and Tablet apps with `.kreft` components, 44 mobile-first **Edge** UI widgets, automatic tablet/foldable navigation rail, safe-area edge-to-edge layout, RTL/LTR support, animated GIF splash screens, maps, in-app browser, HTTP API client, local SQLite migrations, Capacitor native plugins, and **Apple Liquid Glass** surfaces that any element can wear.
 
+### Table of Contents
+
+- [1. Quick Start](#1-quick-start)
+- [2. Project Structure (Mobile Files)](#2-project-structure-mobile-files)
+- [3. Top Bar, Bottom Bar & Sidebar Menu](#3-top-bar-bottom-bar--sidebar-menu)
+- [4. Safe Areas, Edge-to-Edge & Dark/Light Mode](#4-safe-areas-edge-to-edge--darklight-mode)
+- [5. Full RTL & LTR Support](#5-full-rtl--ltr-support)
+- [5b. Tablets & Foldable Phones (Android & iOS)](#5b-tablets--foldable-phones-android--ios)
+- [6. Animated & Full-Screen Splash Screen](#6-animated--full-screen-splash-screen)
+- [7. Custom App Icon](#7-custom-app-icon)
+- [8. In-App Browser](#8-in-app-browser)
+- [9. Mobile HTTP API Client](#9-mobile-http-api-client)
+- [10. Local SQLite & First-Time Auto-Migrations](#10-local-sqlite--first-time-auto-migrations)
+- [11. Maps, Location & Directions](#11-maps-location--directions)
+- [12. Every Edge element, and how we use it](#12-every-edge-element-and-how-we-use-it)
+- [13. Using & Customizing Native Plugins](#13-using--customizing-native-plugins)
+- [14. Step-by-Step: Creating a Simple Offline Mobile App](#14-step-by-step-creating-a-simple-offline-mobile-app)
+- [15. A Small Map App (Saved Places)](#15-a-small-map-app-saved-places)
+- [16. Building a Signed Android Release APK](#16-building-a-signed-android-release-apk)
+- [17. Kreft Mobile vs. NativePHP Mobile](#17-kreft-mobile-vs-nativephp-mobile)
+- [18. Native Mobile Apps with Expo (No WebView)](#18-native-mobile-apps-with-expo-no-webview)
+
 ---
 
 ## 1. Quick Start
@@ -2020,7 +2042,7 @@ Developers coming from Laravel often ask how **Kreft Mobile** compares with **Na
 
 ### Side-by-side comparison
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14-beta`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native UI controls (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 `<edge-*>` components |
