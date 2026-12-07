@@ -151,3 +151,30 @@ test('kreft.call ignores an X-Kreft-Location that is not a path or an http(s) UR
   assert.equal(result.status, 409);
   assert.equal(window.location.href, `${ORIGIN}/posts/1/edit`);
 });
+
+// Laravel answers a guest's JSON request with 401 (Authenticate, when the session has expired).
+const unauthenticated = () => response(401, { json: { message: 'Unauthenticated.' } });
+
+test('a link to a page for signed-in users, after the session expired, loads it in full so the server sends the login page', async () => {
+  const { kreft, window, requests } = startBridge({ 'GET /dashboard': unauthenticated });
+  const result = await kreft.visit('/dashboard');
+  assert.equal(result.status, 401);
+  assert.equal(result.navigated, true);
+  assert.equal(window.location.href, '/dashboard', 'the browser asks again, as HTML, and Laravel redirects it to /login');
+  assert.deepEqual(requests, ['GET /dashboard']);
+});
+
+test('a form sent after the session expired reloads the page it is on, which then goes to the login page', async () => {
+  const { kreft, window } = startBridge({ 'PATCH /profile': unauthenticated });
+  const result = await kreft.visit('/profile', { method: 'patch', data: { name: 'Ann' } });
+  assert.equal(result.navigated, true);
+  assert.equal(window.location.href, `${ORIGIN}/posts/1/edit`);
+});
+
+test('kreft.form gets a 401 back as a result, without leaving the page', async () => {
+  const { kreft, window } = startBridge({ 'POST /api/notes': unauthenticated });
+  const result = await kreft.form({ text: 'hi' }).post('/api/notes');
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 401);
+  assert.equal(window.location.href, `${ORIGIN}/posts/1/edit`);
+});

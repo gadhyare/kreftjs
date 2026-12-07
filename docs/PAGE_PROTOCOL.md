@@ -248,6 +248,12 @@ server needs nothing special.
 When a `GET` visit ends on a response that is not a page (no `X-Kreft` header) but is successful, the bridge loads
 that URL as a full page.
 
+A visit answered with **`401`** is loaded as a full page too: the URL it asked for after a `GET`, the page it is on
+after any other method. Laravel answers a guest's JSON request with `401` rather than a redirect, and a visit asks for
+JSON, so after a session expires a link would otherwise do nothing. The full load is an ordinary browser request, which
+the server sends to its login page (and back afterwards). `kreft.form()`, `kreft.call()` and `Kreftjs.api` requests
+are not visits: they get the `401` back as a failed result.
+
 ### 8.3 Errors and validation
 
 Any other response is handed to the page as `{ ok, status, data, errors }`, where `data` is the parsed JSON (or the

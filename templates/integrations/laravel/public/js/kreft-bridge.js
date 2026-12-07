@@ -282,6 +282,7 @@
         signal: controller ? controller.signal : undefined,
       });
       if (followKreftLocation(res)) return { ok: true, redirected: true };
+      if (followUnauthenticated(res, method, url)) return { ok: false, status: 401, navigated: true, data: null, errors: null };
       const isKreft = res.headers && res.headers.get && res.headers.get('X-Kreft') === 'true';
       if (isKreft && pageEl) {
         const page = await res.json();
@@ -338,6 +339,17 @@
     const loc = res.headers && res.headers.get && res.headers.get('X-Kreft-Location');
     if (!loc || !isSafeUrl(loc)) return false;
     window.location.href = loc;
+    return true;
+  }
+
+  // Laravel answers a guest's JSON request with 401 instead of sending it to the login page, and a visit asks for JSON:
+  // after the session expires, a link would do nothing. Load the page in full instead, as a browser would, so the server
+  // redirects to its login page (and back afterwards). A GET loads the page it asked for; a form loads the page it is on.
+  function followUnauthenticated(res, method, url) {
+    if (res.status !== 401) return false;
+    const target = method === 'GET' ? url : window.location.href;
+    if (!isSafeUrl(target)) return false;
+    window.location.href = target;
     return true;
   }
 
