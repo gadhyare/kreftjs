@@ -169,7 +169,10 @@ test('tauri (development build, defaults): the menu is hidden, DevTools are clos
   else assert.strictEqual(s.menuVisible, false);
   assert.strictEqual(s.devToolsOpenAtStart, false, 'closed at start');
   assert.strictEqual(s.devToolsOpenAfterToggle, true, 'the shortcut opens them in a development build');
-  assert.deepStrictEqual([s.width, s.height, s.resizable, s.fullscreen, s.decorated, s.windowCount, s.tray], [1200, 800, true, false, true, 1, false]);
+  // src-tauri/tauri.conf.json asks for 1200 x 800. The size is read back from the real window and turned into logical pixels,
+  // and on macOS 27 the web view's inner height comes back as 801: one pixel of rounding is the window system's, not a setting.
+  assert.ok(Math.abs(s.width - 1200) <= 1 && Math.abs(s.height - 800) <= 1, `the window is 1200 x 800, give or take a pixel: ${s.width} x ${s.height}`);
+  assert.deepStrictEqual([s.resizable, s.fullscreen, s.decorated, s.windowCount, s.tray], [true, false, true, 1, false]);
   assert.strictEqual(s.title, 'Rtapp');
   const cargo = fs.readFileSync(path.join(dir, 'src-tauri', 'Cargo.toml'), 'utf8');
   assert.match(cargo, /tauri = \{ version = "2", features = \[\] \}/, 'no devtools feature, so a release build has none');
@@ -198,7 +201,11 @@ test('tauri: window settings, menu, tray, notifications and updates are in effec
   assert.strictEqual(s.devToolsOpenAtStart, true);
   assert.strictEqual(s.tray, true);
   const caps = JSON.parse(fs.readFileSync(path.join(dir, 'src-tauri', 'capabilities', 'default.json'), 'utf8'));
-  assert.deepStrictEqual(caps.permissions, ['core:default', 'notification:default', 'updater:default']);
+  // The window may change itself (kreftDesktop.minimize(), setTitle() …) and nothing else; notifications and updates add their
+  // plugins, updates also add process (to restart into the new version), and opener opens outside links in the browser.
+  const windowSelf = ['minimize', 'unminimize', 'maximize', 'unmaximize', 'toggle-maximize', 'close', 'show', 'hide', 'set-focus',
+    'set-title', 'set-fullscreen', 'set-always-on-top', 'start-dragging'].map((x) => 'core:window:allow-' + x);
+  assert.deepStrictEqual(caps.permissions, ['core:default', ...windowSelf, 'notification:default', 'opener:default', 'process:default', 'updater:default']);
 });
 
 test('tauri: window.kreftDesktop works in the real web view, the built Kreft page draws under the strict policy, backend.url is the API base', { skip: tauriSkip, timeout: 1200000 }, () => {

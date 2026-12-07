@@ -105,7 +105,7 @@
         { path: '/server', component: 'pages/Server.kreft', meta: { title: 'Server code · Kreft' } },
         // Router
         { path: '/users', component: 'pages/Users.kreft', meta: { title: 'Users · Kreft' } },
-        { path: '/users/:id', name: 'user', component: 'pages/User.kreft', props: true },
+        { path: '/users/:id', name: 'user', component: 'pages/User.kreft', props: true, meta: { title: 'User · Kreft' } },
         { path: '/router', component: 'pages/Router.kreft', meta: { title: 'Router · Kreft' } },
         { path: '/secret', component: 'pages/Router.kreft', guard: () => '/router?blocked=1' },
         { path: '/old-page', redirect: '/router?from=old-page' },

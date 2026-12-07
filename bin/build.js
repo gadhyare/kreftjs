@@ -707,18 +707,32 @@ function literalSample(expr) {
 
 // kreft check sets this to hear about every template expression that does not parse (the build leaves those to the runtime)
 let onInvalidExpr = null;
+// A function's source when its body parses as it is, or else without its TypeScript: { src }, or { error } when neither
+// parses. stripTypeScript throws on code whose brackets do not close; that is code that does not parse, too.
+function functionSource(params, code) {
+  const head = `function (${params.split(',').join(', ')}) `;
+  try {
+    new Function('return ' + head + '{ ' + code + ' }');
+    return { src: head + '{ ' + code + ' }' };
+  } catch (firstError) {
+    let stripped;
+    try { stripped = stripTypeScript(code); } catch (_) { return { error: firstError }; }
+    const src = head + '{ ' + stripped + ' }';
+    try { new Function('return ' + src); return { src }; } catch (error) { return { error }; }
+  }
+}
 function addFn(fns, [params, code], shown) {
   const key = params + '\u0000' + code;
   if (fns.has(key)) return;
-  let src = `function (${params.split(',').join(', ')}) { ${code} }`;
-  try {
-    new Function('return ' + src);
-  } catch (_) {
-    const stripped = stripTypeScript(code);
-    src = `function (${params.split(',').join(', ')}) { ${stripped} }`;
-    try { new Function('return ' + src); } catch (err) { if (onInvalidExpr) onInvalidExpr(shown == null ? code : shown, err); return; } // invalid code: the runtime will report it as usual
-  }
+  const { src, error } = functionSource(params, code);
+  if (error) { if (onInvalidExpr) onInvalidExpr(shown == null ? code : shown, error); return; } // invalid code: the runtime will report it as usual
   fns.set(key, src);
+}
+// The { } of a text or an attribute whose ( or [ is not closed, reported one by one. Returns whether there was one.
+function reportUnclosed(parts) {
+  const unclosed = parts.filter((p) => p.unclosed);
+  if (onInvalidExpr) for (const p of unclosed) onInvalidExpr(`{ ${p.expr} }`, new SyntaxError(`Missing closing bracket for "${p.unclosed}"`));
+  return unclosed.length > 0;
 }
 function addHandler(fns, expr) {
   if (!expr || !expr.trim()) return;
@@ -757,6 +771,7 @@ function collectExpressions(template, fns) {
         return;
       }
       if (value.includes('{')) {
+        if (exactBrace(value) == null && reportUnclosed(splitInterp(value))) return;
         const expr = exactBrace(value) ?? interpToExpr(value);
         if (expr != null) addEval(fns, expr);
       }
@@ -764,9 +779,14 @@ function collectExpressions(template, fns) {
     text(t) {
       if (!t.includes('{')) return;
       const parts = splitInterp(t);
-      if (!parts.some((p) => p.expr != null)) return;
+      const exprs = parts.filter((p) => p.expr != null);
+      if (!exprs.length) return;
       const code = `with($s){return ${parts.map((p) => (p.expr != null ? `$d(${p.expr})` : JSON.stringify(p.text))).join('+')}}`;
-      addFn(fns, ['$s,$d', code], parts.filter((p) => p.expr != null).map((p) => `{ ${p.expr.trim()} }`).join(' '));
+      if (!exprs.some((p) => p.unclosed) && !functionSource('$s,$d', code).error) return addFn(fns, ['$s,$d', code], exprs.map((p) => `{ ${p.expr.trim()} }`).join(' '));
+      // A broken { } in the text: the runtime then compiles each { } on its own (compileTextByPart), so the same is done here,
+      // and only the broken one is reported.
+      reportUnclosed(exprs);
+      for (const p of exprs) if (!p.unclosed) addFn(fns, ['$s,$d', `with($s){return $d(${p.expr})}`], `{ ${p.expr.trim()} }`);
     },
   });
 }

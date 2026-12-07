@@ -1991,7 +1991,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   /* ---------- { expr } interpolation ---------- */
-  // "Hi {name}!" -> [{ text: 'Hi ' }, { expr: 'name' }, { text: '!' }]; write \{ for a literal brace.
+  // "Hi {name}!" -> [{ text: 'Hi ' }, { expr: 'name', source: '{name}' }, { text: '!' }]; write \{ for a literal brace.
+  // A { } whose ( or [ is not closed, like `{item.name(}`, is still an expression: { expr, source, unclosed: '(' }, so the
+  // runtime and `kreft check` can say so instead of showing it as text.
   const interpCache = new Map();
 
   function splitInterp(str) {
@@ -2020,11 +2022,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         try {
           end = matchBrace(str, i);
         } catch (_) {
-          // Unmatched brace is treated as plain text.
+          // No bracket closes it: a broken expression, or a lone `{` in the text (below).
         }
         if (end < 0) {
-          buffer += ch;
-          i++;
+          const broken = unclosedBracket(str, i);
+          if (!broken) {
+            buffer += ch; // a lone `{` with no `}` to close it is plain text
+            i++;
+            continue;
+          }
+          if (buffer) parts.push({ text: buffer });
+          buffer = '';
+          parts.push({ expr: str.slice(i + 1, broken.end - 1).trim(), source: str.slice(i, broken.end), unclosed: broken.unclosed });
+          i = broken.end;
           continue;
         }
         let expr = str.slice(i + 1, end - 1).trim();
@@ -2037,7 +2047,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         }
         if (buffer) parts.push({ text: buffer });
         buffer = '';
-        parts.push({ expr: applyPipes(expr) });
+        parts.push({ expr: applyPipes(expr), source: str.slice(i, end) });
         i = end;
         continue;
       }
@@ -2123,7 +2133,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       plan = { plain: plain !== template ? plain : null, code: null, fn: null };
     } else {
       const pieces = parts.map((part) => (part.expr != null ? `$d(${part.expr})` : JSON.stringify(part.text)));
-      plan = { plain: null, code: `with($s){return ${pieces.join('+')}}`, fn: null };
+      plan = { plain: null, code: `with($s){return ${pieces.join('+')}}`, fn: null, byPart: false };
     }
 
     if (textCache.size > 5000) textCache.clear();
@@ -2139,13 +2149,50 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (plan.plain != null) node.textContent = plan.plain;
       return;
     }
+    if (!plan.fn && !plan.byPart) {
+      try {
+        plan.fn = compileFn(plan.code, '$s,$d');
+      } catch (_) {
+        plan.byPart = true;
+      }
+    }
+    if (plan.byPart) {
+      compileTextByPart(node, scope, template);
+      return;
+    }
     renderEffect(() => {
       try {
-        if (!plan.fn) plan.fn = compileFn(plan.code, '$s,$d');
         node.textContent = plan.fn(scope, toDisplayString);
       } catch (error) {
         warn(`Error in "${template.trim()}":`, error.message);
       }
+    });
+  }
+
+  // A text whose { } do not all compile, like `{ "{ ok }" } and {count +}`: each { } is compiled on its own, a broken one is
+  // shown as it was written with a warning that names only it, and the others still update.
+  function compileTextByPart(node, scope, template) {
+    const pieces = splitInterp(template).map((part) => {
+      if (part.expr == null) return () => part.text;
+      let fn = null;
+      try {
+        if (part.unclosed) throw new SyntaxError(`Missing closing bracket for "${part.unclosed}"`);
+        fn = compileFn(`with($s){return $d(${part.expr})}`, '$s,$d');
+      } catch (error) {
+        warn(`"${part.source}" is not a complete expression:`, error.message);
+        return () => part.source;
+      }
+      return () => {
+        try {
+          return fn(scope, toDisplayString);
+        } catch (error) {
+          warn(`Error in "${part.source}":`, error.message);
+          return '';
+        }
+      };
+    });
+    renderEffect(() => {
+      node.textContent = pieces.map((piece) => piece()).join('');
     });
   }
 
@@ -7373,6 +7420,34 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       cursor++;
     }
     throw new SyntaxError(`Missing closing bracket for "${source[index]}"`);
+  }
+
+  // For a `{` that matchBrace cannot close: the `}` that closes it when the ( and [ left open inside are put aside, as in
+  // `{item.name(}`. Returns { end, unclosed } (end just after that `}`, unclosed the first bracket left open), or null when
+  // no `}` closes it, as for a lone `{` in a sentence.
+  const OPENING_OF = { ')': '(', ']': '[' };
+  function unclosedBracket(source, index) {
+    const open = [];
+    let unclosed = null;
+    for (let cursor = index; cursor < source.length;) {
+      const afterLiteral = skipLiteral(source, cursor);
+      if (afterLiteral >= 0) {
+        cursor = afterLiteral;
+        continue;
+      }
+      const ch = source[cursor];
+      if (ch === '{' || ch === '(' || ch === '[') {
+        open.push(ch);
+      } else if (ch === '}') {
+        while (open.length && open[open.length - 1] !== '{') unclosed = open.pop();
+        open.pop();
+        if (!open.length) return unclosed ? { end: cursor + 1, unclosed } : null;
+      } else if (OPENING_OF[ch] && open[open.length - 1] === OPENING_OF[ch]) {
+        open.pop();
+      }
+      cursor++;
+    }
+    return null;
   }
 
   // Finds the end of a statement: a `;`, or a `\n` outside brackets/strings unless continued on the next line.

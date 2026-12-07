@@ -65,7 +65,7 @@ action resetDemo() {
           <div class="b-head"><span>The pattern</span><span>Kreft</span></div>
           <pre><code>saved userName = ''
 derive remaining = todos.filter((t) =&gt; !t.done).length
-action add() &#123; todos = [...todos, todo] &#125;</code></pre>
+action add() { "{ todos = [...todos, todo] }" }</code></pre>
         </section>
       </div>
 

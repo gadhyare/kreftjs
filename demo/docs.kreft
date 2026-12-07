@@ -221,7 +221,7 @@
                 </tr>
                 <tr>
                   <td><code>action</code></td>
-                  <td><code>action add() &#123; count++ &#125;</code></td>
+                  <td><code>action add() { "{ count++ }" }</code></td>
                   <td>Bound handler method that updates reactive state.</td>
                 </tr>
                 <tr>

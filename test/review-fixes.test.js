@@ -359,6 +359,19 @@ test('kreft add electron / tauri: the whole tree is checked against security.den
   }
 });
 
+test('desktop add: kreft add electron tauri installs, though Tauri is set up first and its package is listed first', () => {
+  const { manifestFor, sameDependencies } = require('../bin/desktop/add.js');
+  const own = { name: 'x', dependencies: { a: '1.0.0' } };
+  const checked = manifestFor(own, ['tauri', 'electron']);
+  const { electron, 'electron-builder': builder, '@tauri-apps/cli': tauri } = checked.devDependencies;
+  const setUpInCommandOrder = { ...own, devDependencies: { '@tauri-apps/cli': tauri, electron, 'electron-builder': builder } };
+  assert.ok(sameDependencies(setUpInCommandOrder, checked), 'the same packages in another order are the packages that were checked');
+  const changedRange = { ...setUpInCommandOrder, devDependencies: { ...setUpInCommandOrder.devDependencies, electron: '^1.0.0' } };
+  assert.equal(sameDependencies(changedRange, checked), false, 'a different range is still refused');
+  const extraPackage = { ...setUpInCommandOrder, dependencies: { a: '1.0.0', b: '1.0.0' } };
+  assert.equal(sameDependencies(extraPackage, checked), false, 'a package that was not checked is still refused');
+});
+
 test('desktop add: the checked manifest covers every dependency section, and an address must start with the registry', () => {
   const { judgeLock, manifestFor } = require('../bin/desktop/add.js');
   const m = manifestFor({ name: 'x', dependencies: { a: '1.0.0' }, devDependencies: { electron: '^30.0.0' }, optionalDependencies: { b: '1.0.0' } }, ['electron', 'tauri']);

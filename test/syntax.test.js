@@ -188,6 +188,36 @@ state items = [{ n: 1, on: true }, { n: 2, on: false }]
   assert.deepStrictEqual(warns, []);
 });
 
+test('a { } whose ( or [ is not closed is an expression that says so; a lone { in a sentence stays text', () => {
+  const [broken] = splitInterp('{item.toUpperCase(}');
+  assert.deepStrictEqual({ ...broken }, { expr: 'item.toUpperCase(', source: '{item.toUpperCase(}', unclosed: '(' });
+  assert.strictEqual(splitInterp('{a[0}')[0].unclosed, '[');
+  assert.strictEqual(splitInterp('{f(a, {b: 1}}')[0].unclosed, '(', 'an object inside does not hide the open call');
+  const prose = splitInterp('Press { then type {name}');
+  assert.deepStrictEqual(prose.map((p) => p.text ?? p.expr), ['Press { then type ', 'name']);
+  assert.deepStrictEqual(splitInterp('a { b').map((p) => p.text), ['a { b']);
+  assert.strictEqual(splitInterp('{ "(" + x }')[0].unclosed, undefined, 'a bracket in a string is not code');
+});
+
+test('a broken { } shows as written with a warning naming only it; the { } next to it still update', needDom, async () => {
+  const { w, K, warns } = boot();
+  const def = await K.compile(`state count = 1
+<view><p id="a">{ "{ ok }" } {count} and {count +}</p><p id="b">{item.toUpperCase(} {count * 10}</p><button @click="count++">+</button></view>`, 'Broken.kreft');
+  await K.app(def).mount(w.document.getElementById('app'));
+  const text = (id) => w.document.getElementById(id).textContent;
+  assert.strictEqual(text('a'), '{ ok } 1 and {count +}');
+  assert.strictEqual(text('b'), '{item.toUpperCase(} 10');
+  assert.ok(warns.some((m) => m.includes('"{count +}" is not a complete expression')), warns.join('\n'));
+  assert.ok(warns.some((m) => m.includes('"{item.toUpperCase(}" is not a complete expression') && m.includes('Missing closing bracket for "("')), warns.join('\n'));
+  assert.ok(!warns.some((m) => m.includes('{ ok }') || m.includes('{count * 10}')), 'the valid ones are not blamed');
+  const before = warns.length;
+  w.document.querySelector('button').click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.strictEqual(text('a'), '{ ok } 2 and {count +}');
+  assert.strictEqual(text('b'), '{item.toUpperCase(} 20');
+  assert.strictEqual(warns.length, before, 'a broken { } is reported once, not on every change');
+});
+
 test('{if} mistakes say what is wrong and where', needDom, async () => {
   const { prepareTemplate } = Kreftjs.__internal; // the step kreft build, kreft check and the browser run on a template
   const bad = async (tpl, re) => assert.throws(() => prepareTemplate(tpl), re);

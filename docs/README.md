@@ -482,7 +482,11 @@ the page is open.
 <p>{isAdmin ? 'Admin' : 'User'}</p>
 ```
 
-Values are always escaped, so they are safe to show. To show a literal `{`, write `\{`.
+Values are always escaped, so they are safe to show. To show a literal `{`, write `\{` (or `{ "{ text }" }`).
+`&#123;` does not work: the browser turns it back into `{` before Kreft reads the page.
+
+A `{ }` that is not a complete expression, like `{user.name(}`, is shown as it was written, and the console says which
+one it is; the other `{ }` around it still work. `kreft check` finds it with its line before you open the page.
 
 ### Attributes
 

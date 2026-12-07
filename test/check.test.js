@@ -240,3 +240,15 @@ test('kreft make:* --json emits compact single-line JSON for AI agents', (t) => 
   assert.ok(out.created.some((f) => /Models\/Invoice\.js$/.test(f)), JSON.stringify(out));
   assert.ok(out.created.some((f) => /create_invoices_table\.js$/.test(f)), JSON.stringify(out));
 });
+
+test('an unclosed ( or [ inside { } is found in text, in loops and in attributes, and only the broken { } is named', (t) => {
+  const app = newApp(t);
+  const f = (rel, text) => w(path.join(app, rel), text);
+  f('frontend/pages/Unclosed.kreft', 'state items = [1]\nstate a = [1]\n<view>\n{for item in items}<li>{item.toUpperCase(}</li>{/for}\n<p title="n {a} and {a[0}">x</p>\n<p>{ "{ ok }" } and {a.length +}</p>\n<p>Press { then type {a.length}</p>\n</view>\n');
+  const { status, out } = checkJson(app);
+  assert.equal(status, 1);
+  const found = out.problems.map((p) => [p.line, p.code, p.fix]);
+  assert.deepEqual(found.map(([line, code]) => [line, code]), [[4, 'item.toUpperCase('], [5, 'a[0'], [6, 'a.length +']], JSON.stringify(out.problems, null, 2));
+  assert.match(found[0][2], /a "\(" is not closed/);
+  assert.match(found[1][2], /a "\[" is not closed/);
+});

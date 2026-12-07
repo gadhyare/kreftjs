@@ -34,6 +34,13 @@ function manifestFor(own, runtimes) {
   for (const k of ['overrides', 'workspaces', 'packageManager', 'engines']) if (own[k] !== undefined) m[k] = own[k];
   return m;
 }
+// Whether package.json lists the same packages, with the same ranges, as the manifest that was checked. The order of the keys
+// does not count: the runtimes are set up in the order the command gives (tauri before electron), which is not the order
+// manifestFor lists them in, and npm ci matches a lock file by content, not by order.
+function sameDependencies(packageJson, manifest) {
+  const sorted = (section) => JSON.stringify(Object.entries(section || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return SECTIONS.every((k) => sorted(packageJson[k]) === sorted(manifest[k]));
+}
 // the problems of a resolved lock file: a disallowed package, or one whose address is not a file of a registry in use
 function judgeLock(lock, denied, registries) {
   const rules = require('../security/rules.js');
@@ -108,8 +115,7 @@ async function addRuntimes(runtimes, { dir = '.', force = false, install = true,
     // The lock file that was checked is the one that is installed (npm ci installs exactly what the lock says). The manifest the
     // check used must be the one in the project now; if it is not, nothing is installed.
     const now = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    const same = SECTIONS.every((k) => JSON.stringify(now[k] || {}) === JSON.stringify(checked.manifest[k] || {}));
-    if (!same) {
+    if (!sameDependencies(now, checked.manifest)) {
       fs.writeFileSync(path.join(root, 'package.json'), originalPackageJson);
       console.error('\n  package.json did not match the packages that were checked, so nothing was installed (package.json is as it was). Run:  kreft add ' + runtimes.join(' ') + '  again.\n');
       process.exit(1);
@@ -123,4 +129,4 @@ async function addRuntimes(runtimes, { dir = '.', force = false, install = true,
   return result;
 }
 
-module.exports = { addRuntimes, NAMES, judgeLock, manifestFor };
+module.exports = { addRuntimes, NAMES, judgeLock, manifestFor, sameDependencies };
