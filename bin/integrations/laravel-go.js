@@ -10,18 +10,15 @@ const {
   readText, hasViteCss, installBrowserFiles, ignoreRuntimeFormatting, printFiles, printViteNote,
 } = require('./laravel-ports.js');
 const { useFolder } = require('./laravel-assets.js');
+const { modulePath, withImport } = require('./laravel-go-source.js');
+const { installPages, printAuthSteps } = require('./laravel-auth.js');
+const { installGoAuth } = require('./laravel-go-auth.js');
 
 const REGISTER_CALL = 'kreft.Register(app)';
 
 // `require go.laravel.com v0.2.0`, alone or inside a `require ( … )` block.
 function isLaravelGoApp(root) {
   return /^\s*(require\s+)?go\.laravel\.com\s+v/m.test(readText(path.join(root, 'go.mod')));
-}
-
-// The module path the app's own packages are imported under (`module app` makes the helper `app/kreft`).
-function modulePath(root) {
-  const match = /^module\s+(\S+)/m.exec(readText(path.join(root, 'go.mod')));
-  return match ? match[1] : 'app';
 }
 
 // The HTML page a first visit gets, with the app's own CSS when it builds one with Vite.
@@ -36,26 +33,6 @@ function installFiles(root, ctx, folder) {
   copyTemplate(['laravel-go', 'kreft', 'kreft.go'], path.join(root, 'kreft', 'kreft.go'), ctx, root);
   copyTemplate(['laravel-go', 'kreft', 'kreft_test.go'], path.join(root, 'kreft', 'kreft_test.go'), ctx, root);
   writeSafe(path.join(root, 'resources', 'views', 'kreft.html'), buildShell(root), ctx, root);
-}
-
-// Adds the helper's import to an `import ( … )` block, the way gofmt keeps it: inside the app's own import group
-// in alphabetical order, or as a new group at the end. Returns null when the file has no import block.
-function withImport(source, importPath) {
-  const block = /^import \(\n([\s\S]*?)^\)/m.exec(source);
-  if (!block) return null;
-  const lines = block[1].split('\n').slice(0, -1);
-  const line = `\t"${importPath}"`;
-  const ownPrefix = `\t"${importPath.split('/')[0]}/`;
-  const ownLines = lines.map((text, index) => ({ text, index })).filter(({ text }) => text.startsWith(ownPrefix));
-  if (ownLines.length) {
-    const after = ownLines.find(({ text }) => text > line);
-    const position = after ? after.index : ownLines[ownLines.length - 1].index + 1;
-    lines.splice(position, 0, line);
-  } else {
-    lines.push('', line);
-  }
-  const start = block.index + 'import (\n'.length;
-  return source.slice(0, start) + lines.join('\n') + '\n' + source.slice(start + block[1].length);
 }
 
 // Calls kreft.Register(app) first thing in services.New, which receives the app, so pages can call named routes.
@@ -105,15 +82,22 @@ function printNextSteps(root, ctx, registered) {
 `);
 }
 
-// folder: where the runtime goes in public/ (laravel-assets.js)
-function initLaravelGo(root, { force, folder }) {
+// folder: where the runtime goes in public/ (laravel-assets.js). auth: null, or { admin } for the account pages and,
+// with admin, the admin area (laravel-go-auth.js).
+function initLaravelGo(root, { force, folder, auth = null }) {
   const ctx = { force, created: [], skipped: [], updated: [], removed: [] };
   installFiles(root, ctx, folder);
+  let manual = [];
+  if (auth) {
+    installPages(root, ctx, auth);
+    manual = installGoAuth(root, ctx, auth);
+  }
   useFolder(root, folder, ctx);
   const registered = registerRoutes(root, ctx);
   ignoreRuntimeFormatting(root, ctx, folder);
   printNextSteps(root, ctx, registered);
-  return { mode: 'laravel-go', root, folder, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, registered };
+  if (auth) printAuthSteps('laravel', { admin: auth.admin, manual });
+  return { mode: 'laravel-go', root, folder, auth, manual, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, registered };
 }
 
 // What `kreft laravel:page` prints for a Laravel for Go app.

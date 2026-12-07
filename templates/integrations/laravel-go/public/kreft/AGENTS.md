@@ -17,6 +17,13 @@
 | `public/js/kreft-bridge.js`     | swaps pages without a reload, sends CSRF, shows flash toasts            |
 | `public/kreft/*.kreft`          | your pages                                                              |
 
+## Accounts and admin
+
+`kreft init laravel --auth` adds log in, register, password reset, email verification, `/dashboard` and `/profile`:
+the server code is `kreft/accounts/accounts.go` and the pages are in `public/kreft/auth/`. If you ask for it, the admin area comes too:
+`kreft/admin/admin.go`, with its pages in `public/kreft/admin/`. Make an admin with `laravel kreft:admin you@example.com`.
+Every one of these files is yours to change.
+
 ## Returning a page from a handler
 
 ```go

@@ -1,0 +1,88 @@
+<!-- Profile: change the name and email, change the password, or delete the account. -->
+import './kreft-auth.css'
+import AccountNav from './AccountNav.kreft'
+
+prop user = {}
+state info = { name: user.name, email: user.email }
+state infoErrors = {}
+state pass = { current_password: '', password: '', password_confirmation: '' }
+state passErrors = {}
+state remove = { password: '' }
+state removeErrors = {}
+state busy = ''
+
+action async saveInfo() {
+  busy = 'info'
+  const result = await kreft.visit('/profile', { method: 'patch', data: info })
+  infoErrors = result.errors || {}
+  busy = ''
+}
+
+action async savePassword() {
+  busy = 'password'
+  const result = await kreft.visit('/password', { method: 'put', data: pass })
+  passErrors = result.errors || {}
+  if (result.ok) pass = { current_password: '', password: '', password_confirmation: '' }
+  busy = ''
+}
+
+action async deleteAccount() {
+  if (!(await kreft.confirm('Delete your account? This cannot be undone.'))) return
+  busy = 'delete'
+  const result = await kreft.visit('/profile', { method: 'delete', data: remove })
+  removeErrors = result.errors || {}
+  busy = ''
+}
+
+<view>
+  <div class="ka-page">
+    <account-nav user={user} here="profile"></account-nav>
+    <main class="ka-wide">
+      <section class="ka-panel">
+        <h2>Your details</h2>
+        <form class="ka-form" @submit.prevent={saveInfo}>
+          <label>Name
+            <input type="text" k-model.trim="info.name" autocomplete="name" required>
+            <span class="ka-error" k-if="infoErrors.name">{infoErrors.name[0]}</span>
+          </label>
+          <label>Email
+            <input type="email" k-model.trim="info.email" autocomplete="username" required>
+            <span class="ka-error" k-if="infoErrors.email">{infoErrors.email[0]}</span>
+          </label>
+          <p class="ka-muted" k-if="info.email !== user.email">A new email must be verified again: we'll send a link.</p>
+          <div><button class="ka-button" type="submit" disabled={busy === 'info'}>Save</button></div>
+        </form>
+      </section>
+
+      <section class="ka-panel">
+        <h2>Password</h2>
+        <form class="ka-form" @submit.prevent={savePassword}>
+          <label>Current password
+            <input type="password" k-model="pass.current_password" autocomplete="current-password" required>
+            <span class="ka-error" k-if="passErrors.current_password">{passErrors.current_password[0]}</span>
+          </label>
+          <label>New password
+            <input type="password" k-model="pass.password" autocomplete="new-password" minlength="8" required>
+            <span class="ka-error" k-if="passErrors.password">{passErrors.password[0]}</span>
+          </label>
+          <label>Confirm new password
+            <input type="password" k-model="pass.password_confirmation" autocomplete="new-password" required>
+          </label>
+          <div><button class="ka-button" type="submit" disabled={busy === 'password'}>Change password</button></div>
+        </form>
+      </section>
+
+      <section class="ka-panel">
+        <h2>Delete account</h2>
+        <p class="ka-muted">Your account and its data are deleted for good. Type your password to confirm.</p>
+        <form class="ka-form" @submit.prevent={deleteAccount}>
+          <label>Password
+            <input type="password" k-model="remove.password" autocomplete="current-password" required>
+            <span class="ka-error" k-if="removeErrors.password">{removeErrors.password[0]}</span>
+          </label>
+          <div><button class="ka-button ka-danger" type="submit" disabled={busy === 'delete'}>Delete my account</button></div>
+        </form>
+      </section>
+    </main>
+  </div>
+</view>

@@ -10,6 +10,9 @@ const {
   readText, hasViteCss, installBrowserFiles, ignoreRuntimeFormatting, printFiles, printViteNote,
 } = require('./laravel-ports.js');
 const { useFolder } = require('./laravel-assets.js');
+const { crateRoot, registerModule } = require('./laravel-rust-source.js');
+const { installPages, printAuthSteps } = require('./laravel-auth.js');
+const { installRustAuth } = require('./laravel-rust-auth.js');
 
 const MODULE_LINE = 'pub mod kreft;';
 
@@ -27,48 +30,6 @@ function buildShell(root) {
   const shell = readTemplate('laravel-rust', 'resources', 'views', 'kreft.html');
   if (!hasViteCss(root)) return shell;
   return shell.replace('</head>', '  {{ vite("resources/css/app.css") }}\n</head>');
-}
-
-// The crate root that declares the app's modules: src/lib.rs in a Laravel for Rust app, src/main.rs otherwise.
-function crateRoot(root) {
-  const candidates = [path.join(root, 'src', 'lib.rs'), path.join(root, 'src', 'main.rs')];
-  return candidates.find((file) => fs.existsSync(file)) || null;
-}
-
-const MODULE_DECLARATION = /^(pub(\([^)]*\))?\s+)?mod\s+(\w+)\s*;/;
-
-// The line number at which `pub mod kreft;` keeps the module lines in alphabetical order. rustfmt sorts them, and a
-// new Laravel for Rust app runs `cargo fmt --check` in CI, so the line must go where rustfmt would put it.
-function moduleLinePosition(lines) {
-  let lastModuleLine = -1;
-  for (let index = 0; index < lines.length; index++) {
-    const match = MODULE_DECLARATION.exec(lines[index]);
-    if (!match) continue;
-    if (match[3] > 'kreft') return lineBeforeAttributes(lines, index);
-    lastModuleLine = index;
-  }
-  return lastModuleLine + 1;
-}
-
-// An attribute such as #[path = "…"] belongs to the module line under it: insert above the attribute.
-function lineBeforeAttributes(lines, index) {
-  let position = index;
-  while (position > 0 && lines[position - 1].trim().startsWith('#[')) position--;
-  return position;
-}
-
-// Adds `pub mod kreft;` to the crate root, so src/kreft.rs is compiled. Does nothing when it is there.
-function registerModule(root, ctx) {
-  const file = crateRoot(root);
-  if (!file) return false;
-  const source = fs.readFileSync(file, 'utf8');
-  if (/^\s*(pub(\([^)]*\))?\s+)?mod\s+kreft\s*;/m.test(source)) return false;
-
-  const lines = source.split('\n');
-  lines.splice(moduleLinePosition(lines), 0, MODULE_LINE);
-  fs.writeFileSync(file, lines.join('\n'), 'utf8');
-  ctx.updated.push(path.relative(root, file).replace(/\\/g, '/'));
-  return true;
 }
 
 // The crates src/kreft.rs uses directly. A new Laravel for Rust app has both.
@@ -105,16 +66,23 @@ function printNextSteps(root, ctx, missing) {
 `);
 }
 
-// folder: where the runtime goes in public/ (laravel-assets.js)
-function initLaravelRust(root, { force, folder }) {
+// folder: where the runtime goes in public/ (laravel-assets.js). auth: null, or { admin } for the account pages and,
+// with admin, the admin area (laravel-rust-auth.js).
+function initLaravelRust(root, { force, folder, auth = null }) {
   const ctx = { force, created: [], skipped: [], updated: [], removed: [] };
   installFiles(root, ctx, folder);
+  let manual = [];
+  if (auth) {
+    installPages(root, ctx, auth);
+    manual = installRustAuth(root, ctx, auth);
+  }
   useFolder(root, folder, ctx);
   registerModule(root, ctx);
   ignoreRuntimeFormatting(root, ctx, folder);
   const missing = missingCrates(root);
   printNextSteps(root, ctx, missing);
-  return { mode: 'laravel-rust', root, folder, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, missing };
+  if (auth) printAuthSteps('laravel', { admin: auth.admin, manual });
+  return { mode: 'laravel-rust', root, folder, auth, manual, created: ctx.created, skipped: ctx.skipped, updated: ctx.updated, removed: ctx.removed, missing };
 }
 
 // What `kreft laravel:page` prints for a Laravel for Rust app.

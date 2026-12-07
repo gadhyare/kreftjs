@@ -1,0 +1,148 @@
+'use strict';
+// `kreft init laravel --auth` in a Laravel for Go or Rust app: log in, register, password reset, email verification,
+// dashboard and profile pages, and the admin area when asked for (bin/integrations/laravel-auth.js, laravel-go-auth.js,
+// laravel-rust-auth.js). The apps are the files `laravel new --go` and `laravel new --rust` make (test/fixtures/).
+// The Go and Rust code itself was built, run and clicked through in real apps; `go build` and `cargo build` are not run here.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { inspectKreft } = require('../bin/build.js');
+const { withStructField, withSliceItem } = require('../bin/integrations/laravel-go-source.js');
+
+const ROOT = path.join(__dirname, '..');
+const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
+const PAGES = path.join(ROOT, 'templates', 'integrations', 'laravel-auth', 'public', 'kreft');
+
+function makeApp(t, fixture) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-laravel-auth-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.cpSync(path.join(__dirname, 'fixtures', fixture), dir, { recursive: true });
+  return dir;
+}
+
+// Runs kreft without a terminal, as CI does: the admin question is never asked there.
+function kreft(dir, ...args) {
+  const result = spawnSync(process.execPath, [CLI, 'init', 'laravel', ...args], { cwd: dir, encoding: 'utf8', input: '' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  return result.stdout;
+}
+
+const read = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8');
+const exists = (dir, file) => fs.existsSync(path.join(dir, file));
+const count = (text, part) => text.split(part).length - 1;
+const snapshot = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true })
+  .filter((file) => fs.statSync(path.join(dir, file)).isFile()).map((file) => [file, read(dir, file)]));
+
+test('every page --auth adds compiles', () => {
+  for (const dir of ['auth', 'admin']) {
+    for (const file of fs.readdirSync(path.join(PAGES, dir)).filter((f) => f.endsWith('.kreft'))) {
+      assert.deepEqual(inspectKreft(path.join(PAGES, dir, file), `${dir}/${file}`, PAGES), [], `${dir}/${file}`);
+    }
+  }
+});
+
+test('Laravel for Go: --auth --admin adds the accounts and admin packages, the pages, and the lines a new app needs', (t) => {
+  const dir = makeApp(t, 'laravel-go-app');
+  const out = kreft(dir, '--auth', '--admin');
+  for (const file of ['kreft/accounts/accounts.go', 'kreft/admin/admin.go', 'public/kreft/auth/Login.kreft',
+    'public/kreft/auth/Profile.kreft', 'public/kreft/auth/kreft-auth.css', 'public/kreft/admin/Users.kreft']) {
+    assert.ok(exists(dir, file), file);
+  }
+  assert.match(read(dir, 'kreft/accounts/accounts.go'), /"is_admin": user\.IsAdmin,/, 'the pages see who is an admin');
+
+  const web = read(dir, 'routes/web.go');
+  assert.match(web, /\t"app\/handlers\/welcome"\n\t"app\/kreft\/accounts"\n\t"app\/kreft\/admin"\n\)/, 'imports where gofmt keeps them');
+  assert.match(web, /func Web\(route \*routing\.Router, cfg \*config\.Config\) \{\n\taccounts\.Routes\(route\)\n\tadmin\.Routes\(route\)\n\n/);
+
+  const user = read(dir, 'models/user.go');
+  assert.match(user, /\tEmailVerifiedAt \*time\.Time `json:"email_verified_at"`\n\tIsAdmin         bool       `json:"is_admin"`\n/, 'lined up as gofmt does');
+  assert.match(user, /\t"go\.laravel\.com\/auth"\n\t"go\.laravel\.com\/mail"\n/);
+  assert.match(user, /func \(u User\) MailAddress\(\) mail\.Address \{/);
+
+  const migration = fs.readdirSync(path.join(dir, 'database', 'migrations')).find((f) => /^\d{4}_\d\d_\d\d_\d{6}_add_is_admin_to_users_table\.go$/.test(f));
+  assert.ok(migration, 'a dated migration');
+  assert.match(read(dir, 'database/migrations/migrations.go'), new RegExp(`\\t\\{Name: "${migration.replace('.go', '')}", Run: addIsAdminToUsersTable\\},\\n\\}`));
+  assert.match(read(dir, 'commands/commands.go'), /import \(\n\tlaravel "go\.laravel\.com"\n\n\t"app\/kreft\/admin"\n\)\n\nvar All = \[\]laravel\.Command\{\n\t&Inspire\{\},\n\t&admin\.MakeAdmin\{\},\n\}/);
+  assert.match(out, /laravel kreft:admin you@example\.com/);
+
+  const before = snapshot(dir);
+  kreft(dir, '--auth', '--admin');
+  assert.deepEqual(snapshot(dir), before, 'a second run changes nothing');
+});
+
+test('Laravel for Go: without --admin and without a terminal there is no admin area; --admin adds it later', (t) => {
+  const dir = makeApp(t, 'laravel-go-app');
+  kreft(dir, '--auth');
+  assert.ok(exists(dir, 'kreft/accounts/accounts.go') && !exists(dir, 'kreft/admin'));
+  assert.ok(!exists(dir, 'public/kreft/admin'));
+  assert.match(read(dir, 'kreft/accounts/accounts.go'), /"is_admin": false, \/\/ kreft:is-admin/);
+  assert.doesNotMatch(read(dir, 'models/user.go'), /IsAdmin/);
+  assert.doesNotMatch(read(dir, 'commands/commands.go'), /admin/);
+
+  kreft(dir, '--auth', '--admin');
+  assert.ok(exists(dir, 'kreft/admin/admin.go'));
+  assert.match(read(dir, 'kreft/accounts/accounts.go'), /"is_admin": user\.IsAdmin,/, 'the kept accounts.go now shows the Admin link');
+  const web = read(dir, 'routes/web.go');
+  assert.equal(count(web, 'accounts.Routes(route)'), 1);
+  assert.equal(count(web, 'admin.Routes(route)'), 1);
+});
+
+test('Laravel for Go: an app with its own admin area is not given another one, and an unusual file is left alone', (t) => {
+  const dir = makeApp(t, 'laravel-go-app');
+  const routes = 'package routes\n\nfunc Register(r *routing.Router) {\n\tr.Get("/admin", panel.Show)\n}\n';
+  fs.writeFileSync(path.join(dir, 'routes', 'web.go'), routes);
+  const out = kreft(dir, '--auth');
+  assert.ok(!exists(dir, 'kreft/admin'), 'it has /admin already');
+  assert.equal(read(dir, 'routes/web.go'), routes, 'not in the shape of a new app: unchanged');
+  assert.match(out, /Add these by hand[\s\S]*routes\/web\.go: import "app\/kreft\/accounts", then in func Web: accounts\.Routes\(route\)/);
+});
+
+test('Laravel for Rust: --auth --admin adds the two modules, the pages, the routes and what User needs', (t) => {
+  const dir = makeApp(t, 'laravel-rust-app');
+  const out = kreft(dir, '--auth', '--admin');
+  for (const file of ['src/kreft_accounts.rs', 'src/kreft_admin.rs', 'public/kreft/auth/Dashboard.kreft', 'public/kreft/admin/Overview.kreft']) {
+    assert.ok(exists(dir, file), file);
+  }
+  assert.match(read(dir, 'src/kreft_accounts.rs'), /"is_admin": user\.is_admin,/);
+  assert.match(read(dir, 'src/lib.rs'), /pub mod http;\npub mod kreft;\npub mod kreft_accounts;\npub mod kreft_admin;\npub mod listeners;/, 'in the order rustfmt keeps');
+  assert.match(read(dir, 'src/routes/web.rs'), /pub fn routes\(route: &mut Router\) \{\n {4}crate::kreft_accounts::routes\(route\);\n {4}crate::kreft_admin::routes\(route\);\n\n/);
+  const user = read(dir, 'src/models/user.rs');
+  assert.match(user, /use laravel::auth::\{Authenticatable, MustVerifyEmail, RememberToken\};/);
+  assert.match(user, /#\[derive\(Authenticatable, MustVerifyEmail\)\]/);
+  assert.match(user, /pub email_verified_at: Option<Timestamp>,\n {4}#\[default\]\n {4}pub is_admin: bool,\n/, 'create! may leave it out');
+  assert.match(user, /impl From<&User> for laravel::mail::Address \{/);
+  assert.ok(fs.readdirSync(path.join(dir, 'database', 'migrations')).some((f) => f.endsWith('_add_is_admin_to_users_table.rs')));
+  assert.match(out, /laravel migrate/);
+
+  const before = snapshot(dir);
+  kreft(dir, '--auth', '--admin');
+  assert.deepEqual(snapshot(dir), before, 'a second run changes nothing');
+});
+
+test('Laravel for Rust: --auth --no-admin adds only the accounts', (t) => {
+  const dir = makeApp(t, 'laravel-rust-app');
+  kreft(dir, '--auth', '--no-admin');
+  assert.ok(exists(dir, 'src/kreft_accounts.rs') && !exists(dir, 'src/kreft_admin.rs'));
+  assert.doesNotMatch(read(dir, 'src/lib.rs'), /kreft_admin/);
+  assert.doesNotMatch(read(dir, 'src/models/user.rs'), /is_admin/);
+});
+
+test('Laravel (PHP): --auth points to the starter kits, which already have these pages', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-laravel-auth-php-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'artisan'), '');
+  fs.writeFileSync(path.join(dir, 'composer.json'), '{}');
+  assert.match(kreft(dir, '--auth'), /--auth is for Laravel for Go and Rust[\s\S]*laravel new my-app --livewire/);
+  assert.ok(!exists(dir, 'public/kreft/auth'));
+});
+
+test('the Go edits line a struct field up as gofmt does, and add to the end of a list', () => {
+  const struct = 'type T struct {\n\tA    string `json:"a"`\n\tLong int    `json:"long"`\n}\n';
+  assert.equal(withStructField(struct, 'T', 'Long', 'B', 'bool', '`json:"b"`'),
+    'type T struct {\n\tA    string `json:"a"`\n\tB    bool   `json:"b"`\n\tLong int    `json:"long"`\n}\n');
+  assert.equal(withStructField(struct, 'T', 'Missing', 'B', 'bool', '`json:"b"`'), null, 'no such field: nothing to line up with');
+  assert.equal(withSliceItem('var All = []X{\n\ta,\n}\n', 'var All = []X{', 'b,'), 'var All = []X{\n\ta,\n\tb,\n}\n');
+});

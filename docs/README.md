@@ -2567,6 +2567,41 @@ Flash messages (`web.Back().With("success", "Saved.")`), validation errors (`web
 `PUT`, `PATCH` and `DELETE`, and `kreft.Location(r, url)` work as in Laravel for Rust. `resources/views` is built
 into the app, so restart it after `kreft init`. The CSS notes for Rust above apply too.
 
+### Accounts and an admin dashboard (Laravel for Go and Rust)
+
+A new Laravel for Go or Rust app has a `users` table but no login pages (PHP apps get them from a starter kit). Add
+the same pages as `.kreft` pages:
+
+```bash
+kreft init laravel --auth
+```
+
+- **Accounts**: `/login`, `/register`, `/forgot-password` and the reset link's page, the email verification notice and
+  link, `/dashboard`, and `/profile` (name and email, password, delete account). The server code is
+  `kreft/accounts/accounts.go` or `src/kreft_accounts.rs`; the pages are in `public/kreft/auth/`, with one stylesheet,
+  `kreft-auth.css`. Logins allow five wrong passwords a minute. After a login, a registration, a logout or a password
+  reset the next page loads in full, so it has the session's new CSRF token.
+- **Admin dashboard**: when the app has no admin area, Kreft asks whether to add one (`--admin` or `--no-admin` answer
+  ahead; with no terminal the answer is no). `/admin` shows counts and the newest users; `/admin/users` lists them, 20 a
+  page, with search, make or remove admin, verify, and delete. Only users whose new `is_admin` column is true get in.
+  An admin cannot remove their own admin rights or delete themself there.
+- **Your files**: `routes/web.go` (or `src/routes/web.rs`) gets the routes, the `User` model gets what email links need
+  (and `is_admin`), and the admin area adds a migration and the `kreft:admin` command. A file that is not in the shape
+  a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`
+  later adds the admin area to the accounts you have.
+
+Then:
+
+```bash
+laravel migrate
+laravel queue:work
+laravel kreft:admin you@example.com
+```
+
+`queue:work` sends the reset and verification emails (with `MAIL_MAILER=log` they are written to the log), and
+`kreft:admin` lets that user open `/admin` (`--remove` takes it away). The app's own checks (`go vet`, `gofmt`,
+`cargo fmt --check`, `cargo clippy -- -D warnings`, the app's tests and `npm run check`) still pass.
+
 ### WordPress integration
 
 `kreft init wordpress` generates the `kreftjs-widgets` WordPress plugin (`kreftjs-widgets.php`, `assets/kreft-wp-mount.js`) and REST client (`wordpress.js`) so you can mount `.kreft` widgets in posts and pages with `[kreft component="Counter" props='{"start":1}']`.

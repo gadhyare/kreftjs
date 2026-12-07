@@ -1,0 +1,34 @@
+<!-- The admin overview: counts and the newest users. Both are deferred props, loaded right after the page shows. -->
+import '../auth/kreft-auth.css'
+import AccountNav from '../auth/AccountNav.kreft'
+
+state admin = { is_admin: true } // only admins reach these pages
+
+prop stats = null
+prop latest = null
+
+<view>
+  <div class="ka-page">
+    <account-nav user={admin} here="admin"></account-nav>
+    <main class="ka-wide">
+      <h1>Admin</h1>
+      <div class="ka-stats">
+        <div class="ka-stat"><b>{stats ? stats.users : '…'}</b>users</div>
+        <div class="ka-stat"><b>{stats ? stats.new_week : '…'}</b>new this week</div>
+        <div class="ka-stat"><b>{stats ? stats.unverified : '…'}</b>not verified</div>
+        <div class="ka-stat"><b>{stats ? stats.admins : '…'}</b>admins</div>
+      </div>
+      <section class="ka-panel">
+        <h2>Newest users</h2>
+        <p class="ka-muted" k-if="!latest">Loading…</p>
+        <table class="ka-table" k-if="latest">
+          <tr><th>Name</th><th>Email</th><th>Joined</th></tr>
+          {for u in latest key u.id}
+            <tr><td>{u.name}</td><td>{u.email}</td><td>{new Date(u.created_at).toLocaleDateString()}</td></tr>
+          {/for}
+        </table>
+        <p><a href="/admin/users" kreft-link>All users →</a></p>
+      </section>
+    </main>
+  </div>
+</view>

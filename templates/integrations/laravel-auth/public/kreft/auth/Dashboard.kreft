@@ -1,0 +1,20 @@
+<!-- The page a user lands on after logging in. Put your app here. -->
+import './kreft-auth.css'
+import AccountNav from './AccountNav.kreft'
+
+prop user = {}
+
+<view>
+  <div class="ka-page">
+    <account-nav user={user} here="dashboard"></account-nav>
+    <main class="ka-wide">
+      <p class="ka-notice" k-if="!user.verified">
+        Your email is not verified yet. <a href="/email/verify" kreft-link>Verify it</a> to use every part of the app.
+      </p>
+      <section class="ka-panel">
+        <h1>Hello, {user.name}</h1>
+        <p class="ka-muted">You are logged in. This page is public/kreft/auth/Dashboard.kreft: make it yours.</p>
+      </section>
+    </main>
+  </div>
+</view>

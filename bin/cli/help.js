@@ -104,6 +104,8 @@ function printHelp(version) {
     kreft init laravel          Attach KreftJS to Laravel (pure .kreft Inertia mode + Blade/Livewire islands)
                                 (Laravel for Rust: src/kreft.rs; Laravel for Go: the kreft package)
         --vendor                …the runtime files in public/vendor/kreft/, apart from your JavaScript (--js: back to public/js/)
+        --auth                  …Laravel for Go and Rust: log in, register, password reset, email verification, dashboard
+                                and profile pages; asks whether to add an admin dashboard (--admin / --no-admin answer it)
     kreft laravel:page <Name>   Scaffold public/kreft/<Name>.kreft with filters & Livewire-style pagination
     kreft laravel:help          Quick reference for KreftJS in Laravel (routes, controllers, forms, dialogs)
     kreft init wordpress        Attach KreftJS to WordPress (Headless REST/WooCommerce client, or --plugin)

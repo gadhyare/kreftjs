@@ -1,0 +1,28 @@
+<!-- Asks the user to open the link we emailed, and can send a new one. -->
+import './kreft-auth.css'
+
+prop email = ''
+state busy = false
+
+action async resend() {
+  busy = true
+  await kreft.visit('/email/verification-notification', { method: 'post' })
+  busy = false
+}
+
+action logout() {
+  kreft.visit('/logout', { method: 'post' })
+}
+
+<view>
+  <main class="ka-page ka-center">
+    <section class="ka-card">
+      <h1>Check your email</h1>
+      <p class="ka-muted">We sent a link to <b>{email}</b>. Open it to verify your address.</p>
+      <div class="ka-form">
+        <button class="ka-button" type="button" @click={resend} disabled={busy}>{busy ? 'Sending…' : 'Send a new link'}</button>
+        <button class="ka-button ka-light" type="button" @click={logout}>Log out</button>
+      </div>
+    </section>
+  </main>
+</view>

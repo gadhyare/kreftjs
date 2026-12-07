@@ -1,0 +1,64 @@
+<!-- Every user, 20 a page: search by name or email, make or remove admins, verify, delete. -->
+import '../auth/kreft-auth.css'
+import AccountNav from '../auth/AccountNav.kreft'
+
+state admin = { is_admin: true } // only admins reach these pages
+
+prop users = {}
+prop search = ''
+prop me = 0
+state term = search
+state errors = {}
+derive pg = kreft.paginate(users)
+
+action find() {
+  kreft.visit('/admin/users' + (term ? '?search=' + encodeURIComponent(term) : ''))
+}
+
+action async change(user, values) {
+  const result = await kreft.visit('/admin/users/' + user.id, { method: 'patch', data: values })
+  errors = result.errors || {}
+}
+
+action async remove(user) {
+  if (!(await kreft.confirm('Delete ' + user.email + '? This cannot be undone.'))) return
+  const result = await kreft.visit('/admin/users/' + user.id, { method: 'delete' })
+  errors = result.errors || {}
+}
+
+<view>
+  <div class="ka-page">
+    <account-nav user={admin} here="admin"></account-nav>
+    <main class="ka-wide">
+      <h1>Users</h1>
+      <form class="ka-form" @submit.prevent={find}>
+        <input class="ka-input" type="search" k-model.trim="term" placeholder="Search by name or email">
+      </form>
+      <p class="ka-error" k-if="errors.is_admin">{errors.is_admin[0]}</p>
+      <p class="ka-error" k-if="errors.user">{errors.user[0]}</p>
+      <section class="ka-panel">
+        <table class="ka-table">
+          <tr><th>Name</th><th>Email</th><th>Status</th><th></th></tr>
+          {for u in pg.items key u.id}
+            <tr>
+              <td>{u.name}</td>
+              <td>{u.email}</td>
+              <td>
+                <span class={u.verified ? 'ka-badge ka-on' : 'ka-badge'}>{u.verified ? 'verified' : 'not verified'}</span>
+                <span class="ka-badge ka-on" k-if="u.is_admin">admin</span>
+              </td>
+              <td class="ka-row-actions">
+                <button class="ka-button ka-light" type="button" @click="change(u, { is_admin: !u.is_admin })" disabled={u.id === me && u.is_admin}>{u.is_admin ? 'Remove admin' : 'Make admin'}</button>
+                <button class="ka-button ka-light" type="button" @click="change(u, { verified: !u.verified })">{u.verified ? 'Unverify' : 'Verify'}</button>
+                <button class="ka-button ka-danger" type="button" @click="remove(u)" disabled={u.id === me}>Delete</button>
+              </td>
+            </tr>
+          {empty}
+            <tr><td colspan="4" class="ka-muted">No users match.</td></tr>
+          {/for}
+        </table>
+        <div k-html="pg.render()"></div>
+      </section>
+    </main>
+  </div>
+</view>

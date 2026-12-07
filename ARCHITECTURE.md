@@ -61,7 +61,7 @@ that says what it does; read that first.
 | database         | `db.js` (SQLite, MySQL, PostgreSQL), `db-api.js`, `kreftjs-config.js`                      |
 | npm packages     | `deps.js` (packages in the browser), `add.js`, `update.js`, `security/` (install review)  |
 | other platforms  | `electron.js`, `tauri.js`, `desktop/` (`tauri-env.js`, `tauri-adapter.js`, `config.js`, `validate.js`), `mobile.js`, `mobile-ui.js`, `harmony.js`, `release.js` |
-| integrations     | `integrations.js`, `integrations/` (`laravel.js`, `laravel-rust.js`, `laravel-go.js`, `laravel-ports.js`, `laravel-assets.js` (where the runtime goes in `public/`), `wordpress.js`, `shared.js`) and `templates/integrations/` |
+| integrations     | `integrations.js`, `integrations/` (`laravel.js`, `laravel-rust.js`, `laravel-go.js`, `laravel-ports.js`, `laravel-assets.js` (where the runtime goes in `public/`), `laravel-auth.js`, `laravel-go-auth.js` and `laravel-rust-auth.js` (`--auth`: accounts and the admin area), `laravel-go-source.js` and `laravel-rust-source.js` (careful edits to the app's own files), `wordpress.js`, `shared.js`) and `templates/integrations/` |
 | editors          | `editors.js` and the plugins in `editors/`                                                |
 | helpers          | `terminal.js` (colours, output), `safe-json.js`, `win-spawn.js`, `guard.js`               |
 

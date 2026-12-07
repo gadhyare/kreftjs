@@ -8,6 +8,7 @@ const fs = require('fs');
 const path = require('path');
 const { readTemplate, writeSafe, copyTemplate, appendEnvExample } = require('./shared.js');
 const { chosenFolder, installRuntime, useFolder } = require('./laravel-assets.js');
+const { hasAdminArea, wantsAdmin } = require('./laravel-auth.js');
 const { isLaravelRustApp, initLaravelRust, rustPageUsage } = require('./laravel-rust.js');
 const { isLaravelGoApp, initLaravelGo, goPageUsage } = require('./laravel-go.js');
 
@@ -37,15 +38,29 @@ function buildLaravelShell(root) {
     : baseShell;
 }
 
-function initLaravel(args = []) {
+// --auth (Laravel for Go and Rust): the account pages, and the admin area when --admin is given or the answer is yes.
+async function authOptions(root, args, port) {
+  if (!args.includes('--auth')) return null;
+  const appHasAdmin = hasAdminArea(root, port === 'go'
+    ? { folders: ['kreft/admin', 'handlers/admin'], routeFiles: ['routes/web.go'] }
+    : { folders: ['src/kreft_admin.rs', 'src/http/handlers/admin.rs', 'src/http/handlers/admin'], routeFiles: ['src/routes/web.rs'] });
+  const kreftAdmin = fs.existsSync(path.join(root, port === 'go' ? 'kreft/admin' : 'src/kreft_admin.rs'));
+  return { admin: kreftAdmin || await wantsAdmin(args, appHasAdmin) };
+}
+
+async function initLaravel(args = []) {
   const force = args.includes('--force') || args.includes('-f');
   const forceBlade = args.includes('--blade');
   const folder = args.find((a) => !a.startsWith('-')) || process.cwd();
   const root = path.resolve(folder);
   const isLaravelApp = forceBlade || (fs.existsSync(path.join(root, 'artisan')) && fs.existsSync(path.join(root, 'composer.json')));
   const runtimeFolder = chosenFolder(root, args); // public/js (default) or public/vendor/kreft (--vendor)
-  if (!isLaravelApp && isLaravelRustApp(root)) return initLaravelRust(root, { force, folder: runtimeFolder });
-  if (!isLaravelApp && isLaravelGoApp(root)) return initLaravelGo(root, { force, folder: runtimeFolder });
+  if (!isLaravelApp && isLaravelRustApp(root)) return initLaravelRust(root, { force, folder: runtimeFolder, auth: await authOptions(root, args, 'rust') });
+  if (!isLaravelApp && isLaravelGoApp(root)) return initLaravelGo(root, { force, folder: runtimeFolder, auth: await authOptions(root, args, 'go') });
+  if (isLaravelApp && args.includes('--auth')) {
+    console.log('\n  --auth is for Laravel for Go and Rust. In Laravel (PHP), log in, register and the dashboard come from a starter kit:'
+      + '\n  `laravel new my-app --livewire` (or --react, --vue, --svelte). Kreft pages work next to it.');
+  }
   const created = [];
   const skipped = [];
   const updated = [];
@@ -152,6 +167,7 @@ function laravelHelp() {
     kreft init                  Auto-detect Laravel and install KreftJS files
     kreft init laravel          Install/refresh KreftJS in Laravel (--force to overwrite)
     kreft init laravel --vendor The runtime files in public/vendor/kreft/ instead of public/js/ (--js: back)
+    kreft init laravel --auth   Laravel for Go and Rust: account pages, and an admin dashboard if you want one
     kreft laravel:page Users    Scaffold public/kreft/Users.kreft with filters & pagination
 
   In a Laravel Controller:

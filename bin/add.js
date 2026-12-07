@@ -159,8 +159,8 @@ Reports: .kreft/security/latest.json and latest.txt`);
     const baasKey = targets.length >= 1 && targets.length <= 2 ? String(targets[0]).toLowerCase() : '';
     if (targets.length >= 1 && targets.length <= 2 && (baasKey === 'laravel' || baasKey === 'wordpress' || integ.BAAS_PROVIDERS[baasKey]) && !options.dryRun) {
       const explicitDir = targets.length === 2 ? targets[1] : targetDir;
-      const passFlags = [...(force ? ['--force'] : []), ...args.filter(a => a === '--blade' || a === '--plugin' || a === '--vendor' || a === '--js'), explicitDir];
-      if (baasKey === 'laravel') integ.initLaravel(passFlags);
+      const passFlags = [...(force ? ['--force'] : []), ...args.filter(a => a === '--blade' || a === '--plugin' || a === '--vendor' || a === '--js' || a === '--auth' || a === '--admin' || a === '--no-admin'), explicitDir];
+      if (baasKey === 'laravel') await integ.initLaravel(passFlags);
       else if (baasKey === 'wordpress') integ.initWordPress(passFlags);
       else integ.initBaas(baasKey, passFlags);
       return;
