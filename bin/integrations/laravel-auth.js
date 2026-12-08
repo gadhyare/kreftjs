@@ -58,14 +58,23 @@ function migrationStamp(now = new Date()) {
   return `${now.getUTCFullYear()}_${pad(now.getUTCMonth() + 1)}_${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
 }
 
-// .env.example gets ADMIN_EMAIL and ADMIN_PASSWORD, empty, for the admin seeder (laravel db:seed admin). .env is the
-// developer's own and is not touched.
+const ADMIN_ENV_KEYS = ['ADMIN_EMAIL', 'ADMIN_PASSWORD'];
+
+// .env.example gets ADMIN_EMAIL and ADMIN_PASSWORD, empty, for the kreft_admin seeder (laravel db:seed kreft_admin).
+// Only the keys it lacks are added, in the file's own line endings. .env is the developer's own and is not touched.
 function addAdminEnvKeys(root, ctx) {
   const file = path.join(root, '.env.example');
   if (!fs.existsSync(file)) return;
   const source = fs.readFileSync(file, 'utf8');
-  if (/^ADMIN_EMAIL=/m.test(source)) return;
-  fs.writeFileSync(file, source.replace(/\n*$/, '\n') + '\n# The first administrator: laravel db:seed admin\nADMIN_EMAIL=\nADMIN_PASSWORD=\n', 'utf8');
+  const missing = ADMIN_ENV_KEYS.filter((key) => !new RegExp(`^${key}=`, 'm').test(source));
+  if (!missing.length) return;
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const added = missing.map((key) => `${key}=`);
+  // a file that has one of the keys already explains it in its own words
+  const hasNeither = missing.length === ADMIN_ENV_KEYS.length;
+  if (hasNeither) added.unshift('', '# The first administrator: laravel db:seed kreft_admin');
+  const withoutLastNewlines = source.replace(/(\r?\n)*$/, '');
+  fs.writeFileSync(file, [withoutLastNewlines, ...added, ''].join(newline), 'utf8');
   if (!ctx.updated.includes('.env.example') && !ctx.created.includes('.env.example')) ctx.updated.push('.env.example');
 }
 
@@ -80,7 +89,7 @@ function printAuthSteps(cli, { admin, manual }) {
     ${cli} migrate${admin ? '                       (adds users.is_admin)' : ''}
     ${cli} queue:work                    (sends the password reset and verification emails)`);
   if (admin) {
-    console.log(`    ${cli} db:seed admin                 (creates the administrator from ADMIN_EMAIL and ADMIN_PASSWORD in .env)`);
+    console.log(`    ${cli} db:seed kreft_admin           (creates the administrator from ADMIN_EMAIL and ADMIN_PASSWORD in .env)`);
     console.log(`    ${cli} kreft:admin you@example.com   (or lets a user who registered open /admin; --remove takes it away)`);
   }
   console.log('  The pages are in public/kreft/auth/' + (admin ? ' and public/kreft/admin/' : '') + ': they are yours to change.');

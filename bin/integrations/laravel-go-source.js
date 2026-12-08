@@ -69,9 +69,12 @@ function withStructField(source, struct, before, name, type, tag) {
 }
 
 // Appends an item to the slice literal `declaration` opens (`var All = []db.Migration{`), before its closing brace.
+// The declaration must end its line, as in a new app: a list written on one line (`var All = []X{}`) has no `\n}` of
+// its own, and the item would land in the next function.
 function withSliceItem(source, declaration, item) {
   const start = source.indexOf(declaration);
   if (start < 0) return null;
+  if (source[start + declaration.length] !== '\n') return null;
   const close = source.indexOf('\n}', start);
   if (close < 0) return null;
   return source.slice(0, close + 1) + `\t${item}\n` + source.slice(close + 1);

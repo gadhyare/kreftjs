@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"net/http"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -203,7 +204,8 @@ func (*MakeAdmin) Arguments() []laravel.Argument {
 }
 
 func (m *MakeAdmin) Run(ctx context.Context, c *console.Console) error {
-	email := c.Args[0]
+	// the register page saves emails in lowercase, so Jane@Example.com is found as jane@example.com
+	email := strings.ToLower(c.Args[0])
 	user, err := model.Query[models.User]().WhereEq("email", email).First(ctx)
 	if _, missing := errors.AsType[*db.NotFoundError](err); missing {
 		return errors.New("no user has the email " + email + ": register first, then run this again")

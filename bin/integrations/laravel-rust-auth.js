@@ -1,8 +1,9 @@
-// `kreft init laravel --auth` in a Laravel for Rust app: src/kreft_accounts.rs (log in, register, password reset, email
-// verification, dashboard, profile) and, when asked for, src/kreft_admin.rs (the admin area and the kreft:admin command),
-// from templates/integrations/laravel-rust/. The pages come from laravel-auth.js. The app's own files are edited where a
-// new app has the lines (src/lib.rs, src/routes/web.rs, src/models/user.rs, and for the admin area
-// database/seeders/mod.rs); a file in another shape is left alone and the line to add is printed. The is_admin migration needs no registration: the app finds database/migrations/ itself.
+// `kreft init laravel --auth` in a Laravel for Rust app: src/kreft_accounts.rs (log in, register, password reset,
+// email verification, dashboard, profile) and, when asked for, src/kreft_admin.rs (the admin area and the kreft:admin
+// command) and the kreft_admin seeder, from templates/integrations/laravel-rust/. The pages come from laravel-auth.js.
+// The app's own files are edited where a new app has the lines (src/lib.rs, src/routes/web.rs, src/models/user.rs,
+// and for the admin area database/seeders/mod.rs); a file in another shape is left alone and the line to add is
+// printed. The is_admin migration needs no registration: the app finds database/migrations/ itself.
 'use strict';
 
 const fs = require('fs');
@@ -86,13 +87,14 @@ function addMigration(root, ctx) {
   writeSafe(path.join(dir, `${migrationStamp()}_${MIGRATION_NAME}.rs`), readTemplate('laravel-rust', 'database', 'migrations', `${MIGRATION_NAME}.rs`), ctx, root);
 }
 
-// database/seeders: kreft_admin.rs, the admin seeder (the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD),
-// declared in the seeders' mod.rs; the app finds #[seeder] functions by itself, so `laravel db:seed admin` runs it.
+// database/seeders: kreft_admin.rs, the kreft_admin seeder (the first administrator from ADMIN_EMAIL and
+// ADMIN_PASSWORD), declared in the seeders' mod.rs; the app finds #[seeder] functions by itself, so
+// `laravel db:seed kreft_admin` runs it. The kreft_ prefix keeps it clear of a seeder the app has of its own.
 function addSeeder(root, ctx, manual) {
   writeSafe(path.join(root, 'database', 'seeders', 'kreft_admin.rs'), readTemplate('laravel-rust', 'database', 'seeders', 'kreft_admin.rs'), ctx, root);
   const done = editFile(root, 'database/seeders/mod.rs', ctx, (s) => /^mod kreft_admin;/m.test(s),
-    (s) => withSeederModule(s, 'kreft_admin', 'admin'));
-  if (!done) manual.push('database/seeders/mod.rs: mod kreft_admin; and pub use kreft_admin::admin;');
+    (s) => withSeederModule(s, 'kreft_admin', 'kreft_admin'));
+  if (!done) manual.push('database/seeders/mod.rs: mod kreft_admin; and pub use kreft_admin::kreft_admin;');
   addAdminEnvKeys(root, ctx);
 }
 

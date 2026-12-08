@@ -91,14 +91,15 @@ function addCommand(root, ctx, manual) {
   if (!done) manual.push(`commands/commands.go: import "${own}/kreft/admin" and add &admin.MakeAdmin{} to All`);
 }
 
-// database/seeders: kreft_admin.go, the admin seeder (the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD),
-// and its line in the All list, so `laravel db:seed admin` runs it.
+// database/seeders: kreft_admin.go, the kreft_admin seeder (the first administrator from ADMIN_EMAIL and
+// ADMIN_PASSWORD), and its line in the All list, so `laravel db:seed kreft_admin` runs it. The kreft_ prefix keeps it
+// clear of a seeder the app has of its own, such as `admin`.
 function addSeeder(root, ctx, manual) {
   const own = modulePath(root);
   const seeder = readTemplate('laravel-go', 'database', 'seeders', 'kreft_admin.go').replace(/"app\//g, `"${own}/`);
   writeSafe(path.join(root, 'database', 'seeders', 'kreft_admin.go'), seeder, ctx, root);
-  const entry = '{Name: "admin", Run: admin},';
-  const done = editFile(root, 'database/seeders/seeders.go', ctx, (s) => s.includes('Run: admin}'),
+  const entry = '{Name: "kreft_admin", Run: kreftAdmin},';
+  const done = editFile(root, 'database/seeders/seeders.go', ctx, (s) => s.includes('Run: kreftAdmin}'),
     (s) => withSliceItem(s, 'var All = []laravel.Seeder{', entry));
   if (!done) manual.push(`database/seeders/seeders.go: add ${entry} to All`);
   addAdminEnvKeys(root, ctx);

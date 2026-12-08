@@ -59,11 +59,26 @@ function withRoutesFirst(source, lines) {
   return source.slice(0, at) + lines(match[1]).map((line) => `    ${line}\n`).join('') + '\n' + source.slice(at);
 }
 
-// Puts `line` among the lines at `indexes` (a run of one kind, such as `mod` lines), in the alphabetical place rustfmt
-// keeps them in.
+// Puts `line` among the lines at `indexes`, before the first one that sorts after it, or after the last. The caller
+// makes sure the indexes are one run of lines of one kind (such as `mod` lines), so this is where rustfmt keeps it.
 function insertSorted(lines, indexes, line) {
   const at = indexes.find((index) => lines[index] > line);
   lines.splice(at === undefined ? indexes[indexes.length - 1] + 1 : at, 0, line);
+}
+
+// Whether the line numbers follow each other with no line between them.
+function isOneRun(indexes) {
+  return indexes.every((index, i) => i === 0 || index === indexes[i - 1] + 1);
+}
+
+// Whether the `mod` and `pub use` lines are as rustfmt keeps a new seeder's: one run of `mod` lines, then one run of
+// `pub use` lines, and no attribute (such as #[cfg(test)]) on the first `mod` line. Otherwise a line added in sorted
+// order could land under an attribute or between two groups.
+function isPlainModuleList(lines, mods, reexports) {
+  if (!isOneRun(mods) || !isOneRun(reexports)) return false;
+  if (mods[mods.length - 1] > reexports[0]) return false;
+  const lineAbove = mods[0] > 0 ? lines[mods[0] - 1].trim() : '';
+  return !lineAbove.startsWith('#[');
 }
 
 // Declares database/seeders/<module>.rs in the seeders' mod.rs and re-exports its seeder, as rustfmt keeps them:
@@ -75,6 +90,7 @@ function withSeederModule(source, module, seeder) {
   const mods = indexesOf(/^mod \w+;$/);
   const reexports = indexesOf(/^pub use \w+::/);
   if (mods.length && reexports.length) {
+    if (!isPlainModuleList(lines, mods, reexports)) return null;
     insertSorted(lines, reexports, `pub use ${module}::${seeder};`); // the later lines first, so `mods` stays right
     insertSorted(lines, mods, `mod ${module};`);
     return lines.join('\n');

@@ -184,6 +184,8 @@ pub async fn make_admin(
     remove: bool,
     console: &mut Console,
 ) -> laravel::Result<()> {
+    // the register page saves emails in lowercase, so Jane@Example.com is found as jane@example.com
+    let email = email.to_lowercase();
     let Some(mut user) = User::first_where(User::email.eq(&email)).await? else {
         return Err(laravel::Error::msg(format!(
             "no user has the email {email}: register first, then run this again"

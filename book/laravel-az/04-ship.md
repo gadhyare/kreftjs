@@ -630,11 +630,11 @@ same flags: `--vendor`, `--js`, `--auth`, `--admin` and `--no-admin`.
 
 | Command | What it does |
 |---|---|
-| `laravel db:seed admin` | Creates the first administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`: a verified account with a hashed password. Run again, it makes that account an admin again with that password. |
+| `laravel db:seed kreft_admin` | Creates the first administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`: a verified account with a hashed password. The email is saved in lowercase, as the register page saves it, and `ADMIN_PASSWORD` must pass the register page's rules (8 characters or more, at most 72 bytes). If that account exists, it becomes an admin with a verified email; its name and password stay as they are. Without the two keys, Go logs a warning and makes no one (so in Go a plain `laravel db:seed` or `migrate:fresh --seed` also makes the administrator when the keys are set); Rust runs it only when named, and stops with an error. |
 | `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
 
-Put the first administrator's email and password in `.env` (`.env.example` lists the two keys) before `db:seed admin`:
+Put the first administrator's email and password in `.env` (`.env.example` lists the two keys) before `db:seed kreft_admin`:
 
 ```
 ADMIN_EMAIL=admin@example.com
@@ -648,7 +648,7 @@ These are Laravel's commands, not Kreft's. `kreft init laravel --auth` lists the
 ```bash
 laravel migrate
 laravel queue:work
-laravel db:seed admin
+laravel db:seed kreft_admin
 laravel kreft:admin you@example.com
 ```
 

@@ -207,17 +207,17 @@ func Index(r *web.Request) *web.Response {
 
 يمكن دمج الأعلام معًا مثل `kreft init laravel --auth --admin --vendor`. كما يقبل `kreft add laravel` الأعلام نفسها: `--vendor` و`--js` و`--auth` و`--admin` و`--no-admin`.
 
-### أوامر الإدارة في التطبيق (`laravel db:seed admin` و`laravel kreft:admin`)
+### أوامر الإدارة في التطبيق (`laravel db:seed kreft_admin` و`laravel kreft:admin`)
 
 عند إضافة لوحة الإدارة عبر `--auth` في Rust وGo تُضاف إلى التطبيق بذرة وأمر:
 
 | الأمر | ما يفعله |
 |---|---|
-| `laravel db:seed admin` | ينشئ أول مدير من `ADMIN_EMAIL` و`ADMIN_PASSWORD` في `.env`: حسابًا مؤكَّد البريد بكلمة مرور مشفّرة. وإذا شُغّل مرة أخرى أعاد هذا الحساب مديرًا بكلمة المرور نفسها. |
+| `laravel db:seed kreft_admin` | ينشئ أول مدير من `ADMIN_EMAIL` و`ADMIN_PASSWORD` في `.env`: حسابًا مؤكَّد البريد بكلمة مرور مشفّرة. يُحفَظ البريد بأحرف صغيرة كما تحفظه صفحة التسجيل، ويجب أن تجتاز `ADMIN_PASSWORD` قواعد صفحة التسجيل (8 أحرف أو أكثر، ولا تزيد على 72 بايت). وإذا كان الحساب موجودًا صار مديرًا مؤكَّد البريد، ويبقى اسمه وكلمة مروره كما هما. وبدون المفتاحين يكتب Go تحذيرًا في السجل ولا ينشئ أحدًا (لذلك ينشئ `laravel db:seed` و`migrate:fresh --seed` في Go المدير أيضًا متى كان المفتاحان في `.env`)؛ أما Rust فلا يشغّله إلا إذا سُمّي، ويتوقف بخطأ. |
 | `laravel kreft:admin you@example.com` | يتيح لهذا المستخدم فتح `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | يسحب صلاحية الإدارة من المستخدم. |
 
-ضع بريد أول مدير وكلمة مروره في `.env` (يذكر `.env.example` المفتاحين) قبل `db:seed admin`:
+ضع بريد أول مدير وكلمة مروره في `.env` (يذكر `.env.example` المفتاحين) قبل `db:seed kreft_admin`:
 
 ```
 ADMIN_EMAIL=admin@example.com
@@ -231,7 +231,7 @@ ADMIN_PASSWORD=choose-a-strong-password
 ```bash
 laravel migrate
 laravel queue:work
-laravel db:seed admin
+laravel db:seed kreft_admin
 laravel kreft:admin you@example.com
 ```
 
