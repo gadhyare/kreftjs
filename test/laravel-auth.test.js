@@ -81,6 +81,8 @@ test('Laravel for Go: --auth --admin adds the accounts and admin packages, the p
   assert.match(seeder, /email = strings\.ToLower\(email\)/, 'saved in lowercase, as the register page saves it');
   assert.match(seeder, /rule\.Field\(&values\.Email, rule\.Email, rule\.Max\(255\)\)/, 'the register page\'s rules');
   assert.match(seeder, /rule\.Field\(&values\.Password, rule\.Min\(8\), hash\.Password\)/);
+  assert.match(seeder, /problems = append\(problems, adminEnvKey\(field\)\+" in \.env: "/, 'the error names the key');
+  assert.match(seeder, /if key, ok := adminEnvKeys\[field\]; ok \{\n\t\treturn key\n\t\}\n\n\treturn field\n/, 'a field with no key shows its own name');
   assert.match(seeder, /hash\.Make\(ctx, values\.Password\)[\s\S]*model\.FirstOrCreate\[models\.User\]/, 'hashed, and made only when missing');
   assert.doesNotMatch(seeder, /UpdateOrCreate/, 'an existing account keeps its name and password');
   assert.match(read(dir, 'database/seeders/seeders.go'), /var All = \[\]laravel\.Seeder\{\n\t\{Name: "database", Run: database\},\n\t\{Name: "kreft_admin", Run: kreftAdmin\},\n\}/);
@@ -175,7 +177,8 @@ test('Laravel for Rust: --auth --admin adds the two modules, the pages, the rout
   assert.match(seeder, /Rule::email\(\), Rule::max_length\(255\)/, 'the register page\'s rules');
   assert.match(seeder, /Rule::password\(\)/);
   assert.match(seeder, /password\.len\(\) > MAX_PASSWORD_BYTES/, 'the 72-byte limit the register page gets from its Password type');
-  assert.match(seeder, /"ADMIN_PASSWORD in \.env: \{PasswordTooLong\}"/, 'the error names the key, before any hashing');
+  assert.match(seeder, /\.entry\("ADMIN_PASSWORD"\.to_owned\(\)\)\s*\.or_default\(\)\s*\.push\(PasswordTooLong\.to_string\(\)\)/, 'the limit joins the key\'s own line, before any hashing');
+  assert.match(seeder, /format!\("\{key\} in \.env: \{\}", messages\.join\(" "\)\)/, 'one line per .env key, which names it');
   assert.match(seeder, /User::first_or_create\(/, 'made only when missing');
   assert.doesNotMatch(seeder, /update_or_create/, 'an existing account keeps its name and password');
   assert.match(read(dir, 'database/seeders/mod.rs'), /use crate::models::User;\n\nmod kreft_admin;\n\npub use kreft_admin::kreft_admin;\n\n#\[seeder\(default, without_events\)\]/);

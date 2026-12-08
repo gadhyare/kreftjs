@@ -27,6 +27,16 @@ type adminValues struct {
 // adminEnvKeys names the .env key of each field, for the error messages.
 var adminEnvKeys = map[string]string{"email": "ADMIN_EMAIL", "password": "ADMIN_PASSWORD"}
 
+// adminEnvKey is the .env key a checked field comes from. Only the two fields above are checked; a new one shows its
+// own name until it is added to adminEnvKeys.
+func adminEnvKey(field string) string {
+	if key, ok := adminEnvKeys[field]; ok {
+		return key
+	}
+
+	return field
+}
+
 // kreftAdmin creates the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD in .env, when you run
 // `laravel db:seed kreft_admin`. It is in All, so a plain db:seed, migrate:fresh --seed and a test's Seed() run it too:
 // without the two keys it only logs a warning, so they keep working. If the account exists, it becomes a verified
@@ -77,7 +87,7 @@ func checkAdminValues(ctx context.Context, values *adminValues) error {
 	}
 	var problems []string
 	for field, messages := range failed.All() {
-		problems = append(problems, adminEnvKeys[field]+" in .env: "+strings.Join(messages, " "))
+		problems = append(problems, adminEnvKey(field)+" in .env: "+strings.Join(messages, " "))
 	}
 	if len(problems) == 0 {
 		return nil

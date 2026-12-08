@@ -16,6 +16,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { shellPath } = require('./shell-path.js');
 
 const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch (_) { return false; } };
 
@@ -69,7 +70,7 @@ function notAProjectMessage({ root, command, folderArg = '' }) {
   const project = enclosingProject(here);
   const lines = [`  ${here} is not a Kreft project: there is no index.html, no frontend/ folder and no .kreft pages here.`, ''];
   if (project) {
-    lines.push(`  It is inside the project ${project}. Start the server there:`, `    cd ${project}`, `    kreft ${command}`);
+    lines.push(`  It is inside the project ${project}. Start the server there:`, `    cd ${shellPath(project)}`, `    kreft ${command}`);
   } else {
     lines.push('  Make one:                  kreft new my-app   (then: cd my-app, kreft dev)', '  Or go into your project:   cd path/to/your-app');
   }

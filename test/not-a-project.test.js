@@ -70,3 +70,23 @@ test('a DATABASE_URL in the environment does not make any folder a site; --db do
     assert.doesNotMatch(kreftIn(dir, ['dev', '--port', '0', '--db', 'sqlite:' + path.join(dir, 'x.db')]), /is not a Kreft project/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a printed `cd` step quotes a folder name with a space, so it can be copied as it is', () => {
+  const { shellPath } = require('../bin/shell-path.js');
+  assert.strictEqual(shellPath('my-app'), 'my-app');
+  assert.strictEqual(shellPath('../apps/my_app/dist-expo'), '../apps/my_app/dist-expo');
+  assert.strictEqual(shellPath('My Apps/shop', 'darwin'), '"My Apps/shop"');
+  assert.strictEqual(shellPath('C:\\My Apps\\shop', 'win32'), '"C:\\My Apps\\shop"');
+  // bash and zsh read $ and ` inside double quotes, so such a name gets single quotes
+  assert.strictEqual(shellPath('$HOME stuff', 'linux'), "'$HOME stuff'");
+  assert.strictEqual(shellPath("Jane's app", 'linux'), `"Jane's app"`);
+  assert.strictEqual(shellPath("Jane's $ app", 'linux'), `'Jane'\\''s $ app'`);
+
+  const site = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kreft site '))); // a space in the folder name
+  try {
+    fs.writeFileSync(path.join(site, 'kreftjs.config.json'), '{}');
+    fs.writeFileSync(path.join(site, 'index.html'), '<h1>hi</h1>');
+    fs.mkdirSync(path.join(site, 'scripts'));
+    assert.ok(kreftIn(path.join(site, 'scripts'), ['dev', '--port', '0']).includes(`cd "${site}"`));
+  } finally { fs.rmSync(site, { recursive: true, force: true }); }
+});

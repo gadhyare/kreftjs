@@ -23,6 +23,7 @@ const pkg = require('../package.json');
 const lanShare = require('./share.js'); // kreft dev --share / kreft serve --share
 const { copyFolder, installVscode } = require('./cli/vscode.js');
 const { createMockApi } = require('./cli/mock-api.js');
+const { shellPath } = require('./shell-path.js');
 
 
 
@@ -405,7 +406,7 @@ async function createProject(args) {
   Created ${name}/
 
   Next:
-    cd ${name}
+    cd ${shellPath(name)}
     ${pm} install            (kreftjs${ts ? ', TypeScript, its Node.js types and esbuild' : ''}${vite ? ', vite' : ''}${electron ? ', electron & electron-builder' : ''})${vite ? '\n    kreft vite:dev           (launch Vite dev server with instant HMR)' : ''}${electron ? '\n    kreft electron:dev       (launch desktop window)' : ''}${dbKind === 'mysql' ? '\n    kreft add mysql2         (the MySQL driver, verified & sandboxed)' : dbKind === 'postgres' ? '\n    kreft add pg             (the PostgreSQL driver, verified & sandboxed)' : ''}${dbKind && dbKind !== 'sqlite' ? '\n    (set DATABASE_URL in .env to your database)' : ''}
     ${pm} run dev
 

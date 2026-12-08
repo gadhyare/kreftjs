@@ -13,6 +13,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const os = require('os');
 const readline = require('readline');
+const { shellPath } = require('../shell-path.js');
 
 // Cache of loaded bin/expo/* compiler modules, refreshed by loadExpoCompiler() when mtimes change
 // so a long-running `kreft expo:dev` watcher never overwrites dist-expo/ with stale templates.
@@ -1338,7 +1339,7 @@ function createExpoApp(targetDir, rawName, opts = {}) {
   }
   console.log('  Next steps:');
   // `expo install --fix` moves expo-secure-store and the other Expo packages to the versions of this Expo SDK.
-  console.log(`    cd ${path.relative(process.cwd(), dir) || dir}/dist-expo && npm install && npx expo install --fix`);
+  console.log(`    cd ${shellPath(path.join(path.relative(process.cwd(), dir) || dir, 'dist-expo'))} && npm install && npx expo install --fix`);
   console.log('    cd .. && kreft expo:dev\n');
   return { dir, outDir: path.join(dir, 'dist-expo') };
 }
@@ -1366,7 +1367,7 @@ function initExpoProject(targetDir) {
   const outDir = path.join(path.relative(process.cwd(), dir), 'dist-expo');
   console.log('\n  Expo Native ready! Install its packages, then run with live reload:');
   // `expo install --fix` moves expo-secure-store and the other Expo packages to the versions of this Expo SDK.
-  console.log(`    cd ${outDir} && npm install && npx expo install --fix`);
+  console.log(`    cd ${shellPath(outDir)} && npm install && npx expo install --fix`);
   console.log('    cd .. && kreft expo:dev\n');
 }
 

@@ -4,6 +4,7 @@ use laravel::hash::{MAX_PASSWORD_BYTES, PasswordTooLong};
 use laravel::model::{create, update};
 use laravel::validation::{Rule, Rules, ValidationError};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 
 use crate::models::User;
 
@@ -45,23 +46,33 @@ pub async fn kreft_admin() -> laravel::Result<()> {
     Ok(())
 }
 
+/// What is wrong with the values, by the .env key to change.
+type Problems = BTreeMap<String, Vec<String>>;
+
 /// Checks the values as the register page does, so the administrator's account is one the app could have made. The
-/// error names the .env key to change, and comes before any hashing.
+/// error has one line per .env key to change, and comes before any hashing.
 async fn check_values(email: &str, password: &str) -> laravel::Result<()> {
     let mut problems = rule_problems(email, password).await?;
     // the register page gets this limit from its `Password` field type, not from Rule::password(); bcrypt would use
     // only the first 72 bytes, so hashing refuses a longer password
     if password.len() > MAX_PASSWORD_BYTES {
-        problems.push(format!("ADMIN_PASSWORD in .env: {PasswordTooLong}"));
+        problems
+            .entry("ADMIN_PASSWORD".to_owned())
+            .or_default()
+            .push(PasswordTooLong.to_string());
     }
     if problems.is_empty() {
         return Ok(());
     }
-    Err(laravel::Error::msg(problems.join("\n")))
+    let lines: Vec<String> = problems
+        .iter()
+        .map(|(key, messages)| format!("{key} in .env: {}", messages.join(" ")))
+        .collect();
+    Err(laravel::Error::msg(lines.join("\n")))
 }
 
-/// What the rules of the register page find wrong with the values, one line per .env key.
-async fn rule_problems(email: &str, password: &str) -> laravel::Result<Vec<String>> {
+/// What the rules of the register page find wrong with the values.
+async fn rule_problems(email: &str, password: &str) -> laravel::Result<Problems> {
     let mut input = Map::new();
     input.insert("email".to_owned(), Value::from(email));
     input.insert("password".to_owned(), Value::from(password));
@@ -69,11 +80,11 @@ async fn rule_problems(email: &str, password: &str) -> laravel::Result<Vec<Strin
         .field("email", [Rule::email(), Rule::max_length(255)])
         .field("password", [Rule::password()]);
     match rules.validate(&input).await {
-        Ok(()) => Ok(Vec::new()),
+        Ok(()) => Ok(Problems::new()),
         Err(ValidationError::Invalid(errors)) => Ok(errors
             .errors()
             .iter()
-            .map(|(field, messages)| format!("{} in .env: {}", env_key(field), messages.join(" ")))
+            .map(|(field, messages)| (env_key(field).to_owned(), messages.to_vec()))
             .collect()),
         Err(other) => Err(other.into()),
     }

@@ -2654,8 +2654,8 @@ carries the session's new CSRF token.
 - **Your files**: `routes/web.go` (or `src/routes/web.rs`) gets the routes, the `User` model gets what email links need
   (and `is_admin`), and the admin area adds a migration, the `kreft_admin` seeder (`database/seeders/kreft_admin.go`
   or `kreft_admin.rs`, with `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env.example`) and the `kreft:admin` command. A
-  file that is not in the shape a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`
-  later adds the admin area to the accounts you have.
+  file that is not in the shape a new app has is left alone, and the line to add is printed. Running it again changes
+  nothing; adding `--admin` later adds the admin area to the accounts you have.
 - **Laravel (PHP)**: `--auth` points you to the starter kit instead, because its routes and controllers already exist.
   If you want the same account screens in a PHP app, copy `public/kreft/auth/` (with `kreft-auth.css`) and return a
   page from your controller with `Kreft::render('auth/Login', [...])`; pass `user` to the signed-in pages and `token`
