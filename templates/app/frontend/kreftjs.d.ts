@@ -447,9 +447,9 @@ export interface KreftStatic {
   /** window.kreftDesktop: the same desktop functions in an Electron and a Tauri window (window, dialogs, notify, menu, tray, updates, Rust commands); null in a browser */
   readonly desktop: DesktopBridge | null
   /** What this app is built for (kreft build --target). Anything but 'web' starts only inside its own shell, not in a plain browser */
-  readonly target: 'web' | 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv'
+  readonly target: 'web' | 'electron' | 'tauri' | 'desktop' | 'mobile' | 'harmony' | 'tv' | 'extension'
   /** The native shell this page runs in, or null in a plain web browser */
-  readonly shell: 'electron' | 'tauri' | 'capacitor' | 'harmony' | 'webos' | 'tizen' | null
+  readonly shell: 'electron' | 'tauri' | 'capacitor' | 'harmony' | 'webos' | 'tizen' | 'extension' | null
   /** true when running with Vite (dev server or production build) */
   readonly isVite: boolean
   __makeDef(parts: any, values?: any): ComponentDef

@@ -90,6 +90,9 @@ const commands = {
   'harmony:build': (a) => require('./harmony.js').build(a),
   'harmony:open': (a) => require('./harmony.js').open(a),
   'harmony:help': () => require('./harmony.js').help(),
+  'extension:init': (a) => require('./extension.js').init(a),
+  'extension:build': (a) => require('./extension.js').build(a),
+  'extension:help': () => require('./extension.js').help(),
   'make:harmony': (a) => require('./harmony.js').init(a),
   'mobile:icons': (a) => require('./mobile.js').icons(a),
   'mobile:splash': (a) => require('./mobile.js').splash(a),
@@ -917,7 +920,7 @@ async function devServer(args, { production = false } = {}) {
       // an app made for a desktop, phone or TV shell: the page knows it, and in a plain browser it runs under a notice
       // (only here, in kreft dev: the built app does not start in a browser at all)
       const devTarget = String(process.env.KREFT_TARGET || '').toLowerCase();
-      const targetTag = /^(electron|tauri|desktop|mobile|harmony|tv)$/.test(devTarget) ? `<script>window.__KREFT_TARGET__ = ${JSON.stringify({ target: devTarget, dev: true })};</script>` : '';
+      const targetTag = /^(electron|tauri|desktop|mobile|harmony|tv|extension)$/.test(devTarget) ? `<script>window.__KREFT_TARGET__ = ${JSON.stringify({ target: devTarget, dev: true })};</script>` : '';
       const tagsToInject = [envTag, langTag, targetTag].filter(Boolean).join('\n');
       html = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => m + '\n' + tagsToInject) : tagsToInject + '\n' + html;
       // the import map, so `import dayjs from 'dayjs'` finds the package; merged into yours if the page has one

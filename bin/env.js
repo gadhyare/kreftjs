@@ -141,4 +141,19 @@ function publicEnv() {
 // a <script> that gives the page Kreftjs.env (the JSON can't close the tag)
 const envScript = (obj) => `window.__KREFT_ENV__ = ${JSON.stringify(obj).replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))};`;
 
-module.exports = { loadEnv, parse, publicEnv, envScript, cleanValue, normalizeEnv };
+// --api-url of the app builds (mobile, HarmonyOS, extension): the server the app talks to, kept in .env as PUBLIC_API_URL
+// so the next build uses it too. The address must be a full http(s) address.
+function setApiUrl(root, url) {
+  if (!/^https?:\/\/[^\s]+$/i.test(url)) { console.error('  --api-url must be a full address, like https://api.example.com'); process.exit(1); }
+  const file = path.join(root, '.env');
+  let txt = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const line = 'PUBLIC_API_URL=' + url;
+  txt = /^PUBLIC_API_URL=.*$/m.test(txt) ? txt.replace(/^PUBLIC_API_URL=.*$/m, line) : txt + (txt && !txt.endsWith('\n') ? '\n' : '') + line + '\n';
+  fs.writeFileSync(file, txt);
+  console.log('  PUBLIC_API_URL=' + url + ' (in .env)');
+  // A PUBLIC_API_URL set in the terminal would win over .env when the site is built. The address given on the command line is the one to use.
+  if (process.env.PUBLIC_API_URL && process.env.PUBLIC_API_URL !== url) console.log(`  Note: this terminal has PUBLIC_API_URL=${process.env.PUBLIC_API_URL}. The address you gave is used instead.`);
+  process.env.PUBLIC_API_URL = url;
+}
+
+module.exports = { loadEnv, parse, publicEnv, envScript, cleanValue, normalizeEnv, setApiUrl };

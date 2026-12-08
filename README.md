@@ -63,6 +63,7 @@ Laravel also comes in Rust and Go. The same `.kreft` pages run there, and `kreft
 | **Authentication** | Cookie sessions with CSRF protection, API tokens with permissions, device list, two-factor codes, email verification, account lockout. |
 | **Phone apps** | Two native paths from `.kreft`: **Capacitor** (`kreft new my-app --mobile`, `--offline`, `--empty`, 44 Edge UI components, automatic tablet/foldable navigation rail, SQLite, maps, animated/GIF splash) **or 100% Native React Native (Expo)** (`kreft new my-app --expo`, `kreft expo:dev`, `kreft expo:build`, `kreft expo:check` — compiles `.kreft` directly to native RN components & `StyleSheet`, no WebView). |
 | **BaaS & Integrations** | One-command clients for **Supabase**, **Firebase**, **Appwrite**, **PocketBase**, **Nhost**, **Convex**, and **Directus** (`kreft add supabase\|firebase\|…`) working across Web, Mobile, and Desktop, plus zero-build **Laravel** and **WordPress** integrations (`kreft init`). |
+| **Browser extensions** | `kreft add extension` makes the popup and options pages `.kreft` pages; `kreft extension:build --zip` writes a Manifest V3 extension for Chrome and Edge and one for Firefox, with the zips for the stores. |
 | **Tooling** | `kreft dev` with hot reload, DevTools, an error monitor, `kreft build` (CSP-safe, minified, optional `--obfuscate`), prerendering, TypeScript, Vite, Electron, Tauri and HarmonyOS support, a safer `kreft add`, an MCP server for AI agents. |
 
 ## Put it online
@@ -85,6 +86,7 @@ One project, every screen. The pages are the same `.kreft` files; each target ad
 | Mobile | iOS, Android | Capacitor: `kreft new my-app --mobile` | Android tested; iOS not tested here |
 | Mobile (Native) | iOS, Android | Expo / React Native (no WebView): `kreft new my-app --expo` | Tested |
 | Mobile | HarmonyOS | ArkTS web view: `kreft new my-app --harmony` | Not tested here |
+| Browser extension | Chrome, Edge, Firefox | Manifest V3: `kreft add extension`, `kreft extension:build` | Tested (Chrome, Edge and Firefox on macOS) |
 | TV | Android TV, tvOS, webOS, Tizen | | **Coming soon** (not available yet) |
 
 *Tested* means Kreft's own tests ran it for real. *Not tested here* means the same code is meant to run there but Kreft has not run it: build and check it on that system before you ship. Which to choose, what each needs and the TV plan: [Platforms](docs/README.md#one-codebase-every-screen).
@@ -162,6 +164,7 @@ Ready for the stores? One command makes the signed files: `kreft mobile:release 
 | Understand KreftJS core architecture & source code (for contributors & investors) | **English:** [Guide](docs/ARCHITECTURE_EN.md) · [Word](docs/kreftjs-architecture-en.docx) · [Slides HTML](docs/kreftjs-slides-en.html) · [Slides PDF](docs/kreftjs-slides-en.pdf) \| **العربية:** [الدليل](docs/ARCHITECTURE_AR.md) · [Word](docs/kreftjs-architecture-ar.docx) · [Slides HTML](docs/kreftjs-slides-ar.html) · [Slides PDF](docs/kreftjs-slides-ar.pdf) |
 | Learn KreftJS + Laravel from A to Z, with a full Task Board application | [KreftJS + Laravel A–Z](book/kreftjs-laravel-a-z.docx) |
 | Build a phone app, the short way | [Mobile guide](docs/MOBILE.md) · [Edge Elements (44 components)](docs/EDGE_ELEMENTS.md), or as Word files: [English](book/kreft-mobile-en.docx) · [العربية](book/kreft-mobile-ar.docx) |
+| Build a Chrome, Edge or Firefox extension | [Browser extension guide](docs/EXTENSION.md) |
 | Build my first page | [Your first app](docs/README.md#your-first-app) and [Components](docs/README.md#components-and-the-kreft-file) |
 | Fetch data and handle forms | [Fetching data](docs/README.md#fetching-data), [Forms](docs/README.md#forms-and-validation) |
 | Add an API and a database | [Routing](docs/README.md#routing), [Models](docs/README.md#models-and-the-database), [Migrations](docs/README.md#migrations-seeders-and-factories) |

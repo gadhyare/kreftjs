@@ -233,19 +233,6 @@ function platforms(args) {
   return p;
 }
 
-function setApiUrl(root, url) {
-  if (!/^https?:\/\/[^\s]+$/i.test(url)) { console.error('  --api-url must be a full address, like https://api.example.com'); process.exit(1); }
-  const file = path.join(root, '.env');
-  let txt = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const line = 'PUBLIC_API_URL=' + url;
-  txt = /^PUBLIC_API_URL=.*$/m.test(txt) ? txt.replace(/^PUBLIC_API_URL=.*$/m, line) : txt + (txt && !txt.endsWith('\n') ? '\n' : '') + line + '\n';
-  fs.writeFileSync(file, txt);
-  console.log('  PUBLIC_API_URL=' + url + ' (in .env)');
-  // A PUBLIC_API_URL set in the terminal would win over .env when the site is built. The address given on the command line is the one to use.
-  if (process.env.PUBLIC_API_URL && process.env.PUBLIC_API_URL !== url) console.log(`  Note: this terminal has PUBLIC_API_URL=${process.env.PUBLIC_API_URL}. The address you gave is used instead.`);
-  process.env.PUBLIC_API_URL = url;
-}
-
 // Capacitor 7 projects use Gradle 8.11: it needs Java 21 to build Android, and cannot start on Java 24 or newer
 // ("Unsupported class file major version 69"). An older Java fails with "invalid source release: 21".
 // So Android commands run with a Java from 21 to 23: the current one if it fits, else one found on this computer.
@@ -687,7 +674,7 @@ async function build(args = [], opts = {}) {
   requireApp(root);
   if (!fs.existsSync(path.join(root, 'capacitor.config.json'))) { console.log('  Capacitor is not set up yet. Initializing…'); init(root); }
   const i = args.indexOf('--api-url');
-  if (i >= 0) setApiUrl(root, args[i + 1] || '');
+  if (i >= 0) require('./env.js').setApiUrl(root, args[i + 1] || '');
   const plats = platforms(args);
 
   console.log('\n  Step 1: Building the site (relative base)…');

@@ -35,7 +35,7 @@ function build(target, extra = []) {
 
 test.before(() => {
   dir = app();
-  for (const t of [null, 'web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv']) {
+  for (const t of [null, 'web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv', 'extension']) {
     const { r, out } = build(t);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     dists[t || 'default'] = out;
@@ -70,6 +70,7 @@ const SHELLS = {
   desktop: [{ shell: { __KREFT_ELECTRON__: true } }, { shell: { __TAURI__: {} } }],
   mobile: [{ shell: capacitor(true) }],
   harmony: [{ url: 'resource://rawfile/index.html' }],
+  extension: [{ url: 'chrome-extension://abcdefghijklmnop/popup.html' }, { url: 'moz-extension://0a1b2c3d-1111-2222-3333-444455556666/popup.html' }, { url: 'safari-web-extension://0A1B2C3D/popup.html' }],
   tv: [{ shell: capacitor(true) }, { shell: { webOS: {} } }, { shell: { tizen: {} } }],
 };
 
@@ -93,7 +94,7 @@ test('minified, the target is still there', () => {
 test('a wrong target, or --prerender for a shell, stops the build', () => {
   let { r } = build('watch');
   assert.notEqual(r.status, 0);
-  assert.match(r.stdout + r.stderr, /--target must be one of: web, electron, tauri, desktop, mobile, harmony, tv/);
+  assert.match(r.stdout + r.stderr, /--target must be one of: web, electron, tauri, desktop, mobile, harmony, tv, extension/);
   ({ r } = build('electron', ['--prerender']));
   assert.notEqual(r.status, 0);
   assert.match(r.stdout + r.stderr, /--prerender is for websites/);
@@ -119,7 +120,7 @@ for (const target of Object.keys(SHELLS)) {
     assert.equal(o.win.mounted, false, 'mount() returns nothing');
     assert.ok(o.refused, 'the page says what the app is for');
     assert.equal(o.refused.getAttribute('data-kreft-not-in-browser'), target);
-    assert.match(o.refused.querySelector('h1').textContent, /desktop app|phone app|HarmonyOS app|TV app/);
+    assert.match(o.refused.querySelector('h1').textContent, /desktop app|phone app|HarmonyOS app|TV app|browser extension/);
     assert.equal(o.win.document.getElementById('app'), null, 'the app container is gone');
     assert.ok(o.warns.some((m) => m.includes(`built for "${target}"`)));
     assert.equal(o.win.Kreftjs.target, target);
@@ -208,6 +209,7 @@ test('the shell builds and dev servers say their target', () => {
   assert.match(read('tauri.js'), /\.\.\.forBuild, '--target', 'tauri'\]/);
   assert.match(read('mobile.js'), /'--no-htaccess', '--target', 'mobile'\]/);
   assert.match(read('harmony.js'), /'--no-htaccess', '--target', 'harmony'\]/);
+  assert.match(read('extension.js'), /'--no-seo', '--target', 'extension'\]/, 'last, so it cannot be overridden');
   assert.match(read('electron.js'), /KREFT_TARGET: 'electron'/);
   assert.match(read('tauri.js'), /KREFT_TARGET: 'tauri'/);
   assert.match(read('mobile.js'), /KREFT_TARGET: 'mobile'/);

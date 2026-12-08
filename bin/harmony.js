@@ -164,7 +164,7 @@ function init(args = []) {
     if (!fs.existsSync(dest)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(icon.file, dest); created.push('harmony/' + rel); }
   }
   fs.mkdirSync(path.join(dir, RAWFILE), { recursive: true });
-  const routerFile = useHashInApp(root);
+  const routerFile = require('./hash-router.js').useHashInApp(root, 'HarmonyOS app');
 
   const pkgFile = path.join(root, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
@@ -184,37 +184,6 @@ ${created.map((f) => '    CREATED  ' + f).join('\n') || '    (harmony/ already e
     kreft harmony:build --api-url https://your-server.example
     kreft harmony:open      (run it on the emulator or a phone from DevEco Studio)
 `);
-}
-
-// Inside the app the pages come from the app's own files (not http), where an address like /login does not exist.
-// The hash mode (#/login) works there, so the router uses it when the page was not loaded over http(s). The website keeps its normal addresses.
-const MODE_LINE = "mode: /^https?:$/.test(location.protocol) ? 'history' : 'hash', // HarmonyOS app: addresses like #/login";
-function useHashInApp(root) {
-  const file = [path.join(root, 'frontend', 'index.html'), path.join(root, 'index.html')].find((f) => fs.existsSync(f));
-  if (!file) return null;
-  const html = fs.readFileSync(file, 'utf8');
-  const m = html.match(/Kreftjs\.router\(\{[ \t]*\n?/);
-  if (!m) return null;
-  const body = html.slice(m.index, html.indexOf('})', m.index));
-  if (/\bmode\s*:/.test(body)) return null; // the project chose a mode already
-  const at = m.index + m[0].length;
-  const indent = (html.slice(at).match(/^[ \t]*/) || [''])[0] || '      ';
-  const nl = m[0].endsWith('\n') ? '' : '\n';
-  fs.writeFileSync(file, html.slice(0, at) + nl + indent + MODE_LINE + '\n' + (nl ? indent : '') + html.slice(at));
-  return path.relative(root, file);
-}
-
-function setApiUrl(root, url) {
-  if (!/^https?:\/\/[^\s]+$/i.test(url)) { console.error('  --api-url must be a full address, like https://api.example.com'); process.exit(1); }
-  const file = path.join(root, '.env');
-  let txt = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
-  const line = 'PUBLIC_API_URL=' + url;
-  txt = /^PUBLIC_API_URL=.*$/m.test(txt) ? txt.replace(/^PUBLIC_API_URL=.*$/m, line) : txt + (txt && !txt.endsWith('\n') ? '\n' : '') + line + '\n';
-  fs.writeFileSync(file, txt);
-  console.log('  PUBLIC_API_URL=' + url + ' (in .env)');
-  // A PUBLIC_API_URL set in the terminal would win over .env when the site is built. The address given on the command line is the one to use.
-  if (process.env.PUBLIC_API_URL && process.env.PUBLIC_API_URL !== url) console.log(`  Note: this terminal has PUBLIC_API_URL=${process.env.PUBLIC_API_URL}. The address you gave is used instead.`);
-  process.env.PUBLIC_API_URL = url;
 }
 
 function copyDir(from, to) {
@@ -247,7 +216,7 @@ function build(args = []) {
   if (!fs.existsSync(path.join(root, 'package.json'))) { console.error('  No package.json found. Run this inside a Kreft project.'); process.exit(1); }
   if (!fs.existsSync(path.join(root, 'harmony', 'build-profile.json5'))) { console.log('  HarmonyOS files not found. Initializing…'); init(root); }
   const i = args.indexOf('--api-url');
-  if (i >= 0) setApiUrl(root, args[i + 1] || '');
+  if (i >= 0) require('./env.js').setApiUrl(root, args[i + 1] || '');
 
   console.log('\n  Step 1: Building the site (relative base)…');
   const build = spawn(process.execPath, [path.join(__dirname, 'kreftjs.js'), 'build', '--base', './', '--no-deploy', '--no-htaccess', '--target', 'harmony'], { cwd: root, stdio: 'inherit' });

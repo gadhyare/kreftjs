@@ -5633,8 +5633,8 @@
 
   /* ================================================================
    * Where an app may run
-   *   kreft build --target electron | tauri | desktop | mobile | harmony | tv   writes the target into the built kreftjs.js
-   *   (electron:build, tauri:build, mobile:build and harmony:build do it for you). Such an app starts only inside its own
+   *   kreft build --target electron | tauri | desktop | mobile | harmony | tv | extension   writes the target into the built
+   *   kreftjs.js (electron:build, tauri:build, mobile:build, harmony:build and extension:build do it for you). Such an app starts only inside its own
    *   shell; in a plain web browser it shows a page that says what it is for, and the app is not mounted.
    *   A web build (the default) and kreftjs.js used without kreft build run anywhere, as before.
    *   kreft dev for a shell (electron:dev, tauri:dev, mobile:dev, or kreft dev --target …) still runs in a browser,
@@ -5650,6 +5650,7 @@
     mobile: ['capacitor'],
     harmony: ['harmony'],
     tv: ['capacitor', 'webos', 'tizen'],
+    extension: ['extension'],
   };
 
   const TARGET_KIND = {
@@ -5659,6 +5660,7 @@
     mobile: 'mobile',
     harmony: 'harmony',
     tv: 'tv',
+    extension: 'extension',
   };
 
   const TARGET_TEXT = {
@@ -5667,7 +5669,8 @@
       mobile: ['This is a phone app', 'It runs on iOS and Android, not in a web browser. Open the app on your phone.'],
       harmony: ['This is a HarmonyOS app', 'It runs on HarmonyOS devices, not in a web browser. Open the app on your device.'],
       tv: ['This is a TV app', 'It runs on a TV, not in a web browser. Open the app on your TV.'],
-      names: { desktop: 'the desktop', mobile: 'phones', harmony: 'HarmonyOS', tv: 'TV' },
+      extension: ['This is a browser extension', 'It runs inside Chrome, Edge or Firefox once it is installed, not as a web page. Open it from the browser\'s toolbar.'],
+      names: { desktop: 'the desktop', mobile: 'phones', harmony: 'HarmonyOS', tv: 'TV', extension: 'a browser extension' },
       dev: (kind) => `Development preview: this app is made for ${kind}. In a web browser it runs only in kreft dev; the built app will not start in a browser.`,
       close: 'Close',
     },
@@ -5676,7 +5679,8 @@
       mobile: ['هذا تطبيق للهاتف', 'يعمل على iOS وAndroid، ولا يعمل في متصفح الويب. افتح التطبيق من هاتفك.'],
       harmony: ['هذا تطبيق HarmonyOS', 'يعمل على أجهزة HarmonyOS، ولا يعمل في متصفح الويب. افتح التطبيق من جهازك.'],
       tv: ['هذا تطبيق للتلفاز', 'يعمل على التلفاز، ولا يعمل في متصفح الويب. افتح التطبيق من التلفاز.'],
-      names: { desktop: 'سطح المكتب', mobile: 'الهاتف', harmony: 'HarmonyOS', tv: 'التلفاز' },
+      extension: ['هذه إضافة للمتصفح', 'تعمل داخل Chrome أو Edge أو Firefox بعد تثبيتها، لا كصفحة ويب. افتحها من شريط أدوات المتصفح.'],
+      names: { desktop: 'سطح المكتب', mobile: 'الهاتف', harmony: 'HarmonyOS', tv: 'التلفاز', extension: 'إضافة للمتصفح' },
       dev: (kind) => `معاينة أثناء التطوير: هذا التطبيق مصنوع لـ${kind}. يعمل في المتصفح مع kreft dev فقط، والنسخة المبنية لن تعمل في المتصفح.`,
       close: 'إغلاق',
     },
@@ -5702,6 +5706,9 @@
     }
     // HarmonyOS loads local bundle files via `resource://rawfile/index.html`.
     if (win.__KREFT_HARMONY__ || (win.location && win.location.protocol === 'resource:')) return 'harmony';
+    // A browser extension's pages load from its own files: chrome-extension:// in Chrome and Edge, moz-extension:// in
+    // Firefox, safari-web-extension:// in Safari.
+    if (win.location && /^(chrome|moz|safari-web)-extension:$/.test(win.location.protocol)) return 'extension';
     if (win.webOS || win.PalmSystem) return 'webos';
     if (win.tizen) return 'tizen';
     return null;

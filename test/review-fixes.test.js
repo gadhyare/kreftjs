@@ -116,13 +116,13 @@ test('kreft mobile:build --api-url puts its address in the environment too, and 
   const saved = process.env.PUBLIC_API_URL;
   t.after(() => { console.log = log; if (saved === undefined) delete process.env.PUBLIC_API_URL; else process.env.PUBLIC_API_URL = saved; });
   process.env.PUBLIC_API_URL = 'http://stale.example';
-  const mobile = require('../bin/mobile.js');
-  // setApiUrl is not exported; the build command is what calls it, so look at what it does with the environment
-  const src = fs.readFileSync(path.join(root, 'bin', 'mobile.js'), 'utf8');
+  // mobile:build, harmony:build and extension:build all call this one function for --api-url
+  require('../bin/env.js').setApiUrl(dir, 'https://api.example.com');
   console.log = log;
-  assert.match(src, /process\.env\.PUBLIC_API_URL !== url\) console\.log\(`  Note: this terminal has PUBLIC_API_URL=/);
-  assert.match(src, /process\.env\.PUBLIC_API_URL = url;/);
-  assert.equal(typeof mobile.build, 'function');
+  assert.equal(process.env.PUBLIC_API_URL, 'https://api.example.com', 'the build that follows uses the new address');
+  assert.match(fs.readFileSync(path.join(dir, '.env'), 'utf8'), /^PUBLIC_API_URL=https:\/\/api\.example\.com$/m);
+  assert.ok(out.some((line) => line.includes('Note: this terminal has PUBLIC_API_URL=http://stale.example')), out.join('\n'));
+  assert.match(fs.readFileSync(path.join(root, 'bin', 'mobile.js'), 'utf8'), /require\('\.\/env\.js'\)\.setApiUrl\(root, /);
 });
 
 // ---- 4. Tauri on Windows ------------------------------------------------------------------------------------------------------------------

@@ -24,7 +24,7 @@ function printHelp(version) {
         --vite              …with Vite.js bundling & instant HMR (vite.config.js, npm run vite)
     kreft dev [folder]      Start the dev server (default: this folder)
         --port <number>     Port to use (default: 8000, or the next free one)
-        --target <shell>    Preview an app made for electron, tauri, mobile, harmony or tv: it runs here under a notice
+        --target <shell>    Preview an app made for electron, tauri, mobile, harmony, tv or extension: it runs here under a notice
         --host <address>    Who may open it (default: 127.0.0.1, only this computer; 0.0.0.0: your network)
         --share             Open it on phones and computers on this Wi-Fi: prints the addresses and a QR code
         --api <file.json>   Serve a REST API from a JSON file at /api (GET, POST, PUT, PATCH, DELETE)
@@ -99,6 +99,11 @@ function printHelp(version) {
     kreft harmony:init      Add HarmonyOS support to an existing project (alias: kreft make:harmony)
     kreft harmony:help      Prerequisites, files and options
 
+  Browser extensions (Chrome, Edge, Firefox; Manifest V3):
+    kreft extension:init    Add extension/ (manifest, popup and options pages) to this project (alias: kreft add extension)
+    kreft extension:build   Build into dist-extension/chrome (Chrome and Edge) and dist-extension/firefox (--api-url, --zip)
+    kreft extension:help    Files, options and how to load it in each browser
+
   Use Inside Existing Frameworks (Laravel, WordPress):
     kreft init                  Auto-detect Laravel or WordPress in this folder and attach KreftJS
     kreft init laravel          Attach KreftJS to Laravel (pure .kreft Inertia mode + Blade/Livewire islands)
@@ -162,8 +167,9 @@ function printHelp(version) {
         --url <address>     Site URL for sitemap.xml, robots.txt, llms.txt and canonical tags (default: APP_URL)
         --no-minify         Copy kreftjs.js as it is (by default it is minified when esbuild is installed)
         --stealth           Rename kreftjs.js to vendor.<hash>.js and strip Kreft banner comments (or set build.stealth in kreftjs.config.json; --no-stealth to disable)
-        --target <name>     web (default) | electron | tauri | desktop | mobile | harmony | tv. Anything but web does
-                            not start in a web browser (electron:build, tauri:build, mobile:build, harmony:build set it)
+        --target <name>     web (default) | electron | tauri | desktop | mobile | harmony | tv | extension. Anything but
+                            web does not start in a web browser (electron:build, tauri:build, mobile:build, harmony:build
+                            and extension:build set it)
     kreft add <packages...>     Install npm packages with strict security gatekeeper (alias: kreft install, kreft i)
         -D, --dev           Install as devDependency
         -y, --yes           Auto-confirm unverified community packages in CI/CD

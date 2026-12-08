@@ -16,9 +16,10 @@
  *   kreft build --pwa            also write manifest.webmanifest + sw.js (installable, works offline)
  *   kreft build --no-htaccess    do not write the page-address rules: dist/.htaccess (Apache, Hostinger), _redirects,
  *                                web.config, nginx-kreft.conf and 404.html (see host-rules.js)
- *   kreft build --target electron   what the app is for: web (the default) | electron | tauri | desktop | mobile | harmony | tv.
- *                                Anything but web starts only inside its own shell: opened in a web browser it shows a page
- *                                that says so and does not mount (electron:build, tauri:build, mobile:build, harmony:build set it)
+ *   kreft build --target electron   what the app is for: web (the default) | electron | tauri | desktop | mobile | harmony | tv |
+ *                                extension. Anything but web starts only inside its own shell: opened in a web browser it
+ *                                shows a page that says so and does not mount (electron:build, tauri:build, mobile:build,
+ *                                harmony:build and extension:build set it)
  *
  * What it does:
  *   1. Compiles every .kreft file ahead of time into app.js (no .kreft files are downloaded in production).
@@ -44,14 +45,14 @@ const SERVER_DIRS = new Set();
 // Native app projects and release artifacts never belong to the website: in a flat layout they sit at the app root,
 // next to index.html, and must not be copied into dist (an android/ folder can hold the signing key and its password).
 // what a build is for (--target). Anything but web starts only inside its own shell (see "Where an app may run" in kreftjs.js).
-const TARGETS = ['web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv', 'expo'];
+const TARGETS = ['web', 'electron', 'tauri', 'desktop', 'mobile', 'harmony', 'tv', 'extension', 'expo'];
 const TARGET_LINE = "const BUILD_TARGET = ''; // kreft build writes the build's target here: keep this line as it is";
 function stampTarget(src, target) {
   const at = src.indexOf(TARGET_LINE);
   if (at < 0 || src.indexOf(TARGET_LINE, at + 1) >= 0) fail('Internal error: kreftjs.js has no single BUILD_TARGET line, so the build cannot record its target.');
   return src.slice(0, at) + `const BUILD_TARGET = ${JSON.stringify(target)}; // written by kreft build --target` + src.slice(at + TARGET_LINE.length);
 }
-const SKIP = new Set(['node_modules', 'dist', 'dist-expo', 'dist-electron', 'electron', 'src-tauri', 'harmony', 'android', 'ios', 'release', 'tests', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
+const SKIP = new Set(['node_modules', 'dist', 'dist-expo', 'dist-electron', 'dist-extension', 'electron', 'extension', 'src-tauri', 'harmony', 'android', 'ios', 'release', 'tests', '.kreft', 'capacitor.config.json', '.git', '.vscode', '.idea', 'package.json', 'package-lock.json', '.DS_Store']);
 
 module.exports = function build(args) {
   let target = 'web', pwa = false, folder = null, out = null, base = null, prerender = null, urlsFile = null, htaccess = true, minify = true, obfuscate = false, stealth = null, withDocs = false, deploy = true, split = true, seo = true, siteUrl = null, verbose = false;

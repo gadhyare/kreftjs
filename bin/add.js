@@ -38,6 +38,7 @@ Package rules (remembered decisions; these edit kreftjs.config.json and install 
   At the question you can also answer [r] Always allow or [n] Never allow to save the rule.
   A rule never overrides a security finding: a package that fails the review stays blocked.
   kreft add tauri           Set up Tauri desktop runtime (default; alias: kreft add desktop; or kreft add electron)
+  kreft add extension       Make the app a Chrome, Edge and Firefox extension (same as kreft extension:init)
 Every new package is checked for: registry identity and integrity, the npm registry signature, provenance
 downgrades, release age (72 hours by default), typosquatted names, advisories, licenses, and a scan of its code.
 Security policy: security in kreftjs.config.json. Install scripts stay disabled unless allowed per exact version.
@@ -163,6 +164,10 @@ Reports: .kreft/security/latest.json and latest.txt`);
       if (baasKey === 'laravel') await integ.initLaravel(passFlags);
       else if (baasKey === 'wordpress') integ.initWordPress(passFlags);
       else integ.initBaas(baasKey, passFlags);
+      return;
+    }
+    if (targets.length >= 1 && targets.length <= 2 && String(targets[0]).toLowerCase() === 'extension' && !options.dryRun) {
+      require('./extension.js').init(targets.length === 2 ? targets[1] : targetDir);
       return;
     }
     const normalizedDesktop = targets.map(t => (t === 'desktop' ? 'tauri' : t));

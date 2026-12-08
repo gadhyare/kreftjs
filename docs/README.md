@@ -3297,7 +3297,7 @@ kreft vite:preview
 
 ## One codebase. Every screen.
 
-**One codebase, every screen.** A single Kreft project runs as a **web application**, a desktop app for **macOS, Linux and Windows** (with **Electron** or **Tauri**), and a phone or tablet app for **iOS, Android and HarmonyOS**. **TV apps are coming soon** and are not available yet. The pages are the same `.kreft` files everywhere; each target only adds a native shell around them.
+**One codebase, every screen.** A single Kreft project runs as a **web application**, a desktop app for **macOS, Linux and Windows** (with **Electron** or **Tauri**), a phone or tablet app for **iOS, Android and HarmonyOS**, and an extension for **Chrome, Edge and Firefox**. **TV apps are coming soon** and are not available yet. The pages are the same `.kreft` files everywhere; each target only adds a native shell around them.
 
 ### Where a Kreft app runs
 
@@ -3314,9 +3314,11 @@ kreft vite:preview
 | Android | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --android` | `kreft mobile:release --android` | Tested |
 | Expo (iOS & Android) | Expo / React Native (no WebView) | `kreft new my-app --expo` | `kreft expo:dev` | `kreft expo:build` | Compiler tested |
 | HarmonyOS | ArkTS web view | `kreft new my-app --harmony` | `kreft harmony:open` (DevEco Studio) | `kreft mobile:release --harmony` | Not tested here |
+| Chrome and Edge (extension) | the browser | `kreft add extension` | Load unpacked `dist-extension/chrome` | `kreft extension:build --zip` | Tested |
+| Firefox (extension) | the browser | `kreft add extension` | Load Temporary Add-on `dist-extension/firefox` | `kreft extension:build --zip` | Tested |
 | Android TV, tvOS, webOS, Tizen | | | | | **Coming soon** |
 
-**What the status means.** *Tested* means Kreft's own tests ran it for real: the Electron and Tauri apps were started on macOS and checked (menu, DevTools, window, security, production builds), and an Android app was run on the emulator and built as a signed release. *Not tested here* means the same code is meant to run on that system, but Kreft has not run it there: build it on that system and check it before you ship. *Coming soon* means planned and not available.
+**What the status means.** *Tested* means Kreft's own tests ran it for real: the Electron and Tauri apps were started on macOS and checked (menu, DevTools, window, security, production builds), and an Android app was run on the emulator and built as a signed release. The extension was loaded in Chrome for Testing, Edge 158 and Firefox 160 on macOS, and its popup, options page and background were checked; it has not been sent to a store. *Not tested here* means the same code is meant to run on that system, but Kreft has not run it there: build it on that system and check it before you ship. *Coming soon* means planned and not available.
 
 ### Which one do I choose?
 
@@ -3328,6 +3330,7 @@ kreft vite:preview
 | An app in Google Play | **Android**. |
 | An app in the App Store | **iOS**. Needs a Mac with Xcode and a paid Apple Developer account. |
 | An app for Huawei phones and tablets | **HarmonyOS**. Needs DevEco Studio. |
+| A popup or an options page in the browser's toolbar | **A browser extension** (Chrome, Edge and Firefox). Needs only Node.js. |
 
 Both desktop runtimes can live in one project (`kreft add electron tauri`), and a project can have desktop and phone targets together (`kreft new my-app --mobile --electron`). They share your pages. See [Desktop configuration](#desktop-configuration) for the settings file each one reads.
 
@@ -3341,13 +3344,14 @@ Both desktop runtimes can live in one project (`kreft add electron tauri`), and 
 | Android | Android Studio and a Java from 21 to 23 |
 | iOS | A Mac with Xcode |
 | HarmonyOS | DevEco Studio (and a Huawei developer account to sign for a real device) |
+| Browser extension | Node.js; Chrome, Edge or Firefox to load it (a store account only to publish) |
 
 Build a desktop installer **on the system it is for**: a macOS installer needs a Mac, a Windows installer is best built on Windows, a Linux one on Linux.
 
 ### What is different on each target
 
 - **The backend does not run inside an app.** A desktop or phone app holds your built pages. Point the API client at a server you host (for phones, build with `--api-url https://…`). See [Desktop apps with Electron](#desktop-apps-with-electron) and [Mobile apps](#mobile-apps-ios-and-android).
-- **The address style.** A packaged app loads its pages from files, so the router uses `mode: 'hash'` there; `harmony:init` sets that up so the website keeps its normal addresses.
+- **The address style.** A packaged app loads its pages from files, so the router uses `mode: 'hash'` there; `harmony:init` and `extension:init` set that up so the website keeps its normal addresses.
 - **The native bridge.** Electron and Tauri both give pages `window.kreftDesktop` (also `Kreftjs.desktop`), with the same function names; the phone apps give `Kreftjs.native` (camera, files, share, haptics…). Write the page once and ask which one it is running in:
 
 ```js
@@ -3365,7 +3369,7 @@ HarmonyOS apps run your pages in a web view, so they behave as the web there; us
 
 ### A desktop or phone app does not open in a web browser
 
-Only a web build runs in a web browser. A build for a desktop, phone or TV shell starts **only inside that shell**: open its `index.html` (or the folder it was built into) in Chrome, Safari or Firefox and the app is not mounted; the page says instead that this is a desktop app, a phone app, a HarmonyOS app or a TV app, in Arabic when the page's `<html lang>` is Arabic and in English otherwise.
+Only a web build runs in a web browser. A build for a desktop, phone or TV shell starts **only inside that shell**: open its `index.html` (or the folder it was built into) in Chrome, Safari or Firefox and the app is not mounted; the page says instead that this is a desktop app, a phone app, a HarmonyOS app, a TV app or a browser extension, in Arabic when the page's `<html lang>` is Arabic and in English otherwise.
 
 Every packaging command records what it builds for, so you do not have to:
 
@@ -3376,10 +3380,11 @@ Every packaging command records what it builds for, so you do not have to:
 | `kreft tauri:build` | `tauri` | the Tauri app |
 | `kreft mobile:build`, `mobile:run`, `mobile:release` | `mobile` | the iOS or Android app (Capacitor) |
 | `kreft harmony:build` | `harmony` | the HarmonyOS app |
+| `kreft extension:build` | `extension` | the installed extension (`chrome-extension://`, `moz-extension://`) |
 
-You can say it yourself with `kreft build --target web|electron|tauri|desktop|mobile|harmony|tv` (`desktop` starts in Electron or Tauri). The target is written into the built `kreftjs.js`, the file that mounts the app, so no build for a shell leaves the check out; `--prerender` is refused for these targets, because no browser opens their pages. In the page, `Kreftjs.target` is what the app was built for and `Kreftjs.shell` is where it runs (`'electron'`, `'tauri'`, `'capacitor'`, `'harmony'`, or `null` in a browser).
+You can say it yourself with `kreft build --target web|electron|tauri|desktop|mobile|harmony|tv|extension` (`desktop` starts in Electron or Tauri). The target is written into the built `kreftjs.js`, the file that mounts the app, so no build for a shell leaves the check out; `--prerender` is refused for these targets, because no browser opens their pages. In the page, `Kreftjs.target` is what the app was built for and `Kreftjs.shell` is where it runs (`'electron'`, `'tauri'`, `'capacitor'`, `'harmony'`, `'extension'`, or `null` in a browser).
 
-**During development** you still work in the browser. `kreft electron:dev`, `kreft tauri:dev` and `kreft mobile:dev` tell their dev server what the app is for: open that address in a browser and the app runs, with a bar at the bottom that says it is a development preview and the built app will not start in a browser. Inside the shell there is no bar. To preview an app for a shell with the plain dev server, run `kreft dev --target electron` (or `tauri`, `mobile`, `harmony`, `tv`). Only `kreft dev` does this; a built app never runs in a browser.
+**During development** you still work in the browser. `kreft electron:dev`, `kreft tauri:dev` and `kreft mobile:dev` tell their dev server what the app is for: open that address in a browser and the app runs, with a bar at the bottom that says it is a development preview and the built app will not start in a browser. Inside the shell there is no bar. To preview an app for a shell with the plain dev server, run `kreft dev --target electron` (or `tauri`, `mobile`, `harmony`, `tv`, `extension`). Only `kreft dev` does this; a built app never runs in a browser.
 
 This keeps a desktop or phone build from being used as a website by accident. It is not a lock: the app's files are still readable, so anything secret belongs on your server, never in the app.
 
@@ -3409,6 +3414,7 @@ There is no release date, and nothing here is promised until it ships and is tes
 | Build a 100% Native Expo (React Native) app | `kreft new my-app --expo`, `kreft expo:dev`, `kreft expo:check --strict`, `kreft expo:build` |
 | Add HarmonyOS | `kreft new my-app --harmony`, or `kreft harmony:init` |
 | Build and open HarmonyOS | `kreft harmony:build --api-url https://…`, `kreft harmony:open` |
+| Make a browser extension | `kreft add extension` (or `kreft extension:init`), then `kreft extension:build [--zip]` |
 | Release a phone app | `kreft mobile:release --android`, `--ios`, `--harmony`; the steps are in [Publishing your app to Google Play and the App Store](#publishing-your-app-to-google-play-and-the-app-store) |
 
 ## Desktop apps with Electron
@@ -4402,6 +4408,106 @@ Run `harmony:build` again after every change to your pages. The backend does not
 | API calls fail | Build with `--api-url https://…`. A phone cannot reach `localhost` on your computer. |
 | `hvigor was not found` | Use `kreft harmony:open` and run from DevEco Studio instead of `--hap`. |
 | The phone refuses to install the app | The app must be signed in DevEco Studio (File > Project Structure > Signing Configs). |
+
+## Browser extensions (Chrome, Edge and Firefox)
+
+A Kreft app can be a browser extension: the popup that opens from the toolbar, an options page and a side panel are pages of the app, written in `.kreft` like any other. One build makes a folder for Chrome and Edge and one for Firefox, both Manifest V3.
+
+The full guide, with a side panel, messaging, content scripts and the stores: [Browser extension guide](EXTENSION.md).
+
+Manifest V3 runs only the extension's own code, with no `eval`. A Kreft build has no `eval` (every expression becomes a function ahead of time), so the app runs as it is.
+
+### Start
+
+```bash
+kreft add extension          # or: kreft extension:init
+kreft dev                    # work on the pages at /popup and /options in the browser
+kreft extension:build        # dist-extension/chrome (Chrome and Edge) and dist-extension/firefox
+```
+
+`kreft add extension` writes these, and never overwrites a file that exists:
+
+| File | What it is |
+|---|---|
+| `extension/manifest.json` | The extension's manifest, which you edit: name, description, permissions (`storage`, `activeTab`), the popup, the options page, the background. Leave `version` out and the build takes it from `package.json`. |
+| `extension/pages.json` | Which route each page of the extension opens: `{ "popup.html": "/popup", "options.html": "/options" }`. |
+| `extension/background.js` | The background. It runs without a page, so it has no `document` and no `localStorage`. It is copied as it is, not built. |
+| `extension/icon.png` | The icon, from `build/icon.png` (or the Kreft logo). |
+| `frontend/pages/Popup.kreft`, `Options.kreft` | The two pages, with their routes added to `routes/web.kreft`. The options page saves a greeting that the popup shows. |
+
+It also gives the router `mode: /^https?:$/.test(location.protocol) ? 'history' : 'hash'` in `frontend/index.html`, so the extension's pages use `#/addresses` and the website keeps its normal ones, and adds `/dist-extension/` to `.gitignore`.
+
+### Load it in a browser
+
+| Browser | How |
+|---|---|
+| Chrome | `chrome://extensions`, turn on **Developer mode**, **Load unpacked**, pick `dist-extension/chrome`. |
+| Edge | `edge://extensions`, turn on **Developer mode**, **Load unpacked**, pick `dist-extension/chrome`. |
+| Firefox | `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on…**, pick `dist-extension/firefox/manifest.json`. |
+
+Run `kreft extension:build` after every change, then press the reload button on the extension's card (Firefox: **Reload**).
+
+### What `extension:build` does
+
+1. Runs `kreft build --target extension`, so the built app starts only as an extension: opened as a web page it says it is a browser extension.
+2. Writes each page of `extension/pages.json` from the built `index.html`. Each page opens its own route (`popup.html#/popup`) and keeps it through a reload.
+3. Copies every other file of `extension/` (the background, icons, content scripts) as it is, and leaves out the website's files (`sitemap.xml`, `robots.txt`, `.htaccess`, `404.html`…).
+4. Writes a manifest for each browser. Chrome and Edge get yours, with the version. Firefox runs the background as a script, not a service worker, so `background.service_worker` becomes `background.scripts`; a `side_panel` becomes a Firefox `sidebar_action`; and the Firefox id in `browser_specific_settings` stays only in the Firefox manifest.
+
+| Option | What it does |
+|---|---|
+| `--api-url https://api.example.com` | The server the extension talks to. It is written to `.env` as `PUBLIC_API_URL` and added to the built manifest's `host_permissions`, so the extension may reach it. |
+| `--zip` | Also writes `dist-extension/<name>-<version>-chrome.zip` and `-firefox.zip`, the files to upload to the Chrome Web Store, Edge Add-ons and addons.mozilla.org. |
+
+The build stops with the fix when:
+
+- `index.html` loads a script from another site (`<script src="https://…">`): Manifest V3 refuses it. Put the file in the project. For Tailwind, build the CSS file instead of using its browser script.
+- the manifest names a page (`default_popup`, `options_ui.page`, a side panel…) that is not in `extension/pages.json` and not a file in `extension/`.
+
+A stylesheet from another site, such as Google Fonts in a new app, is left out of the extension's pages, and the build names it: the popup would stay blank until it loads, and without a network it never does. Put the fonts in the project.
+
+### Write the pages
+
+The browser's own functions are `chrome.*` in Chrome and Edge and `browser.*` in Firefox. The starter pages use whichever exists, and check for it, so they also open in `kreft dev`:
+
+```html
+<!-- Popup.kreft -->
+const browserApi = globalThis.browser || globalThis.chrome
+
+state greeting = ''
+state inExtension = Boolean(browserApi && browserApi.storage)
+
+on ready {
+  if (inExtension) browserApi.storage.local.get('greeting').then((saved) => { greeting = saved.greeting || 'Hello' })
+}
+
+<view>
+  <h1>{greeting || 'Hello'}</h1>
+</view>
+```
+
+- **Where data lives.** `saved` keeps data in `localStorage`, which every page of the extension shares (they are one site). The background cannot read `localStorage`: keep what it shares with the pages in `storage.local`.
+- **A popup is small** (at most 800 × 600) and closes when it loses focus. Keep what must last in storage.
+- **Permissions.** Each one shows a warning when the extension is installed, so ask for few. `activeTab` gives the popup the tab you are on, with no warning.
+- **The backend** does not run inside the extension. Build with `--api-url` to reach your server.
+
+### What is tested, and what is not yet
+
+> [!WARNING]
+> **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup showed it, and each page kept its address through a reload, with no console errors. **Not tested yet:** sending the zips to the stores, and Safari (which needs Xcode's converter).
+
+> [!NOTE]
+> **Content scripts**, code that runs inside other sites' pages, are plain `.js` files in `extension/` for now: list them under `content_scripts` in the manifest and they are copied. Kreft pages do not run inside other sites' pages yet.
+
+### Extension troubleshooting
+
+| Problem | Fix |
+|---|---|
+| The popup is blank | Run `kreft extension:build` again, then reload the extension. Open the popup's DevTools (right-click in the popup > **Inspect**) and read the console. |
+| "Refused to load the script" in the console | A script from another site. The build stops for one in `index.html`; one added from a page must be put in the project too. |
+| The popup cannot reach the API | Build with `--api-url https://…` (it adds `host_permissions`); an extension cannot reach `localhost` on another computer. |
+| Firefox: "background.service_worker is currently disabled" | Load `dist-extension/firefox`, not `dist-extension/chrome`. |
+| Firefox will not sign the add-on | Change the id `<name>@example.com` in `extension/manifest.json` to an address you own. The build reminds you. |
 
 ## Mobile apps (iOS and Android)
 
