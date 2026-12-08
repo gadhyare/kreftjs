@@ -8,7 +8,211 @@
 
 const { tailwindRuntimeSource } = require('./tailwind-rn.js');
 
-function runtimeSource({ apiUrl = '', publicEnv = {} } = {}) {
+/*
+ * `secure token = ''` and `secure.get / set / delete / has`: secrets in the iOS Keychain and the Android
+ * Keystore, through expo-secure-store. Where that is missing (Expo web, or the package is not installed),
+ * values stay in memory only and a warning says so: a secret is never written to AsyncStorage.
+ *
+ * `secureKeys` are the keys of every `secure` declaration the build found, so they are read before the
+ * first screen draws, as `saved` values are.
+ */
+function secureRuntimeSource(secureKeys = []) {
+  return `let SecureStore = null;
+try { SecureStore = require('expo-secure-store'); } catch (_) { /* not installed: secure values stay in memory, with a warning */ }
+
+// expo-secure-store refuses other characters in a key, and warns above 2048 bytes (later SDKs may refuse).
+const SECURE_PREFIX = 'kreft.';
+const SECURE_KEY_RE = /^[A-Za-z0-9._-]+$/;
+const SECURE_MAX_BYTES = 2048;
+const SECURE_KEYS = ${JSON.stringify(secureKeys)};
+// Plain words for expo-secure-store's keychainAccessible constants (iOS; Android ignores them).
+const SECURE_WHEN = {
+  'unlocked': 'WHEN_UNLOCKED',
+  'unlocked-this-device': 'WHEN_UNLOCKED_THIS_DEVICE_ONLY',
+  'after-first-unlock': 'AFTER_FIRST_UNLOCK',
+  'after-first-unlock-this-device': 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
+  'passcode-this-device': 'WHEN_PASSCODE_SET_THIS_DEVICE_ONLY',
+};
+// The values read or written while the app runs, so screens read them without waiting. Items saved
+// with { biometrics: true } are not kept here: each read of those asks for Face ID or a fingerprint.
+const secureCache = new Map();
+// Keys already read from the device (found or not), so a missing value is not asked for again.
+const secureRead = new Set();
+// Screens with a \`secure\` value listen here, so secure.set() on one screen redraws the others.
+const secureListeners = new Set();
+// null until asked; then true (Keychain / Keystore) or false (memory only).
+let secureOnDevice = null;
+
+function secureKeyError(key) {
+  const suggestion = String(key).replace(/[^A-Za-z0-9._-]+/g, '-');
+  return new Error('secure key "' + key + '" may use only letters, digits, ".", "-" and "_" (the Keychain refuses others). '
+    + 'Try "' + suggestion + '".');
+}
+
+function checkSecureKey(key) {
+  if (typeof key !== 'string' || !key) throw new Error('secure needs a key, like: secure.get(\\'auth.token\\')');
+  if (!SECURE_KEY_RE.test(key)) throw secureKeyError(key);
+}
+
+function utf8Length(text) {
+  return encodeURIComponent(text).replace(/%[0-9A-F]{2}/gi, 'x').length;
+}
+
+function encodeSecret(key, value) {
+  const text = JSON.stringify(value);
+  const bytes = utf8Length(text);
+  if (bytes > SECURE_MAX_BYTES) {
+    throw new Error('secure "' + key + '" is ' + bytes + ' bytes, but the Keychain and the Keystore hold at most '
+      + SECURE_MAX_BYTES + ' bytes in one item. Keep only the secret here (a token, a key, a PIN) and the rest in \`saved\`.');
+  }
+  return text;
+}
+
+// Secrets go in and come out as copies, as the Keychain keeps text: changing an object after secure.set()
+// does not change the stored one, and a change made in place on a \`secure\` state is size-checked when written.
+function copySecret(value) {
+  if (value === undefined) return undefined;
+  return JSON.parse(JSON.stringify(value));
+}
+
+// A value written by other code with expo-secure-store directly may be plain text, not JSON.
+function decodeSecret(raw) {
+  try { return JSON.parse(raw); } catch (_) { return raw; }
+}
+
+function secureStoreOptions(opts = {}) {
+  const out = {};
+  if (opts.biometrics) {
+    out.requireAuthentication = true;
+    if (opts.prompt) out.authenticationPrompt = String(opts.prompt);
+  }
+  if (opts.when != null) {
+    const constant = SECURE_WHEN[opts.when];
+    if (!constant) {
+      throw new Error('secure: "when" is "' + opts.when + '", but it must be one of: ' + Object.keys(SECURE_WHEN).join(', ') + '.');
+    }
+    if (SecureStore && SecureStore[constant] !== undefined) out.keychainAccessible = SecureStore[constant];
+  }
+  return out;
+}
+
+async function isSecureOnDevice() {
+  if (secureOnDevice !== null) return secureOnDevice;
+  let found = Boolean(SecureStore && typeof SecureStore.getItemAsync === 'function');
+  if (found && typeof SecureStore.isAvailableAsync === 'function') {
+    try { found = Boolean(await SecureStore.isAvailableAsync()); } catch (_) { found = false; }
+  }
+  secureOnDevice = found;
+  if (!found) {
+    console.warn('[Kreft] secure: there is no Keychain or Keystore here (Expo web, or expo-secure-store is not installed: '
+      + 'run \`npx expo install expo-secure-store\` in dist-expo). Secure values are kept in memory only and are gone '
+      + 'when the app closes. They are never written to AsyncStorage or localStorage.');
+  }
+  return found;
+}
+
+function emitSecure(key) {
+  for (const fn of secureListeners) fn(key);
+}
+
+// Reads one item from the device. A read can fail while the phone is locked (see the "when" option), or
+// after a backup restore or a new lock screen changed the key. The item is never deleted here: it may still
+// be readable later, and only the app knows whether starting over is right.
+async function readSecureItem(key, options, biometrics) {
+  let raw;
+  try {
+    raw = await SecureStore.getItemAsync(SECURE_PREFIX + key, options);
+  } catch (err) {
+    // A cancelled Face ID prompt: the app shows its own message.
+    if (biometrics) throw err;
+    const reason = (err && err.message) || err;
+    throw new Error('secure "' + key + '" could not be read (' + reason + '). The phone may be locked (see the "when" '
+      + 'option), or a backup restore or a new lock screen changed its key. It is kept; to start over, call '
+      + 'secure.delete(\\'' + key + '\\').');
+  }
+  return raw == null ? undefined : decodeSecret(raw);
+}
+
+// The value, or undefined when nothing is saved. The options are checked first, even for a value in memory,
+// so a mistyped "when" is found at once.
+async function readSecure(key, opts = {}) {
+  checkSecureKey(key);
+  const options = secureStoreOptions(opts);
+  if (!opts.biometrics && secureCache.has(key)) return copySecret(secureCache.get(key));
+  if (!opts.biometrics && secureRead.has(key)) return undefined;
+  if (!(await isSecureOnDevice())) return undefined;
+  // A failed read throws before the key is marked as read, so the next read tries the device again.
+  const value = await readSecureItem(key, options, opts.biometrics);
+  if (opts.biometrics) return value;
+  secureRead.add(key);
+  if (value !== undefined) secureCache.set(key, value);
+  return copySecret(value);
+}
+
+export const secure = {
+  // The value, or \`fallback\` when nothing is saved. { biometrics: true, prompt } asks for Face ID / a fingerprint.
+  async get(key, fallback = null, opts = {}) {
+    const value = await readSecure(key, opts);
+    return value === undefined ? fallback : value;
+  },
+  // Saves any JSON value up to 2048 bytes. null or undefined removes the item.
+  async set(key, value, opts = {}) {
+    checkSecureKey(key);
+    if (value == null) return secure.delete(key);
+    const text = encodeSecret(key, value);
+    const options = secureStoreOptions(opts);
+    if (opts.biometrics) {
+      secureCache.delete(key);
+      secureRead.delete(key);
+    } else {
+      secureCache.set(key, JSON.parse(text));
+      secureRead.add(key);
+    }
+    emitSecure(key);
+    if (await isSecureOnDevice()) await SecureStore.setItemAsync(SECURE_PREFIX + key, text, options);
+    return value;
+  },
+  async delete(key) {
+    checkSecureKey(key);
+    secureCache.delete(key);
+    secureRead.add(key);
+    emitSecure(key);
+    if (await isSecureOnDevice()) await SecureStore.deleteItemAsync(SECURE_PREFIX + key);
+    return true;
+  },
+  remove: (key) => secure.delete(key),
+  async has(key, opts = {}) {
+    return (await readSecure(key, opts)) !== undefined;
+  },
+  // true when values reach the Keychain / Keystore; false when they are kept in memory only.
+  available: () => isSecureOnDevice(),
+  // true when the phone has Face ID, Touch ID or a fingerprint set up, for { biometrics: true }.
+  canUseBiometrics() {
+    if (!SecureStore || typeof SecureStore.canUseBiometricAuthentication !== 'function') return false;
+    try { return Boolean(SecureStore.canUseBiometricAuthentication()); } catch (_) { return false; }
+  },
+};
+
+// Reads the \`secure\` values the build found, before the first screen draws (see __hydrateStore).
+// Each key is read on its own: one item that cannot be read warns, and the others still load.
+async function hydrateSecure() {
+  if (!SECURE_KEYS.length || !(await isSecureOnDevice())) return;
+  await Promise.all(SECURE_KEYS.map((key) => readSecure(key).catch((err) => {
+    console.warn('[Kreft] ' + ((err && err.message) || err) + ' It starts from its default.');
+  })));
+}
+
+// \`secure token = ''\` writes each change; a write that fails says which value and screen. secure.set is
+// called at once: its checks and the memory copy run before its first await, so an api call on the next
+// line already sees the new value. Only the write to the Keychain finishes later.
+function writeSecureState(storeKey, value, where) {
+  secure.set(storeKey, value).catch((err) => {
+    console.error('[Kreft] secure ' + where + ' was not saved: ' + ((err && err.message) || err));
+  });
+}`;
+}
+
+function runtimeSource({ apiUrl = '', publicEnv = {}, secureKeys = [] } = {}) {
   return `/* Auto-generated by kreft build --target expo. */
 import { createContext, useContext, useEffect, useReducer, useRef } from 'react';
 import { Alert, Linking, Share } from 'react-native';
@@ -61,6 +265,8 @@ function persistHydrate(key, onLoaded) {
 function notifyShared() {
   for (const fn of sharedListeners) fn();
 }
+
+${secureRuntimeSource(secureKeys)}
 
 const namedRoutes = new Map();
 
@@ -281,6 +487,7 @@ export const Kreftjs = {
   search: kreftSearch,
   toggle,
   currentRouter: () => $router,
+  secure,
   native: {
     back: () => $router.back(),
     buzz,
@@ -336,6 +543,7 @@ export async function __hydrateStore() {
       }
     }
   } catch (_) { /* no device store: values start from their defaults */ }
+  await hydrateSecure();
   storeHydrated = true;
 }
 
@@ -461,7 +669,8 @@ export function useKreft(setupFn, props = {}, name = 'app') {
     Object.defineProperty(scope, '$wrap', { enumerable: false, value: (fn) => (typeof fn === 'function' ? guard(fn) : fn) });
     Object.defineProperty(scope, '$bump', { enumerable: false, value: () => { version++; } });
 
-    const defineSlot = (key, initialVal) => {
+    // \`onAssign(value)\`, when given, runs during the assignment itself (\`secure\` uses it), not at the next flush.
+    const defineSlot = (key, initialVal, onAssign) => {
       const idx = slots.length;
       slots.push(initialVal);
       Object.defineProperty(scope, key, {
@@ -471,6 +680,7 @@ export function useKreft(setupFn, props = {}, name = 'app') {
         set: (value) => {
           if (slots[idx] !== value) {
             slots[idx] = value;
+            if (onAssign) onAssign(value);
             notify();
           }
         },
@@ -533,6 +743,45 @@ export function useKreft(setupFn, props = {}, name = 'app') {
             });
           });
         }
+      },
+      // In the Keychain / Keystore (see \`secure\` above). Same key as \`saved\`: \`<Component>.<name>\` or \`as 'key'\`.
+      secure: (key, initFn, customKey) => {
+        const storeKey = customKey || name + '.' + key;
+        const where = '"' + key + '" in ' + name;
+        const start = secureCache.has(storeKey) ? copySecret(secureCache.get(storeKey)) : initFn();
+        // \`token = data.token\` is written at once, so the next api call sends it. The flush below then sees
+        // nothing new; it still writes changes made in place (\`session.user = …\`).
+        const writeNow = (value) => {
+          w.prev = fingerprint(value);
+          w.prevValue = value;
+          writeSecureState(storeKey, value, where);
+        };
+        const idx = defineSlot(key, start, writeNow);
+        const w = { get: () => slots[idx], prev: fingerprint(start), prevValue: start, run: (val) => writeSecureState(storeKey, val, where) };
+        watchers.push(w);
+        // Shows a value another screen or secure.set() saved, without writing it back.
+        const show = (next) => {
+          if (fingerprint(next) === w.prev) return;
+          slots[idx] = next;
+          w.prev = fingerprint(next);
+          w.prevValue = next;
+          notify();
+        };
+        const onSecureChange = (changedKey) => {
+          if (changedKey !== storeKey) return;
+          show(secureCache.has(storeKey) ? copySecret(secureCache.get(storeKey)) : initFn());
+        };
+        cleanups.push(() => {
+          secureListeners.add(onSecureChange);
+          // A key the build did not know (a component used outside App.js): read it now, unless the
+          // user already changed the value.
+          if (!secureCache.has(storeKey) && !secureRead.has(storeKey)) {
+            readSecure(storeKey).then((loaded) => {
+              if (loaded !== undefined && w.prev === fingerprint(start)) show(loaded);
+            }).catch((err) => console.warn('[Kreft] ' + ((err && err.message) || err) + ' It starts from its default.'));
+          }
+          return () => secureListeners.delete(onSecureChange);
+        });
       },
       // Kept while the app runs (a tab's sessionStorage in the browser), not written to the device.
       session: (key, initFn, customKey) => {
@@ -756,12 +1005,59 @@ function queryString(query) {
   return out.join('&');
 }
 
-// Same options as the browser's api: { query, headers, token, timeout, signal, base, full }.
+// \`token\` is a value or a function, which may return a promise (\`() => secure.get('auth.token')\`);
+// \`secureToken: 'auth.token'\` reads it from the Keychain / Keystore before each request.
+async function tokenOf(o) {
+  const token = o.secureToken ? await secure.get(o.secureToken) : await (typeof o.token === 'function' ? o.token() : o.token);
+  if (token == null || token === '') return null;
+  if (typeof token !== 'string' && typeof token !== 'number') {
+    const from = o.secureToken ? 'secure "' + o.secureToken + '"' : 'the api token';
+    throw new ApiError(from + ' holds ' + (Array.isArray(token) ? 'a list' : 'an object') + ', not the token text. '
+      + 'Save the token itself, like: secure.set(\\'auth.token\\', data.token)', 0, null);
+  }
+  return String(token);
+}
+
+// "https://host:port" in lower case, without the default port; null for anything else, and for an address
+// with a user name ("https://a.com@b.com" goes to b.com). Read by hand: React Native's URL can throw.
+function originOf(address) {
+  const match = /^(https?):[/][/]([^/?#]*)/i.exec(String(address));
+  if (!match) return null;
+  if (match[2].includes('@')) return null;
+  const scheme = match[1].toLowerCase();
+  let host = match[2].toLowerCase();
+  const defaultPort = scheme === 'https' ? ':443' : ':80';
+  if (host.endsWith(defaultPort)) host = host.slice(0, -defaultPort.length);
+  return scheme + '://' + host;
+}
+
+// Joins the server's address and a path with one "/", as the browser's api does. Without it, a path like
+// "@evil.net/x" or ".evil.net/x" would make another host: "https://api.example.com@evil.net/x".
+function joinApiUrl(base, path) {
+  if (!base) return String(path);
+  return base + '/' + String(path).replace(/^[/]+/, '');
+}
+
+// The token goes only to the app's own server. With an address like --api-url, the scheme, host and port are
+// compared, not the start of the text: "https://api.example.com.evil.net" starts like the server too.
+// Without one (Expo web), a URL counts only when it goes to the page's own origin: "//evil.net/x" does not.
+function isOwnServer(url, base) {
+  const baseOrigin = originOf(base);
+  if (baseOrigin !== null) return originOf(url) === baseOrigin;
+  if (typeof location === 'undefined') return false;
+  try {
+    return new URL(url, location.href).origin === location.origin;
+  } catch (_) {
+    return false; // not a URL the page can read: keep the token back
+  }
+}
+
+// Same options as the browser's api: { query, headers, token, secureToken, timeout, signal, base, full }.
 async function request(method, path, body, opts = {}) {
   const o = Object.assign({}, apiConfig, opts, { headers: Object.assign({}, apiConfig.headers, opts.headers || {}) });
   const absolute = /^https?:/i.test(String(path));
   const base = String(o.base || '').replace(/[/]+$/, '');
-  let url = absolute ? String(path) : base + path;
+  let url = absolute ? String(path) : joinApiUrl(base, path);
   const qs = queryString(o.query);
   if (qs) url += (url.includes('?') ? '&' : '?') + qs;
   if (!absolute && !base && !/^https?:/i.test(url) && typeof globalThis.document === 'undefined') {
@@ -769,9 +1065,9 @@ async function request(method, path, body, opts = {}) {
     throw new ApiError('No API address for ' + path + ': build with --api-url https://your-server or set PUBLIC_API_URL in .env', 0, null);
   }
   const headers = { Accept: 'application/json' };
-  const token = typeof o.token === 'function' ? o.token() : o.token;
-  // The token goes only to the app's own server, never to another address.
-  if (token && (!absolute || (base && url.startsWith(base)))) headers.Authorization = 'Bearer ' + token;
+  const token = await tokenOf(o);
+  // Checked for every URL, relative ones too (see isOwnServer).
+  if (token && isOwnServer(url, base)) headers.Authorization = 'Bearer ' + token;
   let payload = body;
   const asIs = body == null || (typeof FormData !== 'undefined' && body instanceof FormData) || typeof body === 'string';
   if (!asIs) { payload = JSON.stringify(body); headers['Content-Type'] = 'application/json'; }
@@ -811,7 +1107,7 @@ export const api = {
   patch: (path, body, opts) => request('PATCH', path, body, opts),
   delete: (path, opts = {}) => request('DELETE', path, opts.body, opts),
   request: (method, path, opts = {}) => request(String(method).toUpperCase(), path, opts.body, opts),
-  // api.setup({ base, headers, token: () => session.token, timeout })
+  // api.setup({ base, headers, token: () => session.token, timeout }), or { secureToken: 'auth.token' }
   setup(opts = {}) {
     apiConfig = Object.assign({}, apiConfig, opts, { headers: Object.assign({}, apiConfig.headers, opts.headers || {}) });
     return api;

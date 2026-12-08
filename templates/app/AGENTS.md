@@ -25,6 +25,8 @@ derive double = count * 2             calculated from others, always up to date
 action add(n) { count += n }          a function (await inside makes it async)
 saved todos = []                      state kept in localStorage (`as 'key'` to share)
 session draft = ''                    state kept in sessionStorage for this tab (`as 'key'` optional)
+secure token = '' as 'auth.token'     a secret: Keychain/Keystore on a phone (expo), memory only in a browser;
+                                      api.setup({ secureToken: 'auth.token' }) sends it as the Bearer token
 query search = ''                     state synced with URL `?search=` (`as 'q'` optional)
 load posts = api.get('/api/posts')    posts.data, posts.loading, posts.error, posts.reload()
 prop title = ''                       from the parent;  event save  →  send('save', data)

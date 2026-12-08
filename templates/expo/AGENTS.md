@@ -79,7 +79,7 @@ Route.view('/', 'pages/Home.kreft')
 ```
 
 ## Offline Accounts (`--auth`)
-`kreft new my-app --expo --auth` adds `frontend/auth/auth.js`, `pages/auth/Login.kreft`, `pages/auth/Register.kreft` and the `/login` + `/register` routes. Accounts are device-local: salted and hashed passwords in AsyncStorage plus a saved session; there is no server. AsyncStorage is not encrypted, so this is a starter for a single-user/offline app, not a replacement for a real backend.
+`kreft new my-app --expo --auth` adds `frontend/auth/auth.js`, `pages/auth/Login.kreft`, `pages/auth/Register.kreft` and the `/login` + `/register` routes. Accounts are device-local: salted and hashed passwords in AsyncStorage plus a saved session; there is no server. AsyncStorage is not encrypted, so this is a starter for a single-user/offline app, not a replacement for a real backend. A server's token goes in `secure` (below), not in `saved`.
 
 Protect a page by checking the session before it renders:
 
@@ -92,10 +92,27 @@ on ready {
 }
 ```
 
+## Secrets (`secure`)
+`saved` writes to AsyncStorage, which is not encrypted. Keep tokens, API keys and PINs in the iOS Keychain / Android Keystore (expo-secure-store, added to `dist-expo/package.json` and `app.json` by the build; run `npm install && npx expo install --fix` in `dist-expo` so it matches the Expo SDK):
+
+```html
+secure token = '' as 'auth.token'           // read before the first screen; changes are written to the Keychain
+on ready { api.setup({ secureToken: 'auth.token' }) }   // each request sends Bearer <token> to the app's server
+action async login() { token = (await api.post('/api/login', { email, password })).token }
+action logout() { token = null }            // null removes it; the value goes back to ''
+```
+
+- From code (`.kreft` or `Kreftjs.secure` in a `.js` file), all async: `secure.get(key, fallback, options)`, `secure.set(key, value, options)`, `secure.delete(key)`, `secure.has(key, options)`, `secure.available()`, `secure.canUseBiometrics()`.
+- Kreft stores each key with `kreft.` in front (`auth.token` is `kreft.auth.token`); code that calls expo-secure-store directly must use that name.
+- If an item cannot be read (phone locked, backup restore, new lock screen), it is kept: a `secure` declaration warns and starts from its default, and `get` / `has` reject with the key and the reason. Call `secure.delete(key)` to start over.
+- Face ID / fingerprint: `secure.set(key, v, { biometrics: true, prompt: '…' })` and read it with the same options; never on a `secure` declaration. The build adds the Face ID sentence (`FACE_ID_REASON` in `.env` to change it). `when: 'after-first-unlock'` lets background work read an item.
+- Keys: letters, digits, `.`, `-`, `_` only. Values: JSON, at most 2048 bytes; keep only the secret here and the rest in `saved`. A bad key fails `expo:check`; `saved token` / `saved apiKey` warns.
+- With no Keychain (Expo web, a browser in `kreft dev`, or expo-secure-store not installed) values stay in memory only, with one console warning; they are never written to AsyncStorage or localStorage.
+
 ## Rules for Writing Native `.kreft` Screens
 1. **Use Native Edge Components** (`<edge-card>`, `<edge-button>`, `<edge-text-input>`, `<edge-chip>`, `<edge-badge>`, `<edge-toggle>`, `<edge-checkbox>`, `<edge-radio-group>`, `<edge-select>`, `<edge-slider>`, `<edge-progress-bar>`, `<edge-accordion>`, `<edge-avatar>`, `<edge-image>`, `<edge-bottom-sheet>`, `<edge-modal>`, `<edge-alert-dialog>`, `<edge-action-sheet>`, `<edge-fullscreen-modal>`, `<edge-loading-modal>`, `<edge-lazy-grid>`, `<edge-row>`, `<edge-column>`, `<edge-divider>`, `<edge-icon>`).
 2. **Use Tailwind Utility Classes** (`flex-row`, `flex-1`, `items-center`, `justify-between`, `gap-3`, `p-4`, `px-4`, `py-2`, `rounded-2xl`, `bg-white`, `bg-[#FFF6EB]`, `text-slate-900`, `font-bold`, `border`, `border-slate-200`).
-3. **Never use browser-only APIs**: no `document.*`, no `window.localStorage` (use `saved x = ... as 'key'` instead), no `display: grid` (use `<edge-lazy-grid columns="2">` or Flexbox), no `position: fixed`, no `:hover`, no `calc()`, no DaisyUI.
+3. **Never use browser-only APIs**: no `document.*`, no `window.localStorage` (use `saved x = ... as 'key'` instead, or `secure x = ...` for a secret), no `display: grid` (use `<edge-lazy-grid columns="2">` or Flexbox), no `position: fixed`, no `:hover`, no `calc()`, no DaisyUI.
 4. **Navigation & Modals**:
    - Navigate with `$router.go('/path')` and `$router.back()`.
    - Configure bars in `on ready { edge.setup({ top, bottom, side }) }` or `edge.setTop(...)`.

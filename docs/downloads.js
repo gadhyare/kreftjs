@@ -9,8 +9,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Complete KreftJS Manual',
     summary: 'Full reference for the .kreft language, routing, Laravel-style backend, desktop, mobile, security, and CLI.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '283 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '388 KB' },
+      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '285 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '390 KB' },
     ],
   },
   {
@@ -19,8 +19,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Mobile Guide (Android & iOS)',
     summary: 'Capacitor setup, 100% Native Expo (React Native) compiler, native plugins, offline SQLite migrations, maps, live reload, and store release.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-mobile-en.docx', format: 'DOCX', size: '1.6 MB', primary: true },
-      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '114 KB' },
+      { label: 'Word (.docx)', file: 'kreft-mobile-en.docx', format: 'DOCX', size: '1.7 MB', primary: true },
+      { label: 'Markdown (.md)', file: 'MOBILE.md', format: 'MD', size: '121 KB' },
     ],
   },
   {

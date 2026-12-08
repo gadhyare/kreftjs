@@ -2232,6 +2232,83 @@ Since 0.1.13 a `.kreft` page behaves on Expo the way it does in the browser:
 
 **Checked before Metro.** `kreft expo:build` and `kreft expo:check` parse every compiled file with the parser already installed (dist-expo's Babel after `npm install`, or esbuild) and stop with the file and line if the output is not valid JavaScript; `expo:check --json` says which parser ran (`"syntax"`).
 
+### Secrets in the Keychain and the Keystore (`secure`)
+
+`saved` writes to AsyncStorage, which is plain files on the phone. A sign-in token, a refresh token, an API key or a PIN belongs in the **iOS Keychain** or the **Android Keystore**. Declare it with `secure`, the way you declare `saved`:
+
+```html
+use edge
+
+secure token = '' as 'auth.token'     // in the Keychain / Keystore, stored as "kreft.auth.token"
+secure pin = ''                       // no "as": the key is "<Component>.pin", as with saved
+state email = ''
+state password = ''
+
+on ready { api.setup({ secureToken: 'auth.token' }) }   // each request sends "Authorization: Bearer <token>"
+
+action async login() {
+  const data = await api.post('/api/login', { email, password })
+  token = data.token          // written to the Keychain
+}
+
+action logout() { token = null }   // null removes it; the value goes back to ''
+
+<view>
+  <edge-button k-if="!token" @click={login}>Sign in</edge-button>
+  <edge-button k-else @click={logout}>Sign out</edge-button>
+</view>
+```
+
+- **Read before the first screen.** The build knows every `secure` declaration, so their values are read while the app starts, as `saved` values are: a signed-in user never sees the signed-out screen for a moment.
+- **One key, one value everywhere.** Two screens with `secure token = '' as 'auth.token'` share it, and `secure.set('auth.token', …)` from code redraws both.
+- **Kreft puts `kreft.` before every key** in the Keychain, so `auth.token` is stored as `kreft.auth.token`. A `.js` file that calls `expo-secure-store` itself must use `kreft.auth.token`; `Kreftjs.secure.get('auth.token')` adds it for you.
+- **Seen at once.** `token = data.token` updates the value during the assignment, so an api call on the next line already sends the new token. The write to the Keychain finishes a moment later.
+- **Any JSON value**, like `saved`, but **at most 2048 bytes** in one item (the Keychain's and the Keystore's limit). A bigger value is not saved and the error names it: keep only the secret in `secure` and the rest in `saved`.
+- **Keys** use letters, digits, `.`, `-` and `_` only (the Keychain refuses others). A `secure` key with another character stops `kreft expo:build` and `kreft expo:check` with the file and a fix, like `as 'vault-pin'`.
+- `kreft expo:check` warns when a value named like a secret (`token`, `refreshToken`, `apiKey`, `password`, `pin`, `secret`, …) is kept with `saved`.
+
+**From code**, in a `.kreft` file or in a helper `.js` file (`Kreftjs.secure`). Every call returns a promise:
+
+| Call | What it does |
+|---|---|
+| `await secure.get('auth.token', fallback)` | The value, or `fallback` (default `null`) when nothing is saved |
+| `await secure.set('auth.token', value, options)` | Saves it; `null` or `undefined` removes it |
+| `await secure.delete('auth.token')` (or `remove`) | Removes it |
+| `await secure.has('auth.token')` | `true` when something is saved |
+| `await secure.available()` | `true` when values reach the Keychain / Keystore, `false` when they are kept in memory only (see below) |
+| `secure.canUseBiometrics()` | `true` when the phone has Face ID, Touch ID or a fingerprint set up |
+
+Options for `get`, `set` and `has`:
+
+| Option | What it does |
+|---|---|
+| `biometrics: true` | Face ID, Touch ID or a fingerprint is asked for to read the item. Read it with the same option. It is never kept in memory, so each read asks again. |
+| `prompt: 'Unlock your vault'` | The sentence shown while asking (with `biometrics`) |
+| `when: 'unlocked'` | When iOS lets the app read it: `unlocked` (the default), `after-first-unlock` (also while the phone is locked, after it was unlocked once since starting: for background work), `unlocked-this-device`, `after-first-unlock-this-device` and `passcode-this-device` (not moved to a new phone by a backup; the last one only while the phone has a passcode). Any other word is refused with the list, on the phone and in the browser too, so a typo shows up in `kreft dev`. |
+
+```js
+// frontend/vault.js: ask for Face ID before showing a saved key
+export async function openVault() {
+  if (!Kreftjs.secure.canUseBiometrics()) return Kreftjs.secure.get('vault.key')
+  return Kreftjs.secure.get('vault.key', null, { biometrics: true, prompt: 'Unlock your vault' })
+}
+```
+
+A `secure` declaration never uses `biometrics`: it is read while the app starts, and asking for Face ID before the first screen would surprise the user. Use the calls above for those items.
+
+**The api token.** `api.setup({ secureToken: 'auth.token' })` reads the token from secure storage before each request and sends it only to the app's own server (`--api-url` / `PUBLIC_API_URL`), never to another address. A `token` function may now return a promise too: `api.setup({ token: () => secure.get('auth.token') })`. A token that is an object (say you saved the whole login answer) fails with a message that says to save the token text itself.
+
+**What the build adds.** `dist-expo/package.json` lists `expo-secure-store` (run `npm install && npx expo install --fix` in `dist-expo` once, so it gets the version that matches your Expo SDK), and `app.json` adds its config plugin with `configureAndroidBackup: true`, so Android's automatic backup leaves the items out (they could not be read on another phone). When a `.kreft` or `.js` file in `frontend/` uses `biometrics: true`, the plugin also gets the Face ID sentence iOS shows the first time: "Allow $(PRODUCT_NAME) to use Face ID to unlock your saved secrets.", or your own with `FACE_ID_REASON=…` in `.env`. Face ID does not work in Expo Go on iOS; use a development build (`npx expo run:ios`).
+
+**When there is no Keychain.** In `kreft expo:dev --web`, or when `expo-secure-store` is not installed, `secure` values are kept **in memory only**: the app works, values are gone when it closes, and the console says so once. They are never written to AsyncStorage. The same is true in a browser (`kreft dev`, `kreft build`): there is no Keychain in a browser, so `secure` values live in memory, never in `localStorage`, and the same rules for keys and sizes apply, so a screen that works in the browser works on the phone. For a login on the web, let the server set an `httpOnly` cookie instead. A Capacitor app (`kreft mobile:build`) runs in a WebView, so `secure` is memory only there too: use `Kreftjs.native.secure` for its Keychain / Keystore.
+
+**If an item cannot be read.** A read can fail while the phone is locked (see `when` above), or on Android after the app was restored from a backup or (with `biometrics`) after the fingerprints or the lock screen changed. Kreft **never removes the item**: it may be readable again later, and only your app knows whether starting over is right.
+
+- A `secure` declaration writes a warning with the key and the reason, and starts from its default, so the app still opens.
+- `secure.get` and `secure.has` reject with an error that names the key and the reason. Catch it to show your own message.
+- To start over (say, sign the user in again), call `secure.delete('auth.token')`.
+- A Face ID or fingerprint read that the user cancels rejects as well.
+
 ### Step 4: Add a Splash Screen & App Icon (Expo)
 
 Every Expo app starts with a **native splash screen** shown immediately while React Native boots, plus an optional **in-app Kreft splash screen** for custom branding or loading states.
@@ -2318,6 +2395,7 @@ on ready {
 ```bash
 kreft expo:check --strict --json && kreft expo:build
 cd dist-expo
+npm install && npx expo install --fix   # the Expo packages (expo-secure-store too) at the versions of your Expo SDK
 npx expo run:android    # build & run native Android app on emulator/device
 npx expo run:ios        # build & run native iOS app on simulator/device (macOS)
 ```

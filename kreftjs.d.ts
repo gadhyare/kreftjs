@@ -50,10 +50,37 @@ export interface ApiOptions {
   full?: boolean
   signal?: AbortSignal
   credentials?: RequestCredentials
+  /** the Bearer token: a value, or a function that may return a promise (`() => secure.get('auth.token')`) */
+  token?: string | null | (() => string | null | undefined | Promise<string | null | undefined>)
+  /** read the Bearer token from `secure` under this key before each request, like 'auth.token' */
+  secureToken?: string
   body?: any
   /** optional local request handler (used by offline SQLite apps; return undefined to use fetch) */
   handler?: (request: { method: string; url: string; headers: Record<string, string>; body?: any }) => any
   [key: string]: any
+}
+export interface SecureOptions {
+  /** ask for Face ID, Touch ID or a fingerprint to read or write it (phone only) */
+  biometrics?: boolean
+  /** the sentence shown while asking, with biometrics */
+  prompt?: string
+  /** when the item can be read on iOS; default 'unlocked' */
+  when?: 'unlocked' | 'unlocked-this-device' | 'after-first-unlock' | 'after-first-unlock-this-device' | 'passcode-this-device'
+}
+/**
+ * Secrets: the iOS Keychain / Android Keystore on a phone (`kreft expo:build`); memory only in a browser.
+ * Keys use letters, digits, ".", "-" and "_"; a value is JSON of at most 2048 bytes.
+ */
+export interface Secure {
+  get<T = any>(key: string, fallback?: T, options?: SecureOptions): Promise<T>
+  /** null or undefined removes the item */
+  set<T = any>(key: string, value: T, options?: SecureOptions): Promise<T>
+  delete(key: string): Promise<boolean>
+  remove(key: string): Promise<boolean>
+  has(key: string, options?: SecureOptions): Promise<boolean>
+  /** true when values reach the Keychain / Keystore; false when they are kept in memory only */
+  available(): Promise<boolean>
+  canUseBiometrics(): boolean
 }
 export interface Api {
   get<T = any>(url: string, options?: ApiOptions): Promise<T>
@@ -453,6 +480,7 @@ export interface KreftStatic {
 
   saved<T>(key: string, initial: T | (() => T)): Signal<T>
   session<T>(key: string, initial: T | (() => T)): Signal<T>
+  secure: Secure
   query<T>(paramName: string, initial: T | (() => T)): Signal<T>
   storage: Storage
   sessionStorage: Storage
@@ -821,6 +849,7 @@ export declare const router: KreftExport<'router'>
 export declare const sanitizeHtml: KreftExport<'sanitizeHtml'>
 export declare const saved: KreftExport<'saved'>
 export declare const search: KreftExport<'search'>
+export declare const secure: KreftExport<'secure'>
 export declare const selection: KreftExport<'selection'>
 export declare const seo: KreftExport<'seo'>
 export declare const session: KreftExport<'session'>

@@ -157,6 +157,7 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
   if (view.jsx.includes('__text(')) runtimeNames.push('__text');
   if (/\bapi\./.test(script.setupBody)) runtimeNames.push('api');
   if (/\bedge\./.test(script.setupBody)) runtimeNames.push('edge');
+  if (/(?<![.$\w])secure\./.test(script.setupBody) || /(?<![.$\w])secure\./.test(view.jsx)) runtimeNames.push('secure');
   if (/\b\$router\b/.test(view.jsx) || /\b\$router\b/.test(script.setupBody)) runtimeNames.push('$router');
   if (/\b\$route\b/.test(view.jsx) || /\b\$route\b/.test(script.setupBody)) runtimeNames.push('$route');
   if (/\btheme\b/.test(view.jsx) || /\btheme\b/.test(script.setupBody)) runtimeNames.push('theme');
@@ -222,6 +223,7 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
     edgeImports: view.edgeImports,
     layout: script.layout,
     scriptSource: script.rawCode,
+    secureKeys: script.secureKeys,
   };
 }
 
@@ -878,7 +880,6 @@ function buildExpoProject(args = []) {
   const themeFile = path.join(outDir, '_kreft', 'theme-styles.js');
   // --api-url wins; PUBLIC_API_URL in .env is the address a phone uses without the flag.
   const apiUrl = opts.apiUrl || publicEnv.PUBLIC_API_URL || '';
-  writeIfChanged(runtimeFile, runtimeSource({ apiUrl, publicEnv }));
   writeIfChanged(themeFile, `/* Auto-generated from theme.css by kreft build --target expo. */\nimport { StyleSheet } from 'react-native';\nexport const themeStyles = StyleSheet.create(${JSON.stringify(themeCompiled.styles, null, 2)});\n`);
 
   const warnings = [];
@@ -888,6 +889,8 @@ function buildExpoProject(args = []) {
   const allRels = allFiles.map((file) => path.relative(root, file).replace(/\\/g, '/'));
   const importErrors = [];
   const apiUsers = [];
+  const secureKeys = new Set();
+  let usesBiometrics = false;
   const checker = findSyntaxChecker([outDir, lay.project, process.cwd()]);
 
   for (const file of compFiles) {
@@ -895,14 +898,21 @@ function buildExpoProject(args = []) {
     const outFile = path.join(outDir, 'src', rel.replace(KREFT_EXT_RE, '.js'));
 
     const source = fs.readFileSync(file, 'utf8');
-    const compiled = compileKreftToExpo(source, rel, {
-      runtimeImport: relativeImportPath(outFile, runtimeFile),
-      edgeImport: relativeImportPath(outFile, edgeFile),
-      themeImport: relativeImportPath(outFile, themeFile),
-      themeKeys,
-      cssVars: themeCompiled.vars,
-      resolveImport: importResolverFor(rel, allRels, source, importErrors),
-    });
+    let compiled;
+    try {
+      compiled = compileKreftToExpo(source, rel, {
+        runtimeImport: relativeImportPath(outFile, runtimeFile),
+        edgeImport: relativeImportPath(outFile, edgeFile),
+        themeImport: relativeImportPath(outFile, themeFile),
+        themeKeys,
+        cssVars: themeCompiled.vars,
+        resolveImport: importResolverFor(rel, allRels, source, importErrors),
+      });
+    } catch (err) {
+      // A mistake in the file (a bad `secure` key, a broken declaration): name the file, not a stack trace.
+      importErrors.push(`${rel}: ${err.message}`);
+      continue;
+    }
 
     const invalid = syntaxError(checker, compiled.code, rel, compiled.scriptSource);
     if (invalid) importErrors.push(invalid);
@@ -911,6 +921,8 @@ function buildExpoProject(args = []) {
     warnings.push(...compiled.warnings);
     compiledRels.push(rel);
     if (compiled.layout !== undefined) pageLayouts.set(rel.toLowerCase(), compiled.layout);
+    for (const key of compiled.secureKeys) secureKeys.add(key);
+    if (/\bbiometrics\s*:\s*true\b/.test(source)) usesBiometrics = true;
     if (/\bapi\.(?:get|post|put|patch|delete|request)\(\s*(?:'[A-Z]+',\s*)?['"`]\//.test(source)) apiUsers.push(rel);
   }
 
@@ -919,6 +931,10 @@ function buildExpoProject(args = []) {
     warnings.push(`${apiUsers.join(', ')} call${apiUsers.length === 1 ? 's' : ''} api with a path like /api/..., but the app has no server address, `
       + 'so every request fails on a phone. Build with --api-url https://your-server or set PUBLIC_API_URL in .env.');
   }
+
+  // Written after the components, so it knows the keys of every `secure` value to read before the first screen.
+  writeIfChanged(runtimeFile, runtimeSource({ apiUrl, publicEnv, secureKeys: Array.from(secureKeys).sort() }));
+  if (!usesBiometrics) usesBiometrics = supportFilesUseBiometrics(root, outDir);
 
   // A wrong import path used to build "fine" and fail later inside Metro with a bundler error.
   if (importErrors.length) {
@@ -1036,6 +1052,7 @@ function buildExpoProject(args = []) {
       '@react-native-async-storage/async-storage': '*',
       expo: '~58.1.0',
       'expo-asset': '*',
+      'expo-secure-store': '*',
       'expo-status-bar': '*',
       react: '19.3.0',
       'react-dom': '19.3.0',
@@ -1061,6 +1078,7 @@ function buildExpoProject(args = []) {
       userInterfaceStyle: 'automatic',
       ios: { supportsTablet: true },
       android: { adaptiveIcon: { backgroundColor: '#F8FAFC' } },
+      plugins: [secureStorePlugin(usesBiometrics, process.env.FACE_ID_REASON)],
     },
   }, null, 2) + '\n');
 
@@ -1070,6 +1088,34 @@ function buildExpoProject(args = []) {
     for (const w of warnings) console.log(`    - ${w}`);
   }
   return { outDir, compiledCount: compiledRels.length, warnings };
+}
+
+/**
+ * expo-secure-store's config plugin. Android's automatic backup skips its items, which could not be read on
+ * another phone anyway. iOS asks before Face ID is used, so an app that reads or writes a secret with
+ * { biometrics: true } gets the sentence the system shows (FACE_ID_REASON in .env, or the default below).
+ */
+function secureStorePlugin(usesBiometrics, faceIdReason) {
+  const options = { configureAndroidBackup: true };
+  if (usesBiometrics) {
+    options.faceIDPermission = faceIdReason || 'Allow $(PRODUCT_NAME) to use Face ID to unlock your saved secrets.';
+  }
+  return ['expo-secure-store', options];
+}
+
+// Helper .js files (copied as they are) may ask for Face ID too: `secure.get(key, null, { biometrics: true })`.
+function supportFilesUseBiometrics(dir, outDir) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (outDir && path.resolve(full) === path.resolve(outDir)) continue;
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      if (supportFilesUseBiometrics(full, outDir)) return true;
+    } else if (/\.(?:js|mjs|ts)$/.test(entry.name) && !SKIP_SUPPORT_FILES.has(entry.name)) {
+      if (/\bbiometrics\s*:\s*true\b/.test(fs.readFileSync(full, 'utf8'))) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -1291,7 +1337,8 @@ function createExpoApp(targetDir, rawName, opts = {}) {
     console.log('  Offline auth: frontend/pages/auth/Login.kreft, Register.kreft (device-local accounts)');
   }
   console.log('  Next steps:');
-  console.log(`    cd ${path.relative(process.cwd(), dir) || dir}/dist-expo && npm install`);
+  // `expo install --fix` moves expo-secure-store and the other Expo packages to the versions of this Expo SDK.
+  console.log(`    cd ${path.relative(process.cwd(), dir) || dir}/dist-expo && npm install && npx expo install --fix`);
   console.log('    cd .. && kreft expo:dev\n');
   return { dir, outDir: path.join(dir, 'dist-expo') };
 }
@@ -1316,8 +1363,11 @@ function initExpoProject(targetDir) {
   }
 
   buildExpoProject([dir, '--out', path.join(dir, 'dist-expo'), '--name', path.basename(dir)]);
-  console.log('\n  Expo Native ready! Run with live reload:');
-  console.log('    kreft expo:dev\n');
+  const outDir = path.join(path.relative(process.cwd(), dir), 'dist-expo');
+  console.log('\n  Expo Native ready! Install its packages, then run with live reload:');
+  // `expo install --fix` moves expo-secure-store and the other Expo packages to the versions of this Expo SDK.
+  console.log(`    cd ${outDir} && npm install && npx expo install --fix`);
+  console.log('    cd .. && kreft expo:dev\n');
 }
 
 function androidSdkDirs() {
@@ -1630,6 +1680,7 @@ async function devExpoProject(args = []) {
 }
 
 module.exports = {
+  secureStorePlugin,
   compileKreftToExpo,
   resolveKreftImport,
   findSyntaxChecker,

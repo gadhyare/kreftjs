@@ -103,7 +103,7 @@ const VIEW_TYPOS = [
 // Find declared reactive names in a .kreft script block (before <view>)
 function declaredKreftNames(script) {
   const names = new Set();
-  const re = /^\s*(?:state|derive|prop|saved|session|query|load|shared|receive)\s+([A-Za-z_$][\w$]*)/gm;
+  const re = /^\s*(?:state|derive|prop|saved|session|secure|query|load|shared|receive)\s+([A-Za-z_$][\w$]*)/gm;
   let m;
   while ((m = re.exec(script))) names.add(m[1]);
   return names;

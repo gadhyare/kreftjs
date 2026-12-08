@@ -15,7 +15,14 @@ const { splitKreft, stripTypeScript } = Kreftjs.__internal;
 const IDENT_RE = /^[A-Za-z_$][\w$]*$/;
 
 // Keywords that declare reactive bindings on `$` inside a `.kreft` component script.
-const HELPER_CALL_RE = /\$h\.(state|derive|action|load|saved|session|query|use|shared|receive)\(\s*(["'])([^"']+)\2/g;
+const HELPER_CALL_RE = /\$h\.(state|derive|action|load|saved|session|secure|query|use|shared|receive)\(\s*(["'])([^"']+)\2/g;
+
+// `$h.secure("token", () => (''), "auth.token")`, as the parser writes `secure token = '' as 'auth.token'`.
+const SECURE_CALL_RE = /\$h\.secure\(\s*"([^"]+)",[\s\S]*?,\s*(null|"(?:[^"\\]|\\.)*")\);/g;
+// The characters expo-secure-store accepts in a key.
+const SECURE_KEY_RE = /^[A-Za-z0-9._-]+$/;
+// `saved token = …` keeps a secret in AsyncStorage, which is not encrypted.
+const SECRET_NAME_RE = /^(?:token|accessToken|access_token|refreshToken|refresh_token|authToken|apiKey|api_key|secret|clientSecret|password|passcode|pin|privateKey)$/i;
 
 // Browser-only APIs that do not exist in React Native and should be flagged during Expo builds.
 const WEB_ONLY_PATTERNS = [
@@ -469,12 +476,50 @@ function detectWebOnlyApis(code, fileLabel) {
 }
 
 /**
+ * The Keychain / Keystore keys of the `secure` values in a component: `<Component>.<name>`, or the key
+ * after `as`. A key the Keychain would refuse stops the build here, with a fix (the caller adds the file).
+ */
+function collectSecureKeys(code, componentName) {
+  const keys = [];
+  SECURE_CALL_RE.lastIndex = 0;
+  let match;
+  while ((match = SECURE_CALL_RE.exec(code || '')) !== null) {
+    const name = match[1];
+    const key = match[2] === 'null' ? componentName + '.' + name : JSON.parse(match[2]);
+    if (!SECURE_KEY_RE.test(key)) {
+      const suggestion = key.replace(/[^A-Za-z0-9._-]+/g, '-');
+      throw new Error(`secure ${name} is kept under the key "${key}", but the Keychain accepts only letters, `
+        + `digits, ".", "-" and "_". Give it a key: secure ${name} = … as '${suggestion}'`);
+    }
+    keys.push(key);
+  }
+  return keys;
+}
+
+/**
+ * Warns when a value that looks like a secret is kept with `saved`, which writes it unencrypted.
+ */
+function detectSavedSecrets(code, fileLabel) {
+  const warnings = [];
+  const savedRe = /\$h\.saved\(\s*"([^"]+)"/g;
+  let match;
+  while ((match = savedRe.exec(code || '')) !== null) {
+    if (!SECRET_NAME_RE.test(match[1])) continue;
+    warnings.push(`${fileLabel}: saved ${match[1]} is written to AsyncStorage, which is not encrypted. `
+      + `Keep a secret in the Keychain / Keystore with: secure ${match[1]} = …`);
+  }
+  return warnings;
+}
+
+/**
  * Compiles a `.kreft` file's script block into Hermes-safe setup code and metadata.
  */
 function compileScript(source, fileLabel = 'Component.kreft') {
   const parts = splitKreft(source, fileLabel);
   const scopeNames = collectScopeNames(parts);
-  const warnings = detectWebOnlyApis(parts.code, fileLabel);
+  const warnings = [...detectWebOnlyApis(parts.code, fileLabel), ...detectSavedSecrets(parts.code, fileLabel)];
+  const componentName = parts.name || 'app';
+  const secureKeys = collectSecureKeys(parts.code, componentName);
 
   // Rewrite references inside the generated `$h.*(...)` statements so they read/write `$`.
   // Local parameter names like `value`, `old` in watch callbacks are preserved.
@@ -496,6 +541,7 @@ function compileScript(source, fileLabel = 'Component.kreft') {
     title: parts.title,
     middleware: parts.middleware,
     scopeNames,
+    secureKeys,
     setupBody: rewrittenBody,
     rawCode: parts.code || '',
     warnings,
@@ -506,4 +552,5 @@ module.exports = {
   compileScript,
   rewriteScopeIdentifiers,
   detectWebOnlyApis,
+  collectSecureKeys,
 };

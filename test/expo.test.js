@@ -1516,9 +1516,9 @@ test('loadExpoCompiler refreshes cached bin/expo modules when file mtimes change
  * 0.1.13: the Expo runtime behaves like the browser one. The generated _kreft/runtime.js runs here
  * with React's hooks stubbed (one component instance per mount()), a fake device store and fetch.
  * ---------------------------------------------------------------------------------------------- */
-function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document = false } = {}) {
+function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document = false, secureKeys = [], secureStore = null } = {}) {
   const { runtimeSource } = require('../bin/expo/runtime-template.js');
-  const cjs = esbuild.transformSync(runtimeSource({ apiUrl }), { format: 'cjs', loader: 'jsx' }).code;
+  const cjs = esbuild.transformSync(runtimeSource({ apiUrl, secureKeys }), { format: 'cjs', loader: 'jsx' }).code;
   const store = { ...stored };
   let current = null;
   const react = {
@@ -1546,12 +1546,18 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
     'react-native': { Alert: {}, Linking: { openURL() {} }, Share: {} },
     '@react-native-async-storage/async-storage': { default: asyncStorage },
   };
+  // Without a fake Keychain, require('expo-secure-store') fails, as when the package is not installed.
+  if (secureStore) mods['expo-secure-store'] = secureStore;
   const m = { exports: {} };
   const saved = { fetch: globalThis.fetch, document: globalThis.document };
   if (fetchImpl) globalThis.fetch = fetchImpl;
   if (document) globalThis.document = {};
   try {
-    new Function('require', 'module', 'exports', cjs)((n) => mods[n], m, m.exports);
+    const requireMod = (n) => {
+      if (!(n in mods)) throw new Error(`Cannot find module '${n}'`);
+      return mods[n];
+    };
+    new Function('require', 'module', 'exports', cjs)(requireMod, m, m.exports);
   } finally {
     globalThis.fetch = saved.fetch;
     if (document) globalThis.document = saved.document;
@@ -1978,5 +1984,348 @@ test('routes: :params, a ?query, the * catch-all, and no route at all', () => {
     assert.equal(match('/posts/1').route.path, '/posts/:id');
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+/* ------------------------------------------------------------------------------------------------
+ * Secure storage: `secure token = ''` and `secure.get / set / delete / has` keep secrets in the
+ * iOS Keychain / Android Keystore through expo-secure-store, never in AsyncStorage.
+ * ---------------------------------------------------------------------------------------------- */
+function fakeKeychain(items = {}) {
+  const calls = [];
+  return {
+    items,
+    calls,
+    WHEN_UNLOCKED: 'when-unlocked',
+    AFTER_FIRST_UNLOCK: 'after-first-unlock',
+    WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'when-unlocked-this-device',
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'after-first-unlock-this-device',
+    WHEN_PASSCODE_SET_THIS_DEVICE_ONLY: 'passcode-this-device',
+    isAvailableAsync: async () => true,
+    getItemAsync: async (key, options) => { calls.push(['get', key, options]); return key in items ? items[key] : null; },
+    setItemAsync: async (key, value, options) => { calls.push(['set', key, value, options]); items[key] = value; },
+    deleteItemAsync: async (key) => { calls.push(['delete', key]); delete items[key]; },
+    canUseBiometricAuthentication: () => true,
+  };
+}
+
+// Collects console.warn / console.error while `fn` runs.
+async function captureConsole(fn) {
+  const lines = [];
+  const saved = { warn: console.warn, error: console.error };
+  console.warn = (...args) => lines.push(args.join(' '));
+  console.error = (...args) => lines.push(args.join(' '));
+  try { await fn(); } finally { Object.assign(console, saved); }
+  return lines;
+}
+
+test('Expo runtime: a secure value is read from the Keychain before the first screen, and changes are written there, not to AsyncStorage', async () => {
+  const keychain = fakeKeychain({ 'kreft.auth.token': '"abc"' });
+  const rt = loadExpoRuntime({ secureStore: keychain, secureKeys: ['auth.token', 'Lock.pin'] });
+  await rt.__hydrateStore();
+  const c = rt.mount(($, $h) => {
+    $h.secure('token', () => '', 'auth.token');
+    $h.secure('pin', () => '');
+  }, {}, 'Lock');
+  assert.equal(c.$.token, 'abc', 'the stored token is there on the first render');
+  assert.equal(c.$.pin, '');
+  c.$.pin = '1234';
+  await tick(5);
+  assert.equal(keychain.items['kreft.Lock.pin'], '"1234"', 'saved under <Component>.<name>, as `saved` is');
+  assert.equal(Object.keys(rt.store).length, 0, 'nothing reaches AsyncStorage');
+  c.$.token = null;
+  await tick(5);
+  assert.equal('kreft.auth.token' in keychain.items, false, 'null removes the item');
+  assert.equal(c.$.token, '', 'and the value goes back to its default');
+});
+
+test('Expo runtime: secure.set on one screen redraws another screen with the same key', async () => {
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain() });
+  await rt.__hydrateStore();
+  const profile = rt.mount(($, $h) => { $h.secure('token', () => '', 'auth.token'); }, {}, 'Profile');
+  await tick(5);
+  profile.inst.renders = 0;
+  await rt.secure.set('auth.token', 'xyz');
+  await tick(5);
+  assert.equal(profile.$.token, 'xyz');
+  assert.ok(profile.inst.renders > 0, 'the screen draws again');
+  await rt.secure.delete('auth.token');
+  await tick(5);
+  assert.equal(profile.$.token, '', 'signing out elsewhere clears it here too');
+});
+
+test('Expo runtime: secure.get / set / has / delete keep any JSON value and map the plain-word options', async () => {
+  const keychain = fakeKeychain({ 'kreft.legacy': 'plain text' });
+  const rt = loadExpoRuntime({ secureStore: keychain });
+  assert.equal(await rt.secure.available(), true);
+  assert.equal(await rt.secure.get('missing', 'none'), 'none', 'the fallback when nothing is saved');
+  assert.equal(await rt.secure.get('legacy'), 'plain text', 'a value written without JSON is read as text');
+  await rt.secure.set('session', { access: 'a', refresh: 'r' }, { when: 'after-first-unlock' });
+  const set = keychain.calls.find((call) => call[0] === 'set');
+  assert.deepEqual(set, ['set', 'kreft.session', '{"access":"a","refresh":"r"}', { keychainAccessible: 'after-first-unlock' }]);
+  assert.deepEqual(await rt.secure.get('session'), { access: 'a', refresh: 'r' });
+  assert.equal(await rt.secure.has('session'), true);
+  await rt.secure.remove('session');
+  assert.equal(await rt.secure.has('session'), false);
+  assert.equal(rt.secure.canUseBiometrics(), true);
+  assert.equal(rt.Kreftjs.secure, rt.secure, 'helper modules reach it through Kreftjs.secure');
+});
+
+test('Expo runtime: secure keeps a copy, so changing the object afterwards does not change the stored one', async () => {
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain() });
+  const session = { access: 'a' };
+  await rt.secure.set('session', session);
+  session.access = 'changed';
+  assert.deepEqual(await rt.secure.get('session'), { access: 'a' });
+  const read = await rt.secure.get('session');
+  read.access = 'changed too';
+  assert.deepEqual(await rt.secure.get('session'), { access: 'a' }, 'a value read is a copy as well');
+});
+
+test('Expo runtime: a biometrics item asks each time it is read and is not kept in memory', async () => {
+  const keychain = fakeKeychain();
+  const rt = loadExpoRuntime({ secureStore: keychain });
+  await rt.secure.set('vault.key', 'k1', { biometrics: true, prompt: 'Unlock the vault' });
+  assert.deepEqual(keychain.calls.at(-1)[3], { requireAuthentication: true, authenticationPrompt: 'Unlock the vault' });
+  await rt.secure.get('vault.key', null, { biometrics: true, prompt: 'Unlock the vault' });
+  await rt.secure.get('vault.key', null, { biometrics: true, prompt: 'Unlock the vault' });
+  const reads = keychain.calls.filter((call) => call[0] === 'get');
+  assert.equal(reads.length, 2, 'two reads ask the Keychain (and so Face ID) twice');
+  assert.equal(reads[0][2].requireAuthentication, true);
+});
+
+test('Expo runtime: secure refuses a key the Keychain refuses, a value over 2048 bytes and an unknown "when", with a fix', async () => {
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain() });
+  await assert.rejects(rt.secure.set('auth token', 'x'), /may use only letters, digits, "\.", "-" and "_".*Try "auth-token"/);
+  await assert.rejects(rt.secure.get(''), /secure needs a key/);
+  await assert.rejects(rt.secure.set('big', 'é'.repeat(1100)), /"big" is 2202 bytes, but .* at most 2048 bytes .* the rest in `saved`/);
+  await assert.rejects(rt.secure.set('k', 'v', { when: 'soon' }), /"when" is "soon", but it must be one of: unlocked, /);
+});
+
+test('Expo runtime: a secure state that grows past 2048 bytes says which value and screen was not saved', async () => {
+  const keychain = fakeKeychain();
+  const rt = loadExpoRuntime({ secureStore: keychain });
+  await rt.__hydrateStore();
+  const c = rt.mount(($, $h) => { $h.secure('notes', () => ''); }, {}, 'Diary');
+  const lines = await captureConsole(async () => {
+    c.$.notes = 'x'.repeat(3000);
+    await tick(5);
+  });
+  assert.match(lines.join('\n'), /secure "notes" in Diary was not saved: secure "Diary\.notes" is 3002 bytes/);
+  assert.equal('kreft.Diary.notes' in keychain.items, false);
+});
+
+test('Expo runtime: without expo-secure-store, secure values stay in memory with one warning and never reach AsyncStorage', async () => {
+  const rt = loadExpoRuntime();
+  let token;
+  const lines = await captureConsole(async () => {
+    await rt.__hydrateStore();
+    await rt.secure.set('auth.token', 'abc');
+    await rt.secure.set('auth.refresh', 'def');
+    token = await rt.secure.get('auth.token');
+  });
+  assert.equal(token, 'abc', 'the app keeps working while it runs');
+  assert.equal(await rt.secure.available(), false);
+  assert.equal(lines.length, 1, 'one warning, not one per value');
+  assert.match(lines[0], /kept in memory only .* never written to AsyncStorage or localStorage/);
+  assert.match(lines[0], /npx expo install expo-secure-store/);
+  assert.equal(Object.keys(rt.store).length, 0);
+});
+
+test('Expo runtime: an item that cannot be read is kept, warns, and its secure value starts from its default', async () => {
+  const keychain = fakeKeychain({ 'kreft.auth.token': '"old"' });
+  // Android throws for an item whose key the lock screen or a backup restore replaced; iOS throws for an
+  // item that may be read only while the phone is unlocked.
+  keychain.getItemAsync = async (key) => {
+    keychain.calls.push(['get', key]);
+    if (key in keychain.items) throw new Error('Could not decrypt the value');
+    return null;
+  };
+  const rt = loadExpoRuntime({ secureStore: keychain, secureKeys: ['auth.token'] });
+  const lines = await captureConsole(() => rt.__hydrateStore());
+  assert.match(lines.join('\n'), /could not be read \(Could not decrypt the value\).*It is kept; to start over, call secure\.delete\('auth\.token'\)/);
+  assert.equal(keychain.items['kreft.auth.token'], '"old"', 'the item is kept');
+  assert.equal(keychain.calls.some((call) => call[0] === 'delete'), false, 'nothing is deleted');
+  let c;
+  await captureConsole(async () => {
+    c = rt.mount(($, $h) => { $h.secure('token', () => 'none', 'auth.token'); }, {}, 'Home');
+    await tick(5);
+  });
+  assert.equal(c.$.token, 'none');
+  await assert.rejects(rt.secure.get('auth.token'), /secure "auth\.token" could not be read/);
+  assert.equal(keychain.items['kreft.auth.token'], '"old"');
+});
+
+test('Expo runtime: a mistyped "when" on get rejects and never deletes the secret', async () => {
+  const keychain = fakeKeychain({ 'kreft.auth.refresh': '"r"' });
+  const rt = loadExpoRuntime({ secureStore: keychain });
+  const mistyped = { when: 'after-first-unlok' };
+  await assert.rejects(rt.secure.get('auth.refresh', null, mistyped), /"when" is "after-first-unlok", but it must be one of/);
+  assert.equal(keychain.items['kreft.auth.refresh'], '"r"', 'the item is still there');
+  assert.equal(keychain.calls.some((call) => call[0] === 'delete'), false, 'nothing is deleted');
+  await rt.secure.set('auth.token', 't');
+  await assert.rejects(rt.secure.get('auth.token', null, mistyped), /"when" is "after-first-unlok"/, 'a value in memory is checked too');
+  await assert.rejects(rt.secure.has('auth.token', mistyped), /"when" is "after-first-unlok"/);
+});
+
+test('Expo runtime: secure.has passes its options, so a biometrics item asks for Face ID', async () => {
+  const keychain = fakeKeychain({ 'kreft.vault.key': '"k1"' });
+  const rt = loadExpoRuntime({ secureStore: keychain });
+  assert.equal(await rt.secure.has('vault.key', { biometrics: true, prompt: 'p' }), true);
+  const read = keychain.calls.find((call) => call[0] === 'get');
+  assert.deepEqual(read[2], { requireAuthentication: true, authenticationPrompt: 'p' });
+});
+
+test('Expo runtime: api sends the token kept in secure storage, and an async token function works too', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push(init.headers.Authorization); return { ok: true, status: 200, text: async () => '{}' }; };
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain({ 'kreft.auth.token': '"t1"' }), apiUrl: 'https://api.example.test' });
+  rt.api.setup({ secureToken: 'auth.token' });
+  await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  await rt.secure.set('auth.token', 't2');
+  await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  await rt.secure.delete('auth.token');
+  await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  assert.deepEqual(seen, ['Bearer t1', 'Bearer t2', undefined], 'read before each request; no header once signed out');
+  await rt.withFetch(fetchImpl)(() => rt.api.get('https://other.example.test/x'));
+  assert.equal(seen.at(-1), undefined, 'never sent to another address');
+
+  rt.api.setup({ secureToken: null, token: async () => 'from-a-promise' });
+  await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  assert.equal(seen.at(-1), 'Bearer from-a-promise');
+
+  await rt.secure.set('auth.session', { token: 'abc' });
+  rt.api.setup({ secureToken: 'auth.session' });
+  await assert.rejects(rt.withFetch(fetchImpl)(() => rt.api.get('/api/me')),
+    /secure "auth\.session" holds an object, not the token text\. Save the token itself/);
+});
+
+test('Expo runtime: api never sends the token to an address that only starts like the server', async () => {
+  const seen = {};
+  const fetchImpl = async (url, init) => { seen[url] = init.headers.Authorization; return { ok: true, status: 200, text: async () => '{}' }; };
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain({ 'kreft.auth.token': '"t1"' }), apiUrl: 'https://api.example.test' });
+  rt.api.setup({ secureToken: 'auth.token' });
+  const send = (url) => rt.withFetch(fetchImpl)(() => rt.api.get(url));
+  await send('https://api.example.test.evil.net/x');
+  await send('https://api.example.test@evil.net/x');
+  await send('https://api.example.test/x');
+  await send('https://API.example.test:443/x');
+  await send('/api/me');
+  assert.equal(seen['https://api.example.test.evil.net/x'], undefined, 'another host that starts with the same text');
+  assert.equal(seen['https://api.example.test@evil.net/x'], undefined, 'a user name before the real host');
+  assert.equal(seen['https://api.example.test/x'], 'Bearer t1');
+  assert.equal(seen['https://API.example.test:443/x'], 'Bearer t1', 'the same server, written another way');
+  assert.equal(seen['https://api.example.test/api/me'], 'Bearer t1', 'a path on the server');
+});
+
+test('Expo runtime: api joins a relative path to the server with "/" and sends the token only to that server', async () => {
+  const seen = {};
+  const fetchImpl = async (url, init) => { seen[url] = init.headers.Authorization; return { ok: true, status: 200, text: async () => '{}' }; };
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain({ 'kreft.auth.token': '"t1"' }), apiUrl: 'https://api.example.test' });
+  rt.api.setup({ secureToken: 'auth.token' });
+  const send = (url) => rt.withFetch(fetchImpl)(() => rt.api.get(url));
+  // Joined without a "/", these paths would make another host or port: "https://api.example.test@evil.net/x".
+  for (const path of ['@evil.net/x', '.evil.net/x', ':8443/x']) {
+    await send(path);
+    assert.ok(('https://api.example.test/' + path) in seen, path + ' is a path on the server');
+    assert.equal(seen['https://api.example.test/' + path], 'Bearer t1', path + ' stays on the server, so it gets the token');
+  }
+  for (const url of Object.keys(seen)) assert.equal(new URL(url).origin, 'https://api.example.test', url);
+  await send('api/me');
+  assert.equal(seen['https://api.example.test/api/me'], 'Bearer t1', 'a path without a leading "/"');
+});
+
+test('Expo runtime: on Expo web with no --api-url, api sends the token only to the page\'s own origin', async () => {
+  const seen = {};
+  const fetchImpl = async (url, init) => { seen[url] = init.headers.Authorization; return { ok: true, status: 200, text: async () => '{}' }; };
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain({ 'kreft.auth.token': '"t1"' }) });
+  rt.api.setup({ secureToken: 'auth.token' });
+  const saved = { document: globalThis.document, location: globalThis.location };
+  globalThis.document = {};
+  globalThis.location = { href: 'https://app.example.test/home', origin: 'https://app.example.test' };
+  try {
+    await rt.withFetch(fetchImpl)(() => rt.api.get('//evil.net/x'));
+    await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  } finally {
+    globalThis.document = saved.document;
+    globalThis.location = saved.location;
+    if (saved.location === undefined) delete globalThis.location;
+    if (saved.document === undefined) delete globalThis.document;
+  }
+  assert.ok('//evil.net/x' in seen, 'the request was made');
+  assert.equal(seen['//evil.net/x'], undefined, '"//evil.net" is another server, though it has no scheme');
+  assert.equal(seen['/api/me'], 'Bearer t1', 'a path on the page\'s own server');
+});
+
+test('Expo runtime: a token assigned to a secure state is sent by the very next api call', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push(init.headers.Authorization); return { ok: true, status: 200, text: async () => '{}' }; };
+  const rt = loadExpoRuntime({ secureStore: fakeKeychain(), secureKeys: ['auth.token'], apiUrl: 'https://api.example.test' });
+  await rt.__hydrateStore();
+  const c = rt.mount(($, $h) => { $h.secure('token', () => '', 'auth.token'); }, {}, 'Login');
+  rt.api.setup({ secureToken: 'auth.token' });
+  // No tick in between: an action does `token = data.token` and calls the api on the next line.
+  c.$.token = 't9';
+  await rt.withFetch(fetchImpl)(() => rt.api.get('/api/me'));
+  assert.deepEqual(seen, ['Bearer t9']);
+});
+
+test('the Expo compiler collects secure keys, imports secure, and stops on a key the Keychain refuses', () => {
+  const { compileScript } = require('../bin/expo/compile-script.js');
+  const script = compileScript("secure token = '' as 'auth.token'\nsecure pin = ''\n<view></view>", 'pages/Lock.kreft');
+  assert.deepEqual(script.secureKeys, ['auth.token', 'Lock.pin']);
+  assert.ok(script.scopeNames.has('token') && script.scopeNames.has('pin'));
+
+  const out = compileKreftToExpo("secure pin = ''\naction forget() { secure.delete('Lock.pin') }\n<view><p>{pin}</p></view>", 'pages/Lock.kreft');
+  assert.match(out.code, /import \{[^}]*\bsecure\b[^}]*\} from/);
+  assert.match(out.code, /\$h\.secure\("pin", \(\) => \(''\), null\)/);
+  assertValidJsx(out.code, 'Lock.js');
+
+  assert.throws(() => compileScript("secure pin = '' as 'vault pin'\n<view></view>", 'pages/Lock.kreft'),
+    /secure pin is kept under the key "vault pin", but the Keychain accepts only .* as 'vault-pin'/);
+});
+
+test('the Expo compiler warns when a secret is kept with saved, which AsyncStorage writes unencrypted', () => {
+  const out = compileKreftToExpo("saved refreshToken = ''\nsaved items = []\n<view></view>", 'pages/Home.kreft');
+  assert.equal(out.warnings.length, 1);
+  assert.match(out.warnings[0], /pages\/Home\.kreft: saved refreshToken is written to AsyncStorage, which is not encrypted\. .*secure refreshToken = …/);
+});
+
+test('kreft expo:build adds expo-secure-store, its config plugin, and the Face ID sentence only for biometrics', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-secure-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'routes'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'routes', 'web.kreft'), "Route.view('/', 'pages/Home.kreft')\n");
+    fs.writeFileSync(path.join(dir, 'pages', 'Home.kreft'), "secure token = '' as 'auth.token'\n<view><p k-if=\"token\">In</p></view>\n");
+    const outDir = path.join(dir, 'dist-expo');
+    const build = () => spawnSync(process.execPath, [CLI, 'build', dir, '--target', 'expo', '--out', outDir], { encoding: 'utf8' });
+
+    let res = build();
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    const pkg = JSON.parse(fs.readFileSync(path.join(outDir, 'package.json'), 'utf8'));
+    assert.ok(pkg.dependencies['expo-secure-store']);
+    let appJson = JSON.parse(fs.readFileSync(path.join(outDir, 'app.json'), 'utf8'));
+    assert.deepEqual(appJson.expo.plugins, [['expo-secure-store', { configureAndroidBackup: true }]], 'no Face ID sentence without biometrics');
+    const runtime = fs.readFileSync(path.join(outDir, '_kreft', 'runtime.js'), 'utf8');
+    assert.match(runtime, /const SECURE_KEYS = \["auth\.token"\];/, 'the key is read before the first screen');
+    assertValidJsx(runtime, '_kreft/runtime.js');
+
+    fs.writeFileSync(path.join(dir, 'vault.js'), "export const unlock = () => Kreftjs.secure.get('vault.key', null, { biometrics: true });\n");
+    res = build();
+    assert.equal(res.status, 0, res.stdout + res.stderr);
+    appJson = JSON.parse(fs.readFileSync(path.join(outDir, 'app.json'), 'utf8'));
+    assert.match(appJson.expo.plugins[0][1].faceIDPermission, /Face ID/);
+
+    const check = spawnSync(process.execPath, [CLI, 'expo:check', dir, '--strict'], { encoding: 'utf8' });
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+
+    fs.writeFileSync(path.join(dir, 'pages', 'Home.kreft'), "secure token = '' as 'auth:token'\n<view></view>\n");
+    res = build();
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /pages\/Home\.kreft: secure token is kept under the key "auth:token".*as 'auth-token'/);
+    assert.doesNotMatch(res.stderr, /\n\s+at /, 'a message, not a stack trace');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

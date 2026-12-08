@@ -6190,6 +6190,139 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     return signal;
   }
 
+  /* ---------- Secrets (`secure token = ''`, `secure.get / set / delete / has`) ----------
+   * On a phone (`kreft expo:build`) these live in the iOS Keychain / Android Keystore. A browser has no
+   * such place, so here they are kept in memory only: gone when the page reloads, and never written to
+   * localStorage or sessionStorage. The rules for keys and sizes are the phone's, so an app that works
+   * in `kreft dev` works on the phone too. For a login on the web, let the server set an httpOnly cookie.
+   */
+  const SECURE_KEY_RE = /^[A-Za-z0-9._-]+$/;
+  const SECURE_MAX_BYTES = 2048;
+  const SECURE_WHEN = ['unlocked', 'unlocked-this-device', 'after-first-unlock', 'after-first-unlock-this-device', 'passcode-this-device'];
+  // The page's secrets. Changed only by `secure.set / delete` (and so by `secure x = …` state).
+  const secureMemory = new Map();
+  const secureListeners = new Set();
+  let secureWarned = false;
+
+  function warnSecureInMemory() {
+    if (secureWarned) return;
+    secureWarned = true;
+    warn('secure: a browser has no Keychain, so secure values are kept in memory only and are gone when the page '
+      + 'reloads. They are never written to localStorage. On a phone (kreft expo:build) they go to the Keychain / '
+      + 'Keystore. For a login on the web, let the server set an httpOnly cookie.');
+  }
+
+  function checkSecureKey(key) {
+    if (typeof key !== 'string' || !key) throw new Error("secure needs a key, like: secure.get('auth.token')");
+    if (SECURE_KEY_RE.test(key)) return;
+    const suggestion = key.replace(/[^A-Za-z0-9._-]+/g, '-');
+    throw new Error(`secure key "${key}" may use only letters, digits, ".", "-" and "_" (the Keychain refuses others). Try "${suggestion}".`);
+  }
+
+  // The key of `secure name = …`: the one after `as`, or `<Component>.<name>`. A file name like [slug].kreft
+  // makes a key the Keychain refuses; the message then says to give one with `as` (as `kreft expo:build` does).
+  function secureStateKey(componentName, name, customKey) {
+    if (customKey) return customKey;
+    const key = `${componentName}.${name}`;
+    if (SECURE_KEY_RE.test(key)) return key;
+    const suggestion = key.replace(/[^A-Za-z0-9._-]+/g, '-');
+    throw new Error(`secure ${name} is kept under the key "${key}" (the file name and the name), but the Keychain `
+      + `accepts only letters, digits, ".", "-" and "_". Give it a key: secure ${name} = … as '${suggestion}'`);
+  }
+
+  // The value as the phone stores it (JSON text), refused above the phone's size limit.
+  function secureText(key, value) {
+    const text = JSON.stringify(value);
+    const bytes = new TextEncoder().encode(text).length;
+    if (bytes <= SECURE_MAX_BYTES) return text;
+    throw new Error(`secure "${key}" is ${bytes} bytes, but the Keychain and the Keystore hold at most ${SECURE_MAX_BYTES} `
+      + 'bytes in one item. Keep only the secret here (a token, a key, a PIN) and the rest in `saved`.');
+  }
+
+  function checkSecureOptions(opts) {
+    if (opts.when != null && !SECURE_WHEN.includes(opts.when)) {
+      throw new Error(`secure: "when" is "${opts.when}", but it must be one of: ${SECURE_WHEN.join(', ')}.`);
+    }
+  }
+
+  // Validates and stores one value; null or undefined removes it. Tells the `secure` states that use the key.
+  function writeSecureMemory(key, value, opts = {}) {
+    checkSecureKey(key);
+    checkSecureOptions(opts);
+    if (opts.biometrics) warn(`secure "${key}": a browser cannot ask for Face ID or a fingerprint, so { biometrics: true } has no effect here.`);
+    if (value == null) {
+      secureMemory.delete(key);
+    } else {
+      // A copy, as the phone keeps: changing the object afterwards does not change the stored one.
+      const copy = JSON.parse(secureText(key, value));
+      warnSecureInMemory();
+      secureMemory.set(key, copy);
+    }
+    for (const listener of secureListeners) listener(key);
+  }
+
+  // Secrets go in and come out as copies, as on a phone, where they are text in the Keychain. So a change
+  // made in place on a `secure` state is seen by its watcher, which checks the size before it is stored.
+  function copySecret(value) {
+    if (value === undefined) return undefined;
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function readSecureMemory(key, fallback) {
+    checkSecureKey(key);
+    return secureMemory.has(key) ? copySecret(secureMemory.get(key)) : fallback;
+  }
+
+  const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // `secure x = …`: write each change, and follow changes made by `secure.set` elsewhere. Setting it to
+  // null removes the item, and the value goes back to its default (as on a phone).
+  function keepSecure(get, set, key, initial) {
+    // 'sync': the value is written during the assignment itself, so `token = data.token` followed by an
+    // api call in the same action already sends the new token (the default flush waits for a tick).
+    doWatch(get, (value) => {
+      if (secureMemory.has(key) ? sameJson(secureMemory.get(key), value) : sameJson(initial(), value)) return;
+      try {
+        writeSecureMemory(key, value);
+      } catch (error) {
+        warn(error.message);
+      }
+    }, { deep: true, flush: 'sync' });
+    const onChange = (changedKey) => {
+      if (changedKey !== key) return;
+      const next = readSecureMemory(key, initial());
+      if (!sameJson(next, get())) set(next);
+    };
+    secureListeners.add(onChange);
+    onScopeDispose(() => secureListeners.delete(onChange));
+  }
+
+  // The same calls as on a phone, so one `.kreft` file works in both. They return promises, as there.
+  const secure = {
+    // `opts` matter only on a phone, but are checked here too, so a typo shows up in `kreft dev`.
+    get: async (key, fallback = null, opts = {}) => {
+      checkSecureOptions(opts);
+      return readSecureMemory(key, fallback);
+    },
+    set: async (key, value, opts = {}) => {
+      writeSecureMemory(key, value, opts);
+      return value;
+    },
+    delete: async (key) => {
+      writeSecureMemory(key, null);
+      return true;
+    },
+    remove: (key) => secure.delete(key),
+    has: async (key, opts = {}) => {
+      checkSecureKey(key);
+      checkSecureOptions(opts);
+      return secureMemory.has(key);
+    },
+    // false: there is no Keychain here, values are kept in memory only.
+    available: async () => false,
+    canUseBiometrics: () => false,
+  };
+
   /* ---------- URL query state (`query search = ''`) ---------- */
   function parseQueryValue(raw, fallback) {
     if (raw === null) return fallback;
@@ -6406,7 +6539,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     // Allows `broadcast(...).toOthers(req)` on the server to exclude this browser tab.
     if (sameOrigin && currentSocketId) headers['X-Socket-ID'] = currentSocketId;
 
-    const token = isFunction(options.token) ? options.token() : options.token;
+    const token = options.resolvedToken;
     if (token && trusted) headers.Authorization = 'Bearer ' + token;
 
     let payload = body;
@@ -6417,6 +6550,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     Object.assign(headers, options.headers);
 
     return { headers, payload, sameOrigin };
+  }
+
+  // `token` is a value or a function, which may return a promise (`() => secure.get('auth.token')`);
+  // `secureToken: 'auth.token'` reads it from `secure` before each request.
+  async function apiToken(options) {
+    let token;
+    if (options.secureToken) token = await secure.get(options.secureToken);
+    else token = await (isFunction(options.token) ? options.token() : options.token);
+    if (token == null || token === '') return null;
+    if (typeof token === 'string' || typeof token === 'number') return String(token);
+    const from = options.secureToken ? `secure "${options.secureToken}"` : 'the api token';
+    throw new ApiError(`${from} holds ${isArray(token) ? 'a list' : 'an object'}, not the token text. `
+      + "Save the token itself, like: secure.set('auth.token', data.token)", 0, null);
   }
 
   function createApi(defaults = {}) {
@@ -6436,6 +6582,38 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       return result;
     }
 
+    // What cancels a request: its `timeout`, its `signal`, or the component that started it going away.
+    // Made before the first `await`, because only then does `activeScope` still name that component.
+    function startRequestController(options) {
+      const cancel = { controller: null, timer: null, timedOut: false };
+      if (typeof AbortController === 'undefined') return cancel;
+      const controller = new AbortController();
+      cancel.controller = controller;
+      if (options.timeout) {
+        cancel.timer = setTimeout(() => {
+          cancel.timedOut = true;
+          controller.abort();
+        }, options.timeout);
+      }
+      if (options.signal) {
+        if (options.signal.aborted) controller.abort();
+        else options.signal.addEventListener('abort', () => controller.abort());
+      }
+      if (activeScope) activeScope.cleanups.push(() => controller.abort());
+      return cancel;
+    }
+
+    async function failRequest(error) {
+      for (const errorHook of hooks.error) {
+        try {
+          await errorHook(error);
+        } catch (_) {
+          // An error hook must not swallow the original request error.
+        }
+      }
+      throw error;
+    }
+
     async function request(method, url, body, opts = {}) {
       const options = { ...config, ...opts, headers: { ...config.headers, ...(opts.headers || {}) } };
       let fullUrl = joinUrl(options.base, url);
@@ -6444,22 +6622,21 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         if (queryString) fullUrl += (fullUrl.includes('?') ? '&' : '?') + queryString.slice(1);
       }
 
+      const cancel = startRequestController(options);
+      const controller = cancel.controller;
+      const timer = cancel.timer;
+
+      try {
+        options.resolvedToken = await apiToken(options);
+      } catch (error) {
+        // A token that cannot be read fails the request like any other error, so api.onError hears it.
+        clearTimeout(timer);
+        const apiErr = error instanceof ApiError
+          ? error
+          : new ApiError(String((error && error.message) || error), 0, null, null);
+        return failRequest(apiErr);
+      }
       const { headers, payload, sameOrigin } = buildApiHeaders(method, fullUrl, options, body);
-
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      let timedOut = false;
-      const timer = controller && options.timeout
-        ? setTimeout(() => { timedOut = true; controller.abort(); }, options.timeout)
-        : null;
-
-      if (controller && options.signal) {
-        if (options.signal.aborted) controller.abort();
-        else options.signal.addEventListener('abort', () => controller.abort());
-      }
-      // Cancel in-flight requests automatically when the owning component unmounts.
-      if (controller && activeScope) {
-        activeScope.cleanups.push(() => controller.abort());
-      }
 
       let req = {
         method,
@@ -6492,17 +6669,6 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         }
       }
 
-      const fail = async (error) => {
-        for (const errorHook of hooks.error) {
-          try {
-            await errorHook(error);
-          } catch (_) {
-            // An error hook must not swallow the original request error.
-          }
-        }
-        throw error;
-      };
-
       // Optional custom transport handler (e.g. offline/mock handlers).
       if (isFunction(options.handler)) {
         let localResponse;
@@ -6513,7 +6679,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           const apiErr = error instanceof ApiError
             ? error
             : new ApiError(String((error && error.message) || error), (error && error.status) || 500, null, null);
-          return fail(apiErr);
+          return failRequest(apiErr);
         }
         if (localResponse !== undefined) {
           clearTimeout(timer);
@@ -6523,7 +6689,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
             : localResponse;
           if (status < 200 || status >= 300) {
             const message = (data && typeof data === 'object' && data.message) || `${status} Request failed`;
-            return fail(new ApiError(message, status, data, null));
+            return failRequest(new ApiError(message, status, data, null));
           }
           const initial = options.full
             ? { data, status, headers: (localResponse && localResponse.headers) || null, response: null }
@@ -6545,12 +6711,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       } catch (error) {
         apiInflight--;
         clearTimeout(timer);
-        const message = timedOut
+        const message = cancel.timedOut
           ? `Request timed out after ${options.timeout} ms`
           : error && error.name === 'AbortError'
             ? 'Request was cancelled'
             : 'Network error: ' + (error && error.message);
-        return fail(new ApiError(message, 0, null, null));
+        return failRequest(new ApiError(message, 0, null, null));
       }
       clearTimeout(timer);
       apiInflight--;
@@ -6574,7 +6740,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
       if (!response.ok) {
         const message = (data && typeof data === 'object' && data.message) || `${response.status} ${response.statusText || 'Request failed'}`;
-        return fail(new ApiError(message, response.status, data, response));
+        return failRequest(new ApiError(message, response.status, data, response));
       }
 
       const initial = options.full
@@ -7283,9 +7449,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     } catch (_) {
       return {};
     }
-    const configuredToken = api.config.token;
-    const token = isFunction(configuredToken) ? configuredToken() : configuredToken;
-    return token ? { Authorization: 'Bearer ' + token } : {};
+    const config = api.config;
+    let token = isFunction(config.token) ? config.token() : config.token;
+    if (config.secureToken) token = secureMemory.get(config.secureToken);
+    // A token that comes from a promise cannot be read here, before the fetch: the file is asked for without it.
+    if (token && typeof token.then === 'function') return {};
+    return token && typeof token !== 'object' ? { Authorization: 'Bearer ' + token } : {};
   }
 
   // Maps absolute `.kreft` URL -> absolute prebuilt JS chunk URL (`kreft build` code splitting).
@@ -7983,9 +8152,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       propTypes[name] = { type, required: !hasDefault && !/\?$/.test(rawName) && !isNullable };
     };
 
-    const keywordRe = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|session|query|load|every|after|layout|title|middleware|interface|type)(?![\w$])/y;
+    const keywordRe = /(prop|state|derive|derived|action|when|watch|on|use|shared|share|receive|event|import|saved|session|secure|query|load|every|after|layout|title|middleware|interface|type)(?![\w$])/y;
 
-    // `saved`, `session`, `query`, `load`, and `shared` act as keywords only when followed by `name =`
+    // `saved`, `session`, `secure`, `query`, `load`, and `shared` act as keywords only when followed by `name =`
     // or `name: Type =`, so calls like `load(...)` or `query(...)` remain normal JavaScript.
     const isKeywordDeclaration = (offset, word) => {
       const rest = source.slice(offset + word.length, offset + 300);
@@ -8039,7 +8208,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       keywordRe.lastIndex = i;
       let match = keywordRe.exec(source);
 
-      if (match && (match[1] === 'saved' || match[1] === 'session' || match[1] === 'query' || match[1] === 'load' || match[1] === 'shared') && !isKeywordDeclaration(i, match[1])) {
+      const declarationWords = ['saved', 'session', 'secure', 'query', 'load', 'shared'];
+      if (match && declarationWords.includes(match[1]) && !isKeywordDeclaration(i, match[1])) {
         match = null;
       }
       if (match && (match[1] === 'watch' || match[1] === 'when') && /^\w+\s*\(/.test(source.slice(i))) {
@@ -8204,7 +8374,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           continue;
         }
 
-        if (word === 'saved' || word === 'session' || word === 'query') {
+        if (word === 'saved' || word === 'session' || word === 'secure' || word === 'query') {
           const end = readExpr(source, afterWord);
           const rawText = source.slice(afterWord, end).trim();
           const eqIdx = findTopLevelEq(rawText);
@@ -8677,6 +8847,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         const storeKey = customKey || `${(instance && instance.def && instance.def.__name) || 'app'}.${key}`;
         rawState[key] = readStoredValue(sessionStore, storeKey, initFn());
         keepSession(() => stateObj[key], (val) => { stateObj[key] = val; }, storeKey);
+      },
+      // A browser has no Keychain: the value is kept in memory only (see `secure` above), never in localStorage.
+      secure: (key, initFn, customKey) => {
+        const storeKey = secureStateKey((instance && instance.def && instance.def.__name) || 'app', key, customKey);
+        rawState[key] = readSecureMemory(storeKey, initFn());
+        keepSecure(() => stateObj[key], (val) => { stateObj[key] = val; }, storeKey, () => initFn());
       },
       query: (key, initFn, customKey) => {
         const paramName = customKey || key;
@@ -10419,6 +10595,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     // Persistence, URL query state, browser helpers, HTTP, and server actions
     saved,
     session,
+    secure,
     query,
     storage,
     sessionStorage: sessionStore,
@@ -10616,6 +10793,7 @@ export const {
   sanitizeHtml,
   saved,
   search,
+  secure,
   selection,
   seo,
   session,

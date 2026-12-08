@@ -163,7 +163,7 @@ function formatKreft(text, options = {}) {
 
     let formattedLine = trimmed;
     // Normalize spacing on single-line declaration keywords
-    const declMatch = trimmed.match(/^(state|prop|saved|session|query|shared|derive|derived|load|use|share|receive)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/);
+    const declMatch = trimmed.match(/^(state|prop|saved|session|secure|query|shared|derive|derived|load|use|share|receive)\s+([A-Za-z_$][\w$]*)\s*=\s*(.*)$/);
     if (declMatch) {
       formattedLine = `${declMatch[1]} ${declMatch[2]} = ${declMatch[3]}`;
     }

@@ -379,6 +379,7 @@ A `.kreft` file has three parts:
 | `import` | `import Card from './Card.kreft'` | Use another component or a JavaScript module. |
 | `saved` | `saved todos = []` | Like `state`, but kept in `localStorage` (`as 'key'` to share across components). |
 | `session` | `session step = 1` | Like `saved`, but kept in `sessionStorage` until the tab closes. |
+| `secure` | `secure token = '' as 'auth.token'` | A secret. In an Expo app it is kept in the iOS Keychain / Android Keystore; in a browser it is kept in memory only (gone on reload), never in localStorage. See [Secrets](#secrets-secure). |
 | `query` | `query search = ''` | Like `state`, synced two-way with `?search=` in the URL (`as 'q'` optional). |
 | `load` | `load users = api.get('/api/users')` | Loads data and gives `users.data`, `users.loading`, `users.error`, `users.reload()`. |
 
@@ -1008,6 +1009,30 @@ action share(url) {
 > [!WARNING]
 > localStorage belongs to one browser on one site, holds about 5 MB and can be read by anyone using that browser, and by any script that runs on your page. Never store passwords or long-lived secrets in it.
 
+### Secrets (`secure`)
+
+Write `secure` for a secret: a sign-in token, an API key, a PIN. In a phone app built with Expo (`kreft expo:build`) it is kept in the iOS Keychain or the Android Keystore. A browser has no Keychain, so there it is kept **in memory only**: it is gone when the page reloads, and it is never written to `localStorage` or `sessionStorage`. The console says so once. For a login on the web, let the server set an `httpOnly` cookie instead.
+
+```html
+secure token = '' as 'auth.token'     // one key for every component that uses it
+secure pin = ''                       // no "as": the key is "<Component>.pin"
+
+on ready { api.setup({ secureToken: 'auth.token' }) }   // each request sends Bearer <token>
+
+action async login() {
+  token = (await api.post('/api/login', { email, password })).token   // the next api call already sends it
+}
+action logout() { token = null }      // null removes it; the value goes back to ''
+```
+
+- **Keys** use letters, digits, `.`, `-` and `_` only (the Keychain refuses others). A key made from a file name like `[slug].kreft` says to give the value a key with `as '…'`.
+- **Values** are any JSON, at most 2048 bytes in one item. Values go in and come out as copies, so a change made in place (`session.user = …`) is checked for size too.
+- From code (`secure` in a `.kreft` file, `Kreftjs.secure` in a `.js` file), every call returns a promise: `secure.get(key, fallback)`, `secure.set(key, value)` (`null` removes it), `secure.delete(key)`, `secure.has(key)`, `secure.available()` (`false` in a browser) and `secure.canUseBiometrics()` (`false` in a browser). The options `{ when }` and `{ biometrics }` matter only on a phone, but an unknown `when` is refused here too, so a typo shows up in `kreft dev`.
+- `api.setup({ secureToken: 'auth.token' })` reads the token before each request. Use it, not a `token` function that returns a promise, when your `.kreft` files are protected: the token for those file requests must be ready at once, and a promise is not waited for.
+- A Capacitor app (`kreft mobile:build`) runs in a WebView, so `secure` is memory only there too: use `Kreftjs.native.secure` for its Keychain / Keystore.
+
+The phone side (Face ID, `when`, what the build adds) is in `docs/MOBILE.md`, under "Secrets in the Keychain and the Keystore".
+
 ## Router and layouts
 
 ### Defining routes
@@ -1302,6 +1327,7 @@ action save() {
 Kreftjs.api.setup({
   base: '/api',                               // then api.get('users') is /api/users
   token: () => Kreftjs.storage.get('token'),      // sent as Authorization: Bearer …
+  // or secureToken: 'auth.token',                // the token kept with `secure` (see Secrets)
   headers: { 'Accept-Language': 'en' },
   timeout: 10000,
 })
@@ -6022,11 +6048,11 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 
 | Group | Names |
 |---|---|
-| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `every` `after` `prop` `event` `use` `shared` `share` `receive` `import` `saved` `load` `layout` |
+| `.kreft` keywords | `state` `derive` `action` `when` `watch` `on` `every` `after` `prop` `event` `use` `shared` `share` `receive` `import` `saved` `secure` `load` `layout` |
 | In the script | `send` `props` `bus` `store` `$route` `$router` `tick` and every `Kreft` function |
 | In the view | `{expr}` `attr={expr}` `@event` `k-if` `k-elif` `k-else` `k-each` `k-key` `k-match` `k-case` `k-default` `k-model` `k-show` `k-text` `k-html` `k-ref` `k-skip` `k-once` `k-memo` `k-animate` `{for}` |
 | App | `Kreftjs.app(rootOrPath)` then `.component()` `.directive()` `.share()` `.use()` `.mount()` `.unmount()` |
-| Data | `store` (`$patch` `$reset` `$watch`) `state` `signal` `derived` `readonly` `saved` `storage` |
+| Data | `store` (`$patch` `$reset` `$watch`) `state` `signal` `derived` `readonly` `saved` `storage` `secure` (`get` `set` `delete` `has`) |
 | Reacting | `watch` `effect` `tick` `onCleanup` `onReady` `onUpdate` `onShow` `onHide` `onDestroy` |
 | Sharing | `bus` (`on` `once` `off` `send`) `shared` `share` `receive` |
 | Forms | `form(values, rules)` (`$error` `$errors` `$valid` `$busy` `$submit` `$check` `$reset` `$setErrors`) and `validate(values, rules)` |
