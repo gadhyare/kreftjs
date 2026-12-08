@@ -626,12 +626,20 @@ same flags: `--vendor`, `--js`, `--auth`, `--admin` and `--no-admin`.
 
 # The admin command
 
-`--auth --admin` adds a command to the app, in Rust and Go:
+`--auth --admin` adds a seeder and a command to the app, in Rust and Go:
 
 | Command | What it does |
 |---|---|
+| `laravel db:seed admin` | Creates the first administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`: a verified account with a hashed password. Run again, it makes that account an admin again with that password. |
 | `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
+
+Put the first administrator's email and password in `.env` (`.env.example` lists the two keys) before `db:seed admin`:
+
+```
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=choose-a-strong-password
+```
 
 # Laravel's own commands
 
@@ -640,6 +648,7 @@ These are Laravel's commands, not Kreft's. `kreft init laravel --auth` lists the
 ```bash
 laravel migrate
 laravel queue:work
+laravel db:seed admin
 laravel kreft:admin you@example.com
 ```
 

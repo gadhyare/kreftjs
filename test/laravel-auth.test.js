@@ -11,6 +11,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { inspectKreft } = require('../bin/build.js');
 const { withStructField, withSliceItem } = require('../bin/integrations/laravel-go-source.js');
+const { withSeederModule } = require('../bin/integrations/laravel-rust-source.js');
 
 const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
@@ -68,6 +69,15 @@ test('Laravel for Go: --auth --admin adds the accounts and admin packages, the p
   assert.match(read(dir, 'commands/commands.go'), /import \(\n\tlaravel "go\.laravel\.com"\n\n\t"app\/kreft\/admin"\n\)\n\nvar All = \[\]laravel\.Command\{\n\t&Inspire\{\},\n\t&admin\.MakeAdmin\{\},\n\}/);
   assert.match(out, /laravel kreft:admin you@example\.com/);
 
+  // the admin seeder: the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD (laravel db:seed admin)
+  const seeder = read(dir, 'database/seeders/kreft_admin.go');
+  assert.match(seeder, /\t"app\/models"\n/, 'imports the app\'s own module');
+  assert.match(seeder, /os\.Getenv\("ADMIN_PASSWORD"\)[\s\S]*hash\.Make\(ctx, password\)[\s\S]*model\.UpdateOrCreate\[models\.User\]/, 'hashed, and safe to run again');
+  assert.match(read(dir, 'database/seeders/seeders.go'), /var All = \[\]laravel\.Seeder\{\n\t\{Name: "database", Run: database\},\n\t\{Name: "admin", Run: admin\},\n\}/);
+  assert.match(read(dir, '.env.example'), /\n# The first administrator: laravel db:seed admin\nADMIN_EMAIL=\nADMIN_PASSWORD=\n$/);
+  assert.ok(!exists(dir, '.env'), '.env is the developer\'s own');
+  assert.match(out, /laravel db:seed admin/);
+
   const before = snapshot(dir);
   kreft(dir, '--auth', '--admin');
   assert.deepEqual(snapshot(dir), before, 'a second run changes nothing');
@@ -81,8 +91,11 @@ test('Laravel for Go: without --admin and without a terminal there is no admin a
   assert.match(read(dir, 'kreft/accounts/accounts.go'), /"is_admin": false, \/\/ kreft:is-admin/);
   assert.doesNotMatch(read(dir, 'models/user.go'), /IsAdmin/);
   assert.doesNotMatch(read(dir, 'commands/commands.go'), /admin/);
+  assert.ok(!exists(dir, 'database/seeders/kreft_admin.go'), 'no admin seeder without the admin area');
+  assert.doesNotMatch(read(dir, '.env.example'), /ADMIN_EMAIL/);
 
   kreft(dir, '--auth', '--admin');
+  assert.match(read(dir, 'database/seeders/seeders.go'), /\{Name: "admin", Run: admin\},/);
   assert.ok(exists(dir, 'kreft/admin/admin.go'));
   assert.match(read(dir, 'kreft/accounts/accounts.go'), /"is_admin": user\.IsAdmin,/, 'the kept accounts.go now shows the Admin link');
   const web = read(dir, 'routes/web.go');
@@ -117,6 +130,12 @@ test('Laravel for Rust: --auth --admin adds the two modules, the pages, the rout
   assert.ok(fs.readdirSync(path.join(dir, 'database', 'migrations')).some((f) => f.endsWith('_add_is_admin_to_users_table.rs')));
   assert.match(out, /laravel migrate/);
 
+  // the admin seeder, declared where rustfmt keeps it; the app finds #[seeder] functions by itself
+  assert.match(read(dir, 'database/seeders/kreft_admin.rs'), /#\[seeder\]\npub async fn admin\(\)[\s\S]*User::update_or_create\(/);
+  assert.match(read(dir, 'database/seeders/mod.rs'), /use crate::models::User;\n\nmod kreft_admin;\n\npub use kreft_admin::admin;\n\n#\[seeder\(default, without_events\)\]/);
+  assert.match(read(dir, '.env.example'), /\nADMIN_EMAIL=\nADMIN_PASSWORD=\n$/);
+  assert.match(out, /laravel db:seed admin/);
+
   const before = snapshot(dir);
   kreft(dir, '--auth', '--admin');
   assert.deepEqual(snapshot(dir), before, 'a second run changes nothing');
@@ -128,6 +147,16 @@ test('Laravel for Rust: --auth --no-admin adds only the accounts', (t) => {
   assert.ok(exists(dir, 'src/kreft_accounts.rs') && !exists(dir, 'src/kreft_admin.rs'));
   assert.doesNotMatch(read(dir, 'src/lib.rs'), /kreft_admin/);
   assert.doesNotMatch(read(dir, 'src/models/user.rs'), /is_admin/);
+  assert.ok(!exists(dir, 'database/seeders/kreft_admin.rs'));
+  assert.doesNotMatch(read(dir, 'database/seeders/mod.rs'), /kreft_admin/);
+});
+
+test('the Rust seeder edit keeps `mod` and `pub use` lines in rustfmt\'s order, and leaves an unusual mod.rs alone', () => {
+  const own = 'use laravel::db::seeder;\n\nmod posts;\nmod users;\n\npub use posts::posts;\npub use users::users;\n\n#[seeder(default)]\n';
+  assert.equal(withSeederModule(own, 'kreft_admin', 'admin'),
+    'use laravel::db::seeder;\n\nmod kreft_admin;\nmod posts;\nmod users;\n\npub use kreft_admin::admin;\npub use posts::posts;\npub use users::users;\n\n#[seeder(default)]\n');
+  assert.equal(withSeederModule('mod posts;\n\n#[seeder]\n', 'kreft_admin', 'admin'), null, '`mod` lines without `pub use` lines');
+  assert.equal(withSeederModule('#[seeder]\npub async fn database() {}\n', 'kreft_admin', 'admin'), null, 'no `use` lines to go under');
 });
 
 test('Laravel (PHP): --auth points to the starter kits, which already have these pages', (t) => {

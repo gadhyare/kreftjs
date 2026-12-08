@@ -59,4 +59,35 @@ function withRoutesFirst(source, lines) {
   return source.slice(0, at) + lines(match[1]).map((line) => `    ${line}\n`).join('') + '\n' + source.slice(at);
 }
 
-module.exports = { crateRoot, registerModule, withRoutesFirst };
+// Puts `line` among the lines at `indexes` (a run of one kind, such as `mod` lines), in the alphabetical place rustfmt
+// keeps them in.
+function insertSorted(lines, indexes, line) {
+  const at = indexes.find((index) => lines[index] > line);
+  lines.splice(at === undefined ? indexes[indexes.length - 1] + 1 : at, 0, line);
+}
+
+// Declares database/seeders/<module>.rs in the seeders' mod.rs and re-exports its seeder, as rustfmt keeps them:
+// `mod` lines, then `pub use` lines, each in alphabetical order, under the `use` lines. A new app's mod.rs has only
+// `use` lines and the default seeder; null when the file is in another shape.
+function withSeederModule(source, module, seeder) {
+  const lines = source.split('\n');
+  const indexesOf = (pattern) => lines.flatMap((line, index) => (pattern.test(line) ? [index] : []));
+  const mods = indexesOf(/^mod \w+;$/);
+  const reexports = indexesOf(/^pub use \w+::/);
+  if (mods.length && reexports.length) {
+    insertSorted(lines, reexports, `pub use ${module}::${seeder};`); // the later lines first, so `mods` stays right
+    insertSorted(lines, mods, `mod ${module};`);
+    return lines.join('\n');
+  }
+  if (mods.length || reexports.length) return null;
+  let lastUse = -1;
+  for (let index = 0; index < lines.length; index++) {
+    if (/^use [^;]+;$/.test(lines[index])) lastUse = index;
+    else if (lines[index].trim() && !lines[index].startsWith('//')) break;
+  }
+  if (lastUse < 0) return null;
+  lines.splice(lastUse + 1, 0, '', `mod ${module};`, '', `pub use ${module}::${seeder};`);
+  return lines.join('\n');
+}
+
+module.exports = { crateRoot, registerModule, withRoutesFirst, withSeederModule };

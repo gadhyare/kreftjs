@@ -22,7 +22,7 @@
 
 `kreft init laravel --auth` adds log in, register, password reset, email verification, `/dashboard` and `/profile`:
 the server code is `src/kreft_accounts.rs` and the pages are in `public/kreft/auth/`. Add `--admin` to include the admin area without asking (`--no-admin` skips it):
-`src/kreft_admin.rs`, with its pages in `public/kreft/admin/`. Afterwards run `laravel migrate`, `laravel queue:work`, and `laravel kreft:admin you@example.com` (`--remove` revokes admin access).
+`src/kreft_admin.rs`, with its pages in `public/kreft/admin/`. Afterwards run `laravel migrate` and `laravel queue:work`, then make the first administrator: set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` and run `laravel db:seed admin` (the seeder is `database/seeders/kreft_admin.rs`), or let a registered user in with `laravel kreft:admin you@example.com` (`--remove` revokes admin access).
 Every one of these files is yours to change. A signed-in page of your own goes inside
 `<app-shell user={user} here="reports" title="Reports">` (import AppShell from `./auth/AppShell.kreft`), and its link
 goes in the sidebar in `public/kreft/auth/AppShell.kreft`. Colors for light and dark mode are at the top of

@@ -2616,7 +2616,8 @@ carries the session's new CSRF token.
 
 - **Admin area**: when the app has no admin area, Kreft asks whether to add one (`--admin` or `--no-admin` answer
   ahead; with no terminal the answer is no). Only users whose new `is_admin` column is true get in, and an admin
-  cannot remove their own admin rights or delete themself there. `kreft:admin` makes the first one.
+  cannot remove their own admin rights or delete themself there. `laravel db:seed admin` makes the first one from
+  `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`; `kreft:admin` makes a user who registered one.
 - **The look**: the pages for guests are a split screen, a dark panel with the app's logo and a line about the app
   beside the form (change `pitch` and `line` in `AuthShell.kreft`). The signed-in pages have a sidebar, like Laravel's
   starter kits: `AppShell.kreft` holds the sidebar (Dashboard, Profile, and Admin for admins), the top bar and its
@@ -2625,7 +2626,8 @@ carries the session's new CSRF token.
   To add a page of your own, put its content in `<app-shell user={user} here="reports" title="Reports">` and its link
   in `AppShell.kreft`.
 - **Your files**: `routes/web.go` (or `src/routes/web.rs`) gets the routes, the `User` model gets what email links need
-  (and `is_admin`), and the admin area adds a migration and the `kreft:admin` command. A file that is not in the shape
+  (and `is_admin`), and the admin area adds a migration, the `admin` seeder (`database/seeders/kreft_admin.go` or
+  `kreft_admin.rs`, with `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env.example`) and the `kreft:admin` command. A file that is not in the shape
   a new app has is left alone, and the line to add is printed. Running it again changes nothing; adding `--admin`
   later adds the admin area to the accounts you have.
 - **Laravel (PHP)**: `--auth` points you to the starter kit instead, because its routes and controllers already exist.
@@ -2639,7 +2641,8 @@ Then:
 ```bash
 laravel migrate                     # adds users.is_admin when the admin area is added
 laravel queue:work                  # sends the reset and verification emails
-laravel kreft:admin you@example.com # lets that user open /admin; --remove takes it away
+laravel db:seed admin               # the first administrator, from ADMIN_EMAIL and ADMIN_PASSWORD in .env
+laravel kreft:admin you@example.com # lets a user who registered open /admin; --remove takes it away
 ```
 
 `queue:work` sends the reset and verification emails (with `MAIL_MAILER=log` they are written to the log). The app's
@@ -2671,12 +2674,20 @@ Run these in the Laravel project folder.
 
 #### The admin command
 
-`--auth --admin` adds a command to the app, in Rust and Go:
+`--auth --admin` adds a seeder and a command to the app, in Rust and Go:
 
 | Command | What it does |
 |---|---|
+| `laravel db:seed admin` | Creates the first administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`: a verified account with a hashed password. Run again, it makes that account an admin again with that password. |
 | `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
+
+Put the first administrator's email and password in `.env` (`.env.example` lists the two keys) before `db:seed admin`:
+
+```
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=choose-a-strong-password
+```
 
 #### Laravel's own commands
 
@@ -2685,6 +2696,7 @@ These are Laravel's commands, not Kreft's. `kreft init laravel --auth` lists the
 ```bash
 laravel migrate
 laravel queue:work
+laravel db:seed admin
 laravel kreft:admin you@example.com
 ```
 

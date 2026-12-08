@@ -75,12 +75,20 @@ The flags can be combined, for example `kreft init laravel --auth --admin --vend
 
 ## 4. App Command and Existing Laravel Commands After `--auth`
 
-### App command (added by `--auth` with the admin area, Rust and Go)
+### App commands (added by `--auth` with the admin area, Rust and Go)
 
 | Command | What it does |
 |---|---|
+| `laravel db:seed admin` | Creates the first administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`: a verified account with a hashed password. Run again, it makes that account an admin again with that password. |
 | `laravel kreft:admin you@example.com` | Lets that user open `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | Takes admin access away. |
+
+Put the first administrator's email and password in `.env` (`.env.example` lists the two keys) before `db:seed admin`:
+
+```
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=choose-a-strong-password
+```
 
 ### Existing Laravel commands to run after `--auth`
 
@@ -92,6 +100,10 @@ laravel migrate
 
 ```bash
 laravel queue:work
+```
+
+```bash
+laravel db:seed admin
 ```
 
 ```bash
@@ -120,8 +132,8 @@ laravel kreft:admin you@example.com
   - `admin/Overview.kreft`, `admin/Users.kreft` (when the admin area is added)
   - Shared shells and styles: `auth/AuthShell.kreft` (split guest layout), `auth/AppShell.kreft` (sidebar + top bar), `auth/AppLogo.kreft` (runtime badge for Go or Rust), and `auth/kreft-auth.css` (automatic light and dark mode via system preference).
 - **Server handlers and wiring:**
-  - **Go:** `kreft/accounts/accounts.go` and `kreft/admin/admin.go`, routes in `routes/web.go`, `User` fields/methods, and a migration + `kreft:admin` command when the admin area is added.
-  - **Rust:** `src/kreft_accounts.rs` and `src/kreft_admin.rs`, routes in `src/routes/web.rs`, `User` fields/methods, and a migration + `kreft:admin` command when the admin area is added.
+  - **Go:** `kreft/accounts/accounts.go` and `kreft/admin/admin.go`, routes in `routes/web.go`, `User` fields/methods, and a migration, the `admin` seeder (`database/seeders/kreft_admin.go`) and the `kreft:admin` command when the admin area is added.
+  - **Rust:** `src/kreft_accounts.rs` and `src/kreft_admin.rs`, routes in `src/routes/web.rs`, `User` fields/methods, and a migration, the `admin` seeder (`database/seeders/kreft_admin.rs`) and the `kreft:admin` command when the admin area is added.
 - **Markers that Laravel relies on:**
   - **Go:** route names `login`, `dashboard`, `password.reset`, `verification.notice`, and `verification.verify`.
   - **Rust:** `#[laravel::auth::page(...)]` attributes (`login`, `home`, `reset_password`, `verification_notice`, `verify_email`).

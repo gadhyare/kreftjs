@@ -9,8 +9,8 @@ export const ENGLISH_DOC_DOWNLOADS = [
     title: 'Complete KreftJS Manual',
     summary: 'Full reference for the .kreft language, routing, Laravel-style backend, desktop, mobile, security, and CLI.',
     files: [
-      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '282 KB', primary: true },
-      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '386 KB' },
+      { label: 'Word (.docx)', file: 'kreft-book-en.docx', format: 'DOCX', size: '283 KB', primary: true },
+      { label: 'Markdown (.md)', file: 'README.md', format: 'MD', size: '387 KB' },
     ],
   },
   {

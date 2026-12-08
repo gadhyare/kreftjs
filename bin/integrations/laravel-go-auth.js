@@ -1,15 +1,15 @@
 // `kreft init laravel --auth` in a Laravel for Go app: the accounts package (log in, register, password reset, email
 // verification, dashboard, profile) and, when asked for, the admin area, from templates/integrations/laravel-go/kreft/.
 // The pages come from laravel-auth.js. The app's own files are edited where a new app has the lines (routes/web.go,
-// models/user.go, and for the admin area database/migrations/migrations.go and commands/commands.go); a file in another
-// shape is left alone and the line to add is printed.
+// models/user.go, and for the admin area database/migrations/migrations.go, database/seeders/seeders.go and
+// commands/commands.go); a file in another shape is left alone and the line to add is printed.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { readTemplate, writeSafe } = require('./shared.js');
 const { readText, modulePath, withImportBlock, withImport, withCallsFirst, withStructField, withSliceItem } = require('./laravel-go-source.js');
-const { migrationStamp } = require('./laravel-auth.js');
+const { migrationStamp, addAdminEnvKeys } = require('./laravel-auth.js');
 
 const IS_ADMIN_MARKER = '"is_admin": false, // kreft:is-admin';
 const MIGRATION_NAME = 'add_is_admin_to_users_table';
@@ -91,6 +91,19 @@ function addCommand(root, ctx, manual) {
   if (!done) manual.push(`commands/commands.go: import "${own}/kreft/admin" and add &admin.MakeAdmin{} to All`);
 }
 
+// database/seeders: kreft_admin.go, the admin seeder (the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD),
+// and its line in the All list, so `laravel db:seed admin` runs it.
+function addSeeder(root, ctx, manual) {
+  const own = modulePath(root);
+  const seeder = readTemplate('laravel-go', 'database', 'seeders', 'kreft_admin.go').replace(/"app\//g, `"${own}/`);
+  writeSafe(path.join(root, 'database', 'seeders', 'kreft_admin.go'), seeder, ctx, root);
+  const entry = '{Name: "admin", Run: admin},';
+  const done = editFile(root, 'database/seeders/seeders.go', ctx, (s) => s.includes('Run: admin}'),
+    (s) => withSliceItem(s, 'var All = []laravel.Seeder{', entry));
+  if (!done) manual.push(`database/seeders/seeders.go: add ${entry} to All`);
+  addAdminEnvKeys(root, ctx);
+}
+
 // Returns the lines to add by hand (empty when every file was in the expected shape).
 function installGoAuth(root, ctx, { admin }) {
   const manual = [];
@@ -99,6 +112,7 @@ function installGoAuth(root, ctx, { admin }) {
   editUserModel(root, ctx, admin, manual);
   if (admin) {
     addMigration(root, ctx, manual);
+    addSeeder(root, ctx, manual);
     addCommand(root, ctx, manual);
   }
   return manual;

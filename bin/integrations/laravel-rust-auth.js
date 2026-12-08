@@ -1,16 +1,16 @@
 // `kreft init laravel --auth` in a Laravel for Rust app: src/kreft_accounts.rs (log in, register, password reset, email
 // verification, dashboard, profile) and, when asked for, src/kreft_admin.rs (the admin area and the kreft:admin command),
 // from templates/integrations/laravel-rust/. The pages come from laravel-auth.js. The app's own files are edited where a
-// new app has the lines (src/lib.rs, src/routes/web.rs, src/models/user.rs); a file in another shape is left alone and
-// the line to add is printed. The is_admin migration needs no registration: the app finds database/migrations/ itself.
+// new app has the lines (src/lib.rs, src/routes/web.rs, src/models/user.rs, and for the admin area
+// database/seeders/mod.rs); a file in another shape is left alone and the line to add is printed. The is_admin migration needs no registration: the app finds database/migrations/ itself.
 'use strict';
 
 const fs = require('fs');
 const path = require('path');
 const { readTemplate, writeSafe } = require('./shared.js');
 const { readText } = require('./laravel-ports.js');
-const { registerModule, withRoutesFirst } = require('./laravel-rust-source.js');
-const { migrationStamp } = require('./laravel-auth.js');
+const { registerModule, withRoutesFirst, withSeederModule } = require('./laravel-rust-source.js');
+const { migrationStamp, addAdminEnvKeys } = require('./laravel-auth.js');
 
 const IS_ADMIN_MARKER = '"is_admin": false, // kreft:is-admin';
 const MIGRATION_NAME = 'add_is_admin_to_users_table';
@@ -86,13 +86,26 @@ function addMigration(root, ctx) {
   writeSafe(path.join(dir, `${migrationStamp()}_${MIGRATION_NAME}.rs`), readTemplate('laravel-rust', 'database', 'migrations', `${MIGRATION_NAME}.rs`), ctx, root);
 }
 
+// database/seeders: kreft_admin.rs, the admin seeder (the first administrator from ADMIN_EMAIL and ADMIN_PASSWORD),
+// declared in the seeders' mod.rs; the app finds #[seeder] functions by itself, so `laravel db:seed admin` runs it.
+function addSeeder(root, ctx, manual) {
+  writeSafe(path.join(root, 'database', 'seeders', 'kreft_admin.rs'), readTemplate('laravel-rust', 'database', 'seeders', 'kreft_admin.rs'), ctx, root);
+  const done = editFile(root, 'database/seeders/mod.rs', ctx, (s) => /^mod kreft_admin;/m.test(s),
+    (s) => withSeederModule(s, 'kreft_admin', 'admin'));
+  if (!done) manual.push('database/seeders/mod.rs: mod kreft_admin; and pub use kreft_admin::admin;');
+  addAdminEnvKeys(root, ctx);
+}
+
 // Returns the lines to add by hand (empty when every file was in the expected shape).
 function installRustAuth(root, ctx, { admin }) {
   const manual = [];
   installCode(root, ctx, admin, manual);
   addRoutes(root, ctx, admin, manual);
   editUserModel(root, ctx, admin, manual);
-  if (admin) addMigration(root, ctx);
+  if (admin) {
+    addMigration(root, ctx);
+    addSeeder(root, ctx, manual);
+  }
   return manual;
 }
 

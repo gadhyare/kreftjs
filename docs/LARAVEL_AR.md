@@ -75,12 +75,20 @@ kreft init laravel          # تثبيت صريح لتكامل Laravel (--force 
 
 ## 4. أمر الإدارة في التطبيق وأوامر Laravel بعد `--auth`
 
-### أمر التطبيق (يُضاف مع `--auth` عند تفعيل لوحة الإدارة في Rust وGo)
+### أوامر التطبيق (تُضاف مع `--auth` عند تفعيل لوحة الإدارة في Rust وGo)
 
 | الأمر | ما يفعله |
 |---|---|
+| `laravel db:seed admin` | ينشئ أول مدير من `ADMIN_EMAIL` و`ADMIN_PASSWORD` في `.env`: حسابًا مؤكَّد البريد بكلمة مرور مشفّرة. وإذا شُغّل مرة أخرى أعاد هذا الحساب مديرًا بكلمة المرور نفسها. |
 | `laravel kreft:admin you@example.com` | يمنح هذا المستخدم صلاحية فتح `/admin`. |
 | `laravel kreft:admin you@example.com --remove` | يسحب صلاحية الإدارة من المستخدم. |
+
+ضع بريد أول مدير وكلمة مروره في `.env` (يذكر `.env.example` المفتاحين) قبل `db:seed admin`:
+
+```
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=choose-a-strong-password
+```
 
 ### أوامر Laravel القائمة التي تُنفَّذ بعد `--auth`
 
@@ -92,6 +100,10 @@ laravel migrate
 
 ```bash
 laravel queue:work
+```
+
+```bash
+laravel db:seed admin
 ```
 
 ```bash
@@ -120,8 +132,8 @@ laravel kreft:admin you@example.com
   - `admin/Overview.kreft` و`admin/Users.kreft` (عند تفعيل لوحة الإدارة).
   - القوالب المشتركة والتنسيق: `auth/AuthShell.kreft` (شاشة الضيف المقسومة)، و`auth/AppShell.kreft` (الشريط الجانبي والعلوي)، و`auth/AppLogo.kreft` (شعار Kreft وشارة Go أو Rust)، و`auth/kreft-auth.css` (وضع فاتح وداكن تلقائي بحسب إعداد النظام).
 - **معالجات الخادم والربط:**
-  - **Go:** الملفان `kreft/accounts/accounts.go` و`kreft/admin/admin.go`، والمسارات في `routes/web.go`، وحقول `User`، وترحيل `is_admin` وأمر `kreft:admin` عند إضافة الإدارة.
-  - **Rust:** الملفان `src/kreft_accounts.rs` و`src/kreft_admin.rs`، والمسارات في `src/routes/web.rs`، وحقول `User`، وترحيل `is_admin` وأمر `kreft:admin` عند إضافة الإدارة.
+  - **Go:** الملفان `kreft/accounts/accounts.go` و`kreft/admin/admin.go`، والمسارات في `routes/web.go`، وحقول `User`، وترحيل `is_admin` وبذرة `admin` (`database/seeders/kreft_admin.go`) وأمر `kreft:admin` عند إضافة الإدارة.
+  - **Rust:** الملفان `src/kreft_accounts.rs` و`src/kreft_admin.rs`، والمسارات في `src/routes/web.rs`، وحقول `User`، وترحيل `is_admin` وبذرة `admin` (`database/seeders/kreft_admin.rs`) وأمر `kreft:admin` عند إضافة الإدارة.
 - **العلامات التي يعتمد عليها Laravel:**
   - **Go:** أسماء المسارات `login` و`dashboard` و`password.reset` و`verification.notice` و`verification.verify`.
   - **Rust:** سمات `#[laravel::auth::page(...)]` (`login` و`home` و`reset_password` و`verification_notice` و`verify_email`).

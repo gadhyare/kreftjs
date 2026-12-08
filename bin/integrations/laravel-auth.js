@@ -58,6 +58,17 @@ function migrationStamp(now = new Date()) {
   return `${now.getUTCFullYear()}_${pad(now.getUTCMonth() + 1)}_${pad(now.getUTCDate())}_${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}`;
 }
 
+// .env.example gets ADMIN_EMAIL and ADMIN_PASSWORD, empty, for the admin seeder (laravel db:seed admin). .env is the
+// developer's own and is not touched.
+function addAdminEnvKeys(root, ctx) {
+  const file = path.join(root, '.env.example');
+  if (!fs.existsSync(file)) return;
+  const source = fs.readFileSync(file, 'utf8');
+  if (/^ADMIN_EMAIL=/m.test(source)) return;
+  fs.writeFileSync(file, source.replace(/\n*$/, '\n') + '\n# The first administrator: laravel db:seed admin\nADMIN_EMAIL=\nADMIN_PASSWORD=\n', 'utf8');
+  if (!ctx.updated.includes('.env.example') && !ctx.created.includes('.env.example')) ctx.updated.push('.env.example');
+}
+
 // What to do after the files are in, the same in both ports. cli runs the app's commands (`laravel`).
 function printAuthSteps(cli, { admin, manual }) {
   if (manual.length) {
@@ -68,8 +79,11 @@ function printAuthSteps(cli, { admin, manual }) {
   Accounts: /login, /register, /forgot-password, /dashboard and /profile. Next:
     ${cli} migrate${admin ? '                       (adds users.is_admin)' : ''}
     ${cli} queue:work                    (sends the password reset and verification emails)`);
-  if (admin) console.log(`    ${cli} kreft:admin you@example.com   (lets that user open /admin; --remove takes it away)`);
+  if (admin) {
+    console.log(`    ${cli} db:seed admin                 (creates the administrator from ADMIN_EMAIL and ADMIN_PASSWORD in .env)`);
+    console.log(`    ${cli} kreft:admin you@example.com   (or lets a user who registered open /admin; --remove takes it away)`);
+  }
   console.log('  The pages are in public/kreft/auth/' + (admin ? ' and public/kreft/admin/' : '') + ': they are yours to change.');
 }
 
-module.exports = { hasAdminArea, wantsAdmin, installPages, migrationStamp, printAuthSteps };
+module.exports = { hasAdminArea, wantsAdmin, installPages, migrationStamp, addAdminEnvKeys, printAuthSteps };
