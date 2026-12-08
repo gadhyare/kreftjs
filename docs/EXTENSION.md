@@ -5,6 +5,7 @@ are pages of your app, written in `.kreft` like any other page. One build makes 
 Edge and one for Firefox, with the zips to send to the stores.
 
 The manual has the short version of this guide: [Browser extensions](README.md#browser-extensions-chrome-edge-and-firefox).
+In Arabic: [دليل إضافات المتصفح](EXTENSION_AR.md).
 
 ### Table of Contents
 

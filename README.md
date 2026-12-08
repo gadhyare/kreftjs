@@ -164,7 +164,7 @@ Ready for the stores? One command makes the signed files: `kreft mobile:release 
 | Understand KreftJS core architecture & source code (for contributors & investors) | **English:** [Guide](docs/ARCHITECTURE_EN.md) · [Word](docs/kreftjs-architecture-en.docx) · [Slides HTML](docs/kreftjs-slides-en.html) · [Slides PDF](docs/kreftjs-slides-en.pdf) \| **العربية:** [الدليل](docs/ARCHITECTURE_AR.md) · [Word](docs/kreftjs-architecture-ar.docx) · [Slides HTML](docs/kreftjs-slides-ar.html) · [Slides PDF](docs/kreftjs-slides-ar.pdf) |
 | Learn KreftJS + Laravel from A to Z, with a full Task Board application | [KreftJS + Laravel A–Z](book/kreftjs-laravel-a-z.docx) |
 | Build a phone app, the short way | [Mobile guide](docs/MOBILE.md) · [Edge Elements (44 components)](docs/EDGE_ELEMENTS.md), or as Word files: [English](book/kreft-mobile-en.docx) · [العربية](book/kreft-mobile-ar.docx) |
-| Build a Chrome, Edge or Firefox extension | [Browser extension guide](docs/EXTENSION.md) |
+| Build a Chrome, Edge or Firefox extension | [Browser extension guide](docs/EXTENSION.md) · [دليل إضافات المتصفح بالعربية](docs/EXTENSION_AR.md) |
 | Build my first page | [Your first app](docs/README.md#your-first-app) and [Components](docs/README.md#components-and-the-kreft-file) |
 | Fetch data and handle forms | [Fetching data](docs/README.md#fetching-data), [Forms](docs/README.md#forms-and-validation) |
 | Add an API and a database | [Routing](docs/README.md#routing), [Models](docs/README.md#models-and-the-database), [Migrations](docs/README.md#migrations-seeders-and-factories) |

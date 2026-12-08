@@ -4413,7 +4413,7 @@ Run `harmony:build` again after every change to your pages. The backend does not
 
 A Kreft app can be a browser extension: the popup that opens from the toolbar, an options page and a side panel are pages of the app, written in `.kreft` like any other. One build makes a folder for Chrome and Edge and one for Firefox, both Manifest V3.
 
-The full guide, with a side panel, messaging, content scripts and the stores: [Browser extension guide](EXTENSION.md).
+The full guide, with a side panel, messaging, content scripts and the stores: [Browser extension guide](EXTENSION.md) · [بالعربية](EXTENSION_AR.md).
 
 Manifest V3 runs only the extension's own code, with no `eval`. A Kreft build has no `eval` (every expression becomes a function ahead of time), so the app runs as it is.
 
