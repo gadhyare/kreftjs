@@ -293,6 +293,68 @@ test('deploy/.htaccess serves the site from public/ and refuses the server files
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the pm2 file runs the website once per CPU core when Redis carries the broadcasts, or as WEB_INSTANCES says', () => {
+  const dir = project();
+  const saved = { WEB_INSTANCES: process.env.WEB_INSTANCES, BROADCAST_CONNECTION: process.env.BROADCAST_CONNECTION };
+  delete process.env.WEB_INSTANCES;
+  delete process.env.BROADCAST_CONNECTION;
+  try {
+    assert.equal(build(dir).status, 0);
+    const dep = path.join(dir, 'deploy');
+    // require keeps a module under its real path (/private/var/… on macOS), so that is the one to forget
+    const file = fs.realpathSync(path.join(dep, 'ecosystem.config.cjs'));
+    const webWith = (env) => {
+      if (env === null) fs.rmSync(path.join(dep, '.env'), { force: true });
+      else fs.writeFileSync(path.join(dep, '.env'), env);
+      delete require.cache[file];
+      return require(file).apps[0];
+    };
+    // the memory broadcast driver reaches only the browsers of its own process: one copy, as before
+    let web = webWith(null);
+    assert.equal(web.instances, undefined);
+    assert.equal(web.exec_mode, undefined);
+    web = webWith('APP_ENV=production\nBROADCAST_CONNECTION=memory\n');
+    assert.equal(web.instances, undefined);
+    web = webWith('APP_ENV=production\nBROADCAST_CONNECTION="redis"\r\n');
+    assert.equal(web.instances, 'max');
+    assert.equal(web.exec_mode, 'cluster');
+    web = webWith('WEB_INSTANCES=4\n');
+    assert.equal(web.instances, 4);
+    assert.equal(web.exec_mode, 'cluster');
+    web = webWith('BROADCAST_CONNECTION=redis\nWEB_INSTANCES=1\n');
+    assert.equal(web.instances, undefined, 'WEB_INSTANCES=1 keeps one copy even with Redis');
+    process.env.WEB_INSTANCES = 'max'; // the host's own settings win over .env, as for server.js
+    assert.equal(webWith('WEB_INSTANCES=2\n').instances, 'max');
+    delete process.env.WEB_INSTANCES;
+    assert.throws(() => webWith('WEB_INSTANCES=lots\n'), /WEB_INSTANCES=lots .*a number \(4\) or max/);
+    // the queue worker and the scheduler stay one process each, or every job would run more than once
+    webWith('WEB_INSTANCES=max\n');
+    const [, queue, scheduler] = require(file).apps;
+    assert.equal(queue.instances, undefined);
+    assert.equal(scheduler.instances, undefined);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('KREFT_MIGRATE_ON_START: only the first pm2 copy runs the migrations, so two never change a table together', async () => {
+  const { migrateOnStart } = require('../bin/production.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-migrations-'));
+  const saved = { KREFT_MIGRATE_ON_START: process.env.KREFT_MIGRATE_ON_START, NODE_APP_INSTANCE: process.env.NODE_APP_INSTANCE };
+  process.env.KREFT_MIGRATE_ON_START = 'true';
+  process.env.NODE_APP_INSTANCE = '2';
+  try {
+    const lines = [];
+    const db = new Proxy({}, { get: () => { throw new Error('copy 2 touched the database'); } });
+    assert.equal(await migrateOnStart({ db, dir, log: (line) => lines.push(line) }), null);
+    assert.match(lines.join('\n'), /pm2 copy 2 leaves the migrations to copy 0/);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Dockerfile, .dockerignore and the pm2 file run the web, the queue worker and the scheduler', () => {
   const dir = project();
   try {

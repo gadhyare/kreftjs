@@ -14,6 +14,7 @@ A Kreft app (npm package `kreftjs`): pages are `.kreft` files in a small languag
 - `frontend/` is public: `routes/web.kreft` (`Route.view('/path', 'pages/Name.kreft')`), `pages/`, `layouts/`, `components/`. `frontend/kreftjs.js` is the framework itself: never edit it.
 - `backend/` is the server: `routes/api.js` (every address starts with /api), `app/Http/Controllers/`, `app/Models/`, `database/migrations/`.
 - `.env` holds the secrets: never print, commit or upload it. `dist/` and `deploy/` are build output: never edit them.
+- Many users at once: set `BROADCAST_CONNECTION=redis`, `CACHE_STORE=redis` and `QUEUE_CONNECTION=redis` in `.env`. Then `deploy/ecosystem.config.cjs` runs one pm2 copy of the website per CPU core (`WEB_INSTANCES` picks the number) and the copies share broadcasts, the cache, jobs and `throttle` counts.
 
 ## .kreft files
 

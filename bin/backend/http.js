@@ -15,6 +15,7 @@
 const crypto = require('crypto');
 const { validate } = require('../../kreftjs.js');
 const { getConnection } = require('./query.js');
+const { countHit } = require('./rate-limit.js');
 
 /* ------------------------------------------------------------------ errors and responses */
 class HttpError extends Error {
@@ -594,8 +595,6 @@ function isTrustedProxy(req) {
 const generateCsrfToken = () => crypto.randomBytes(20).toString('hex');
 const verifyCsrfToken = (token, expected) => same(token, expected);
 
-const hits = new Map();
-setInterval(() => { const t = Date.now(); for (const [k, v] of hits) if (v.reset < t) hits.delete(k); }, 60000).unref();
 const builtIn = {
   // can:update,post — the route's {post} is read as a Post (app/Models/Post) and checked against PostPolicy;
   // can:create,Post — checked against the class; can:edit-settings — a Gate.define() ability
@@ -617,17 +616,11 @@ const builtIn = {
     const windowMs = (parseFloat(minutes) || 1) * 60000;
     // each limit counts on its own: the 120-a-minute for the whole API doesn't use up a route's 6-a-minute
     const key = req.ip() + '|' + (req.routeEntry ? req.routeEntry.methods.join(',') + ' ' + req.routeEntry.uri : req.path) + '|' + max + '/' + windowMs;
-    const t = Date.now();
-    let h = hits.get(key);
-    if (!h || h.reset < t) {
-      if (!h && hits.size >= 20000) hits.delete(hits.keys().next().value);
-      h = { count: 0, reset: t + windowMs };
-      hits.set(key, h);
-    }
-    h.count++;
-    const left = Math.max(0, max - h.count);
-    if (h.count > max) {
-      const retry = Math.ceil((h.reset - t) / 1000);
+    // in Redis with CACHE_STORE=redis, so every copy of the server shares the count (bin/backend/rate-limit.js)
+    const { count, resetAt } = await countHit(key, windowMs);
+    const left = Math.max(0, max - count);
+    if (count > max) {
+      const retry = Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
       throw new HttpError(429, 'Too Many Attempts.', { headers: { 'Retry-After': String(retry), 'X-RateLimit-Limit': String(max), 'X-RateLimit-Remaining': '0' } });
     }
     const res = await next(req);

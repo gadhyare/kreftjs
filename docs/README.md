@@ -1948,7 +1948,7 @@ A name in a route finds its file in `app/Http/Middleware`: `'auth'` is `Authenti
 
 | Middleware | What it does |
 |---|---|
-| `throttle:60,1` | Rate limiting: 60 requests a minute per visitor and route, then `429`. |
+| `throttle:60,1` | Rate limiting: 60 requests a minute per visitor and route, then `429`. Counted in memory, or in Redis with `CACHE_STORE=redis` so that every copy of the server shares the count. |
 | `csrf` | Checks the CSRF token on POST, PUT, PATCH and DELETE (`419` when wrong). |
 | `can:ability,model` | Policy checks through `Gate.authorize()`. |
 | `auth`, `guest`, `verified`, `password.confirm` | The sign-in set from `app/Http/Middleware`. |
@@ -3248,11 +3248,11 @@ The message names the settings, never their values, and is also written to `back
 
 **Check before you upload.** `kreft deploy:check` (in the project, or `kreft deploy:check deploy`, or `npx kreft deploy:check` in the uploaded folder) prints what the server will need (the settings, the database driver, Node.js 22.5+, write access to `backend/storage`) and the same problems, without starting anything. `--json` gives the result as JSON.
 
-**Migrations at start.** `KREFT_MIGRATE_ON_START=true` runs new migrations every time the server starts, logging each one. Turn it on for one process only (not for every pm2 or container copy).
+**Migrations at start.** `KREFT_MIGRATE_ON_START=true` runs new migrations every time the server starts, logging each one. Turn it on for one process only (not for every container copy). With pm2's copies (`WEB_INSTANCES`), only copy 0 runs them.
 
 **Health check.** `GET /up` answers `{"status":"ok","version":"1.2.3","database":"ok"}` (the version of your app's package.json), or 503 with `"database":"error"` when the database does not answer within 3 seconds. Nothing secret is in it, and it answers over plain HTTP too, so a load balancer or Docker can ask it. `HEALTH_PATH=/healthz` moves it, `HEALTH_PATH=off` turns it off.
 
-**Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js` (on Hostinger `hbuilds`, pick Framework preset **Other**), paste the settings (GoDaddy takes one `NAME=value` per line, quotes or no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
+**Where to upload it.** On a Node.js host (cPanel *Setup Node.js App*, GoDaddy, Hostinger), put `deploy/` in its own folder **outside** `public_html`, choose Node.js 22 or newer and startup file `server.js` (on Hostinger `hbuilds`, pick Framework preset **Other**), paste the settings (GoDaddy takes one `NAME=value` per line, quotes or no quotes), and press *Run NPM Install*. On a VPS, `pm2 start ecosystem.config.cjs` runs three processes: the website (with `QUEUE_WORKER=off` and `SCHEDULER=off`), `kreft queue:work` and `kreft schedule:work`. With `BROADCAST_CONNECTION=redis` in `.env`, the website runs as one copy per CPU core (pm2's cluster mode); `WEB_INSTANCES=4` picks the number and `WEB_INSTANCES=1` keeps one copy. Set `CACHE_STORE=redis` and `QUEUE_CONNECTION=redis` too, so the copies share the cache, the jobs and the `throttle` counts. With Docker: `docker build -t my-app deploy && docker run --env-file .env -p 8000:8000 my-app` (mount volumes on `/app/backend/storage` and, for SQLite, `/app/backend/database`). `deploy/README.md` has the steps for each.
 
 **Or let the host build it.** A host that installs and builds the project itself (Hostinger's *Node.js app* / `hbuilds` with Framework **Other**, and similar importers) can take the whole project: a new app's `package.json` lists `kreftjs` as a dependency (so `npm install` gives the host the `kreft` command and `npm run build` works), and `npm start` / the project's own `server.js` start the production server: `kreft serve dist` from the project folder, so the database and uploads stay in `backend/`, which a build never touches. A build never deletes the app's settings and data in `deploy/` either: see *Building again* below. Upload the project without `node_modules/`, `.env` and the local database, set the framework to **Other**, build command to `npm run build` and entry file to `server.js`, and add the settings (`APP_KEY`, `APP_URL`, `DATABASE_URL` or `DB_*`, `APP_ENV=production`) in the host's environment variables. An app made before 0.0.50-beta needs the same changes by hand: `"dependencies": { "kreftjs": "<version>" }`, `"start": "kreft serve dist"` (it was `kreft dev --seed`, the development server; 0.0.49-beta apps have `node server.js`: copy the new `server.js` from a fresh `kreft new` app), and `npm install` to update `package-lock.json`.
 
@@ -6065,7 +6065,7 @@ Go through this before your first real user:
 | `APP_URL=https://your.site` | Used for links in emails, the https redirect and secure cookies. |
 | `TRUSTED_PROXIES` set if you use a proxy | Otherwise every visitor shares the proxy's address and rate limits. |
 | A real `DATABASE_URL` and a backup plan | SQLite is fine for small apps; use MySQL or PostgreSQL for several servers. |
-| `CACHE_STORE=redis` or `database`, `QUEUE_CONNECTION=redis` or `database` | `memory` is per process. Account lockouts live in the cache, so they are shared between servers only with `database` or `redis`. |
+| `CACHE_STORE=redis` or `database`, `QUEUE_CONNECTION=redis` or `database` | `memory` is per process. Account lockouts live in the cache, so they are shared between servers only with `database` or `redis`. `throttle` counts are shared only with `redis`. |
 | `MAIL_URL` set | Otherwise emails are only printed in the terminal. |
 | `MCP_TOKEN` set, or MCP left off | The MCP endpoint is disabled in production without it. |
 | Tables listed in `kreftjs.config.json`, or no `--db` at all | `kreft serve` serves only the tables you list. |

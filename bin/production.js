@@ -174,6 +174,13 @@ function startupCheck(opts, { exit = (c) => process.exit(c), log = console } = {
 // KREFT_MIGRATE_ON_START=true: new migrations run before the server answers, each one logged
 async function migrateOnStart({ db, dir, log = console.log }) {
   if (!isOn(process.env.KREFT_MIGRATE_ON_START) || !dir || !fs.existsSync(dir)) return null;
+  // pm2 starts several copies of the website at once (WEB_INSTANCES, cluster mode) and numbers them from 0 in
+  // NODE_APP_INSTANCE: only copy 0 migrates, so two copies never change the same table together.
+  const copy = process.env.NODE_APP_INSTANCE;
+  if (copy !== undefined && copy !== '' && copy !== '0') {
+    log(`  KREFT_MIGRATE_ON_START: pm2 copy ${copy} leaves the migrations to copy 0.`);
+    return null;
+  }
   const { migrator } = require('./backend/index.js');
   log('  KREFT_MIGRATE_ON_START: running new migrations…');
   const ran = await migrator.migrate(db, dir, (f) => log(`  migrated  ${f}`));

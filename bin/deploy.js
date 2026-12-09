@@ -294,21 +294,52 @@ Dockerfile
 .kreft-deploy
 `;
 
-// pm2: the website, the queue worker and the scheduler as three processes. The website does not run the queue or the
-// scheduler itself (QUEUE_WORKER=off, SCHEDULER=off), or every job would run twice.
+// pm2: the website, the queue worker and the scheduler as separate processes. The website does not run the queue or the
+// scheduler itself (QUEUE_WORKER=off, SCHEDULER=off), or every job would run twice. The website may run as several
+// copies (one per CPU core) once Redis carries the broadcasts; the worker and the scheduler stay one each.
 const ecosystem = (name) => `// Made by kreft build. pm2 start ecosystem.config.cjs && pm2 save   (pm2 startup: start them again after a reboot)
+const fs = require('fs');
 const path = require('path');
 
 let kreft; // the kreft command of the kreftjs package installed here
 try { kreft = path.join(path.dirname(require.resolve('kreftjs/package.json', { paths: [__dirname] })), 'bin', 'kreftjs.js'); }
 catch (_) { kreft = path.join(__dirname, 'node_modules', 'kreftjs', 'bin', 'kreftjs.js'); }
 
+// A setting from the host's environment, or else from .env (or .env.production), as server.js reads them.
+// pm2 does not read .env itself.
+function setting(name) {
+  if (process.env[name]) return process.env[name].trim();
+  for (const file of ['.env', '.env.production']) {
+    let text;
+    try { text = fs.readFileSync(path.join(__dirname, file), 'utf8'); } catch (_) { continue; } // no such file
+    const line = text.split(/\\r?\\n/).find((l) => l.trim().startsWith(name + '='));
+    if (line === undefined) return '';
+    return line.slice(line.indexOf('=') + 1).trim().replace(/^(["'])(.*)\\1$/, '$2');
+  }
+  return '';
+}
+
+// How many copies of the website pm2 runs. WEB_INSTANCES: a number, or max (one per CPU core).
+// Without it: one per core with BROADCAST_CONNECTION=redis, else one, because the memory driver only reaches the
+// browsers connected to the same copy. With several copies, also set CACHE_STORE=redis and QUEUE_CONNECTION=redis.
+function webInstances() {
+  const asked = setting('WEB_INSTANCES').toLowerCase();
+  if (asked === 'max') return 'max';
+  if (/^[1-9][0-9]*$/.test(asked)) return Number(asked);
+  if (asked) throw new Error('WEB_INSTANCES=' + asked + ' in .env: use a number (4) or max (one per CPU core).');
+  return setting('BROADCAST_CONNECTION').toLowerCase() === 'redis' ? 'max' : 1;
+}
+
+// pm2's cluster mode lets the copies share one port. One copy keeps pm2's plain mode, as before.
+const instances = webInstances();
+const copies = instances === 1 ? {} : { instances, exec_mode: 'cluster' };
+
 const common = { cwd: __dirname, autorestart: true, restart_delay: 5000, max_restarts: 10, min_uptime: 10000 };
 const env = { NODE_ENV: 'production', APP_ENV: 'production' };
 
 module.exports = {
   apps: [
-    { ...common, name: ${JSON.stringify(name + '-web')}, script: 'server.js', env: { ...env, QUEUE_WORKER: 'off', SCHEDULER: 'off' } },
+    { ...common, ...copies, name: ${JSON.stringify(name + '-web')}, script: 'server.js', env: { ...env, QUEUE_WORKER: 'off', SCHEDULER: 'off' } },
     { ...common, name: ${JSON.stringify(name + '-queue')}, script: kreft, args: 'queue:work --queue=high,default,low', env },
     { ...common, name: ${JSON.stringify(name + '-scheduler')}, script: kreft, args: 'schedule:work', env },
   ],
@@ -344,7 +375,7 @@ DATABASE_URL=mysql://user:password@localhost:3306/name
 
 When something is missing, \`npm start\` stops at once and lists every missing or wrong setting (also written to
 \`backend/storage/logs/startup.log\`, for hosts that hide the output). \`npx kreft deploy:check\` reports the same
-without starting the server. \`KREFT_MIGRATE_ON_START=true\` runs new migrations at every start (one process only).
+without starting the server. \`KREFT_MIGRATE_ON_START=true\` runs new migrations at every start (with pm2 copies, copy 0 runs them).
 \`GET /up\` answers \`{"status":"ok","version":"…","database":"ok"}\` for uptime monitors (\`HEALTH_PATH\` changes it,
 \`HEALTH_PATH=off\` turns it off).
 
@@ -399,7 +430,11 @@ pm2 save && pm2 startup           # start them again after a reboot
 \`\`\`
 
 Put nginx or Caddy in front for HTTPS (proxy to 127.0.0.1:8000), and set TRUSTED_PROXIES=127.0.0.1 in .env.
-Several processes or servers: BROADCAST_CONNECTION=redis and CACHE_STORE=redis.
+
+One copy of the website uses one CPU core. To use them all, set BROADCAST_CONNECTION=redis, CACHE_STORE=redis
+and QUEUE_CONNECTION=redis in .env: pm2 then runs one copy per core (WEB_INSTANCES=4 picks the number, WEB_INSTANCES=1
+keeps one). With Redis the copies share the broadcasts, the cache and the throttle limits. Without it each copy would
+count its own limits and reach only its own browsers, so the website stays one copy.
 
 ## Docker
 
