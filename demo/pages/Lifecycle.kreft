@@ -37,6 +37,7 @@ on destroy { console.log('[demo] on destroy ran: the Lifecycle page was removed'
       <strong class="count">{count}</strong>
       <span class="muted">{even ? 'even' : 'odd'}</span>
     </div>
+    <show-code page="Lifecycle" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -46,6 +47,7 @@ on destroy { console.log('[demo] on destroy ran: the Lifecycle page was removed'
         <li>{line}</li>
       {/for}
     </ol>
+    <show-code page="Lifecycle" n="1"></show-code>
   </section>
 </view>
 

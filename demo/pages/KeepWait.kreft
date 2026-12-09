@@ -21,6 +21,7 @@ state tabs = [{ name: 'NoteTab', label: 'Note' }, { name: 'TimerTab', label: 'Ti
     <div class="panel" k-if="keepOn"><kreft-component :is="tab" keep k-animate.after="fade"></kreft-component></div>
     <div class="panel" k-else><kreft-component :is="tab"></kreft-component></div>
     <p class="muted">Without <code>keep</code>, the note is empty and the timer starts from 0 every time.</p>
+    <show-code page="KeepWait" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -41,6 +42,7 @@ state tabs = [{ name: 'NoteTab', label: 'Note' }, { name: 'TimerTab', label: 'Ti
         </kreft-wait>
       </div>
     {/for}
+    <show-code page="KeepWait" n="1"></show-code>
   </section>
 </view>
 

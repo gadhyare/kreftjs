@@ -190,11 +190,13 @@ action copyHtml() {
       <section class="rp-pane rp-view-pane">
         <div class="rp-pane-head"><span>View</span><span>{viewLines} lines</span></div>
         <textarea k-model="view" @input="example = 'custom'" spellcheck="false" aria-label="View template"></textarea>
+        <show-code page="Render" n="0"></show-code>
       </section>
 
       <section class="rp-pane rp-data-pane">
         <div class="rp-pane-head"><span>Data · JSON</span><span>{dataLines} lines</span></div>
         <textarea k-model="data" @input="example = 'custom'" spellcheck="false" aria-label="JSON data"></textarea>
+        <show-code page="Render" n="1"></show-code>
       </section>
 
       <section class="rp-result">
@@ -213,6 +215,7 @@ action copyHtml() {
         </div>
         <div k-elif="tab === 'preview'" class="rp-preview" k-html="html"></div>
         <pre k-else class="rp-html">{html}</pre>
+        <show-code page="Render" n="2"></show-code>
       </section>
     </div>
 

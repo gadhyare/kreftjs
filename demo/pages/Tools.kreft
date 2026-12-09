@@ -21,6 +21,7 @@ action openTools() { if (window.__kreftOpenDevtools) window.__kreftOpenDevtools(
       <kreft-link to="/error-monitor" class="btn secondary">Launch Interactive Error Monitor</kreft-link>
       <span class="muted" k-if="!devServer"> (DevTools panel requires <code>kreft dev</code>)</span>
     </div>
+    <show-code page="Tools" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -29,6 +30,7 @@ action openTools() { if (window.__kreftOpenDevtools) window.__kreftOpenDevtools(
     <pre>kreft add dayjs nanoid       # installs with exact version lock &amp; script sandboxing
 kreft add --dry-run lodash   # inspect security &amp; redundancy report without installing
 kreft update --check         # check outdated packages &amp; refresh embedded kreftjs.js</pre>
+    <show-code page="Tools" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -36,6 +38,7 @@ kreft update --check         # check outdated packages &amp; refresh embedded kr
     <p class="muted">Keeps long-running Node.js servers at a lean 40–60 MB footprint by pruning stale caches and triggering V8 major GC cycles when heap usage crosses your threshold.</p>
     <pre>kreft dev --gc                      # enable V8 --expose-gc &amp; memory watchdog in dev
 AUTO_GC=1 kreft serve dist          # enable in production (default threshold: 250 MB)</pre>
+    <show-code page="Tools" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -46,6 +49,7 @@ npm run electron:build:mac | :win | :linux | :all   # one system, or all
 ELECTRON_MENU=hide kreft electron         # show | auto | hide the window menu
 # app icon: build/icon.png (square PNG, 512x512 or bigger)
 kreft vite:init &amp;&amp; kreft vite:dev           # optional Vite HMR + Rollup build pipeline</pre>
+    <show-code page="Tools" n="3"></show-code>
   </section>
 
   <section class="card">
@@ -56,6 +60,7 @@ kreft vite:init &amp;&amp; kreft vite:dev           # optional Vite HMR + Rollup
     </ul>
     <pre>kreft build               # .kreft files compiled ahead of time, works under strict CSP
 kreft build --prerender   # prerenders every route as static HTML for SEO</pre>
+    <show-code page="Tools" n="4"></show-code>
   </section>
 </view>
 

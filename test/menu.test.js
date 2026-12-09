@@ -6,17 +6,19 @@ const path = require('node:path');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
-test('the top menu has Docs, Platforms, News, Playground and Examples, in that order, linking to real pages (Products is hidden)', () => {
+test('the top menu has Docs, Platforms, Extensions, News, Playground and Examples, in that order, linking to real pages (Products is hidden)', () => {
   const header = read('demo/components/SiteHeader.kreft');
   const nav = header.slice(header.indexOf('<nav class="top'), header.indexOf('</nav>'));
   const links = [...nav.matchAll(/to="([^"]+)"[^>]*>([^<]+)</g)].map((m) => [m[1], m[2]]);
-  assert.deepStrictEqual(links, [['/docs', 'Docs'], ['/platforms', 'Platforms'], ['/news', 'News'], ['/playground', 'Playground'], ['/basics', 'Examples']]);
+  assert.deepStrictEqual(links, [['/docs', 'Docs'], ['/platforms', 'Platforms'], ['/docs/extension', 'Extensions'], ['/news', 'News'], ['/playground', 'Playground'], ['/basics', 'Examples']]);
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'demo/pages/Playground.kreft')), 'the page behind /playground exists');
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'demo/pages/News.kreft')), 'the page behind /news exists');
   assert.match(read('demo/layouts/main.kreft'), /to: '\/playground'/, 'and it is in the side menu too');
   assert.doesNotMatch(read('demo/layouts/main.kreft'), /to: '\/products'/, 'Products is hidden from the side menu');
   assert.doesNotMatch(read('demo/layouts/plain.kreft'), /to="\/products"/, 'Products is hidden from the plain drawer and footer');
   assert.match(read('demo/layouts/main.kreft'), /to: '\/news'/, 'News is in the side menu too');
+  assert.match(read('demo/layouts/plain.kreft'), /<kreft-link to="\/docs\/extension">Extensions<\/kreft-link>/, 'Extensions is in the phone drawer too');
+  assert.match(read('docs/sections.js'), /id: 'extension',\s*title: 'Extensions'/, 'the page behind /docs/extension is a docs section');
 });
 
 test('the footer of the start page links to the Playground', () => {

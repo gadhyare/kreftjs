@@ -34,6 +34,7 @@ on ready {
       <button @click="theme = 'dark'" disabled={theme === 'dark'}>Dark</button>
       <span class="muted">saved as <code>demo.theme</code> with <code>as</code></span>
     </div>
+    <show-code page="Saved" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -50,6 +51,7 @@ on ready {
       <button @click={refresh}>Refresh the list</button>
       <button @click={clearAll}>Clear all saved data</button>
     </div>
+    <show-code page="Saved" n="1"></show-code>
   </section>
 </view>
 

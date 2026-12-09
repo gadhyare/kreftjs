@@ -1,0 +1,80 @@
+<!-- "Show code" at the bottom of a section on an example page: opens the .kreft code of that section
+     (its markup and the script lines it uses), with a Copy button.
+     <show-code page="Home" n="0"></show-code> is the first section with a button in pages/Home.kreft.
+     The code comes from demo/example-code.js, which scripts/example-code.js writes from the pages:
+     run `node scripts/example-code.js` after changing an example page (npm test says when it is out of date). -->
+import { EXAMPLE_CODE } from '../example-code.js'
+
+prop page = ''
+prop n = 0
+state open = false
+state copied = false
+
+derive code = (EXAMPLE_CODE[page] || [])[Number(n)] || ''
+derive lines = code ? code.split('\n').length : 0
+
+action toggle() {
+  open = !open
+  copied = false
+}
+
+action copy() {
+  if (!navigator.clipboard) return
+  navigator.clipboard.writeText(code).then(() => {
+    copied = true
+    setTimeout(() => { copied = false }, 1600)
+  }, () => {})
+}
+
+<view>
+  <div class="show-code" k-if="code">
+    <div class="sc-bar">
+      <button type="button" class="sc-toggle" @click={toggle} aria-expanded={open ? 'true' : 'false'}>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg>
+        {open ? 'Hide code' : 'Show code'}
+      </button>
+      <span class="sc-meta">{page}.kreft · {lines} lines</span>
+      <button type="button" class="sc-copy" k-if="open" @click={copy}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
+    <pre k-if="open" class="sc-code"><code>{code}</code></pre>
+  </div>
+</view>
+
+<style scoped>
+.show-code { margin-top: 18px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.sc-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.sc-toggle, .sc-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--foreground);
+  font: 600 10px var(--mono);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.sc-toggle:hover, .sc-copy:hover { border-color: var(--primary); color: var(--primary); }
+.sc-toggle[aria-expanded="true"] { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+.sc-meta { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 10px var(--mono); }
+.sc-code {
+  max-height: 460px;
+  margin: 10px 0 0;
+  padding: 13px 14px;
+  overflow: auto;
+  border: 0;
+  background: var(--terminal-bg);
+  color: var(--terminal-fg);
+  font: 11.5px/1.7 var(--mono);
+  white-space: pre;
+  tab-size: 2;
+}
+.sc-code code { padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+@media (max-width: 560px) {
+  .sc-meta { display: none; }
+  .sc-copy { margin-left: auto; }
+}
+</style>

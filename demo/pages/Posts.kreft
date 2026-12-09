@@ -68,6 +68,7 @@ function likesOf(id) {
         <button type="button" k-if="editing" @click={cancel}>Cancel</button>
       </div>
     </form>
+    <show-code page="Posts" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -94,6 +95,7 @@ function likesOf(id) {
         <li class="muted">No posts yet. Write the first one.</li>
       {/for}
     </ul>
+    <show-code page="Posts" n="1"></show-code>
   </section>
 </view>
 

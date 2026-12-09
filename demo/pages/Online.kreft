@@ -109,6 +109,7 @@ action speedTest() {
         <li class="muted">No users.</li>
       {/for}
     </ul>
+    <show-code page="Online" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -124,6 +125,7 @@ action speedTest() {
     <ol k-else class="posts">
       {for p in posts.data key p.id}<li>{p.title}</li>{/for}
     </ol>
+    <show-code page="Online" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -142,6 +144,7 @@ action speedTest() {
       <p class="muted">{answerFrom} answered:</p>
       <pre>{answer}</pre>
     </div>
+    <show-code page="Online" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -158,6 +161,7 @@ action speedTest() {
       <div><strong>{result.slowest} ms</strong><span>slowest</span></div>
       <div><strong>{result.seconds} s</strong><span>total{result.failed ? ' · ' + result.failed + ' failed' : ''}</span></div>
     </div>
+    <show-code page="Online" n="3"></show-code>
   </section>
 </view>
 

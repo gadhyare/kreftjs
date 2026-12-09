@@ -56,6 +56,7 @@ action remove(note) {
       <p k-if="draft.$error('title')" class="bad">{draft.$error('title')}</p>
       <p k-if="draft.$error('body')" class="bad">{draft.$error('body')}</p>
     </form>
+    <show-code page="Database" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -96,6 +97,7 @@ action remove(note) {
         <p class="muted">No notes{search ? ' match "' + search + '"' : ''}.</p>
       {/for}
     </div>
+    <show-code page="Database" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -110,6 +112,7 @@ await notes.create(values)      // POST   /api/notes
 await notes.patch(id, changes)  // PATCH  /api/notes/1
 await notes.remove(id)          // DELETE /api/notes/1</pre>
     <p class="muted">The same works with MySQL (<code>--db mysql://…</code>) and PostgreSQL (<code>--db postgres://…</code>). A title is required and must be unique: try saving one twice.</p>
+    <show-code page="Database" n="2"></show-code>
   </section>
 </view>
 

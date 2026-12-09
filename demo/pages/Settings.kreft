@@ -15,6 +15,7 @@ state tabs = [
     <div class="child">
       <kreft-view k-animate.after="fade"></kreft-view>
     </div>
+    <show-code page="Settings" n="0"></show-code>
   </section>
 </view>
 

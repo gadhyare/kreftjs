@@ -36,6 +36,7 @@ action hash() {
         <button @click="stats.reload()">Count again</button>
       </div>
     </div>
+    <show-code page="Server" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -50,6 +51,7 @@ action hash() {
     <p k-if="draft.$error('text')" class="bad">{draft.$error('text')}</p>
     <p k-if="result" class="hash"><strong>{result.algorithm}</strong> <code>{result.hash}</code></p>
     <p class="muted">Empty the field and press the button: the page stops you first. The server would answer 422 with the same message.</p>
+    <show-code page="Server" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -65,6 +67,7 @@ exports.post = (ctx) => \{
   return \{ algorithm, hash: crypto.createHash(algorithm).update(text).digest('hex') }
 }</pre>
     <p>Export <code>get</code>, <code>post</code>, <code>put</code>, <code>patch</code> or <code>del</code>. <code>server/users/[id].js</code> answers <code>/api/users/5</code> with <code>ctx.params.id</code>. What you return is sent as JSON.</p>
+    <show-code page="Server" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -73,6 +76,7 @@ exports.post = (ctx) => \{
 import \{ nanoid } from 'nanoid'
 import 'bootstrap/dist/css/bootstrap.min.css'     // a CSS file becomes a &lt;link&gt;</pre>
     <p>Install packages safely with <code>kreft add</code> (blocks untrusted lifecycle scripts and checks for typosquatting), then import them. <code>kreft dev</code> prepares them for the browser (with <code>kreft add -D esbuild</code>), and <code>kreft build</code> puts them in <code>dist/deps</code>. A library from a CDN is one line in <code>index.html</code>, or start with <code>kreft new my-app --ui bootstrap</code> (also <code>tailwind</code>, <code>bulma</code>, <code>pico</code>).</p>
+    <show-code page="Server" n="3"></show-code>
   </section>
 
   <section class="card">
@@ -81,6 +85,7 @@ import 'bootstrap/dist/css/bootstrap.min.css'     // a CSS file becomes a &lt;li
     <pre>// Connect any MCP client to http://localhost:8000/mcp
 // Resources: kreft://routes · kreft://schema · kreft://components · kreft://docs
 // Tools:     list_routes · query_database (read-only) · make_resource · read_component</pre>
+    <show-code page="Server" n="4"></show-code>
   </section>
 </view>
 

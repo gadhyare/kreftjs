@@ -18,6 +18,7 @@ action goBack() { $router.back() }
         <tr><th>$route.query</th><td><code>{JSON.stringify($route.query)}</code></td></tr>
       </tbody>
     </table>
+    <show-code page="Router" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -30,6 +31,7 @@ action goBack() { $router.back() }
     <p k-if="$route.query.tab === 'one'">You are on tab one.</p>
     <p k-elif="$route.query.tab === 'two'">You are on tab two.</p>
     <p k-else class="muted">Pick a tab.</p>
+    <show-code page="Router" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -42,6 +44,7 @@ action goBack() { $router.back() }
       <kreft-link to="/old-page">A redirect: /old-page</kreft-link>
       <kreft-link to="/no-such-page">A 404</kreft-link>
     </div>
+    <show-code page="Router" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -55,6 +58,7 @@ action goBack() { $router.back() }
       <button @click="abort(503)">abort(503)</button>
       <button @click="abort(409, 'Someone changed this note first.')">abort(409, '…')</button>
     </div>
+    <show-code page="Router" n="3"></show-code>
   </section>
 </view>
 

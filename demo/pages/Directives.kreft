@@ -20,6 +20,7 @@ action focusBox() { box.focus() }
 
     <h2><code>:style</code> and <code>:class</code></h2>
     <div class="track"><div class="bar" :class="{ high: level >= 80 }" :style="{ width: level + '%' }"></div></div>
+    <show-code page="Directives" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -30,6 +31,7 @@ action focusBox() { box.focus() }
     <p class="muted"><code>k-html</code> renders rich HTML through <code>Kreftjs.cleanHtml()</code> so scripts and event handlers are stripped automatically (<kreft-link to="/security">open full XSS playground</kreft-link>):</p>
     <input k-model="richHtml" aria-label="Rich HTML">
     <div class="box" k-html="richHtml"></div>
+    <show-code page="Directives" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -38,6 +40,7 @@ action focusBox() { box.focus() }
     <input k-focus placeholder="I got the focus">
     <input k-ref="box" placeholder="k-ref gives you this box">
     <button @click={focusBox}>Focus the second box</button>
+    <show-code page="Directives" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -53,6 +56,7 @@ action focusBox() { box.focus() }
         </div>
       </div>
     </kreft-portal>
+    <show-code page="Directives" n="3"></show-code>
   </section>
 </view>
 

@@ -21,12 +21,14 @@ action ping() { bus.send('ping', 'Hello from the page') }
     <h2>1. A store: <code>use cart</code></h2>
     <p>The cart has <strong>{cart.count}</strong> {cart.count === 1 ? 'item' : 'items'} (total ${cart.total}). The badge in the header reads the same store.</p>
     <button class="primary" @click={addSticker}>Add a sticker</button>
+    <show-code page="Sharing" n="0"></show-code>
   </section>
 
   <section class="card">
     <h2>2. <code>shared</code> / <code>receive</code></h2>
     <p>This page has <code>{ "shared settings = { theme: 'light' }" }</code>: its own state, shared with everything inside it. The theme is <strong>{settings.theme}</strong>.</p>
     <theme-box></theme-box>
+    <show-code page="Sharing" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -39,5 +41,6 @@ action ping() { bus.send('ping', 'Hello from the page') }
         <li class="muted">No messages yet. Press a button above or in the child.</li>
       {/for}
     </ul>
+    <show-code page="Sharing" n="2"></show-code>
   </section>
 </view>

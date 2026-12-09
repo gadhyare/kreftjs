@@ -74,6 +74,7 @@ action checkout() {
             </article>
           {/for}
         </div>
+        <show-code page="Shop" n="0"></show-code>
       </section>
 
       <aside class="cart" aria-label="Cart">

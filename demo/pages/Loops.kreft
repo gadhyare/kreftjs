@@ -34,6 +34,7 @@ action reverse() { people = [...people].reverse() }
         <li class="muted">No fruit left. Add one above.</li>
       {/for}
     </ul>
+    <show-code page="Loops" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -45,6 +46,7 @@ action reverse() { people = [...people].reverse() }
         <li>{person.name} <span class="muted">{person.city}</span> <input placeholder="Note for {person.name}"></li>
       {/for}
     </ul>
+    <show-code page="Loops" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -55,6 +57,7 @@ action reverse() { people = [...people].reverse() }
         <dd>{value}</dd>
       {/for}
     </dl>
+    <show-code page="Loops" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -71,6 +74,7 @@ action reverse() { people = [...people].reverse() }
         {/for}
       </tbody>
     </table>
+    <show-code page="Loops" n="3"></show-code>
   </section>
 </view>
 

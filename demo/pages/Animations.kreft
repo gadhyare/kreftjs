@@ -76,6 +76,7 @@ on destroy { clearTimeout(staggerTimer) }
         <div class="spot"><p k-if="shown" k-animate="scale" class="chip">scale</p></div>
         <div class="spot"><p k-if="shown" k-animate="pop" class="chip">pop</p></div>
       </div>
+      <show-code page="Animations" n="0"></show-code>
     </section>
 
     <section class="card">
@@ -108,6 +109,7 @@ on destroy { clearTimeout(staggerTimer) }
       </div>
 
       <pre class="code-sample">{customCss}</pre>
+      <show-code page="Animations" n="1"></show-code>
     </section>
 
     <section class="card">
@@ -140,6 +142,7 @@ on destroy { clearTimeout(staggerTimer) }
           </div>
         </article>
       </div>
+      <show-code page="Animations" n="2"></show-code>
     </section>
 
     <section class="card">
@@ -165,6 +168,7 @@ on destroy { clearTimeout(staggerTimer) }
           <span class="anim-toast-icon">↗</span><div><strong>Traffic up</strong><p>Visits are 18% higher today.</p></div>
         </article>
       </div>
+      <show-code page="Animations" n="3"></show-code>
     </section>
 
     <section class="card">
@@ -187,6 +191,7 @@ on destroy { clearTimeout(staggerTimer) }
           <li class="muted">No fruit left.</li>
         {/for}
       </ul>
+      <show-code page="Animations" n="4"></show-code>
     </section>
 
     <section class="card">
@@ -200,6 +205,7 @@ on destroy { clearTimeout(staggerTimer) }
       <button @click="liked = !liked">Switch</button>
       <p k-if="liked" k-animate.after="scale" class="chip big">❤ Liked</p>
       <p k-else class="chip big">♡ Not yet</p>
+      <show-code page="Animations" n="5"></show-code>
     </section>
   </div>
 </view>

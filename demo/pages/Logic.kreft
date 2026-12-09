@@ -40,6 +40,7 @@ action addTwo() {
         <button @click={timer.reset}>Reset</button>
       </div>
     </div>
+    <show-code page="Logic" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -49,6 +50,7 @@ action addTwo() {
     <button class="primary" @click={addTwo}>cart.$patch(…) two items</button>
     <button @click={cart.$reset}>cart.$reset()</button>
     <ul class="log">{for line in changes}<li>{line}</li>{empty}<li class="muted">Changes show up here.</li>{/for}</ul>
+    <show-code page="Logic" n="1"></show-code>
   </section>
 </view>
 

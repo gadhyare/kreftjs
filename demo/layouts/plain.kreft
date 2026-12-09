@@ -31,6 +31,7 @@ on destroy {
     <kreft-link to="/">Start</kreft-link>
     <kreft-link to="/docs">Documentation</kreft-link>
     <kreft-link to="/platforms">Platforms</kreft-link>
+    <kreft-link to="/docs/extension">Extensions</kreft-link>
     <kreft-link to="/playground">Playground</kreft-link>
     <p class="drawer-group">Learn</p>
     <kreft-link to="/basics">Basics</kreft-link>

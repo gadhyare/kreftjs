@@ -23,6 +23,7 @@ state saved = 0
     </table>
     </div>
     <p class="muted note">The route wins over the page file, and the page file over the router. Going from page to page with the same layout keeps it: the menu doesn't flicker and keeps its state.</p>
+    <show-code page="Layouts" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -36,6 +37,7 @@ state saved = 0
   &lt;button class="primary sm" @click="saved++"&gt;Save&lt;/button&gt;
 &lt;/kreft-section&gt;</pre>
     <p class="muted">Leave the page and the button goes with it.</p>
+    <show-code page="Layouts" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -50,6 +52,7 @@ state menuOpen = false
     &lt;slot&gt;&lt;/slot&gt;          &lt;!-- the page --&gt;
   &lt;/main&gt;
 &lt;/view&gt;</pre>
+    <show-code page="Layouts" n="2"></show-code>
   </section>
 </view>
 

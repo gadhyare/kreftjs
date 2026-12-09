@@ -106,6 +106,7 @@ action loadPreset(type) {
         <pre class="out">{escaped}</pre>
       </div>
     </div>
+    <show-code page="Security" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -127,6 +128,7 @@ action loadPreset(type) {
     <div class="alert danger" k-if="idleExpired">
       <strong>Session Expired:</strong> <code>onTimeout</code> fired! In a real app, this redirects to <code>/login?reason=inactive</code>.
     </div>
+    <show-code page="Security" n="1"></show-code>
   </section>
 
   <section class="card">
@@ -144,6 +146,7 @@ class Article extends Model \{
     snippet: 'escape_html',  // escapes &, &lt;, &gt;, ", '
   }
 }</pre>
+    <show-code page="Security" n="2"></show-code>
   </section>
 </view>
 

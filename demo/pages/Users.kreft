@@ -15,6 +15,7 @@ derive filtered = users.list.filter((u) => u.name.toLowerCase().includes(search.
       </li>
       <li k-if="!filtered.length" class="muted">No one matches "{search}".</li>
     </ul>
+    <show-code page="Users" n="0"></show-code>
   </section>
 </view>
 

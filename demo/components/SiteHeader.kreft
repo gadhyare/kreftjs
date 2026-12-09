@@ -1,4 +1,4 @@
-<!-- The bar at the top of both layouts: the brand, four links (Examples leaves on small phones), the theme switch and the cart. -->
+<!-- The bar at the top of both layouts: the brand, six links (Examples leaves on small phones), the theme switch and the cart. -->
 use cart
 prop menu = false
 prop open = false
@@ -19,6 +19,7 @@ event toggle
       <nav class="top {menu ? 'hide-small' : ''}" aria-label="Main">
         <kreft-link to="/docs">Docs</kreft-link>
         <kreft-link to="/platforms">Platforms</kreft-link>
+        <kreft-link to="/docs/extension">Extensions</kreft-link>
         <kreft-link to="/news">News</kreft-link>
         <kreft-link to="/playground" class="nav-mid">Playground</kreft-link>
         <kreft-link to="/basics" class="nav-extra">Examples</kreft-link>

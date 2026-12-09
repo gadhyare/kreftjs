@@ -160,6 +160,7 @@ const driver = config('database.default', 'sqlite')`,
         <li class="muted">No tasks{priority ? ' with ' + priority + ' priority' : ''}. Run <code>node bin/kreftjs.js db:seed --backend demo</code> for a few.</li>
       {/for}
     </ul>
+    <show-code page="Backend" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -171,6 +172,7 @@ const driver = config('database.default', 'sqlite')`,
     </div>
     <pre>{files[tab]}</pre>
     <p class="muted">Make your own with <code>kreft make:model Post --all</code> (model, migration, controller, seeder), <code>kreft make:middleware</code>, then <code>kreft route:list</code>.</p>
+    <show-code page="Backend" n="1"></show-code>
   </section>
 </view>
 

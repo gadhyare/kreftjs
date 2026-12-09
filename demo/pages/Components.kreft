@@ -20,6 +20,7 @@ action remove(id) { items = items.filter((t) => t.id !== id) }
     <h2>Props: parent → child</h2>
     <p class="muted"><code>&lt;counter start=\{3}&gt;</code>: the counter starts from the value the parent gives it.</p>
     <counter start={3}></counter>
+    <show-code page="Components" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -28,12 +29,14 @@ action remove(id) { items = items.filter((t) => t.id !== id) }
     <todo-list items={items} @remove={remove}>
       <template k-slot:empty>All removed.</template>
     </todo-list>
+    <show-code page="Components" n="1"></show-code>
   </section>
 
   <section class="card">
     <h2><code>k-model</code> on a component</h2>
     <rating k-model="stars"></rating>
     <p>You picked <strong>{stars}</strong> of 5 (saved).</p>
+    <show-code page="Components" n="2"></show-code>
   </section>
 
   <section class="card">
@@ -42,6 +45,7 @@ action remove(id) { items = items.filter((t) => t.id !== id) }
       <p>This paragraph goes into the default slot.</p>
       <template k-slot:footer="{ time }">The panel opened at {time} and sent that time here.</template>
     </panel>
+    <show-code page="Components" n="3"></show-code>
   </section>
 
   <section class="card">
@@ -51,6 +55,7 @@ action remove(id) { items = items.filter((t) => t.id !== id) }
       <label class="check"><input type="radio" value="Score" k-model="shown"> Score</label>
     </div>
     <kreft-component :is="shown" k-model="stars"></kreft-component>
+    <show-code page="Components" n="4"></show-code>
   </section>
 </view>
 

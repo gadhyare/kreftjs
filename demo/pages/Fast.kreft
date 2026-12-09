@@ -21,6 +21,7 @@ on update {
     <button class="primary" @click="count++">Count: {count}</button>
     <p k-once class="note">Drawn once: the page opened at {opened} and the count was {count}. This line never changes.</p>
     <p class="note">Live: the count is {count}.</p>
+    <show-code page="Fast" n="0"></show-code>
   </section>
 
   <section class="card">
@@ -31,11 +32,13 @@ on update {
         <li k-memo="[row.id === selected]" class={row.id === selected ? 'on' : ''} @click="selected = row.id">{row.name}{row.id === selected ? ' ✓' : ''}</li>
       {/for}
     </ul>
+    <show-code page="Fast" n="1"></show-code>
   </section>
 
   <section class="card">
     <h2><code>on update</code></h2>
     <p>This page's view has updated <strong k-ref="counter">0</strong> times. Click the buttons above and watch it grow.</p>
+    <show-code page="Fast" n="2"></show-code>
   </section>
 </view>
 

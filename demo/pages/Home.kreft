@@ -57,11 +57,12 @@ action resetDemo() {
             <button type="button" class="b-ghost" @click="userName = ''">Clear</button>
           </div>
           <p class="b-hint">Reload the page. It stays.</p>
+          <show-code page="Home" n="0"></show-code>
         </section>
 
         <counter start={3}></counter>
 
-        <section class="b-card b-code">
+        <section class="b-card b-code" data-no-show-code>
           <div class="b-head"><span>The pattern</span><span>Kreft</span></div>
           <pre><code>saved userName = ''
 derive remaining = todos.filter((t) =&gt; !t.done).length
@@ -87,6 +88,7 @@ action add() { "{ todos = [...todos, todo] }" }</code></pre>
             <button type="button" @click={clearDone} disabled={!completed}>Clear done</button>
             <button type="button" @click={resetDemo}>Reset demo</button>
           </div>
+          <show-code page="Home" n="1"></show-code>
         </section>
 
         <section class="b-card b-notes">
@@ -98,6 +100,7 @@ action add() { "{ todos = [...todos, todo] }" }</code></pre>
             <li><code>prop + event</code><span>Parent passes the list; child sends remove.</span></li>
           </ul>
           <kreft-link to="/docs/web#sharing-state" class="b-more">Read about sharing state <span aria-hidden="true">→</span></kreft-link>
+          <show-code page="Home" n="2"></show-code>
         </section>
       </div>
     </div>

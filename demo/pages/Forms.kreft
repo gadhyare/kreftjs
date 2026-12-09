@@ -61,12 +61,14 @@ action reset() {
     </div>
 
     <button @click={reset}>Reset the form</button>
+    <show-code page="Forms" n="0"></show-code>
   </section>
 
   <section class="card">
     <h2>The value</h2>
     <p k-if="form.name">Hello {form.name}, {form.age} years old, from {form.city}, on the {form.plan} plan.</p>
     <pre>{JSON.stringify(form, null, 2)}</pre>
+    <show-code page="Forms" n="1"></show-code>
   </section>
 </view>
 
