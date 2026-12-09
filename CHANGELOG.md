@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`kreft build --prerender`: a string that looks like `require('...')` no longer fails the page (`bin/prerender.js`, `test/prerender.test.js`)**: while drawing pages, a `.js` module imported by a `.kreft` file had every `require('...')` in its code loaded first, including ones written inside a string, such as a code sample. When such a path did not exist (`require('../app/Http/Controllers/TaskController')` in kreftjs.com's example code), the page logged "could not load the module" and was drawn without the module. A module that cannot be loaded is now an error only when the code really calls `require()` for it, with the same message as before.
+
 - **`kreft db:seed` with a missing seeder makes no database file, and says where the seeder is (`bin/artisan.js`, `test/seed-missing.test.js`, `package.json`, `docs/README.md`)**: `kreft db:seed --class ContentSeeder --db sqlite:backend/database/site.db` in a folder without that seeder opened the database first, so it left an empty `backend/database/site.db` behind, then printed "No database/seeders/ContentSeeder.js" and ended as a success. The seeder is now looked for before the database is opened, the error names the folder searched (`No ContentSeeder.js in database/seeders/`) and, when a folder next to it has the seeder, the flag that finds it (`demo/database/seeders/ContentSeeder.js has it: add --backend demo`), and the command ends with code 1. Without a seeder, "Which database?" is no longer asked first. And `--db "$DATABASE_URL"` in a terminal where `DATABASE_URL` is not set says that `--db` has no value, instead of asking which database.
 
 ## 0.1.15

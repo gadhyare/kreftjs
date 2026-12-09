@@ -107,7 +107,8 @@ test('prerender: a page whose .kreft file imports a .js module (and that module 
     const index = path.join(site, 'index.html');
     fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace("{ path: '/plain',", "{ path: '/mod', component: 'pages/Mod.kreft', meta: { title: 'Mod' } },\n        { path: '/plain',"));
     fs.writeFileSync(path.join(site, 'deep.js'), 'export const word = "imported"\n');
-    fs.writeFileSync(path.join(site, 'helper.js'), 'import { word } from "./deep.js"\nexport function shout(s) { return (s + " " + word).toUpperCase() }\n');
+    // a string that only looks like require('...') is text, not an import: the page is drawn all the same
+    fs.writeFileSync(path.join(site, 'helper.js'), 'import { word } from "./deep.js"\nexport const sample = "const T = require(\'../app/Missing\')"\nexport function shout(s) { return (s + " " + word).toUpperCase() }\n');
     fs.writeFileSync(path.join(site, 'pages', 'Mod.kreft'), "import { shout } from '../helper.js'\n\n<view><h1>{shout('page')}</h1></view>\n");
     const run = spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), 'build', site, '--out', path.join(tmp, 'dist'), '--prerender'], { cwd: tmp, encoding: 'utf8' });
     assert.strictEqual(run.status, 0, run.stdout + run.stderr);

@@ -107,11 +107,17 @@ function moduleLoader(w, esbuild) {
         return mod;
       }
       const code = esbuild.transformSync(await res.text(), { format: 'cjs', loader: 'js', target: 'es2020', logLevel: 'silent' }).code;
+      // The search also finds require('...') written inside a string (a code sample), which is text and not an
+      // import. So a module that fails to load is an error only when the code really asks for it.
       const deps = {};
-      for (const m of code.matchAll(/\brequire\((["'])([^"']+)\1\)/g)) deps[m[2]] = await load(new URL(m[2], url).href);
+      const failed = {};
+      for (const m of code.matchAll(/\brequire\((["'])([^"']+)\1\)/g)) {
+        try { deps[m[2]] = await load(new URL(m[2], url).href); } catch (e) { failed[m[2]] = e; }
+      }
       const module = { exports: {} };
       const require = (spec) => {
         if (spec in deps) return deps[spec];
+        if (spec in failed) throw failed[spec];
         throw new Error(`${url} imports "${spec}", which could not be loaded while prerendering`);
       };
       new w.Function('module', 'exports', 'require', code)(module, module.exports, require);
