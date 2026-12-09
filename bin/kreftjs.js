@@ -1236,10 +1236,13 @@ async function devServer(args, { production = false } = {}) {
     const mine = String(req.headers.host || '').toLowerCase();
     return loopbackBind && isLocalName(hostOnly(o.host)) && isLocalName(hostOnly(mine)) && port(o.host) === port(mine);
   };
+  // loaded once here, not in every request: each require() goes through the module alias hook again (backend/index.js)
+  const { Shield } = require('./backend/shield.js');
+  const { isTrustedProxy } = require('./backend/http.js');
   const server = http.createServer(async (req, res) => {
     try {
       // SHIELD=true in .env: rate limits, bans and load shedding per visitor address (see backend/shield.js)
-      if (require('./backend/shield.js').Shield.guard(req, res)) return;
+      if (Shield.guard(req, res)) return;
       if (loopbackBind && !isLocalName(hostOnly(req.headers.host)) && !allowedHosts.has(hostOnly(req.headers.host))) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
         return res.end(`Blocked: this server only answers localhost. To reach it by the name "${hostOnly(req.headers.host)}", start it with KREFT_ALLOWED_HOSTS=${hostOnly(req.headers.host)} (or --host 0.0.0.0 to share it on your network).`);
@@ -1259,8 +1262,7 @@ async function devServer(args, { production = false } = {}) {
         // us stricter); "https" only from this machine or a proxy in TRUSTED_PROXIES, since anyone could write it. Without
         // a believed header the server cannot tell, and FORCE_HTTPS / an https APP_URL decide.
         // (Our own page-drawing browser asks over plain HTTP on this machine.)
-        const httpMod = require('./backend/http.js');
-        const believed = forwardedProto === 'http' || (forwardedProto === 'https' && httpMod.isTrustedProxy(req)) ? forwardedProto : '';
+        const believed = forwardedProto === 'http' || (forwardedProto === 'https' && isTrustedProxy(req)) ? forwardedProto : '';
         if (forwardedProto === 'https' && !believed && forceHttps && !warnedProxy) {
           warnedProxy = true;
           console.log(`  X-Forwarded-Proto: https came from ${(req.socket && req.socket.remoteAddress) || 'an unknown address'}, which is not a trusted proxy, so the request is treated as plain HTTP.\n  Behind a proxy that ends TLS, put its address in TRUSTED_PROXIES (.env), or * for any.`);
@@ -1392,7 +1394,7 @@ async function devServer(args, { production = false } = {}) {
 
   // if the port is taken (another server is still running), try the next one
   let tries = 0;
-  require('./backend/shield.js').Shield.watch(server); // SHIELD=true: caps open connections per address
+  Shield.watch(server); // SHIELD=true: caps open connections per address
   // WebSocket upgrades skip the request handler above, so they get the same DNS-rebinding host check here
   if (backend) realtime.attach(server, { allowOrigin: realtimeOrigin, allowHost: (req) => !(loopbackBind && !isLocalName(hostOnly(req.headers.host)) && !allowedHosts.has(hostOnly(req.headers.host))) });
   const isSocketPort = typeof port === 'string';

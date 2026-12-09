@@ -26,6 +26,7 @@
  */
 const crypto = require('crypto');
 const fs = require('fs');
+const { forgetOldest } = require('./backend/forget-oldest.js');
 
 const BOT = /bot\b|crawl|spider|slurp|facebookexternalhit|facebot|embedly|whatsapp|telegram|twitterbot|linkedinbot|pinterest|discord|slack|skype|vkshare|w3c_validator|lighthouse|bingpreview|google-inspectiontool|duckduckgo|yandex|baidu|applebot|petalbot|semrush|ahrefs|mj12/i;
 const ENGINE = () => (String(process.env.KREFT_SSR_ENGINE || 'light').toLowerCase() === 'jsdom' ? 'jsdom' : 'light');
@@ -180,7 +181,7 @@ function create({ root, origin, log = () => { }, cached = true, signal = null })
         const entry = { at: Date.now(), ...out };
         cache.delete(key);
         cache.set(key, entry);
-        if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+        if (cache.size > MAX_CACHED) forgetOldest(cache);
         return entry;
       } catch (e) {
         failed.set(key, Date.now());
@@ -189,7 +190,7 @@ function create({ root, origin, log = () => { }, cached = true, signal = null })
       } finally {
         clearTimeout(timer);
         release();
-        if (failed.size > MAX_CACHED) failed.delete(failed.keys().next().value);
+        if (failed.size > MAX_CACHED) forgetOldest(failed);
       }
     })();
     inflight.set(key, job);

@@ -11,6 +11,7 @@
  *   Url.check('/verify-email/5/abc', query)   // true while it hasn't expired or been changed
  */
 const crypto = require('crypto');
+const { forgetOldest } = require('./forget-oldest.js');
 
 /* ------------------------------------------------------------------ Hash */
 // scrypt, built into Node.js: slow on purpose, with its own salt per password
@@ -429,7 +430,7 @@ const TOTP = {
           const slot = Math.floor(slotTime / 1000 / 30);
           const key = crypto.createHash('sha256').update(`${secret}:${slot}:${given}`).digest('hex');
           if (usedTotpCodes.has(key)) return false;
-          if (usedTotpCodes.size >= 10000) usedTotpCodes.delete(usedTotpCodes.keys().next().value);
+          if (usedTotpCodes.size >= 10000) forgetOldest(usedTotpCodes);
           usedTotpCodes.set(key, nowMs + (window + 2) * 30000);
         }
         return true;

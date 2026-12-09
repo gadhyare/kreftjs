@@ -12,6 +12,8 @@
  *   const { countHit } = require('./rate-limit.js')
  *   const { count, resetAt } = await countHit('203.0.113.7|GET api/orders|60/60000', 60000)
  */
+const { forgetOldest } = require('./forget-oldest.js');
+
 const MAX_MEMORY_KEYS = 20000;
 const REDIS_TIMEOUT_MS = 1000;
 
@@ -33,7 +35,7 @@ function countInMemory(key, windowMs) {
   let hit = memoryHits.get(key);
   if (!hit || hit.resetAt < now) {
     // forget the oldest visitor rather than grow without end during a flood of new addresses
-    if (!hit && memoryHits.size >= MAX_MEMORY_KEYS) memoryHits.delete(memoryHits.keys().next().value);
+    if (!hit && memoryHits.size >= MAX_MEMORY_KEYS) forgetOldest(memoryHits);
     hit = { count: 0, resetAt: now + windowMs };
     memoryHits.set(key, hit);
   }

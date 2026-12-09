@@ -15,6 +15,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Builder, getConnection } = require('./query.js');
 const { parseJson } = require('../safe-json.js');
+const { forgetOldest } = require('./forget-oldest.js');
 
 const nowSec = () => Math.floor(Date.now() / 1000);
 const expiry = (seconds) => (seconds == null ? 0 : nowSec() + Math.max(1, Math.floor(seconds instanceof Date ? (seconds - Date.now()) / 1000 : seconds)));
@@ -27,7 +28,7 @@ function memoryStore() {
   const set = (key, entry) => {
     map.delete(key);
     map.set(key, entry);
-    while (map.size > max) map.delete(map.keys().next().value);
+    while (map.size > max) forgetOldest(map);
   };
   const store = {
     async get(key) {

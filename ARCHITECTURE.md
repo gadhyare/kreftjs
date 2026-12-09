@@ -78,7 +78,7 @@ turns errors into safe answers. The other files are the pieces an app uses:
 | security                      | `html.js` (escaping, `cleanHtml`), `shield.js` (floods), `rate-limit.js` (the `throttle` counts, in memory or Redis), `support.js` (hashing, signed URLs) |
 | background work               | `queue.js`, `schedule.js`, `events.js`, `command.js`      |
 | messages and real time        | `mail.js`, `notifications.js`, `broadcast.js`, `websocket.js` |
-| files and caching             | `storage.js`, `stream.js`, `cache.js`, `redis.js`         |
+| files and caching             | `storage.js`, `stream.js`, `cache.js`, `redis.js`, `forget-oldest.js` (bounded maps drop their oldest key) |
 | errors                        | `error-page.js` (the developer error page, development only) |
 | app structure                 | `app.js`, `namespace.js`, `config.js`, `typescript.js`    |
 
