@@ -484,10 +484,15 @@ function useRoute() {
 
 // The strip under the home indicator. A bottom bar that runs edge to edge paints it in its own colour (see
 // __bottomBars); without one, this keeps the page clear of the home indicator, in the page colour.
+// The bar is drawn before this strip, so React runs its effect (the claim) before this one: read the claim
+// again when listening starts, or a page-coloured strip stays under the bar.
 function BottomInset() {
   const insets = useSafeAreaInsets();
   const [claimed, setClaimed] = useState(__bottomBars.claimed());
-  useEffect(() => __bottomBars.subscribe(setClaimed), []);
+  useEffect(() => {
+    setClaimed(__bottomBars.claimed());
+    return __bottomBars.subscribe(setClaimed);
+  }, []);
   return claimed ? null : <View style={{ height: insets.bottom }} />;
 }
 
@@ -496,7 +501,10 @@ function BottomInset() {
 function TopInset() {
   const insets = useSafeAreaInsets();
   const [claimed, setClaimed] = useState(__topBars.claimed());
-  useEffect(() => __topBars.subscribe(setClaimed), []);
+  useEffect(() => {
+    setClaimed(__topBars.claimed()); // a top bar that claimed it before this listened (see BottomInset)
+    return __topBars.subscribe(setClaimed);
+  }, []);
   return claimed ? null : <View style={{ height: insets.top }} />;
 }
 
@@ -504,7 +512,10 @@ function TopInset() {
 // picks them instead. The status bar is see-through, so the strip is the top bar's colour, or the page's.
 function StatusBarStyle({ setting, rootBg }) {
   const [, redraw] = useState(0);
-  useEffect(() => __topBars.subscribe(() => redraw((n) => n + 1)), []);
+  useEffect(() => {
+    redraw((n) => n + 1); // a top bar that claimed the strip before this listened (see BottomInset)
+    return __topBars.subscribe(() => redraw((n) => n + 1));
+  }, []);
   const strip = __topBars.claimed() ? __topBars.color() : rootBg;
   const light = setting === 'light' || (setting !== 'dark' && isDarkColor(strip));
   return <StatusBar barStyle={light ? 'light-content' : 'dark-content'} translucent backgroundColor="transparent" />;

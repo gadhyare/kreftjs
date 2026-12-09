@@ -1644,6 +1644,39 @@ test('Expo runtime: a flush bottom bar claims the home-indicator strip while it 
   stop();
 });
 
+// Runs a function component from the app entry (bin/expo/index.js) with stand-in hooks, in React's order:
+// render() draws it; runEffects() runs its effects, as React does after the whole tree has drawn.
+function mountAppPart(name, rt) {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'bin', 'expo', 'index.js'), 'utf8');
+  const fnSource = source.match(new RegExp(`function ${name}\\(\\) \\{[\\s\\S]*?\\n\\}`))[0];
+  const code = esbuild.transformSync(fnSource, { loader: 'jsx', jsx: 'transform' }).code;
+  const state = [];
+  const effects = [];
+  let slot = 0;
+  const useState = (init) => { const i = slot++; if (!(i in state)) state[i] = init; return [state[i], (v) => { state[i] = v; }]; };
+  const useEffect = (fn) => { effects.push(fn); };
+  const React = { createElement: (type, props) => ({ type, props }) };
+  const Comp = new Function('React', 'useState', 'useEffect', 'useSafeAreaInsets', 'View', '__bottomBars', '__topBars', `${code}\nreturn ${name};`)(
+    React, useState, useEffect, () => ({ top: 47, bottom: 34 }), 'View', rt.__bottomBars, rt.__topBars);
+  return { render: () => { slot = 0; return Comp(); }, runEffects: () => effects.splice(0).forEach((fn) => fn()) };
+}
+
+test('Expo app: a bottom bar that claimed the home-indicator strip before the strip listened still gets it', () => {
+  // The bug: on a fresh start the bar (inside the layout) claimed the strip in its effect, which React runs
+  // before the effect of <BottomInset /> drawn after the layout. BottomInset had read "not claimed" while
+  // drawing and missed the claim, so a page-coloured strip showed under the bar, and the bar looked too tall.
+  for (const [name, bars] of [['BottomInset', '__bottomBars'], ['TopInset', '__topBars']]) {
+    const rt = loadExpoRuntime();
+    const strip = mountAppPart(name, rt);
+    assert.notEqual(strip.render(), null, `${name}: no bar yet, so the strip is drawn`);
+    const release = rt[bars].claim('#ffffff');
+    strip.runEffects();
+    assert.equal(strip.render(), null, `${name}: the bar claimed it first, so the app draws no strip of its own`);
+    release();
+    assert.notEqual(strip.render(), null, `${name}: the bar left, so the strip comes back`);
+  }
+});
+
 test('Expo runtime: a top bar claims the status-bar strip with its colour, and edge.setup picks the icons', () => {
   const rt = loadExpoRuntime();
   assert.equal(rt.__topBars.color(), null, 'no top bar: no colour, the page colour is used');
