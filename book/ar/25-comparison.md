@@ -26,7 +26,7 @@
 | **SvelteKit** | إطار فوق Svelte | مجتمع Svelte، بدعم Vercel | 2020 (الإصدار 1.0 في 2022) | JavaScript أو TypeScript | MIT |
 | **NestJS** | خلفية Node.js | مجتمع مستقل (Kamil Myśliwiec) | 2017 | TypeScript | MIT |
 | **AdonisJS** | خلفية MVC على طريقة Laravel | مجتمع مستقل (Harminder Virk) | 2015 | TypeScript | MIT |
-| **Kreft** | إطار كامل | مشروع صغير جديد | 2026 (الإصدار الحالي 0.1.14) | JavaScript أو TypeScript | Elastic-2.0 |
+| **Kreft** | إطار كامل | مشروع صغير جديد | 2026 (الإصدار الحالي 0.1.15) | JavaScript أو TypeScript | Elastic-2.0 |
 
 ملاحظة عن الترخيص: Elastic-2.0 يسمح بالاستخدام والتعديل، لكنه ليس ترخيصًا مفتوح المصدر بتعريف OSI (يمنع مثلًا تقديم الإطار نفسه كخدمة مُدارة). الباقي كله MIT.
 

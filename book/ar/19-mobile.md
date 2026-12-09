@@ -531,7 +531,7 @@ state open = false
 مساحة تدفع المتجاورين بعيدًا داخل صف أو عمود.
 
 ```html
-<edge-row><edge-text weight={600}>الإصدار</edge-text><edge-spacer></edge-spacer><edge-text muted>0.1.14</edge-text></edge-row>
+<edge-row><edge-text weight={600}>الإصدار</edge-text><edge-spacer></edge-spacer><edge-text muted>0.1.15</edge-text></edge-row>
 ```
 
 - **الخصائص:** `size=0` (بلا حجم يتمدّد، وبالحجم يكون بهذا العدد من البكسلات).
@@ -1931,9 +1931,9 @@ kreft mobile:release --android --api-url https://api.your-site.com --dry-run
 
 ## 17. Kreft Mobile مقارنة بـ NativePHP Mobile
 
-يسأل كثير من مطوّري Laravel عن الفرق بين **Kreft Mobile** (إصدار `0.1.14`) و**NativePHP for Mobile** (v3/v4). كلاهما يبني تطبيقات iOS وAndroid، لكن بفلسفة معمارية مختلفة:
+يسأل كثير من مطوّري Laravel عن الفرق بين **Kreft Mobile** (إصدار `0.1.15`) و**NativePHP for Mobile** (v3/v4). كلاهما يبني تطبيقات iOS وAndroid، لكن بفلسفة معمارية مختلفة:
 
-| المعيار | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.14`) |
+| المعيار | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.15`) |
 |---|---|---|
 | **لغة التطبيق** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **محرّك الواجهة** | عناصر نظام أصلية (SwiftUI / Compose) عبر EDGE وSuperNative | HTML/CSS داخل Capacitor WebView مع 44 مكوّن `<edge-*>` |

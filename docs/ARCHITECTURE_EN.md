@@ -1,6 +1,6 @@
 # KreftJS — Comprehensive Architecture & Investment Deep-Dive Guide
 
-This reference combines an **executive & investment overview** tailored for companies and investors with a **line-by-line engineering walkthrough** of the core **KreftJS** (`v0.1.14`) codebase for contributors and technical architects.
+This reference combines an **executive & investment overview** tailored for companies and investors with a **line-by-line engineering walkthrough** of the core **KreftJS** (`v0.1.15`) codebase for contributors and technical architects.
 
 ### Table of Contents
 

@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-15',
+    data: {
+      title: 'Kreft 0.1.15 is out',
+      slug: 'kreft-0-1-15',
+      tag: 'Release',
+      published_at: '2026-12-09T12:00:00.000Z',
+      published: true,
+      body: 'The API answers about 30% more requests a second, and up to twice as many for small JSON answers: the throttle no longer spends a third of the server\'s time forgetting old visitors. With BROADCAST_CONNECTION=redis, pm2 runs the website on every CPU core (WEB_INSTANCES picks the number), throttle limits are shared through Redis, and several copies can open one SQLite file at the same moment. .kreft files have the same colors in VS Code, Cursor, Windsurf, Sublime Text, Vim and Zed. 0.1.15 is the latest release: npm i -g kreftjs.',
+    },
+  },
+  {
     slug: 'kreft-0-1-14',
     data: {
       title: 'Kreft 0.1.14 is out',

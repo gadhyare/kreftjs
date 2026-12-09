@@ -1,6 +1,6 @@
 # دليل KreftJS مع Laravel (PHP وRust وGo)
 
-> **الإصدار:** `kreftjs 0.1.14` · الدليل الكامل لتكامل KreftJS مع **Laravel (PHP)** و**Laravel for Rust** (`laravel-rust`) و**Laravel for Go** (`go.laravel.com`).
+> **الإصدار:** `kreftjs 0.1.15` · الدليل الكامل لتكامل KreftJS مع **Laravel (PHP)** و**Laravel for Rust** (`laravel-rust`) و**Laravel for Go** (`go.laravel.com`).
 
 ### الفهرس
 
@@ -37,7 +37,7 @@
 
 ```bash
 npm install -g kreftjs@latest
-kreft --version     # 0.1.14
+kreft --version     # 0.1.15
 ```
 
 داخل مجلد مشروع Laravel (PHP أو Rust أو Go) نفّذ:
