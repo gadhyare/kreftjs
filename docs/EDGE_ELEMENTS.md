@@ -270,7 +270,7 @@ Turns any custom card or container into a tactile button with scale/opacity pres
 
 ### `<edge-text-input>`
 A mobile-friendly input that prevents iOS auto-zoom, with built-in labels, hints, error states, password toggle, clear button, and multiline mode.
-- **Props:** `k-model`, `label=''`, `placeholder=''`, `type='text'`, `icon=''`, `hint=''`, `error=''`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix=''`, `suffix=''`, `variant='outline'`, `size='md'`
+- **Props:** `k-model`, `label=''`, `placeholder=''`, `type='text'`, `icon=''`, `hint=''`, `error=''`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix=''`, `suffix=''`, `variant='outline'`, `size='md'`, `border=true`, `shadow=true` (`false` or `"none"` drop the outline or the shadow)
 - **Events:** `@update:modelValue`, `@enter`, `@focus`, `@blur`
 ```html
 <edge-text-input k-model="email" label="Email" type="email" clearable @enter={submit}></edge-text-input>

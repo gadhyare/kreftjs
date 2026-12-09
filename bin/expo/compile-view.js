@@ -12,6 +12,7 @@
 'use strict';
 
 const Kreftjs = require('../../kreftjs.js');
+const { edgeProps, unknownPropMessage } = require('./edge-props.js');
 const { rewriteScopeIdentifiers } = require('./compile-script.js');
 const { parseDeclarations } = require('./compile-style.js');
 const { resolveTailwindToken } = require('./tailwind-rn.js');
@@ -550,7 +551,28 @@ function selectOptions(node, ctx, localNames) {
 /**
  * Compiles non-directive attributes on an element into JSX props.
  */
+// the React Native prop an @event becomes: @click and @tap → onPress, @longpress → onLongPress, @select → onSelect
+function eventProp(eventName) {
+  if (eventName === 'click' || eventName === 'tap' || eventName === 'submit') return 'onPress';
+  if (eventName === 'longpress') return 'onLongPress';
+  return `on${eventName[0].toUpperCase()}${eventName.slice(1)}`;
+}
+
+// An attribute an Edge component has no prop for would be ignored on the phone without a word: say so.
+// Only tags written as <edge-…> (or <EdgeButton>): an HTML tag that becomes one (<input type="checkbox">) has its
+// attributes turned into props above. k-model, class, style and the k-* directives are Kreft's own.
+function warnUnknownEdgeProps(node, nativeTag, ctx) {
+  for (const attr of node.attrs) {
+    const name = attr.name;
+    if (name.startsWith('k-') || name === 'class' || name === ':class' || name === 'style' || name === ':style') continue;
+    const prop = name.startsWith('@') ? eventProp(name.slice(1).split('.')[0]) : name.replace(/^:/, '');
+    const message = unknownPropMessage(nativeTag, node.tag, prop);
+    if (message) warnOnce(ctx, `${ctx.fileLabel}: ${message}`);
+  }
+}
+
 function compileProps(node, nativeTag, ctx, localNames) {
+  if (edgeProps().has(nativeTag) && (/^edge-/i.test(node.tag) || EDGE_EXPORT_NAMES.has(node.tag))) warnUnknownEdgeProps(node, nativeTag, ctx);
   const props = [];
   const skipNames = new Set(['k-if', 'k-elif', 'k-else', 'k-each', 'k-key', 'k-empty', 'k-show', 'class', ':class', 'style', ':style']);
   const lower = node.tag.toLowerCase();
@@ -617,9 +639,7 @@ function compileProps(node, nativeTag, ctx, localNames) {
         hasSubmit = true;
       } else if (isTextInput && eventName === 'input') rnEvent = 'onChangeText';
       else if (isTextInput && eventName === 'change') rnEvent = 'onEndEditing';
-      else if (eventName === 'click' || eventName === 'tap' || eventName === 'submit') rnEvent = 'onPress';
-      else if (eventName === 'longpress') rnEvent = 'onLongPress';
-      else rnEvent = `on${eventName[0].toUpperCase()}${eventName.slice(1)}`;
+      else rnEvent = eventProp(eventName);
       props.push(`${rnEvent}={${compileHandler(attr.value === true ? '' : attr.value, ctx, localNames)}}`);
       continue;
     }

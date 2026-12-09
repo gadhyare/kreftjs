@@ -102,8 +102,17 @@ function splitFieldStyle(style) {
 
 // icon sits before the text by default; iconPosition="right" puts it after. A password field shows an eye
 // button that shows or hides the text; passwordToggle={false} removes it.
-export function EdgeTextInput({ label = '', value = '', placeholder = '', icon, iconPosition = 'left', onChangeText, secureTextEntry = false, type = '', passwordToggle = true, multiline = false, style }) {
+// border={false} (or "none") drops the outline and shadow={false} the shadow; variant="filled" is a grey field
+// with neither, as on the web (templates/mobile/edge/EdgeTextInput.kreft).
+const isOff = (v) => v === false || v === 0 || v === 'none' || v === 'false' || v === '0';
+export function EdgeTextInput({ label = '', value = '', placeholder = '', icon, iconPosition = 'left', onChangeText, secureTextEntry = false, type = '', passwordToggle = true, multiline = false, variant = 'outline', border = true, shadow = true, style }) {
   const t = getTheme();
+  const filled = variant === 'filled';
+  const boxLook = [
+    { backgroundColor: filled ? t.surface : t.card, borderColor: t.border },
+    (filled || isOff(border)) && { borderWidth: 0 },
+    (filled || isOff(shadow)) && { shadowOpacity: 0, elevation: 0 },
+  ];
   const parts = splitFieldStyle(style);
   const [hidden, setHidden] = useState(true);
   const isPassword = Boolean(secureTextEntry || type === 'password');
@@ -118,7 +127,7 @@ export function EdgeTextInput({ label = '', value = '', placeholder = '', icon, 
   return (
     <View style={[s.field, parts.outer]}>
       {label ? <Text style={[s.fieldLabel, { color: t.fg }]}>{label}</Text> : null}
-      <View style={[s.inputWrap, { backgroundColor: t.card, borderColor: t.border }, parts.box]}>
+      <View style={[s.inputWrap, ...boxLook, parts.box]}>
         {iconPosition === 'right' ? null : iconEl}
         <TextInput
           value={String(value ?? '')}

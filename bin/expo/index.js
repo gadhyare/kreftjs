@@ -863,10 +863,12 @@ function buildExpoProject(args = []) {
   // Compile external stylesheets in cascade order: ui.css -> edge.css -> theme.css.
   const mergedThemeStyles = {};
   const mergedCssVars = {};
+  const cssWarnings = [];
   for (const cssName of ['ui.css', 'edge.css', 'theme.css']) {
     const cssPath = path.join(root, cssName);
     if (!fs.existsSync(cssPath)) continue;
     const part = compileExternalCss(fs.readFileSync(cssPath, 'utf8'), cssName);
+    cssWarnings.push(...part.themeWarnings);
     Object.assign(mergedCssVars, part.vars);
     for (const [k, v] of Object.entries(part.styles)) {
       mergedThemeStyles[k] = Object.assign(mergedThemeStyles[k] || {}, v);
@@ -883,7 +885,7 @@ function buildExpoProject(args = []) {
   const apiUrl = opts.apiUrl || publicEnv.PUBLIC_API_URL || '';
   writeIfChanged(themeFile, `/* Auto-generated from theme.css by kreft build --target expo. */\nimport { StyleSheet } from 'react-native';\nexport const themeStyles = StyleSheet.create(${JSON.stringify(themeCompiled.styles, null, 2)});\n`);
 
-  const warnings = [];
+  const warnings = [...cssWarnings];
   const compiledRels = [];
   const pageLayouts = new Map();
   const usedEdge = new Set(['EdgeModalHost']);
@@ -1140,6 +1142,11 @@ function checkExpoProject(args = []) {
   const errors = [];
   const routeShellWarning = routesFileShellWarning(path.join(root, 'routes', 'web.kreft'));
   if (routeShellWarning) warnings.push(routeShellWarning);
+  const { themeWarnings } = require('./compile-style.js');
+  for (const cssName of ['ui.css', 'edge.css', 'theme.css']) {
+    const cssPath = path.join(root, cssName);
+    if (fs.existsSync(cssPath)) warnings.push(...themeWarnings(fs.readFileSync(cssPath, 'utf8'), cssName));
+  }
 
   const checker = findSyntaxChecker([path.join(lay.project, 'dist-expo'), lay.project, process.cwd()]);
 

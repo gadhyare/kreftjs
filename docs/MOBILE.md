@@ -822,7 +822,7 @@ The text field that does not make iOS zoom (16px text), with label, hint, error,
 <edge-text-input k-model="body" multiline rows={6} label="Details" maxlength={400} counter></edge-text-input>
 ```
 
-- **Props:** `modelValue=''`, `label`, `placeholder`, `type='text'` (`text`, `email`, `password`, `number`, `search`, `tel`, `url`), `icon`, `hint`, `error`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix`, `suffix`, `variant='outline'` (`outline` or `filled`), `size='md'` (`md` or `lg`), `autocomplete`, `name`.
+- **Props:** `modelValue=''`, `label`, `placeholder`, `type='text'` (`text`, `email`, `password`, `number`, `search`, `tel`, `url`), `icon`, `hint`, `error`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix`, `suffix`, `variant='outline'` (`outline` or `filled`), `size='md'` (`md` or `lg`), `autocomplete`, `name`, `border=true` and `shadow=true` (`false` or `"none"` drop the outline or the shadow, on the web and on Expo).
 - **Events:** `@update:modelValue`, `@enter` (the send key), `@focus`, `@blur`.
 - **How we used it:** the note title with `@enter`, search fields, the login form; `prefix`/`suffix` are for "$" and "kg", and `counter` shows "12/80" when `maxlength` is set.
 

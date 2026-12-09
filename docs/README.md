@@ -4699,6 +4699,8 @@ kreft expo:build                 # compile frontend/ into dist-expo/ (same as: k
 
 - **Hermes-safe compilation:** Rewrites `state`, `derive`, `prop`, `action`, `saved`, `k-if`, `k-each`, `k-model`, and pipes without `with()`.
 - **Native Edge components & Tailwind:** Compiles `<edge-*>` components (`<edge-card>`, `<edge-button>`, `<edge-text-input>`, `<edge-bottom-sheet>`, `<edge-modal>`, `<edge-lazy-grid>`, etc.) and Tailwind utility classes (`flex-row`, `gap-3`, `p-4`, `rounded-2xl`, `bg-white`, `text-slate-900`, `font-bold`, etc.) directly to React Native primitives and `StyleSheet`.
+- **Mistakes are named, not ignored:** `kreft expo:dev`, `kreft expo:build` and `kreft expo:check` name a line of `theme.css` (or `ui.css`, `edge.css`) whose `;` is missing, which would make the next line part of its value, and a colour that is not one (`#F5F3E`), with the line number. A missing `;` is read as if it were there until you add it. They also name an attribute an `<edge-…>` tag has no prop for on Expo, such as `rounded` on `<edge-text-input>`, with the closest prop (`iconsize` → `iconSize`) or the list of its props. `--strict` fails on them.
+- **`<edge-text-input>` on Expo:** `label`, `placeholder`, `icon` (`iconPosition="right"`), `type` (`password` gets a show/hide button), `multiline`, `k-model`, and the look: `variant="filled"` (a grey field with no outline or shadow), `border={false}` and `shadow={false}` (`"none"` works too).
 - **No browser-only APIs:** Use `saved x = ... as 'key'` instead of `localStorage`, `$router.go('/path')` / `$router.back()` for navigation, and `edge.setup(...)` / `edge.toast(...)` / `edge.alert(...)` / `edge.confirm(...)` for native chrome and overlays. Avoid `document.*`, `display: grid`, `position: fixed`, `:hover`, `calc()`, or web-only CSS libraries like DaisyUI.
 
 **Splash screen & app icon in Expo:**
@@ -4915,7 +4917,7 @@ Every component has a comment at the top of its file listing its props. Values t
 | `edge-accordion` | Sections that open and close with a slide (`items`, `single`, `inset`, `icon`). |
 | `edge-button` | A button made for thumbs: `variant` (filled, tonal, soft, outline, text, danger, success), `size`, `icon`, `iconEnd`, `square`, `badge`, `full`, `loading`. |
 | `edge-button-group` | A segmented control: one choice out of a few (`options`, `k-model`, `size`). The picked mark slides. |
-| `edge-text-input` | A field with label, icon, hint, error, clear button; no zoom on iPhone. Also `variant` (outline, filled), `prefix`, `suffix`, `counter`, `required`, `loading`. |
+| `edge-text-input` | A field with label, icon, hint, error, clear button; no zoom on iPhone. Also `variant` (outline, filled), `border={false}`, `shadow={false}`, `prefix`, `suffix`, `counter`, `required`, `loading`. |
 | `edge-checkbox`, `edge-toggle` | A checkbox and a switch (`k-model`, `label`, `subtitle`). |
 | `edge-radio-group`, `edge-select` | One choice out of a few (`cards` draws each as a box); a dropdown that opens the phone's own picker. |
 | `edge-slider` | A range slider (`min`, `max`, `step`, `showValue`, `unit`, `iconStart`, `iconEnd`). |
@@ -5538,7 +5540,7 @@ on ready {
 
 | Component | Props | Events | Example |
 |---|---|---|---|
-| `<edge-text-input>` | `k-model`, `label=''`, `placeholder=''`, `type='text'`, `icon=''`, `hint=''`, `error=''`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix=''`, `suffix=''`, `variant='outline'`, `size='md'` | `@update:modelValue`, `@enter`, `@focus`, `@blur` | `<edge-text-input k-model="email" label="Email" type="email" clearable @enter="submit()"></edge-text-input>` |
+| `<edge-text-input>` | `k-model`, `label=''`, `placeholder=''`, `type='text'`, `icon=''`, `hint=''`, `error=''`, `clearable=false`, `multiline=false`, `rows=3`, `maxlength=0`, `disabled=false`, `readonly=false`, `required=false`, `loading=false`, `counter=false`, `prefix=''`, `suffix=''`, `variant='outline'`, `size='md'`, `border=true`, `shadow=true` | `@update:modelValue`, `@enter`, `@focus`, `@blur` | `<edge-text-input k-model="email" label="Email" type="email" clearable @enter="submit()"></edge-text-input>` |
 | `<edge-select>` | `k-model`, `options=[]`, `label=''`, `placeholder=''`, `hint=''`, `error=''`, `icon=''`, `variant='outline'`, `disabled=false`, `required=false` | `@update:modelValue` | `<edge-select k-model="country" label="Country" options={['Somalia', 'Kenya', 'UAE']} placeholder="Choose…"></edge-select>` |
 | `<edge-toggle>` | `k-model`, `label=''`, `subtitle=''`, `icon=''`, `color=''`, `disabled=false`, `loading=false` | `@update:modelValue` | `<edge-toggle k-model="notify" label="Push alerts" subtitle="Order updates"></edge-toggle>` |
 | `<edge-checkbox>` | `k-model`, `label=''`, `subtitle=''`, `color=''`, `disabled=false`, `indeterminate=false` | `@update:modelValue` | `<edge-checkbox k-model="agree" label="I agree to the terms"></edge-checkbox>` |

@@ -2,7 +2,8 @@
      <edge-text-input k-model="email" label="Email" type="email" placeholder="you@example.com" icon="mail" clearable error={errors.email}></edge-text-input>
      type: text | email | password | number | search | tel | url    multiline + rows    maxlength    disabled    readonly    hint    error    @enter (send/submit key)
      variant: outline | filled      size: md | lg      prefix / suffix (a short text inside the field: "$", "kg")      counter (shows 12/80 with maxlength)
-     required (a mark beside the label)      loading (a spinner at the end)      autocomplete      @focus  @blur -->
+     required (a mark beside the label)      loading (a spinner at the end)      autocomplete      @focus  @blur
+     border={false} (no outline)      shadow={false} (no shadow); "none" works for both, as on Expo -->
 prop modelValue = ''
 prop label = ''
 prop placeholder = ''
@@ -25,6 +26,8 @@ prop variant = 'outline'
 prop size = 'md'
 prop autocomplete = ''
 prop name = ''
+prop border = true
+prop shadow = true
 event update:modelValue
 event enter
 event focus
@@ -34,9 +37,11 @@ state focused = false
 state shownPw = false
 state box = null
 
+// border and shadow: false, 0 or "none" turn them off
+function off(v) { return v === false || v === 0 || v === 'none' || v === 'false' || v === '0' }
 derive kind = type === 'password' && shownPw ? 'text' : type
 derive mode = type === 'number' ? 'decimal' : (type === 'tel' ? 'tel' : (type === 'email' ? 'email' : (type === 'url' ? 'url' : (type === 'search' ? 'search' : 'text'))))
-derive cls = 'fld k-' + variant + ' z-' + size + (focused ? ' focus' : '') + (error ? ' bad' : '') + (disabled ? ' off' : '') + (multiline ? ' multi' : '')
+derive cls = 'fld k-' + variant + ' z-' + size + (focused ? ' focus' : '') + (error ? ' bad' : '') + (disabled ? ' off' : '') + (multiline ? ' multi' : '') + (off(border) ? ' no-border' : '') + (off(shadow) ? ' no-shadow' : '')
 derive count = String(modelValue === null || modelValue === undefined ? '' : modelValue).length
 
 action input(e) { send('update:modelValue', type === 'number' && e.target.value !== '' ? Number(e.target.value) : e.target.value) }
@@ -78,6 +83,8 @@ action onBlur() { focused = false; send('blur') }
 .fld.focus { border-color: var(--edge-accent); box-shadow: 0 0 0 4px var(--edge-accent-soft); }
 .fld.focus .ldi { color: var(--edge-accent); }
 .fld.bad { border-color: var(--edge-danger); }
+.fld.no-border:not(.focus):not(.bad) { border-color: transparent; }
+.fld.no-shadow:not(.focus) { box-shadow: none; }
 .fld.bad.focus { box-shadow: 0 0 0 4px var(--edge-danger-soft); }
 .fld.off { opacity: .5; }
 .in { flex: 1; min-width: 0; padding: 13px 0; border: 0; outline: 0; background: transparent; color: var(--edge-fg); font: inherit; font-size: 16px; line-height: 1.4; resize: none; text-align: start; }

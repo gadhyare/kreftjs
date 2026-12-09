@@ -148,7 +148,8 @@ function extractCssVars(cssText) {
     pos = cursor;
 
     if (!sel.includes(':root') || sel.includes('dark')) continue;
-    for (const decl of body.split(';')) {
+    // A line without its ";" is read as if it had one (themeWarnings reports it), so the next token is not lost.
+    for (const decl of body.split(';').flatMap((d) => d.split(/\n(?=\s*--[\w-]+\s*:)/))) {
       const colon = decl.indexOf(':');
       if (colon < 0) continue;
       const name = decl.slice(0, colon).trim();
@@ -321,18 +322,51 @@ function compileStyles(styleBlocks, fileLabel = 'Component.kreft', cssVars = {})
   return { styles, warnings };
 }
 
+const COLOR_FUNCTION = /^(?:rgba?|hsla?)\(/i;
+const HEX_COLOR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * The mistakes in a stylesheet's `--name: value` lines that would give the app a wrong colour without a word:
+ * a line without its ";" (the next line becomes part of its value) and a colour that is not one.
+ * Returns ['theme.css line 7: …'] with the line to fix.
+ */
+function themeWarnings(cssText, fileLabel = 'theme.css') {
+  // comments become spaces, so the line numbers stay those of the file
+  const lines = String(cssText || '').replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).split('\n');
+  const warnings = [];
+  lines.forEach((line, i) => {
+    const m = line.match(/^\s*(--[\w-]+)\s*:\s*(.*?)\s*$/);
+    if (!m) return;
+    const [, name, raw] = m;
+    const value = raw.replace(/;$/, '').trim();
+    const nextIndex = lines.findIndex((l, j) => j > i && l.trim());
+    const next = nextIndex > 0 ? lines[nextIndex].trim() : '';
+    if (!raw.endsWith(';') && /^[\w-]+\s*:/.test(next)) {
+      warnings.push(`${fileLabel} line ${i + 1}: "${name}: ${value}" has no ";" at its end, so line ${nextIndex + 1} (${next.split(':')[0]}) became part of its value. Add the ";". Kreft reads the two lines apart until then.`);
+    }
+    if (value.startsWith('#') && !HEX_COLOR.test(value)) {
+      warnings.push(`${fileLabel} line ${i + 1}: ${name} is "${value}", which is not a colour. Write #RGB, #RRGGBB or #RRGGBBAA, for example #F5F3EC.`);
+    } else if (COLOR_FUNCTION.test(value) && !/\)$/.test(value)) {
+      warnings.push(`${fileLabel} line ${i + 1}: ${name} is "${value}", which is not a colour: the ")" at its end is missing.`);
+    }
+  });
+  return warnings;
+}
+
 /**
  * Compiles an external stylesheet (like `theme.css`) into a React Native StyleSheet object + extracted theme tokens.
+ * themeWarnings are the colour mistakes to show the developer (the build and `kreft expo:check` print them).
  */
 function compileExternalCss(cssText, fileLabel = 'theme.css') {
   const vars = extractCssVars(cssText);
   const { styles, warnings } = compileStyles([{ css: cssText, scoped: false }], fileLabel, vars);
-  return { styles, vars, warnings };
+  return { styles, vars, warnings, themeWarnings: themeWarnings(cssText, fileLabel) };
 }
 
 module.exports = {
   compileStyles,
   compileExternalCss,
+  themeWarnings,
   extractCssVars,
   parseDeclarations,
 };
