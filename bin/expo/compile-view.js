@@ -366,15 +366,15 @@ function resolveNativeTag(rawTag, ctx, node) {
     if (NO_PICKER_TYPES.has(type)) {
       warnOnce(ctx, `${ctx.fileLabel}: <input type="${type}"> has no native picker on Expo; it is a text input`);
     }
-    ctx.rnImports.add('TextInput');
+    ctx.edgeImports.add('TextInput'); // edge.js: in the app's font
     return 'TextInput';
   }
-  if (lower === 'textarea') { ctx.rnImports.add('TextInput'); return 'TextInput'; }
+  if (lower === 'textarea') { ctx.edgeImports.add('TextInput'); return 'TextInput'; }
   if (lower === 'select') { ctx.edgeImports.add('EdgeSelect'); return 'EdgeSelect'; }
   if (lower === 'hr') { ctx.edgeImports.add('EdgeDivider'); return 'EdgeDivider'; }
   if (lower === 'img') { ctx.rnImports.add('Image'); return 'Image'; }
   if (lower === 'scroll-view') { ctx.rnImports.add('ScrollView'); return 'ScrollView'; }
-  if (TEXT_TAGS.has(lower)) { ctx.rnImports.add('Text'); return 'Text'; }
+  if (TEXT_TAGS.has(lower)) { ctx.edgeImports.add('Text'); return 'Text'; } // edge.js: Text in the app's font
   if (VIEW_TAGS.has(lower)) {
     // React Native <View> ignores onPress; promote interactive containers to <Pressable>.
     const isInteractive = node && node.attrs && node.attrs.some((a) => /^@(?:click|tap|longpress)\b/.test(a.name));
@@ -745,7 +745,7 @@ function emitChildren(nodes, parentTag, ctx, localNames, indent) {
         out.push(emitTextSegments(last ? text.trimEnd() : text, ctx, localNames));
       } else {
         const rendered = emitTextSegments(collapsed.trim(), ctx, localNames);
-        ctx.rnImports.add('Text');
+        ctx.edgeImports.add('Text');
         out.push(`${indent}<Text>${rendered}</Text>`);
       }
       continue;

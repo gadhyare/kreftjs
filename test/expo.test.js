@@ -84,7 +84,8 @@ action addItem() {
 `;
   const result = compileKreftToExpo(src, 'Todos.kreft');
   assert.equal(result.warnings.length, 0, 'clean mobile component produces no warnings');
-  assert.deepEqual(result.edgeImports, ['EdgeBadge', 'EdgeButton', 'EdgeCard', 'EdgeHeader', 'EdgeInput']);
+  // Text comes from edge.js too, so it draws in the app's font (bin/expo/fonts.js)
+  assert.deepEqual(result.edgeImports, ['EdgeBadge', 'EdgeButton', 'EdgeCard', 'EdgeHeader', 'EdgeInput', 'Text']);
   assert.match(result.code, /\[\.\.\.\$\.items,/);
   assert.match(result.code, /value=\{String\(\$\.draft \?\? ''\)\}/);
   assert.match(result.code, /onChangeText=\{\(__val\) => \{ \$\.draft = __val; \$\.\$touch\(\); \}\}/);
@@ -226,6 +227,7 @@ test('EdgeAnimate plays the Kreft presets with the native driver', () => {
     useEffect: (fn) => { fn(); },
     useRef: (init) => ({ current: init }),
     Children: { toArray: (c) => (Array.isArray(c) ? c : c ? [c] : []) },
+    forwardRef: (render) => render,
   };
   const rn = {
     AccessibilityInfo: {
@@ -257,6 +259,7 @@ test('EdgeAnimate plays the Kreft presets with the native driver', () => {
     'react-native': rn,
     '@expo/vector-icons/Ionicons': 'Ionicons',
     './assets.js': { LOCAL_ASSETS: {} },
+    './fonts.js': { fontFor: () => null },
     './runtime.js': {
       __modals: { current: {}, subscribe: () => () => {} },
       __resolveClass: () => null,
@@ -1279,6 +1282,7 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     useEffect: () => {},
     useRef: (init) => ({ current: init }),
     Children: { toArray: (c) => (Array.isArray(c) ? c : c ? [c] : []) },
+    forwardRef: (render) => render,
   };
   class AnimatedValue {
     constructor(v) { this.v = v; }
@@ -1316,6 +1320,7 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     // A phone with a home indicator: 34pt under the screen content.
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) },
     './assets.js': { LOCAL_ASSETS: {} },
+    './fonts.js': { fontFor: () => null },
     './runtime.js': {
       __bottomBars: { claimed: () => false, claim: () => () => {}, subscribe: () => () => {} },
       __modals: { current: {}, subscribe: () => () => {} },
@@ -1357,7 +1362,8 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
   const findAll = (node, type, found = []) => {
     if (Array.isArray(node)) { node.forEach((child) => findAll(child, type, found)); return found; }
     if (!node || typeof node !== 'object') return found;
-    if (node.type === type) found.push(node);
+    // Text and TextInput are edge.js components (the app's font) named after the React Native ones they draw
+    if (node.type === type || (node.type && node.type.displayName === type)) found.push(node);
     for (const child of node.children || []) findAll(child, type, found);
     return found;
   };
@@ -1403,8 +1409,9 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
   assert.equal(modalBar.props.safeArea, false, 'the full-screen modal keeps its bar out of the app\'s status-bar strip');
 
   // icon before or after the text; a password field hides its text and shows an eye button unless told not to.
-  const inputWrapOf = (node) => findAll(node, 'View').find((v) => v.children.some((c) => c && c.type === 'TextInput'));
-  const kinds = (node) => inputWrapOf(node).children.filter(Boolean).map((c) => (typeof c.type === 'function' ? c.type.name : c.type));
+  const typeName = (t) => (typeof t === 'string' ? t : t && (t.displayName || t.name));
+  const inputWrapOf = (node) => findAll(node, 'View').find((v) => v.children.some((c) => c && typeName(c.type) === 'TextInput'));
+  const kinds = (node) => inputWrapOf(node).children.filter(Boolean).map((c) => typeName(c.type));
   const right = edgeMod.EdgeTextInput({ icon: 'search', iconPosition: 'right' });
   assert.deepEqual(kinds(right), ['TextInput', 'EdgeIcon'], `iconPosition="right" puts the icon after the text, got ${JSON.stringify(kinds(right))}`);
   const left = edgeMod.EdgeTextInput({ icon: 'search' });
@@ -1516,9 +1523,9 @@ test('loadExpoCompiler refreshes cached bin/expo modules when file mtimes change
  * 0.1.13: the Expo runtime behaves like the browser one. The generated _kreft/runtime.js runs here
  * with React's hooks stubbed (one component instance per mount()), a fake device store and fetch.
  * ---------------------------------------------------------------------------------------------- */
-function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document = false, secureKeys = [], secureStore = null } = {}) {
+function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document = false, secureKeys = [], secureStore = null, rtl = false, i18n = { forceRTL() {}, allowRTL() {} } } = {}) {
   const { runtimeSource } = require('../bin/expo/runtime-template.js');
-  const cjs = esbuild.transformSync(runtimeSource({ apiUrl, secureKeys }), { format: 'cjs', loader: 'jsx' }).code;
+  const cjs = esbuild.transformSync(runtimeSource({ apiUrl, secureKeys, rtl }), { format: 'cjs', loader: 'jsx' }).code;
   const store = { ...stored };
   let current = null;
   const react = {
@@ -1543,8 +1550,9 @@ function loadExpoRuntime({ stored = {}, fetchImpl = null, apiUrl = '', document 
   };
   const mods = {
     react,
-    'react-native': { Alert: {}, Linking: { openURL() {} }, Share: {} },
+    'react-native': { Alert: {}, Linking: { openURL() {} }, Share: {}, I18nManager: i18n },
     '@react-native-async-storage/async-storage': { default: asyncStorage },
+    './fonts.js': { loadFonts: async () => {} },
   };
   // Without a fake Keychain, require('expo-secure-store') fails, as when the package is not installed.
   if (secureStore) mods['expo-secure-store'] = secureStore;
@@ -2360,5 +2368,63 @@ test('kreft expo:build adds expo-secure-store, its config plugin, and the Face I
     assert.doesNotMatch(res.stderr, /\n\s+at /, 'a message, not a stack trace');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Expo runtime: APP_DIRECTION=rtl lays the app out right to left on start; without it, left to right', () => {
+  for (const rtl of [true, false]) {
+    const calls = [];
+    loadExpoRuntime({ rtl, i18n: { allowRTL: (v) => calls.push(['allowRTL', v]), forceRTL: (v) => calls.push(['forceRTL', v]) } });
+    // forceRTL(false) also undoes an earlier rtl start, which the phone keeps; a phone set to Arabic still lays out RTL
+    assert.deepEqual(calls, [['allowRTL', true], ['forceRTL', rtl]], `rtl: ${rtl}`);
+  }
+});
+
+test('kreft expo:build with APP_DIRECTION=rtl in .env adds the expo-localization plugin with forcesRTL; without it, nothing', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-rtl-'));
+  const env = { ...process.env };
+  delete env.APP_DIRECTION;
+  try {
+    for (const [name, line] of [['rtl-app', 'APP_DIRECTION=rtl\n'], ['ltr-app', '']]) {
+      const appDir = path.join(base, name);
+      const created = spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8', env });
+      assert.equal(created.status, 0, created.stdout + created.stderr);
+      if (line) fs.appendFileSync(path.join(appDir, '.env'), line);
+      const built = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8', env });
+      assert.equal(built.status, 0, built.stdout + built.stderr);
+      const out = path.join(appDir, 'dist-expo');
+      const plugins = JSON.parse(fs.readFileSync(path.join(out, 'app.json'), 'utf8')).expo.plugins;
+      const localization = plugins.find((p) => Array.isArray(p) && p[0] === 'expo-localization');
+      const deps = JSON.parse(fs.readFileSync(path.join(out, 'package.json'), 'utf8')).dependencies;
+      const runtime = fs.readFileSync(path.join(out, '_kreft', 'runtime.js'), 'utf8');
+      if (line) {
+        assert.deepEqual(localization, ['expo-localization', { supportsRTL: true, forcesRTL: true }]);
+        assert.ok(deps['expo-localization'], 'the plugin\'s package is installed with the app');
+        assert.match(runtime, /I18nManager\.forceRTL\(RTL\)/);
+        assert.match(runtime, /^const RTL = true;$/m);
+      } else {
+        assert.equal(localization, undefined, 'no plugin without APP_DIRECTION=rtl');
+        assert.equal(deps['expo-localization'], undefined);
+        assert.match(runtime, /^const RTL = false;$/m);
+      }
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('kreft expo:build: an APP_DIRECTION that is neither rtl nor ltr stops the build with the line to fix', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-dir-'));
+  const env = { ...process.env };
+  delete env.APP_DIRECTION;
+  try {
+    const appDir = path.join(base, 'app');
+    assert.equal(spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8', env }).status, 0);
+    fs.appendFileSync(path.join(appDir, '.env'), 'APP_DIRECTION=right\n');
+    const built = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8', env });
+    assert.equal(built.status, 1, built.stdout + built.stderr);
+    assert.match(built.stdout + built.stderr, /APP_DIRECTION=right in \.env: use rtl \(right to left: Arabic, Hebrew, Persian, Urdu\) or ltr\./);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
   }
 });

@@ -146,13 +146,33 @@ function edgeNativeSource({ used = null, cssVars = {} } = {}) {
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, Easing, FlatList, Image, Linking, Modal, Pressable,
-  RefreshControl, ScrollView, StyleSheet, Switch, Text, TextInput, View,
+  RefreshControl, ScrollView, StyleSheet, Switch, Text as RNText, TextInput as RNTextInput, View,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LOCAL_ASSETS } from './assets.js';
+import { fontFor } from './fonts.js';
 import { __bottomBars, __modals, __resolveClass, __scaffold, __topBars } from './runtime.js';
 import { themeStyles } from './theme-styles.js';
+
+// Text and TextInput in the app's font (--edge-font in theme.css, the files in frontend/fonts/; see fonts.js).
+// React Native has no font for a whole app, so the Edge components and every page's text draw with these.
+// A text with its own fontFamily keeps it. The file is the weight (Cairo-Bold for 700), so fontWeight goes back
+// to normal: iOS would otherwise look for a bold face of that file and fall back to the system font.
+function withFont(style) {
+  const flat = StyleSheet.flatten(style) || {};
+  if (flat.fontFamily) return style;
+  const family = fontFor(flat.fontWeight);
+  return family ? [style, { fontFamily: family, fontWeight: 'normal' }] : style;
+}
+export const Text = React.forwardRef(function Text(props, ref) {
+  return <RNText ref={ref} {...props} style={withFont(props.style)} />;
+});
+export const TextInput = React.forwardRef(function TextInput(props, ref) {
+  return <RNTextInput ref={ref} {...props} style={withFont(props.style)} />;
+});
+Text.displayName = 'Text';
+TextInput.displayName = 'TextInput';
 
 function pickThemeClass(name) {
   return name ? __resolveClass(null, name, themeStyles) : null;

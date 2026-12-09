@@ -864,6 +864,7 @@ function buildExpoProject(args = []) {
 
   const envMod = require('../env.js');
   envMod.loadEnv(lay.project);
+  const rtl = appDirection(process.env.APP_DIRECTION);
   const publicEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (k.startsWith('PUBLIC_')) publicEnv[k] = v;
@@ -886,6 +887,12 @@ function buildExpoProject(args = []) {
     }
   }
   const themeCompiled = { styles: mergedThemeStyles, vars: mergedCssVars, warnings: [] };
+  // The app's font: the files in frontend/fonts/ and --edge-font in theme.css (see fonts.js)
+  const fontsMod = require('./fonts.js');
+  const fontList = fontsMod.fontFiles(root);
+  const fontFamily = fontsMod.familyName(themeCompiled.vars);
+  const fontWarning = fontsMod.familyWarning(fontFamily, fontList, fontsMod.misplacedFonts(root, fontFamily));
+  if (fontWarning) cssWarnings.push(fontWarning);
   const themeKeys = Object.keys(themeCompiled.styles);
   const themeBg = themeCompiled.vars['--background'] || themeCompiled.vars['--edge-bg'] || '#F8FAFC';
 
@@ -947,7 +954,9 @@ function buildExpoProject(args = []) {
   }
 
   // Written after the components, so it knows the keys of every `secure` value to read before the first screen.
-  writeIfChanged(runtimeFile, runtimeSource({ apiUrl, publicEnv, secureKeys: Array.from(secureKeys).sort() }));
+  fontsMod.copyFonts(root, outDir, fontList);
+  writeIfChanged(path.join(outDir, '_kreft', 'fonts.js'), fontsMod.fontsSource(fontList, fontFamily));
+  writeIfChanged(runtimeFile, runtimeSource({ apiUrl, publicEnv, secureKeys: Array.from(secureKeys).sort(), rtl }));
   if (!usesBiometrics) usesBiometrics = supportFilesUseBiometrics(root, outDir);
 
   // A wrong import path used to build "fine" and fail later inside Metro with a bundler error.
@@ -1066,6 +1075,8 @@ function buildExpoProject(args = []) {
       '@react-native-async-storage/async-storage': '*',
       expo: '~58.1.0',
       'expo-asset': '*',
+      ...(fontList.length ? { 'expo-font': '*' } : {}),
+      ...(rtl ? { 'expo-localization': '*' } : {}),
       'expo-secure-store': '*',
       'expo-status-bar': '*',
       react: '19.3.0',
@@ -1092,7 +1103,7 @@ function buildExpoProject(args = []) {
       userInterfaceStyle: 'automatic',
       ios: { supportsTablet: true },
       android: { adaptiveIcon: { backgroundColor: '#F8FAFC' } },
-      plugins: [secureStorePlugin(usesBiometrics, process.env.FACE_ID_REASON)],
+      plugins: [secureStorePlugin(usesBiometrics, process.env.FACE_ID_REASON), ...(rtl ? [RTL_PLUGIN] : [])],
     },
   }, null, 2) + '\n');
 
@@ -1109,6 +1120,17 @@ function buildExpoProject(args = []) {
  * another phone anyway. iOS asks before Face ID is used, so an app that reads or writes a secret with
  * { biometrics: true } gets the sentence the system shows (FACE_ID_REASON in .env, or the default below).
  */
+// APP_DIRECTION in .env: rtl lays the app out right to left whatever the phone's language; ltr, or nothing, left to
+// right (a phone set to Arabic, Hebrew, Persian or Urdu still lays it out right to left).
+function appDirection(value) {
+  const v = String(value || '').trim().toLowerCase();
+  if (!v || v === 'ltr') return false;
+  if (v === 'rtl') return true;
+  throw new Error(`APP_DIRECTION=${value} in .env: use rtl (right to left: Arabic, Hebrew, Persian, Urdu) or ltr.`);
+}
+// An installed build (EAS, expo run) takes the direction from this plugin; Expo Go from the runtime (runtime-template.js).
+const RTL_PLUGIN = ['expo-localization', { supportsRTL: true, forcesRTL: true }];
+
 function secureStorePlugin(usesBiometrics, faceIdReason) {
   const options = { configureAndroidBackup: true };
   if (usesBiometrics) {
@@ -1153,11 +1175,19 @@ function checkExpoProject(args = []) {
   const errors = [];
   const routeShellWarning = routesFileShellWarning(path.join(root, 'routes', 'web.kreft'));
   if (routeShellWarning) warnings.push(routeShellWarning);
-  const { themeWarnings } = require('./compile-style.js');
+  const { themeWarnings, extractCssVars } = require('./compile-style.js');
+  const checkVars = {};
   for (const cssName of ['ui.css', 'edge.css', 'theme.css']) {
     const cssPath = path.join(root, cssName);
-    if (fs.existsSync(cssPath)) warnings.push(...themeWarnings(fs.readFileSync(cssPath, 'utf8'), cssName));
+    if (!fs.existsSync(cssPath)) continue;
+    const css = fs.readFileSync(cssPath, 'utf8');
+    warnings.push(...themeWarnings(css, cssName));
+    Object.assign(checkVars, extractCssVars(css));
   }
+  const fontsMod = require('./fonts.js');
+  const checkFamily = fontsMod.familyName(checkVars);
+  const fontWarning = fontsMod.familyWarning(checkFamily, fontsMod.fontFiles(root), fontsMod.misplacedFonts(root, checkFamily));
+  if (fontWarning) warnings.push(fontWarning);
 
   const checker = findSyntaxChecker([path.join(lay.project, 'dist-expo'), lay.project, process.cwd()]);
 
