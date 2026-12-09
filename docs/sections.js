@@ -1,6 +1,6 @@
-// The documentation is one manual (README.md) shown as four sections: Web, Desktop, Mobile and TV.
+// The documentation is one manual (README.md) shown as five sections: Web, Desktop, Mobile, Extensions and TV.
 // Each section lists the chapters (## headings, by their id) it shows, in groups for its menu.
-// A chapter may be in more than one section (the platforms overview, "All platforms", is in Desktop, Mobile and TV).
+// A chapter may be in more than one section (the platforms overview, "All platforms", is in every section but Web).
 // Web takes every chapter no other section names, grouped by the manual's parts (# headings), so a new
 // chapter is never lost: write it in README.md and it shows in Web until you list it somewhere else.
 
@@ -38,6 +38,18 @@ export const SECTIONS = [
     groups: [
       { title: 'iOS and Android', chapters: ['mobile-apps-ios-and-android', 'how-to-use-mobile-ui-elements-and-edge', 'mobile-starters-offline-sqlite-and-instant-preview', 'mobile-performance-tree-shaking-and-slim-apks', 'kreft-mobile-vs-nativephp-mobile'] },
       { title: 'HarmonyOS', chapters: ['harmonyos-apps'] },
+      { title: 'All platforms', chapters: ['one-codebase-every-screen'] },
+    ],
+  },
+  {
+    id: 'extension',
+    title: 'Extensions',
+    tagline: 'Browser extensions',
+    summary: 'The popup, the options page and a side panel as .kreft pages, built into a Manifest V3 extension for each browser.',
+    platforms: ['Chrome', 'Edge', 'Firefox'],
+    highlights: ['browser-extensions-chrome-edge-and-firefox', 'browser-extension-pages-and-data', 'publishing-a-browser-extension'],
+    groups: [
+      { title: 'Browser extensions', chapters: ['browser-extensions-chrome-edge-and-firefox', 'browser-extension-pages-and-data', 'publishing-a-browser-extension'] },
       { title: 'All platforms', chapters: ['one-codebase-every-screen'] },
     ],
   },

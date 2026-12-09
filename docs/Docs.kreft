@@ -1,7 +1,7 @@
 <!-- Kreft documentation viewer (docs/Docs.kreft)
-     Reads docs/README.md and shows it in four sections: Web, Desktop, Mobile and TV (docs/sections.js says which
-     chapters each one has). /docs is the start page with a card for each section; /docs/web, /docs/desktop,
-     /docs/mobile and /docs/tv show that section: its chapters on the left, the page in the middle,
+     Reads docs/README.md and shows it in five sections: Web, Desktop, Mobile, Extensions and TV (docs/sections.js says
+     which chapters each one has). /docs is the start page with a card for each section; /docs/web, /docs/desktop,
+     /docs/mobile, /docs/extension and /docs/tv show that section: its chapters on the left, the page in the middle,
      "On this page" on the right. It sits under the site header, so it uses the site's colours (ui.css),
      including the light/dark switch. Keys: ⌘K or / search · [ and ] previous / next chapter · Esc closes. -->
 import { markdown } from './markdown.js'
@@ -430,7 +430,7 @@ on ready {
   <div class="dv" dir="ltr">
     <div class="dv-progress" aria-hidden="true" k-if="section"><div style={'width:' + scrollPct + '%'}></div></div>
 
-    <!-- the four sections, on every page of the docs -->
+    <!-- the sections, on every page of the docs -->
     <nav class="dv-tabs" aria-label="Documentation sections">
       <kreft-link to="/docs" class={'dv-tab dv-tab-home' + (!section ? ' on' : '')}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M8 7h7M8 11h5"/></svg>
@@ -456,7 +456,7 @@ on ready {
         <div class="dv-hero-main">
           <p class="dv-eyebrow">Kreft docs</p>
           <h1>Documentation</h1>
-          <p class="dv-lead"><strong>One codebase. Every screen.</strong> Guides and reference for building web, desktop, mobile and TV apps with Kreft.</p>
+          <p class="dv-lead"><strong>One codebase. Every screen.</strong> Guides and reference for building web, desktop and mobile apps, browser extensions and TV apps with Kreft.</p>
           <div class="dv-hero-actions">
             <button type="button" class="dv-hero-search" @click="openSearch">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
@@ -471,7 +471,7 @@ on ready {
           </div>
           <p class="dv-meta">
             <span class="dv-version"><span class="dv-dot" aria-hidden="true"></span>Kreft {Kreftjs.version}</span>
-            <span>Web · Desktop · Mobile · TV</span>
+            <span>Web · Desktop · Mobile · Extensions · TV</span>
           </p>
         </div>
 
@@ -490,7 +490,7 @@ on ready {
             <p class="dv-eyebrow">Browse</p>
             <h2 id="docs-sections">Documentation sections</h2>
           </div>
-          <p>Four platforms, one manual. Pick where your app will run.</p>
+          <p>Five platforms, one manual. Pick where your app will run.</p>
         </div>
 
         <div class="dv-cards">
@@ -883,6 +883,7 @@ on ready {
 .dv-card-web { --c: #a9482b; }
 .dv-card-desktop { --c: #2f5a46; }
 .dv-card-mobile { --c: #6a7f52; }
+.dv-card-extension { --c: #4f6a8a; }
 .dv-card-tv { --c: #b07a3a; }
 
 /* the start page */
@@ -926,7 +927,7 @@ on ready {
 .dv-section-head { display: flex; align-items: end; justify-content: space-between; gap: 28px; margin-bottom: 16px; }
 .dv-section-head h2 { margin: 5px 0 0; font-size: 24px; letter-spacing: -.025em; line-height: 1.2; }
 .dv-section-head > p { max-width: 350px; margin: 0 0 3px; font-size: 13.5px; line-height: 1.55; color: var(--dv-muted); }
-.dv-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.dv-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .dv-card { position: relative; display: flex; flex-direction: column; padding: 20px; background: var(--dv-card); border: 1px solid var(--dv-line); border-top: 2px solid var(--c); transition: border-color .15s, background .15s; }
 .dv-card:hover { border-color: color-mix(in srgb, var(--c) 45%, var(--dv-line)); border-top-color: var(--c); background: color-mix(in srgb, var(--c) 2.5%, var(--dv-card)); }
 .dv-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }

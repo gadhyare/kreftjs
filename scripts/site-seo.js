@@ -45,9 +45,9 @@ fs.writeFileSync(path.join(dist, 'sitemap.xml'), SEO.sitemap(pages, { baseUrl: s
 fs.writeFileSync(path.join(dist, 'robots.txt'), SEO.robots({ allow: '/', sitemapUrl: `${site}/sitemap.xml` }));
 
 // ---- llms.txt: the chapters of the manual, read from the prerendered section pages (/docs/web, /docs/desktop,
-// /docs/mobile, /docs/tv: the ids are the real anchors). Web keeps the manual's parts; the others are one part each.
+// /docs/mobile, /docs/extension, /docs/tv: the ids are the real anchors). Web keeps the manual's parts; the others are one part each.
 const decode = (s) => s.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
-const SECTION_PAGES = [['web', 'Web'], ['desktop', 'Desktop apps'], ['mobile', 'Mobile apps'], ['tv', 'TV apps (coming soon)']];
+const SECTION_PAGES = [['web', 'Web'], ['desktop', 'Desktop apps'], ['mobile', 'Mobile apps'], ['extension', 'Browser extensions'], ['tv', 'TV apps (coming soon)']];
 const parts = [];
 const listed = new Set(); // a chapter shown in several sections is listed once, in the first
 for (const [sec, secTitle] of SECTION_PAGES) {
@@ -96,6 +96,7 @@ const llms = [
   `- [Mobile Guide (DOCX)](${site}/docs/kreft-mobile-en.docx) · [Markdown](${site}/docs/MOBILE.md)`,
   `- [Mobile Edge Elements Guide (DOCX)](${site}/docs/kreftjs-mobile-edge-elements.docx) · [Markdown](${site}/docs/EDGE_ELEMENTS.md)`,
   `- [KreftJS for Laravel Developers A–Z (DOCX)](${site}/docs/kreftjs-laravel-a-z.docx)`,
+  `- [Browser Extension Guide (Markdown)](${site}/docs/EXTENSION.md)`,
   '',
   '## Optional',
   '',

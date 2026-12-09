@@ -2,7 +2,15 @@
 
 [Kreft](https://kreftjs.com) · [Documentation](https://kreftjs.com/docs) · [Source](https://github.com/gadhyare/kreftjs)
 
-File type, colors (HTML with CSS and JavaScript, plus the Kreft keywords and `k-*` / `@event` attributes), comments, and Emmet for `.kreft` / `.kreftjs` files.
+File type, colors, comments, `%` and Emmet for `.kreft` / `.kreftjs` files.
+
+- The script at the top is JavaScript, with every Kreft keyword (`state`, `action`, `secure`, `on ready`,
+  `watch x after 300ms`, `layout`, `title`...).
+- `<view>` is HTML with the `{if}` / `{for}` blocks, the `{ }` expressions, `k-*`, `@event` and `:bind` attributes (the
+  JavaScript in `k-if={a > b}` stays inside the tag) and `<edge-*>`, `<kreft-*>` and component tags.
+- `<style>` is CSS.
+- `%` (with the matchit plugin, `:packadd matchit` in Vim) jumps between `{if}`, `{elif}`, `{else}` and `{/if}`, and
+  between `{for}`, `{empty}` and `{/for}`.
 
 ## Install
 
@@ -32,3 +40,4 @@ vim.lsp.enable('emmet_language_server')
 ```
 
 Tree-sitter colors in Neovim (instead of the Vim syntax file): `vim.treesitter.language.register('html', 'kreft')`.
+That reads `.kreft` as HTML only: the Kreft keywords and the `{ }` lose their colors.

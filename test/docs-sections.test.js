@@ -21,9 +21,9 @@ test('the manual in pieces: parts and chapters joined in order are the whole pag
   for (const c of data.chunks.filter((x) => x.kind === 'chapter')) assert.match(c.html, new RegExp(`^<section class="doc-chapter" data-chapter="${c.id}">`));
 });
 
-test('four sections; every chapter is shown somewhere, and every chapter a section names exists', async () => {
+test('five sections; every chapter is shown somewhere, and every chapter a section names exists', async () => {
   const { data, SECTIONS, sectionGroups, homeSection } = await load();
-  assert.deepEqual(SECTIONS.map((s) => s.id), ['web', 'desktop', 'mobile', 'tv']);
+  assert.deepEqual(SECTIONS.map((s) => s.id), ['web', 'desktop', 'mobile', 'extension', 'tv']);
   const all = data.toc.filter((t) => t.level === 2).map((t) => t.id);
   const shown = new Set();
   for (const s of SECTIONS) {
@@ -34,9 +34,10 @@ test('four sections; every chapter is shown somewhere, and every chapter a secti
   assert.deepEqual(all.filter((id) => !shown.has(id)), [], 'a chapter in no section');
   // a platform chapter is not also in Web
   const web = sectionGroups(SECTIONS[0], data).flatMap((g) => g.items.map((c) => c.id));
-  for (const id of ['desktop-apps-with-electron', 'desktop-apps-with-tauri', 'mobile-apps-ios-and-android', 'harmonyos-apps', 'tv-apps']) assert.ok(!web.includes(id), id);
+  for (const id of ['desktop-apps-with-electron', 'desktop-apps-with-tauri', 'mobile-apps-ios-and-android', 'harmonyos-apps', 'browser-extensions-chrome-edge-and-firefox', 'browser-extension-pages-and-data', 'publishing-a-browser-extension', 'tv-apps']) assert.ok(!web.includes(id), id);
   assert.equal(homeSection('desktop-apps-with-tauri'), 'desktop');
   assert.equal(homeSection('harmonyos-apps'), 'mobile');
+  assert.equal(homeSection('publishing-a-browser-extension'), 'extension');
   assert.equal(homeSection('tv-apps'), 'tv');
   assert.equal(homeSection('authentication'), 'web');
 });
@@ -52,14 +53,14 @@ test('the TV section is honest: marked as coming soon, and no TV command is inve
 
 test('the site routes the sections; new apps link out to kreftjs.com instead of shipping the manual', () => {
   const site = fs.readFileSync(path.join(ROOT, 'demo', 'index.html'), 'utf8');
-  for (const s of ['web', 'desktop', 'mobile', 'tv']) assert.match(site, new RegExp(`path: '/docs/${s}', component: '\\.\\./docs/Docs\\.kreft'`));
+  for (const s of ['web', 'desktop', 'mobile', 'extension', 'tv']) assert.match(site, new RegExp(`path: '/docs/${s}', component: '\\.\\./docs/Docs\\.kreft'`));
   const routes = fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'routes', 'web.kreft'), 'utf8');
   assert.doesNotMatch(routes, /docs\/Docs\.kreft|Route\.view\('\/docs/);
   const layout = fs.readFileSync(path.join(ROOT, 'templates', 'app', 'frontend', 'layouts', 'app.kreft'), 'utf8');
   assert.match(layout, /https:\/\/kreftjs\.com/);
 });
 
-test('web doc downloads list only the 4 approved English guides, and Arabic/unlisted files are excluded from dist', async () => {
+test('web doc downloads list only the 5 approved English guides, and Arabic/unlisted files are excluded from dist', async () => {
   const { ENGLISH_DOC_DOWNLOADS } = await import(path.join(ROOT, 'docs', 'downloads.js'));
   const { isArabicDocEntry, cleanDistDocs } = require(path.join(ROOT, 'scripts', 'web-docs.js'));
   const os = require('node:os');
@@ -71,6 +72,7 @@ test('web doc downloads list only the 4 approved English guides, and Arabic/unli
       'Mobile Guide (Android & iOS)',
       'Mobile Edge Elements Guide',
       'KreftJS for Laravel Developers (A–Z)',
+      'Browser Extension Guide (Chrome, Edge & Firefox)',
     ],
   );
   const allFiles = ENGLISH_DOC_DOWNLOADS.flatMap((group) => group.files.map((f) => f.file));
@@ -82,6 +84,7 @@ test('web doc downloads list only the 4 approved English guides, and Arabic/unli
     'kreftjs-mobile-edge-elements.docx',
     'EDGE_ELEMENTS.md',
     'kreftjs-laravel-a-z.docx',
+    'EXTENSION.md',
   ]);
 
   for (const file of allFiles) {

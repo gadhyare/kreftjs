@@ -1,5 +1,5 @@
 // Downloadable English documentation files served on kreftjs.com (/docs#downloads).
-// Only these four English developer guides are published for download on the website.
+// Only these five English developer guides are published for download on the website.
 // File paths are relative to the site's docs/ folder (works in `kreft dev` via demo/docs and in dist/kreftjs-com/docs).
 
 export const ENGLISH_DOC_DOWNLOADS = [
@@ -40,6 +40,15 @@ export const ENGLISH_DOC_DOWNLOADS = [
     summary: 'A–Z guide mapping Laravel routes, controllers, models, migrations, queues, and Blade workflows to KreftJS, with the same pages served by Laravel for Rust and Laravel for Go.',
     files: [
       { label: 'Word (.docx)', file: 'kreftjs-laravel-a-z.docx', format: 'DOCX', size: '134 KB', primary: true },
+    ],
+  },
+  {
+    id: 'extension',
+    category: 'Browser extensions',
+    title: 'Browser Extension Guide (Chrome, Edge & Firefox)',
+    summary: 'From kreft add extension to the stores: the popup and options pages, storage, the background, messages, a side panel, content scripts and publishing.',
+    files: [
+      { label: 'Markdown (.md)', file: 'EXTENSION.md', format: 'MD', size: '21 KB', primary: true },
     ],
   },
 ];

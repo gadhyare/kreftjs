@@ -32,7 +32,7 @@
     "kreft-keywords": {
       "patterns": [
         {
-          "match": "^\\s*(layout)\\s+(['\"]?[\\w./-]+['\"]?)\\s*$",
+          "match": "^\\s*(layout)\\s+(['\"]?[\\w./-]+['\"]?)\\s*;?\\s*(?=$|//)",
           "captures": {
             "1": { "name": "keyword.control.kreftjs storage.type.kreftjs" },
             "2": { "name": "string.unquoted.kreftjs" }
@@ -83,7 +83,7 @@
           }
         },
         {
-          "match": "\\b(on)\\s+(start|ready|update|show|hide|destroy)\\b",
+          "match": "\\b(on)\\s+(start|ready|update|show|hide|destroyed|destroy)\\b",
           "captures": {
             "1": { "name": "keyword.control.kreftjs" },
             "2": { "name": "support.function.kreftjs entity.name.function.kreftjs" }
@@ -135,6 +135,7 @@
         { "include": "#blocks" },
         { "include": "#kreft-directives" },
         { "include": "#component-tag" },
+        { "include": "#html-tag" },
         { "include": "#interpolation" },
         { "include": "text.html.basic" }
       ]
@@ -146,7 +147,7 @@
           "name": "entity.other.attribute-name.event.kreftjs keyword.operator.kreftjs"
         },
         {
-          "match": "(?<=\\s)(:[a-zA-Z][a-zA-Z0-9_.-]*)",
+          "match": "(?<=\\s|^)(:[a-zA-Z][a-zA-Z0-9_.-]*)",
           "name": "entity.other.attribute-name.bind.kreftjs keyword.operator.kreftjs"
         },
         {
@@ -227,8 +228,49 @@
       },
       "name": "meta.tag.component.kreftjs",
       "patterns": [
+        { "include": "#tag-attributes" }
+      ]
+    },
+    "html-tag": {
+      "comment": "An HTML tag in <view> (not <script> or <style>, which the HTML grammar embeds). Kreft colors its k-*, @event and :bind attributes and the JavaScript in ={ }.",
+      "begin": "(</?)((?!(?:script|style)(?![\\w-]))[a-z][\\w-]*)(?=[\\s/>])",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.html" }
+      },
+      "end": "(/?>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "name": "meta.tag.other.html",
+      "patterns": [
+        { "include": "#tag-attributes" }
+      ]
+    },
+    "tag-attributes": {
+      "patterns": [
+        { "include": "#attribute-expression" },
         { "include": "#kreft-directives" },
         { "include": "text.html.basic#attribute" }
+      ]
+    },
+    "attribute-expression": {
+      "comment": "k-if={ready}, @click={save}, class={name}: the value in braces is JavaScript.",
+      "begin": "(?<=\\s|^)(?:((?:[@:]|[ks]-)[\\w:.-]+)|([A-Za-z_][\\w:.-]*))\\s*(=)\\s*(\\{)",
+      "beginCaptures": {
+        "1": { "name": "entity.other.attribute-name.directive.kreftjs keyword.control.directive.kreftjs" },
+        "2": { "name": "entity.other.attribute-name.html" },
+        "3": { "name": "punctuation.separator.key-value.html" },
+        "4": { "name": "punctuation.section.embedded.begin.kreftjs" }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": { "name": "punctuation.section.embedded.end.kreftjs" }
+      },
+      "contentName": "meta.embedded.expression.kreftjs source.js",
+      "patterns": [
+        { "include": "#braces" },
+        { "include": "source.js" }
       ]
     }
   }

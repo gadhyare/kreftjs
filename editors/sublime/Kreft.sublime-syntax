@@ -1,5 +1,8 @@
 %YAML 1.2
 ---
+# A .kreft file: the component's script at the top, then <view> (HTML), then <style> (CSS).
+# The keywords are the ones the .kreft parser knows (keywordRe in kreftjs.js). test/editors.test.js checks that this
+# file, the VS Code grammar and the Vim syntax all know every one of them (`import` is colored by the JavaScript syntax).
 name: Kreft
 scope: text.html.kreft
 version: 2
@@ -8,13 +11,30 @@ file_extensions:
   - kreftjs
 first_line_match: ^\s*<view\b
 
+variables:
+  keywords: (?:layout|title|middleware|prop|state|saved|session|secure|query|derive|derived|action|load|every|after|watch|when|on|event|use|shared|share|receive|interface|type)
+  declarations: (?:prop|state|saved|session|secure|query|derive|derived|load|use|shared|share|receive|event)
+  identifier: '[A-Za-z_$][\w$]*'
+
 contexts:
   main:
-    # <view>, <script> and <style> blocks are HTML (with JS and CSS inside)
-    - match: (?i)(?=<view\b)
-      embed: scope:text.html.basic
-      embed_scope: text.html.embedded.kreft
-      escape: (?i)(?<=</view>)
+    # <view> is HTML, with Kreft's { } expressions, {if}/{for} blocks and k-*, @event, :bind attributes added to it
+    - match: (?i)(<)(view)\b([^>]*)(>)
+      captures:
+        1: punctuation.definition.tag.begin.html
+        2: entity.name.tag.other.html
+        4: punctuation.definition.tag.end.html
+      push: scope:text.html.basic
+      with_prototype:
+        - match: (?i)(?=</view>)
+          pop: true
+        - include: kreft-view
+    - match: (?i)(</)(view)\s*(>)
+      captures:
+        1: punctuation.definition.tag.begin.html
+        2: entity.name.tag.other.html
+        3: punctuation.definition.tag.end.html
+    # <script> and <style> blocks are HTML (with JS and CSS inside)
     - match: (?i)(?=<script\b)
       embed: scope:text.html.basic
       embed_scope: text.html.embedded.kreft
@@ -26,11 +46,164 @@ contexts:
     - match: <!--
       scope: punctuation.definition.comment.begin.html
       push: html-comment
-    # everything else at the top level is the component's JavaScript
-    - match: '^\s*(layout|title|middleware|prop|state|saved|session|secure|query|derive|derived|action|load|every|after|watch|when|on|event|use|shared|share|receive|interface|type)\b'
+    # everything else at the top level is the component's script: JavaScript with the Kreft keywords, until the
+    # next <view>, <style>, <script> or <!-- at the start of a line (a line without ; does not hide the <view> after it)
+    - match: (?=\S)
+      push: scope:source.js
+      with_prototype:
+        - match: (?i)^(?=\s*<(?:view|style|script)\b|\s*<!--)
+          pop: true
+        - include: kreft-keywords
+
+  kreft-keywords:
+    # state count = 0, saved theme = 'dark', use cart, event remove
+    - match: ^\s*({{declarations}})\s+({{identifier}})
       captures:
         1: keyword.control.kreft storage.type.kreft
-    - include: scope:source.js
+        2: variable.other.readwrite.kreft
+    # action save(item) { }
+    - match: ^\s*(action)\s+({{identifier}})
+      captures:
+        1: keyword.control.kreft storage.type.function.kreft
+        2: entity.name.function.kreft
+    # interface User { }, type Size = 'sm' | 'lg'
+    - match: ^\s*(interface|type)\s+({{identifier}})
+      captures:
+        1: keyword.control.kreft storage.type.kreft
+        2: entity.name.type.kreft
+    # layout admin, middleware auth, admin
+    - match: ^\s*(layout|middleware)\s+([\w./:'"-]+(?:\s*,\s*[\w./:-]+)*)
+      captures:
+        1: keyword.control.kreft storage.type.kreft
+        2: string.unquoted.kreft
+    # on ready { }, every 30 seconds { }, when count > 5 { }, watch count after 300ms, at most 2 seconds { }
+    - match: ^\s*(on|every|after|when|watch)(?=\s+[^\s=(.])
+      captures:
+        1: keyword.control.kreft
+      push: kreft-head
+    # title 'Home', and any other keyword at the start of a line
+    - match: ^\s*({{keywords}})(?=\s+[^\s=(.])
+      captures:
+        1: keyword.control.kreft storage.type.kreft
+
+  kreft-head:
+    - match: (?=\{)|$
+      pop: true
+    - match: \b(?:after|at\s+most)\b
+      scope: keyword.control.kreft
+    - match: \b(?:start|ready|update|show|hide|destroyed|destroy)\b(?=\s*\{)
+      scope: entity.name.function.kreft
+    - include: kreft-javascript
+
+  kreft-view:
+    # \{ and \} are braces as text
+    - match: \\[{}]
+      scope: constant.character.escape.kreft
+    # {for item in items key item.id} {empty} {/for}, {if a} {elif b} {else} {/if}
+    - match: (\{)\s*(/for|/if|for|if|elif|else|empty)\b
+      captures:
+        1: punctuation.section.block.begin.kreft
+        2: keyword.control.flow.kreft
+      push: kreft-block
+    # k-if={ready}, @click={save}, :title={name}, class={name}
+    - match: (?:\s+|(?<=\s))((?:[@:]|[ks]-)[\w:.-]+)\s*(=)\s*(\{)
+      captures:
+        1: entity.other.attribute-name.kreft keyword.control.directive.kreft
+        2: punctuation.separator.key-value.html
+        3: punctuation.section.interpolation.begin.kreft
+      push: kreft-expression
+    - match: (?:\s+|(?<=\s))([A-Za-z_][\w:.-]*)\s*(=)\s*(\{)
+      captures:
+        1: entity.other.attribute-name.html
+        2: punctuation.separator.key-value.html
+        3: punctuation.section.interpolation.begin.kreft
+      push: kreft-expression
+    # k-else, k-slot:footer, @click.prevent with no value
+    - match: (?:\s+|(?<=\s))((?:[@:]|[ks]-)[\w:.-]+)
+      captures:
+        1: entity.other.attribute-name.kreft keyword.control.directive.kreft
+    # {count}, {user.name}
+    - match: \{
+      scope: punctuation.section.interpolation.begin.kreft
+      push: kreft-expression
+
+  kreft-block:
+    - meta_scope: meta.block.kreft
+    - match: \}
+      scope: punctuation.section.block.end.kreft
+      pop: true
+    - match: \b(in|of|key|animate)\b
+      scope: keyword.control.kreft
+    - include: kreft-javascript
+
+  kreft-expression:
+    - meta_scope: meta.interpolation.kreft
+    - meta_content_scope: source.js.embedded.kreft
+    - match: \}
+      scope: punctuation.section.interpolation.end.kreft
+      pop: true
+    - include: kreft-javascript
+
+  # The JavaScript in { }: enough to color it without leaving the braces.
+  kreft-javascript:
+    - match: \{
+      scope: punctuation.section.block.begin.js
+      push: kreft-braces
+    - match: "'"
+      scope: punctuation.definition.string.begin.js
+      push: kreft-string-single
+    - match: '"'
+      scope: punctuation.definition.string.begin.js
+      push: kreft-string-double
+    - match: '`'
+      scope: punctuation.definition.string.begin.js
+      push: kreft-string-template
+    - match: \b(?:true|false|null|undefined|this)\b
+      scope: constant.language.js
+    - match: \b(?:new|typeof|instanceof|in|of|await|async|function|return|if|else)\b
+      scope: keyword.operator.word.js
+    - match: \b\d[\d_]*(?:\.\d+)?\b
+      scope: constant.numeric.js
+    - match: =>
+      scope: storage.type.function.arrow.js
+    - match: ({{identifier}})\s*(?=\()
+      captures:
+        1: variable.function.js
+    - match: '[-+*/%=!<>&|?:]+'
+      scope: keyword.operator.js
+
+  kreft-braces:
+    - match: \}
+      scope: punctuation.section.block.end.js
+      pop: true
+    - include: kreft-javascript
+
+  kreft-string-single:
+    - meta_include_prototype: false
+    - meta_scope: string.quoted.single.js
+    - match: \\.
+      scope: constant.character.escape.js
+    - match: "'"
+      scope: punctuation.definition.string.end.js
+      pop: true
+
+  kreft-string-double:
+    - meta_include_prototype: false
+    - meta_scope: string.quoted.double.js
+    - match: \\.
+      scope: constant.character.escape.js
+    - match: '"'
+      scope: punctuation.definition.string.end.js
+      pop: true
+
+  kreft-string-template:
+    - meta_include_prototype: false
+    - meta_scope: string.template.js
+    - match: \\.
+      scope: constant.character.escape.js
+    - match: '`'
+      scope: punctuation.definition.string.end.js
+      pop: true
 
   html-comment:
     - meta_scope: comment.block.html

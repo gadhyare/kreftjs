@@ -158,7 +158,7 @@ function vsixFiles() {
 
 /* What each download is, and how it is installed: the text is printed after the file is written. */
 const DOWNLOADS = {
-  vscode: { how: 'VS Code, Antigravity, Cursor, Windsurf: Extensions > the ... menu > Install from VSIX... (or: code --install-extension <file>)' },
+  vscode: { how: 'VS Code, Antigravity, Cursor, Windsurf: Extensions > the ... menu > Install from VSIX... (or: code, antigravity-ide, cursor or windsurf --install-extension <file>)' },
   sublime: { how: 'Sublime Text: Preferences > Browse Packages..., go one folder up, and put the file in "Installed Packages". Then install the Emmet package.' },
   zed: { how: 'Zed: unzip it, then command palette > "zed: install dev extension" and pick the kreft-zed folder (Rust must be installed).' },
   jetbrains: { how: 'JetBrains IDEs: Settings > Plugins > the gear > Install Plugin from Disk... and pick the file.' },
@@ -180,7 +180,7 @@ function download(name, outDir = process.cwd()) {
 }
 
 const NAMES = {
-  vscode: 'vscode', code: 'vscode', antigravity: 'vscode', cursor: 'vscode', windsurf: 'vscode', vscodium: 'vscode', kiro: 'vscode', trae: 'vscode',
+  vscode: 'vscode', code: 'vscode', 'code-insiders': 'vscode', antigravity: 'vscode', 'antigravity-ide': 'vscode', cursor: 'vscode', windsurf: 'vscode', vscodium: 'vscode', codium: 'vscode', kiro: 'vscode', trae: 'vscode',
   sublime: 'sublime', subl: 'sublime', sublimetext: 'sublime', 'sublime-text': 'sublime',
   zed: 'zed',
   jetbrains: 'jetbrains', webstorm: 'jetbrains', phpstorm: 'jetbrains', idea: 'jetbrains', intellij: 'jetbrains', pycharm: 'jetbrains', rubymine: 'jetbrains', goland: 'jetbrains', rider: 'jetbrains', 'android-studio': 'jetbrains',

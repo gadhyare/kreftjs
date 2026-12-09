@@ -49,6 +49,7 @@
     "book": "node scripts/build-books.js",
     "book:laravel": "node scripts/build-books.js laravel",
     "book:laravel-guide": "node scripts/build-books.js laravel-guide",
+    "book:extension": "node scripts/build-books.js extension",
     "tauri": "kreft tauri",
     "tauri:dev": "kreft tauri:dev",
     "tauri:build": "kreft tauri:build"

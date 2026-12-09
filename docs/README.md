@@ -173,6 +173,8 @@ The two books are made from Markdown: `npm run book` writes `book/kreft-book-ar.
 
 The phone chapters are also documents of their own: `npm run book -- mobile` writes `book/kreft-mobile-en.docx` from `docs/MOBILE.md` and `book/kreft-mobile-ar.docx` from `book/ar/19-mobile.md`. `npm run book` writes those two as well.
 
+The browser extension guide in Arabic is a Word file too: `npm run book:extension` writes `book/kreft-extension-ar.docx` from `docs/EXTENSION_AR.md`, and `npm run book` writes it as well.
+
 ### If something goes wrong
 
 | What you see | What to do |
@@ -2903,7 +2905,16 @@ Kreft has a plugin for each editor (this page online: [kreftjs.com/docs](https:/
 | WebStorm, PhpStorm, IntelliJ IDEA, PyCharm, Android Studio | `kreft editor jetbrains` | `kreft-jetbrains-<version>.jar` | [editors/jetbrains](https://github.com/gadhyare/kreftjs/tree/main/editors/jetbrains) |
 | Vim, Neovim | `kreft editor vim` | `kreft-vim.zip` | [editors/vim](https://github.com/gadhyare/kreftjs/tree/main/editors/vim) |
 
-`kreft editor all` installs every one. `kreft editor` alone prints the list.
+`kreft editor all` installs every one. `kreft editor` alone prints the list. The plugin in your editor does not update itself: after you update Kreft, run the command again.
+
+What each editor colors in a `.kreft` file:
+
+| | VS Code and its forks, Sublime Text, Vim | Zed, JetBrains IDEs |
+|---|---|---|
+| `<view>` HTML, `<style>` CSS, the script as JavaScript | yes | yes (JetBrains: the JavaScript in `<script>` only) |
+| Kreft keywords (`state`, `action`, `secure`, `on ready`, `every 30 seconds`...) | yes, every one | no: they read `.kreft` as HTML |
+| `{if}`/`{for}` blocks, `{ }` expressions, `k-*`, `@event`, `:bind` | yes | `k-*`, `@event`, `:bind` only |
+| `<edge-*>`, `<kreft-*>` and component tags | yes | yes |
 
 ### Download a plugin
 
@@ -2934,10 +2945,12 @@ It installs the extension in every one of these editors it finds, and sets the p
 From a file: `kreft editor vscode --download`, then in the editor open *Extensions > the `...` menu > Install from VSIX...* and pick `kreft-vscode-<version>.vsix`. Or from a terminal:
 
 ```bash
-code --install-extension kreft-vscode-2.5.0.vsix
+code --install-extension kreft-vscode-2.6.0.vsix
 ```
 
-You get: colors for `<view>`, `<style>` and `<script>`, *Format Document*, snippets (`kreftjs`, `state`, `action`, `for`, `kreft-wait`...), folding, and Emmet. If you have your own `emmet.includeLanguages` setting, the extension asks once and adds `"kreftjs": "html"` to it. To expand with Tab, set `"emmet.triggerExpansionOnTab": true`.
+Antigravity, Cursor and Windsurf search [Open VSX](https://open-vsx.org), not the VS Code Marketplace, and Kreft is not on Open VSX yet: a search for "Kreft" in their Extensions view finds nothing. Install it with `kreft editor vscode`, or from the `.vsix` with *Install from VSIX...* or the editor's own command: `antigravity-ide --install-extension`, `cursor --install-extension`, `windsurf --install-extension`.
+
+You get: colors for `<view>`, `<style>` and `<script>`, every Kreft keyword, `{if}`/`{for}` blocks, `{ }` expressions and `k-*`/`@event`/`:bind` attributes, *Format Document*, snippets (`kreftjs`, `state`, `action`, `for`, `kreft-wait`...), folding, and Emmet. If you have your own `emmet.includeLanguages` setting, the extension asks once and adds `"kreftjs": "html"` to it. To expand with Tab, set `"emmet.triggerExpansionOnTab": true`.
 
 ### Sublime Text
 
@@ -2960,6 +2973,8 @@ kreft editor zed
 It puts the extension in `~/.kreft/editors/zed`. In Zed, open the command palette, run **zed: install dev extension** and pick that folder. Zed compiles the extension, so [Rust](https://rustup.rs) must be installed.
 
 From a file: `kreft editor zed --download`, unzip it, and pick the `kreft-zed` folder in the same command.
+
+Zed reads a `.kreft` file with its HTML grammar: the markup, the CSS, `k-*`/`@event`/`:bind` attributes and the script at the top (as JavaScript) are colored, but the Kreft keywords and the `{ }` in the markup are not. That needs a tree-sitter grammar for Kreft, which does not exist yet.
 
 Emmet needs no other extension and no setting: the Kreft extension starts the Emmet language server itself (Zed downloads it the first time). To turn it off:
 
@@ -2987,7 +3002,7 @@ A `.kreft` file opens as HTML, so the markup, the CSS in `<style>` and the JavaS
 kreft editor vim
 ```
 
-It copies the plugin to `pack/kreft/start/kreft` in your Vim and Neovim folders.
+It copies the plugin to `pack/kreft/start/kreft` in your Vim and Neovim folders. It colors every Kreft keyword, the script as JavaScript, `{if}`/`{for}` blocks, `{ }` expressions and `k-*`/`@event`/`:bind` attributes, and `%` (with the matchit plugin) jumps between `{if}`, `{elif}`, `{else}` and `{/if}`.
 
 From a file: `kreft editor vim --download`, then unzip `kreft-vim.zip` into `~/.vim/pack/kreft/start/` (Neovim: `~/.config/nvim/pack/kreft/start/`).
 
@@ -4413,7 +4428,7 @@ Run `harmony:build` again after every change to your pages. The backend does not
 
 A Kreft app can be a browser extension: the popup that opens from the toolbar, an options page and a side panel are pages of the app, written in `.kreft` like any other. One build makes a folder for Chrome and Edge and one for Firefox, both Manifest V3.
 
-The full guide, with a side panel, messaging, content scripts and the stores: [Browser extension guide](EXTENSION.md) · [بالعربية](EXTENSION_AR.md).
+These three chapters are also one guide of their own: [Browser extension guide](EXTENSION.md) · [بالعربية](EXTENSION_AR.md).
 
 Manifest V3 runs only the extension's own code, with no `eval`. A Kreft build has no `eval` (every expression becomes a function ahead of time), so the app runs as it is.
 
@@ -4466,6 +4481,21 @@ The build stops with the fix when:
 
 A stylesheet from another site, such as Google Fonts in a new app, is left out of the extension's pages, and the build names it: the popup would stay blank until it loads, and without a network it never does. Put the fonts in the project.
 
+### What is tested, and what is not yet
+
+> [!WARNING]
+> **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup showed it, and each page kept its address through a reload, with no console errors. **Not tested yet:** sending the zips to the stores, and Safari (which needs Xcode's converter).
+
+> [!NOTE]
+> **Content scripts**, code that runs inside other sites' pages, are plain `.js` files in `extension/` for now: list them under `content_scripts` in the manifest and they are copied. Kreft pages do not run inside other sites' pages yet.
+
+The pages, the background and the stores are in the next two chapters: [Browser extension pages and data](#browser-extension-pages-and-data) and [Publishing a browser extension](#publishing-a-browser-extension).
+
+## Browser extension pages and data
+
+The popup, the options page and a side panel are `.kreft` pages; the background and content scripts are plain JavaScript in `extension/`. This chapter shows how they keep data and talk to each other.
+
+
 ### Write the pages
 
 The browser's own functions are `chrome.*` in Chrome and Edge and `browser.*` in Firefox. The starter pages use whichever exists, and check for it, so they also open in `kreft dev`:
@@ -4489,15 +4519,115 @@ on ready {
 - **Where data lives.** `saved` keeps data in `localStorage`, which every page of the extension shares (they are one site). The background cannot read `localStorage`: keep what it shares with the pages in `storage.local`.
 - **A popup is small** (at most 800 × 600) and closes when it loses focus. Keep what must last in storage.
 - **Permissions.** Each one shows a warning when the extension is installed, so ask for few. `activeTab` gives the popup the tab you are on, with no warning.
-- **The backend** does not run inside the extension. Build with `--api-url` to reach your server.
 
-### What is tested, and what is not yet
+### storage.local or saved
 
-> [!WARNING]
-> **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup showed it, and each page kept its address through a reload, with no console errors. **Not tested yet:** sending the zips to the stores, and Safari (which needs Xcode's converter).
+| | `storage.local` | `saved` (`localStorage`) |
+|---|---|---|
+| Popup, options page, side panel | Yes | Yes (they are one site) |
+| Background | Yes | No (a service worker has no `localStorage`) |
+| Content scripts | Yes | No (they see the other site's `localStorage`) |
 
-> [!NOTE]
-> **Content scripts**, code that runs inside other sites' pages, are plain `.js` files in `extension/` for now: list them under `content_scripts` in the manifest and they are copied. Kreft pages do not run inside other sites' pages yet.
+Use `saved` for what only the pages need. Use `storage.local` for anything the background or a content script reads. To update a page when another one changes a value:
+
+```js
+on ready {
+  if (!inExtension) return
+  browserApi.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.greeting) greeting = changes.greeting.newValue
+  })
+}
+```
+
+### The background
+
+`extension/background.js` runs without a page: Chrome and Edge run it as a service worker, Firefox as a background script. The browser stops it when it has nothing to do and starts it again for the next event, so keep state in `storage.local`, not in variables, and add its listeners at the top level of the file.
+
+To answer a page, listen for messages. `sendResponse` with `return true` works the same in Chrome, Edge and Firefox:
+
+```js
+// extension/background.js
+const browserApi = globalThis.browser || globalThis.chrome
+
+browserApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'count-tabs') {
+    browserApi.tabs.query({}).then((tabs) => sendResponse({ count: tabs.length }))
+    return true // the answer comes later
+  }
+})
+```
+
+```html
+<!-- frontend/pages/Popup.kreft -->
+state tabs = 0
+
+action countTabs() {
+  if (!inExtension) return
+  browserApi.runtime.sendMessage({ type: 'count-tabs' }).then((answer) => { tabs = answer.count })
+}
+```
+
+### Add a page: a side panel
+
+Every page of the extension is a route of the app:
+
+1. Write `frontend/pages/Panel.kreft` and add `Route.view('/panel', 'pages/Panel.kreft').layout('none')` to `routes/web.kreft`.
+2. Add `"panel.html": "/panel"` to `extension/pages.json`.
+3. Add `"side_panel": { "default_path": "panel.html" }` to the manifest, and `"sidePanel"` to its `permissions`.
+4. Build. Firefox gets a `sidebar_action` instead, without the `sidePanel` permission.
+
+To open the panel from the toolbar icon (Chrome and Edge), remove `default_popup` from `action` and add `browserApi.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })` to `background.js`. A new tab page (`chrome_url_overrides.newtab`) or a DevTools page (`devtools_page`) is added the same way.
+
+### Content scripts
+
+A content script runs inside other sites' pages. Kreft pages do not run there yet: write a plain `.js` file in `extension/` and list it in the manifest. Name only the sites you need; `<all_urls>` asks to read and change every site.
+
+```json
+"content_scripts": [
+  { "matches": ["https://*.example.com/*"], "js": ["content.js"] }
+]
+```
+
+### Talk to your server
+
+The backend does not run inside the extension. Deploy it, then build with `kreft extension:build --api-url https://api.example.com`: `Kreftjs.api` sends its requests there, and the address is added to the built manifests' `host_permissions` so the extension may reach it.
+
+
+## Publishing a browser extension
+
+### Chrome, Edge and Firefox
+
+You write one manifest; `kreft extension:build` writes one for each browser:
+
+| | Chrome and Edge (`dist-extension/chrome`) | Firefox (`dist-extension/firefox`) |
+|---|---|---|
+| Background | `background.service_worker` | `background.scripts` |
+| Side panel | `side_panel` | `sidebar_action` |
+| `sidePanel` permission | Kept | Removed |
+| `browser_specific_settings.gecko` | Removed | Kept (Firefox needs the id) |
+| `version` | From `package.json` when the manifest has none | The same |
+
+A store takes one to four numbers, so `1.2.3-beta` in `package.json` becomes `1.2.3`. Edge takes the Chrome folder as it is. Safari is not supported yet.
+
+### Send it to the stores
+
+```bash
+kreft extension:build --zip --api-url https://api.example.com
+```
+
+| Store | Upload |
+|---|---|
+| Chrome Web Store | `dist-extension/<name>-<version>-chrome.zip`, in the Chrome Web Store developer dashboard |
+| Edge Add-ons | The same `-chrome.zip`, in Microsoft Partner Center |
+| addons.mozilla.org | `dist-extension/<name>-<version>-firefox.zip`. First change the id `<name>@example.com` in `extension/manifest.json` to an address you own. |
+
+Before you upload:
+
+- `name`, `description` and the icon in `extension/manifest.json` are your own.
+- The version in `package.json` is higher than the one in the store.
+- `permissions`, `host_permissions` and `content_scripts` hold only what the extension uses. Each store asks why you need each permission.
+- You loaded the built folders in each browser and tried the popup, the options page and the background.
+
 
 ### Extension troubleshooting
 

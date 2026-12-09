@@ -1,6 +1,6 @@
 # دليل إضافات المتصفح في KreftJS (Chrome وEdge وFirefox)
 
-> **الإصدار:** `kreftjs 0.1.14` · اصنع إضافة متصفح من تطبيق Kreft. النسخة الإنجليزية: [EXTENSION.md](EXTENSION.md).
+> **الإصدار:** `kreftjs 0.1.14` · اصنع إضافة متصفح من تطبيق Kreft. النسخة الإنجليزية: [EXTENSION.md](EXTENSION.md). ملف Word: `book/kreft-extension-ar.docx` (`npm run book:extension`).
 
 النافذة المنبثقة (popup) التي تُفتح من شريط الأدوات، وصفحة الخيارات (options)، واللوحة الجانبية (side panel): كلها صفحات
 من تطبيقك، تكتبها بملفات `.kreft` مثل أي صفحة أخرى. وبأمر بناء واحد تحصل على إضافة Manifest V3 لـ Chrome وEdge، وأخرى

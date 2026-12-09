@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.0
+- Every `.kreft` keyword is colored, the same as in the other Kreft editor plugins: `layout` with a comment after it, `on destroyed`.
+- `k-*`, `@event` and `:bind` attributes, and the JavaScript in `={ }`, are colored on HTML tags too (`<div k-if={ready}>`), not only on components.
+- `{if}`, `{elif}`, `{else}`, `{for}` and `{empty}` lines indent the next line; `{/if}` and `{/for}` outdent.
+- `<` and `>` are no longer bracket pairs, so `=>` and `a > b` are not marked as unmatched brackets.
+
 ## 2.5.0
 - Syntax highlighting for `title`, `middleware`, `derived`, TypeScript `type`/`interface` declarations, `:prop` bindings, `k-slot:name`, and fixed `@event` attribute matching.
 - Formatter support for `{if}` / `{elif}` / `{else}` / `{/if}` blocks and `shared`, `derived`, `receive`, `every`, `after` declarations.

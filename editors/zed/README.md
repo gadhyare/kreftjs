@@ -3,7 +3,8 @@
 [Kreft](https://kreftjs.com) · [Documentation](https://kreftjs.com/docs) · [Source](https://github.com/gadhyare/kreftjs)
 
 Highlighting for `.kreft` (and legacy `.kreftjs`) component files: markup, `k-*` / `@event` / `:bind`
-attributes, and the embedded `<script>` (JavaScript) and `<style>` (CSS) blocks. Emmet is built in.
+attributes, `<edge-*>` / `<kreft-*>` / component tags, the script at the top of the file and `<script>` blocks
+(JavaScript), and `<style>` (CSS). Emmet is built in.
 
 ## Install (dev extension)
 
@@ -30,6 +31,10 @@ To turn it off, add this to Zed's `settings.json`:
 
 ## Limits
 
-This reuses the HTML grammar. Kreft-only syntax (`state x = 0`, `action f() {}`, `{expr}` text
-interpolation) is highlighted as far as JavaScript/HTML allow; a dedicated tree-sitter-kreft
-grammar would be needed for full coverage.
+This reuses Zed's HTML grammar, which sees the script at the top and the text in `<view>` as plain text. The script
+is handed to JavaScript, so its strings, numbers, calls and `import` are colored, but the Kreft keywords (`state`,
+`action`, `on ready`...) get no color of their own, and `{if}` / `{for}` blocks and `{expr}` in the markup are not
+colored. That needs a tree-sitter grammar for Kreft (tree-sitter-kreft), which does not exist yet. VS Code, Sublime
+Text and Vim color all of it.
+
+`{ }` pairs are closed and matched by Zed itself (`config.toml`), not by the grammar: to the HTML grammar they are text.

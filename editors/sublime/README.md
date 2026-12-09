@@ -2,7 +2,11 @@
 
 [Kreft](https://kreftjs.com) · [Documentation](https://kreftjs.com/docs) · [Source](https://github.com/gadhyare/kreftjs)
 
-Syntax for `.kreft` / `.kreftjs` files (extends Sublime's built-in HTML syntax, so `<script>` is JavaScript and `<style>` is CSS), comment toggling, snippets, and Emmet.
+Syntax for `.kreft` / `.kreftjs` files (built on Sublime's own HTML, CSS and JavaScript syntaxes), comment toggling, snippets, and Emmet.
+
+It colors the script at the top as JavaScript with every Kreft keyword (`state`, `action`, `secure`, `on ready`,
+`watch x after 300ms`, `layout`, `title`...), and in `<view>` the `{if}` / `{for}` blocks, the `{ }` expressions and the
+`k-*`, `@event` and `:bind` attributes, with the JavaScript in `={ }`.
 
 ## Install
 
@@ -27,4 +31,4 @@ the Kreft syntax uses the scopes Emmet already looks for.
 | `<style>` | `m10`, `df`, `bgc` | `margin: 10px;`, `display: flex;`, `background-color: #fff;` |
 | the script at the top | `<div.box` | JSX-style markup (Emmet asks for the `<` there) |
 
-Limit: Kreft-only keywords (`state`, `action`, ...) are colored only at the start of a line.
+Limit: Kreft keywords are colored at the start of a line, where the parser reads them.

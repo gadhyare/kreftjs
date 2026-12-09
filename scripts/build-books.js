@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
- * The two Kreft books, the two mobile guides, the two Edge Elements guides, the Laravel A–Z guide, and the Laravel (PHP, Rust & Go) guides, made from their Markdown:
+ * The two Kreft books, the two mobile guides, the two Edge Elements guides, the Laravel A–Z guide, the Laravel (PHP, Rust & Go) guides,
+ * and the Arabic browser extension guide, made from their Markdown:
  *   book/kreft-book-ar.docx                from book/ar/README.md and the chapters it lists (grouped by its parts)
  *   book/kreft-book-en.docx                from docs/README.md, the manual
  *   book/kreft-mobile-ar.docx              from book/ar/19-mobile.md, the phone chapter alone
@@ -8,16 +9,18 @@
  *   book/kreftjs-laravel-a-z.docx          from book/laravel-az, the Laravel integration guide
  *   book/kreft-laravel-php-rust-go-en.docx from docs/LARAVEL.md, Laravel (PHP, Rust & Go) in English
  *   book/kreft-laravel-php-rust-go-ar.docx from docs/LARAVEL_AR.md, Laravel (PHP, Rust & Go) in Arabic
+ *   book/kreft-extension-ar.docx           from docs/EXTENSION_AR.md, browser extensions (Chrome, Edge, Firefox) in Arabic
  *   docs/kreftjs-mobile-edge-elements.docx     from docs/EDGE_ELEMENTS.md, every <edge-*> element
  *   docs/kreftjs-mobile-edge-elements-ar.docx  from docs/EDGE_ELEMENTS_AR.md, the same in Arabic
  *
  *   npm run book               every book
  *   npm run book:laravel       only the Laravel A–Z guide
  *   npm run book:laravel-guide only the Laravel (PHP, Rust & Go) guides in English and Arabic
- *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, edge-ar, edge-en, laravel, laravel-guide-en, laravel-guide-ar)
+ *   npm run book -- ar         only the Arabic book (or: en, mobile-ar, mobile-en, edge-ar, edge-en, laravel, laravel-guide-en, laravel-guide-ar, extension-ar)
  *   npm run book -- mobile     only the two mobile guides
  *   npm run book -- edge       only the two Edge Elements guides
  *   npm run book -- laravel-guide  only the two Laravel (PHP, Rust & Go) guides
+ *   npm run book:extension     only the Arabic browser extension guide
  *   BOOK_OUT=/some/folder npm run book   write them elsewhere (the tests do)
  *
  * The version on the cover is the one in package.json. A chapter file in book/ar that the index does not list stops
@@ -491,23 +494,36 @@ function laravelGuideArabic() {
   })
 }
 
+// ---------- the browser extension guide in Arabic: Chrome, Edge and Firefox ----------
+function extensionArabic() {
+  const md = fs.readFileSync(path.join(REPO, 'docs', 'EXTENSION_AR.md'), 'utf8')
+  return book({
+    rtl: true, title: 'دليل إضافات المتصفح في KreftJS',
+    subtitle: 'إضافة واحدة من تطبيق Kreft لـ Chrome وEdge وFirefox (Manifest V3)',
+    note: 'النافذة المنبثقة وصفحة الخيارات واللوحة الجانبية صفحات .kreft، والتخزين والخلفية والرسائل وسكربتات المحتوى والنشر في المتاجر.',
+    contentsTitle: 'الفهرس', contents: sectionsOf(md), body: [md],
+    footer: ['صفحة ', ' من '], out: path.join(OUT_DIR, 'kreft-extension-ar.docx'), base: path.join(REPO, 'docs'),
+  })
+}
+
 // Each document gets its own list numbering: a Word numbering reference cannot be shared by two files.
 const builds = {
   ar: arabic, en: english, 'mobile-ar': mobileArabic, 'mobile-en': mobileEnglish,
   'edge-ar': edgeArabic, 'edge-en': edgeEnglish, laravel,
-  'laravel-guide-en': laravelGuideEnglish, 'laravel-guide-ar': laravelGuideArabic,
+  'laravel-guide-en': laravelGuideEnglish, 'laravel-guide-ar': laravelGuideArabic, 'extension-ar': extensionArabic,
 }
 const choice = process.argv[2] || 'all'
 const names = {
-  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'edge-ar', 'edge-en', 'laravel', 'laravel-guide-en', 'laravel-guide-ar'],
+  all: ['ar', 'en', 'mobile-ar', 'mobile-en', 'edge-ar', 'edge-en', 'laravel', 'laravel-guide-en', 'laravel-guide-ar', 'extension-ar'],
   both: ['ar', 'en'],
   mobile: ['mobile-ar', 'mobile-en'],
   edge: ['edge-ar', 'edge-en'],
   laravel: ['laravel'],
   'laravel-guide': ['laravel-guide-en', 'laravel-guide-ar'],
+  extension: ['extension-ar'],
 }[choice] || [choice]
 if (!builds[names[0]]) {
-  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en, edge, edge-ar, edge-en, laravel, laravel-guide, laravel-guide-en or laravel-guide-ar')
+  console.error('unknown book "' + choice + '": use all, both, ar, en, mobile, mobile-ar, mobile-en, edge, edge-ar, edge-en, laravel, laravel-guide, laravel-guide-en, laravel-guide-ar, extension or extension-ar')
   process.exit(1)
 }
 ;(async () => {

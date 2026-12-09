@@ -1,6 +1,6 @@
 {
   "comments": { "lineComment": "//", "blockComment": ["/*", "*/"] },
-  "brackets": [["{", "}"], ["[", "]"], ["(", ")"], ["<", ">"]],
+  "brackets": [["<!--", "-->"], ["{", "}"], ["[", "]"], ["(", ")"]],
   "autoClosingPairs": [
     { "open": "{", "close": "}" }, { "open": "[", "close": "]" }, { "open": "(", "close": ")" },
     { "open": "'", "close": "'", "notIn": ["string", "comment"] },
@@ -11,7 +11,7 @@
   "surroundingPairs": [["{", "}"], ["[", "]"], ["(", ")"], ["'", "'"], ["\"", "\""], ["`", "`"], ["<", ">"]],
   "folding": { "markers": { "start": "^\\s*<(view|style|script)\\b", "end": "^\\s*</(view|style|script)>" } },
   "indentationRules": {
-    "increaseIndentPattern": "(\\{[^}\"'`]*$)|(<(?!(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\\b)[a-zA-Z][\\w-]*(?:\\s[^>]*)?>\\s*$)",
-    "decreaseIndentPattern": "^\\s*(\\}|</[a-zA-Z][\\w-]*>)"
+    "increaseIndentPattern": "(\\{[^}\"'`]*$)|(^\\s*\\{(?:if|elif|else|for|empty)\\b[^}]*\\}\\s*$)|(<(?!(?:area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\\b)[a-zA-Z][\\w-]*(?:\\s[^>]*)?>\\s*$)",
+    "decreaseIndentPattern": "^\\s*(\\}|</[a-zA-Z][\\w-]*>|\\{(?:/if|/for|elif|else|empty)\\b)"
   }
 }

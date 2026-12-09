@@ -24,14 +24,20 @@ test('vscode: Emmet is on for .kreft files by default, and a user\'s own list ke
   assert.deepEqual(withKreftEmmet(undefined), { kreftjs: 'html' });
 });
 
-test('kreft vscode: also installs in Antigravity and writes the Emmet setting, keeping the project\'s own', (t) => {
+test('kreft vscode: also installs in Antigravity, Cursor and Windsurf and writes the Emmet setting, keeping the project\'s own', (t) => {
   const home = tmp(t), project = tmp(t);
-  fs.mkdirSync(path.join(home, '.antigravity', 'extensions'), { recursive: true });
+  const forks = ['.antigravity', '.antigravity-ide', '.cursor', '.windsurf'];   // each editor's folder in the home folder
+  for (const fork of forks) fs.mkdirSync(path.join(home, fork), { recursive: true });
   fs.mkdirSync(path.join(project, '.vscode'));
   fs.writeFileSync(path.join(project, '.vscode', 'settings.json'), '{"emmet.includeLanguages":{"blade":"html"}}');
   execFileSync(process.execPath, [path.join(ROOT, 'bin', 'kreftjs.js'), 'vscode'], { cwd: project, env: { ...process.env, HOME: home, USERPROFILE: home }, stdio: 'pipe' });
   const version = JSON.parse(read('editors/vscode/package.json')).version;
-  for (const editor of ['.vscode', '.antigravity']) assert.ok(fs.existsSync(path.join(home, editor, 'extensions', `kreft.kreftjs-${version}`, 'package.json')), editor);
+  for (const editor of ['.vscode', ...forks]) {
+    assert.ok(fs.existsSync(path.join(home, editor, 'extensions', `kreft.kreftjs-${version}`, 'package.json')), editor);
+    const listed = JSON.parse(fs.readFileSync(path.join(home, editor, 'extensions', 'extensions.json'), 'utf8'));
+    assert.deepEqual(listed.map((e) => [e.identifier.id, e.version]), [['kreft.kreftjs', version]], editor + ': listed, so the editor loads it');
+  }
+  assert.ok(!fs.existsSync(path.join(home, '.kiro')), 'an editor that is not there gets no folder');
   const settings = JSON.parse(fs.readFileSync(path.join(project, '.vscode', 'settings.json'), 'utf8'));
   assert.deepEqual(settings['emmet.includeLanguages'], { blade: 'html', kreftjs: 'html' });
 });
@@ -154,7 +160,7 @@ test('kreft editor: lists the editors, knows their other names, and refuses an u
   const list = run();
   for (const name of ['vscode', 'sublime', 'zed', 'jetbrains', 'vim']) assert.match(list.out, new RegExp('kreft editor ' + name));
   const { NAMES } = require('../bin/editors.js');
-  assert.equal(NAMES.antigravity, 'vscode');
+  for (const fork of ['antigravity', 'antigravity-ide', 'cursor', 'windsurf', 'vscodium', 'code-insiders']) assert.equal(NAMES[fork], 'vscode', fork);
   assert.equal(NAMES.webstorm, 'jetbrains');
   assert.equal(NAMES.neovim, 'vim');
   const bad = run('notepad');
@@ -208,10 +214,6 @@ test('the plugins ship in the package without build leftovers', () => {
 
 test('vscode: grammar, formatter, and snippets cover current .kreft syntax', () => {
   const grammar = JSON.parse(read('editors/vscode/syntaxes/kreftjs.tmLanguage.json'));
-  const kwPatterns = grammar.repository['kreft-keywords'].patterns.map((p) => p.match).join('\n');
-  for (const word of ['title', 'middleware', 'derived', 'interface|type']) {
-    assert.ok(kwPatterns.includes(word), 'grammar highlights ' + word);
-  }
   const dirPatterns = grammar.repository['kreft-directives'].patterns.map((p) => new RegExp(p.match));
   assert.ok(dirPatterns.some((re) => re.test(' @click.prevent={save}')), '@event matches after whitespace');
   assert.ok(dirPatterns.some((re) => re.test(' :class={active}')), ':bind matches after whitespace');
@@ -264,10 +266,143 @@ test('sublime, zed, vim, and jetbrains stay in sync with current .kreft syntax a
     assert.ok(sublimeTriggers.has(snippet.prefix), `Sublime has snippet for "${snippet.prefix}"`);
   }
 
-  for (const word of ['title', 'middleware', 'derived', 'interface', 'type']) {
-    assert.ok(read('editors/sublime/Kreft.sublime-syntax').includes(word), 'Sublime syntax has ' + word);
-    assert.ok(read('editors/vim/syntax/kreft.vim').includes(word), 'Vim syntax has ' + word);
-  }
   assert.match(read('editors/zed/languages/kreft/injections.scm'), /injection\.language "typescript"/);
   assert.match(read('editors/zed/languages/kreft/highlights.scm'), /kreft-\|edge-/);
+});
+
+/* ------------------------------------------------------------------ every keyword in every editor
+   One line for each keyword the .kreft parser knows (keywordRe in kreftjs.js). A new keyword in the parser fails the
+   first test until it has a line here, and then fails each editor's test until that editor colors it. */
+const KEYWORD_LINES = {
+  prop: "prop size = 'sm'",
+  state: 'state count = 0',
+  derive: 'derive double = count * 2',
+  derived: 'derived total = count + 1',
+  action: 'action add(n) { count += n }',
+  when: 'when count > 5 { alert(count) }',
+  watch: 'watch query after 300ms { search() }',
+  on: 'on ready { start() }',
+  use: 'use cart',
+  shared: 'shared cfg = { dark: true }',
+  share: 'share settings = settings',
+  receive: 'receive settings',
+  event: 'event remove',
+  import: "import Card from './Card.kreft'",
+  saved: "saved theme = 'dark'",
+  session: "session tab = 'a'",
+  secure: "secure token = ''",
+  query: 'query page = 1',
+  load: "load users = api.get('/api/users')",
+  every: 'every 30 seconds { tick() }',
+  after: 'after 2 seconds { done() }',
+  layout: 'layout admin',
+  title: "title 'Users'",
+  middleware: 'middleware auth, admin',
+  interface: 'interface User { name: string }',
+  type: "type Size = 'sm' | 'lg'"
+};
+// Words that are JavaScript too: the JavaScript grammar each editor uses for the script colors them.
+const ALSO_JAVASCRIPT = new Set(['import']);
+const parserKeywords = () => read('kreftjs.js').match(/const keywordRe = \/\(([^)]+)\)/)[1].split('|');
+
+/* true when one of the patterns, read as a JavaScript RegExp, matches the line from its start with the keyword as one of
+   its groups: the editor gives the keyword its own color */
+const colorsKeyword = (patterns, word) => patterns.some((pattern) => {
+  const found = new RegExp(pattern).exec(KEYWORD_LINES[word]);
+  return Boolean(found && found.index === 0 && found.slice(1).includes(word));
+});
+
+test('every keyword the .kreft parser knows has a line in this test', () => {
+  assert.deepEqual(Object.keys(KEYWORD_LINES).sort(), parserKeywords().sort(), 'a keyword was added to or removed from keywordRe in kreftjs.js: change KEYWORD_LINES, then every editor in editors/');
+});
+
+test('vscode: the grammar colors every .kreft keyword, block, directive and component tag', () => {
+  const grammar = JSON.parse(read('editors/vscode/syntaxes/kreftjs.tmLanguage.json'));
+  const patterns = grammar.repository['kreft-keywords'].patterns.map((p) => p.match);
+  assert.ok(grammar.patterns.some((p) => p.include === 'source.js'), 'the script is JavaScript');
+  for (const word of parserKeywords()) {
+    if (ALSO_JAVASCRIPT.has(word)) continue;
+    assert.ok(colorsKeyword(patterns, word), `VS Code colors "${word}" in: ${KEYWORD_LINES[word]}`);
+  }
+  const blocks = new RegExp(grammar.repository.blocks.match);
+  for (const block of ['{for item in items key item.id}', '{empty}', '{/for}', '{if ok}', '{elif maybe}', '{else}', '{/if}']) assert.ok(blocks.test(block), block);
+  const attribute = new RegExp(grammar.repository['attribute-expression'].begin);
+  for (const attr of [' k-if={', ' @click.prevent={', ' :title={', ' class={']) assert.ok(attribute.test(attr), attr + ' holds JavaScript');
+  assert.ok(new RegExp(grammar.repository['component-tag'].begin).test('<edge-button '), '<edge-*> is a component');
+  assert.ok(!new RegExp(grammar.repository['component-tag'].begin).test('<div '), '<div> is HTML');
+  const htmlTag = new RegExp(grammar.repository['html-tag'].begin);
+  assert.ok(htmlTag.test('<div ') && htmlTag.test('</section>'), 'Kreft attributes on HTML tags too');
+  assert.ok(!htmlTag.test('<script>') && !htmlTag.test('<style>'), '<script> and <style> stay with the HTML grammar');
+  for (const scope of ['view', 'style', 'interpolation', 'comment']) assert.ok(grammar.repository[scope], scope);
+});
+
+test('vscode: brackets, comments and indentation for .kreft', () => {
+  const config = JSON.parse(read('editors/vscode/language-configuration.json'));
+  assert.ok(!config.brackets.some(([open]) => open === '<'), '< and > are not brackets: => and a > b would show as unmatched');
+  assert.deepEqual(config.comments, { lineComment: '//', blockComment: ['/*', '*/'] });
+  const increase = new RegExp(config.indentationRules.increaseIndentPattern);
+  const decrease = new RegExp(config.indentationRules.decreaseIndentPattern);
+  for (const line of ['  {if ok}', '{for item in items}', '  {else}', '<div class="a">', 'action add() {']) assert.ok(increase.test(line), 'indents after ' + line);
+  for (const line of ['  {/if}', '{/for}', '  {elif x}', '</div>', '}']) assert.ok(decrease.test(line), 'outdents ' + line);
+});
+
+test('sublime: the syntax colors every .kreft keyword', () => {
+  const syntax = read('editors/sublime/Kreft.sublime-syntax');
+  const variables = Object.fromEntries([...syntax.split('\ncontexts:')[0].matchAll(/^ {2}(\w+): '?(.*?)'?$/gm)].map((m) => [m[1], m[2]]));
+  const context = syntax.split('\n  kreft-keywords:\n')[1].split(/\n {2}[\w-]+:\n/)[0];
+  const patterns = [...context.matchAll(/- match: (.*)$/gm)].map((m) => m[1].replace(/^'(.*)'$/, '$1').replace(/\{\{(\w+)\}\}/g, (all, name) => variables[name]));
+  assert.ok(patterns.length > 3, 'the kreft-keywords context was read');
+  assert.match(syntax, /push: scope:source\.js/, 'the script is JavaScript');
+  for (const word of parserKeywords()) {
+    if (ALSO_JAVASCRIPT.has(word)) continue;
+    assert.ok(colorsKeyword(patterns, word), `Sublime colors "${word}" in: ${KEYWORD_LINES[word]}`);
+  }
+  const view = syntax.split('\n  kreft-view:\n')[1].split(/\n {2}[\w-]+:\n/)[0];
+  for (const part of ['/for|/if|for|if|elif|else|empty', '(?:[@:]|[ks]-)', '\\{']) assert.ok(view.includes(part), 'the view colors ' + part);
+  assert.match(syntax, /with_prototype:\s+- match: \(\?i\)\(\?=<\/view>\)/, 'the Kreft view rules apply inside the HTML of <view>');
+});
+
+test('vim: the syntax file colors every .kreft keyword', (t) => {
+  const syntax = read('editors/vim/syntax/kreft.vim');
+  const list = syntax.match(/syntax match kreftKeyword \/\^\\s\*\\zs\\%\(([^)]*)\\\)/)[1].split('\\|');
+  for (const word of parserKeywords()) assert.ok(list.includes(word), 'Vim knows ' + word);
+
+  // with Vim on this computer: open a file with every line and ask Vim which color each keyword gets
+  const dir = tmp(t);
+  const file = path.join(dir, 'All.kreft');
+  const out = path.join(dir, 'groups.txt');
+  const words = Object.keys(KEYWORD_LINES);
+  fs.writeFileSync(file, words.map((w) => KEYWORD_LINES[w]).join('\n') + '\n<view>\n  <p k-if={ok}>{count}</p>\n</view>\n');
+  const script = path.join(dir, 'check.vim');
+  fs.writeFileSync(script, [
+    'set nocompatible',
+    `let &rtp = ${JSON.stringify(path.join(ROOT, 'editors', 'vim'))} . ',' . &rtp`,
+    'filetype plugin on',
+    'syntax on',
+    `execute 'edit ' . fnameescape(${JSON.stringify(file)})`,
+    // 'keyword' when the word gets the color of Vim's Keyword group (kreftKeyword, or a JavaScript keyword such as import)
+    `call writefile(map(range(1, ${words.length}), {_, l -> synIDtrans(synID(l, 1, 1)) == synIDtrans(hlID('Keyword')) ? 'keyword' : synIDattr(synID(l, 1, 1), 'name')}) + [&filetype, synIDattr(synID(${words.length + 2}, 9, 1), 'name'), synIDattr(synID(${words.length + 2}, 17, 1), 'name')], ${JSON.stringify(out)})`,
+    'qall!'
+  ].join('\n'));
+  try { execFileSync('vim', ['-N', '-u', 'NONE', '-i', 'NONE', '-es', '-S', script], { stdio: 'pipe', timeout: 20000 }); } catch (error) {
+    if (error.code === 'ENOENT') return t.skip('vim is not installed');
+    throw error;
+  }
+  const groups = fs.readFileSync(out, 'utf8').trim().split('\n');
+  words.forEach((word, i) => assert.equal(groups[i], 'keyword', `Vim colors "${word}" as a keyword in: ${KEYWORD_LINES[word]}`));
+  assert.equal(groups[words.length], 'kreft', 'the file type');
+  assert.equal(groups[words.length + 1], 'kreftDirective', 'k-if');
+  assert.equal(groups[words.length + 2], 'kreftInterp', '{count}');
+});
+
+test('zed and jetbrains: what their HTML grammar colors, and the limits their READMEs state', () => {
+  // Zed and JetBrains read .kreft with their HTML grammar: the script gets JavaScript colors, the keywords no color of their own
+  const injections = read('editors/zed/languages/kreft/injections.scm');
+  assert.match(injections, /\(\(document\s+\(text\) @injection\.content\)\s+\(#set! injection\.language "javascript"\)\s+\(#set! injection\.combined\)\)/, 'Zed: the script at the top is JavaScript');
+  assert.match(read('editors/zed/languages/kreft/highlights.scm'), /\^\(k-\|@\|:\|scoped\$\)/, 'Zed: k-*, @event, :bind');
+  assert.match(read('editors/zed/languages/kreft/highlights.scm'), /kreft-\|edge-/, 'Zed: <edge-*> and <kreft-*>');
+  const tokens = [...read('editors/zed/languages/kreft/brackets.scm').replace(/;.*$/gm, '').matchAll(/"((?:\\.|[^"\\])*)"/g)].map((m) => m[1]);
+  for (const token of tokens) assert.ok(['<', '>', '</', '/>', '\\"'].includes(token), `Zed: "${token}" is not a token of the HTML grammar, so the brackets query would not load`);
+  assert.match(read('editors/zed/README.md'), /## Limits[\s\S]*state[\s\S]*tree-sitter/, 'Zed: the README says what is missing');
+  assert.match(read('editors/jetbrains/README.md'), /## Limits[\s\S]*state x = 0/, 'JetBrains: the README says what is missing');
 });

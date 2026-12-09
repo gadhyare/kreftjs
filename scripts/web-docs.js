@@ -35,6 +35,7 @@ const ALLOWED_SITE_ENTRIES = new Set([
   'web',
   'desktop',
   'mobile',
+  'extension',
   'tv',
 ]);
 

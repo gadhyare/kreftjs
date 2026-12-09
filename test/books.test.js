@@ -208,3 +208,20 @@ test('npm run book -- laravel-guide makes both Laravel (PHP, Rust & Go) guides w
     }
   }
 });
+
+test('npm run book:extension makes the Arabic browser extension guide with الفهرس, every section and this version on the cover', needDocx, (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-extension-guide-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'build-books.js'), 'extension'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, BOOK_OUT: out } });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(fs.readdirSync(out), ['kreft-extension-ar.docx']);
+  const text = documentText(path.join(out, 'kreft-extension-ar.docx'));
+  assert.ok(text.includes('kreftjs ' + require('../package.json').version), 'the cover shows the version');
+  assert.ok(text.includes('الفهرس'), 'the guide has its contents');
+  for (const cmd of ['kreft add extension', 'kreft extension:build --zip', 'dist-extension/firefox']) assert.ok(text.includes(cmd), 'the guide includes ' + cmd);
+  let inCode = false;
+  for (const line of fs.readFileSync(path.join(ROOT, 'docs', 'EXTENSION_AR.md'), 'utf8').split('\n')) {
+    if (/^```/.test(line)) inCode = !inCode;
+    else if (!inCode && /^## /.test(line)) assert.ok(text.includes(line.replace(/^## /, '').replace(/`/g, '')), 'the guide has ' + line);
+  }
+});

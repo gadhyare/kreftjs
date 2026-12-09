@@ -34,5 +34,5 @@ VS Code snippets (`editors/vscode/snippets/kreftjs.json`) into live templates, s
 ## Limits
 
 - Emmet for CSS and the JavaScript colors need an IDE with web support (WebStorm, PhpStorm, IDEA Ultimate, PyCharm Professional...). The free editions do HTML and Emmet for HTML only.
-- Kreft-only syntax (`state x = 0`, `{for item in items}`) is shown as plain text: it gets no colors of its own and no error marks.
+- Kreft-only syntax (`state x = 0`, `{for item in items}`) is shown as plain text: it gets no colors of its own and no error marks. The script at the top is HTML text to the IDE, so it is not colored as JavaScript either (the JavaScript in a `<script>` block is). VS Code, Sublime Text and Vim color all of it.
 - Emmet must be on: *Settings > Editor > Emmet* (it is by default).
