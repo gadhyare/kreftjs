@@ -294,3 +294,29 @@ module.exports = UnsafeController
   assert.equal(sec.length, 2, JSON.stringify(sec));
   assert.match(sec[0].message, /Unvalidated input/);
 });
+
+test('several server copies can open one new SQLite file at the same moment (pm2 cluster mode)', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawn } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-sqlite-copies-'));
+  const opener = `require(${JSON.stringify(path.join(__dirname, '..', 'bin', 'db.js'))}).connect('sqlite:' + process.argv[1])`
+    + '.then((db) => { db.close(); console.log("ok") }, (e) => console.log(e.message))';
+  const openFrom = (file) => new Promise((done) => {
+    let out = '';
+    const child = spawn(process.execPath, ['-e', opener, file]);
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.on('close', () => done(out.trim()));
+  });
+  try {
+    // switching a new file to WAL takes a lock: before busy_timeout was set first, some copies stopped at once
+    for (let round = 0; round < 5; round++) {
+      const file = path.join(dir, `app-${round}.db`);
+      const results = await Promise.all(Array.from({ length: 8 }, () => openFrom(file)));
+      assert.deepEqual(results.filter((r) => r !== 'ok'), [], `round ${round}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

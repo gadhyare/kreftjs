@@ -109,7 +109,31 @@ function isRetryableDbError(err) {
 }
 
 /* ---------------------------------------------------------------- SQLite (node:sqlite / bun:sqlite) */
-function sqlite(cfg, root, opts = {}) {
+// The settings every SQLite connection starts with. busy_timeout comes first, so the others wait for a lock too.
+const sqliteSettings = (busyTimeout) => `PRAGMA busy_timeout = ${busyTimeout}; PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; `
+  + 'PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000;';
+
+// Several server copies (pm2 cluster mode) open the file at the same moment. SQLite does not wait by itself for some
+// locks it takes while opening (switching a new file to WAL, recovering the WAL another copy left), so a copy could
+// stop with "database is locked". The settings are safe to run again, so try for up to busyTimeout.
+async function applySqliteSettings(conn, file, busyTimeout) {
+  const started = Date.now();
+  for (;;) {
+    try {
+      conn.exec(sqliteSettings(busyTimeout));
+      return;
+    } catch (error) {
+      if (!isRetryableDbError(error)) throw error;
+      if (Date.now() - started >= busyTimeout) {
+        throw new Error(`${file} stayed locked for ${busyTimeout} ms while opening it (${error.message}). Another program `
+          + 'is writing to it: wait for it, or set DB_BUSY_TIMEOUT in .env (milliseconds) to wait longer.');
+      }
+      await new Promise((resume) => setTimeout(resume, 10 + Math.random() * 40)); // apart, so the copies take turns
+    }
+  }
+}
+
+async function sqlite(cfg, root, opts = {}) {
   let DatabaseCtor;
   // node:sqlite prints an "experimental" warning once; Kreft users don't need to see it
   const emit = process.emitWarning;
@@ -128,7 +152,7 @@ function sqlite(cfg, root, opts = {}) {
   if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
   const conn = new DatabaseCtor(file);
   const busyTimeout = Math.max(0, Number(opts.busyTimeout ?? process.env.DB_BUSY_TIMEOUT ?? 5000) || 5000);
-  conn.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -16000; PRAGMA busy_timeout = ${busyTimeout};`);
+  await applySqliteSettings(conn, file, busyTimeout);
   const bind = (params = []) => params.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v === undefined ? null : v instanceof Date ? dateOut(v) : v));
   const db = {
     kind: 'sqlite', file,
