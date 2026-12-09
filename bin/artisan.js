@@ -74,6 +74,10 @@ function context(o) {
 async function withDb(o, ctx, fn) {
   const { readConfig } = require('./kreftjs-config.js');
   const config = readConfig(ctx.base);
+  if (o.flags.has('db') && !o.db) {
+    console.error('  --db has no value. With --db "$DATABASE_URL", DATABASE_URL is not set in this terminal: give the address itself, for example --db sqlite:database/app.db.');
+    process.exit(1);
+  }
   const url = o.db || require('./db.js').urlFromEnv() || config.db;
   if (!url) { console.error('  Which database? Set DATABASE_URL in .env (for example sqlite:database/app.db), or add --db.'); process.exit(1); }
   const { connect } = require('./db.js');
@@ -139,6 +143,8 @@ const commands = {
   },
   async 'db:seed'(args) {
     const o = options(args), ctx = context(o);
+    // checked before the database is opened: opening a SQLite address makes the file
+    if (!hasSeeder(ctx.base, o.class)) return missingSeeder(ctx, o.class || 'DatabaseSeeder');
     await withDb(o, ctx, (db, b) => runSeed(db, b, ctx, o.class));
   },
   'migrate:file': (args) => commands.migrate(args),
@@ -177,7 +183,36 @@ async function runSeed(db, b, ctx, className) {
   // an older project: database/seed.sql
   const sql = path.join(ctx.base, 'database', 'seed.sql');
   if (!className && fs.existsSync(sql)) { await db.exec(fs.readFileSync(sql, 'utf8')); return console.log('  Seeded from database/seed.sql'); }
-  console.log(`  No database/seeders/${className || 'DatabaseSeeder'}.js. Make one with:  kreft make:seeder ${className || 'DatabaseSeeder'}`);
+  console.error(`  ${className || 'DatabaseSeeder'} in database/seeders/ could not be run. Make one with:  kreft make:seeder ${className || 'DatabaseSeeder'}`);
+  process.exitCode = 1;
+}
+const seederFile = (base, name) => require('./backend/typescript.js').findFile(path.join(base, 'database', 'seeders', name));
+// without --class, an older project's database/seed.sql also counts
+function hasSeeder(base, className) {
+  if (seederFile(base, className || 'DatabaseSeeder')) return true;
+  return !className && fs.existsSync(path.join(base, 'database', 'seed.sql'));
+}
+// a folder near the project that has the seeder (demo/, or demo/backend/), for the --backend hint
+function seederElsewhere(ctx, name) {
+  let entries = [];
+  try { entries = fs.readdirSync(ctx.project, { withFileTypes: true }); } catch (_) { return null; }
+  for (const e of entries) {
+    if (!e.isDirectory() || e.name.startsWith('.') || e.name === 'node_modules') continue;
+    for (const dir of [path.join(ctx.project, e.name), path.join(ctx.project, e.name, 'backend')]) {
+      if (path.resolve(dir) === path.resolve(ctx.base)) continue;
+      const file = seederFile(dir, name);
+      if (file) return { dir, file };
+    }
+  }
+  return null;
+}
+function missingSeeder(ctx, name) {
+  const shown = (p) => (path.relative(process.cwd(), p) || '.').split(path.sep).join('/');
+  const lines = [`  No ${name}.js in ${shown(path.join(ctx.base, 'database', 'seeders'))}/. Make one with:  kreft make:seeder ${name}`];
+  const other = seederElsewhere(ctx, name);
+  if (other) lines.push(`  ${shown(other.file)} has it: add --backend ${shown(other.dir)}`);
+  console.error(lines.join('\n'));
+  process.exitCode = 1;
 }
 
 /* ------------------------------------------------------------------ make:… */

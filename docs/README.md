@@ -1855,7 +1855,7 @@ await User.factory().count(10).has(Post.factory().count(3), 'posts').create()
 | `kreft migrate:rollback` | Undoes the last batch (`--step 2` for the last two). |
 | `kreft migrate:fresh --seed` | Drops every table, migrates again, then seeds. |
 | `kreft migrate:status` | Which migrations ran. |
-| `kreft db:seed` | Runs `DatabaseSeeder` (`--class PostSeeder` for another). |
+| `kreft db:seed` | Runs `DatabaseSeeder` (`--class PostSeeder` for another). Without that seeder it stops before opening the database, names the folder it searched and, when a folder nearby has the seeder, the `--backend` that finds it. |
 | `kreft make:model Post -mfsc` | A model plus migration (`-m`), factory (`-f`), seeder (`-s`), controller (`-c`), page (`-p`), route (`-r`). |
 | `kreft make:migration create_posts_table` | `add_x_to_posts_table` makes a `schema.table` one. |
 | `kreft make:seeder`, `kreft make:middleware` | The files, in the right folders. |
