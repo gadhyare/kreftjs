@@ -167,8 +167,23 @@ function withFont(style) {
   const family = fontFor(flat.fontWeight);
   return family ? [style, { fontFamily: family, fontWeight: 'normal' }] : style;
 }
+
+// Android measures Arabic, Persian and Hebrew text wrongly when it has letter spacing: it thinks the word is wider than
+// it is and cuts it with "…" (a top bar titled "صلة" showed "ص…"). Letter spacing is made for Latin letters, and
+// these scripts join their letters, so a text written in them gets none.
+const RTL_LETTERS = /[\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF]/;
+function hasRtlLetters(children) {
+  if (typeof children === 'string') return RTL_LETTERS.test(children);
+  if (Array.isArray(children)) return children.some(hasRtlLetters);
+  return false;
+}
+function withoutRtlSpacing(style, children) {
+  if (!hasRtlLetters(children)) return style;
+  const flat = StyleSheet.flatten(style) || {};
+  return flat.letterSpacing ? [style, { letterSpacing: 0 }] : style;
+}
 export const Text = React.forwardRef(function Text(props, ref) {
-  return <RNText ref={ref} {...props} style={withFont(props.style)} />;
+  return <RNText ref={ref} {...props} style={withoutRtlSpacing(withFont(props.style), props.children)} />;
 });
 export const TextInput = React.forwardRef(function TextInput(props, ref) {
   return <RNTextInput ref={ref} {...props} style={withFont(props.style)} />;

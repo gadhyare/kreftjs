@@ -1372,6 +1372,19 @@ test('Expo: the layout from kreft publish expo-layout passes every edge.setup op
   assert.match(code, /\(\$\.bottom\.show !== false\) \? \(<EdgeBottomNav/, 'edge.hideBars() hides the bottom bar');
 });
 
+test('Expo: Arabic and Hebrew text gets no letter spacing, so Android does not cut a title to one letter', () => {
+  const { edgeMod, stubRn } = loadEdgeModule();
+  const spacingOf = (children) => {
+    const el = edgeMod.Text({ children, style: { fontSize: 18, letterSpacing: -0.3 } }, null);
+    return stubRn.StyleSheet.flatten(el.props.style).letterSpacing;
+  };
+  assert.equal(spacingOf('صلة'), 0, 'Arabic: no letter spacing (Android showed "ص…")');
+  assert.equal(spacingOf(['خالة ', 'فاطمة']), 0, 'Arabic in several pieces');
+  assert.equal(spacingOf('שלום'), 0, 'Hebrew');
+  assert.equal(spacingOf('Orders'), -0.3, 'Latin text keeps its letter spacing');
+  assert.equal(spacingOf(42), -0.3, 'a number keeps it');
+});
+
 test('Expo: a top-bar button on a bar a page coloured itself is a tint of the text colour, not a white circle', () => {
   const { edgeMod } = loadEdgeModule();
   const menuButtonFill = (props) => {
