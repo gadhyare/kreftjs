@@ -1578,7 +1578,7 @@ npx kreft mobile:plugin maps
 | `Kreftjs.native.notifications` | `requestPermission()`, `schedule()`, `cancel()`, `list()`, `registerPush()` |
 | `Kreftjs.native.secure` | `set()`, `get()`, `remove()`, `keys()`, `clear()` |
 | `Kreftjs.native.file` | `browse()`, `pick()`, `read()`, `write()`, `save()`, `list()`, `remove()` |
-| `Kreftjs.native.dialog` | `alert()`, `confirm()`, `prompt()`, `sheet()`, `toast()` |
+| `Kreftjs.native.dialog` | `alert()`, `confirm()`, `prompt()`, `actionSheet()`, `toast()` |
 | `Kreftjs.native.haptics` | `impact()`, `notification()`, `selection()` |
 | `Kreftjs.native.position` | `get()`, `watch()` |
 | `Kreftjs.native.device` | `info()`, `battery()`, `language()` |
