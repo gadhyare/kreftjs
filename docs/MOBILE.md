@@ -2132,10 +2132,12 @@ Choose **one** shell setup:
 
 | Setup | File | How it is wired |
 |---|---|---|
-| Layout (recommended) | `frontend/layouts/expo.kreft` | Picked automatically — no route-file change. |
+| Layout (your own design) | `frontend/layouts/expo.kreft` | Picked automatically — no route-file change. The layout draws the bars; pass `edge.setup`'s options on to them (see below). |
 | Named layout | `frontend/layouts/<name>.kreft` | One `Route.layout('<name>')` line in `web.kreft` (Expo uses a single app-wide shell). |
 | Split bars (any names) | e.g. `frontend/layouts/bars/top.kreft`, `side.kreft`, `bottom.kreft` (any folder) | The layout imports and renders them; nothing is wired by filename. |
-| Per page | `on ready { edge.setup({ top, bottom, side }) }` | The generated default shell (`EdgeHeader` / `EdgeSideNav` / `EdgeTabBar`) renders them. |
+| Per page (the simplest; what a new app does) | `on ready { edge.setup({ top, bottom, side }) }`, with no `layouts/expo.kreft` | The generated default shell (`EdgeHeader` / `EdgeSideNav` / `EdgeTabBar`) renders them. Set them once on the first page; they stay on every page, and a page changes only what it needs (`edge.setTop({ title })`). |
+
+`layouts/mobile.kreft` and `components/edge/` belong to the Capacitor app (`kreft new --mobile`): Expo does not draw its bars from them.
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom` and `side`, and wraps the current page with `<slot />`. It can import components (`import Card from '../components/Card.kreft'`) and declare typed props (`prop active: string = '/'`).
 

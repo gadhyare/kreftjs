@@ -11,9 +11,10 @@ This project compiles `.kreft` files directly to **100% Native React Native (Exp
 `frontend/routes/web.kreft` is **routes only**: `Route.view(...)` lines plus, optionally, one `Route.layout('<name>')` line for the whole app. Expo builds read that file for those calls and never compile `routes/*.kreft`, so a `<view>`, `<edge-tabs>` or `<slot>` written there renders nothing — the build warns when it sees one.
 
 Pick **one** shell setup:
-- **Layout (recommended):** `frontend/layouts/expo.kreft` is picked up automatically, with no route-file change. A named layout is `layouts/<name>.kreft` plus `Route.layout('<name>')`.
+- **Per page (the simplest; what this app starts with):** no `layouts/expo.kreft`; `on ready { edge.setup({ top, bottom, side }) }` on the first page, and the generated shell draws the three bars. They stay on every page; another page changes only what it needs (`edge.setTop({ title })`).
+- **Layout (your own design):** `frontend/layouts/expo.kreft` is picked up automatically, with no route-file change. A named layout is `layouts/<name>.kreft` plus `Route.layout('<name>')`. The layout draws the bars, so pass `edge.setup`'s options on (see below).
 - **Split bars (any file, any name):** put `top.kreft`, `side.kreft`, `bottom.kreft` in any folder (e.g. `layouts/bars/`), `import` them in the layout, and render them. Nothing is imported by a fixed filename. Import paths: relative (`./bars/top.kreft`), or from `frontend/` (`layouts/bars/top.kreft`, `@/layouts/bars/top.kreft`). A missing file, a wrong case or a path outside `frontend/` stops the build with `file:line` and a fix.
-- **Per page:** `on ready { edge.setup({ top, bottom, side }) }`; the generated default shell renders it.
+- Never `layouts/mobile.kreft` or `components/edge/` in an Expo app: they are for the Capacitor app and Expo does not draw its bars from them.
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom`, `side` and wraps the page with `<slot />`. Import your own components (`import Card from '../components/Card.kreft'`) and type props (`prop active: string = '/'`).
 
