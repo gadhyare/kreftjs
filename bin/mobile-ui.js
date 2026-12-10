@@ -284,6 +284,8 @@ page with no import. Apple glass is on by default; \`edge.setGlass(false)\` turn
   \`mixed\` = \`indeterminate\`; \`@update:value\` and \`@update:open\` hear \`update:modelValue\`.
 - Everyday helpers on \`edge\`: \`edge.say('Saved')\`, \`edge.ask('Delete?')\`, \`edge.go('/path')\`, \`edge.back()\`,
   \`edge.setGlass(true)\`, \`edge.setTop({ title })\`, \`edge.hideBars()\`.
+- A bar colour a page sets (\`edge.setTop({ bg })\`, \`edge.setBottom({ bg })\`) turns that bar's glass off so it shows.
+  \`edge.setTop({ menu: true })\` puts the menu button in place of the automatic back arrow (\`back: true\` keeps the arrow).
 - A page is \`use edge\`, then a \`<view>\` whose content sits in \`.edge-page\`, then an optional \`<style scoped>\`. Never wrap a
   page in \`<edge-shell>\`: the layout already does. Put data in \`Kreftjs.native.db\` when it must survive a restart.
 `;

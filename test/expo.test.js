@@ -1355,6 +1355,17 @@ function loadEdgeModule({ rtl = false, react = {}, runtime = {} } = {}) {
   return { edgeMod: moduleObj.exports, stubRn };
 }
 
+test('Expo: menu: true on a page shows the menu button in place of the automatic back arrow, as on the web', () => {
+  const { topBarShowsBack } = loadEdgeModule().edgeMod;
+  const onSubpage = { tab: null, layoutBack: 'auto', isHome: false };
+  assert.equal(topBarShowsBack({ ...onSubpage, pageTop: {} }), true, 'a subpage shows the back arrow by itself');
+  assert.equal(topBarShowsBack({ ...onSubpage, pageTop: { menu: true } }), false, 'the menu takes its place');
+  assert.equal(topBarShowsBack({ ...onSubpage, pageTop: { menu: true, back: true } }), true, 'a page that asks for both keeps its back arrow');
+  assert.equal(topBarShowsBack({ ...onSubpage, pageTop: { menu: false } }), true, 'menu: false changes nothing');
+  assert.equal(topBarShowsBack({ ...onSubpage, isHome: true, pageTop: {} }), false, 'the home page has no back arrow');
+  assert.equal(topBarShowsBack({ ...onSubpage, tab: { back: false }, pageTop: {} }), false, 'a tab can still turn it off');
+});
+
 test('every Native Edge component executes cleanly in a strict VM without undeclared identifiers', () => {
   const { edgeMod, stubRn } = loadEdgeModule();
   const sampleItems = [

@@ -1435,6 +1435,11 @@
     bottom: { show: true, items: [], glass: false, bg: '', color: '', active: '', activeColor: '', indicatorColor: '', borderColor: '', indicator: 'pill', variant: '', labels: 'always', border: true, height: 0, floating: false, blur: false, haptics: true },
     menu: { open: false, glass: true, title: '', subtitle: '', avatar: '', items: null, bg: '', color: '', activeColor: '', indicatorColor: '', borderColor: '' },
   });
+  // The glass covers any bar colour, and the layout starts both bars on glass. So a colour a page gives a bar
+  // turns that bar's glass off, or it would never show. Asking for glass in the same call keeps it.
+  const showBarColour = (bar) => (bar.bg && bar.glass === undefined ? { ...bar, glass: false } : bar);
+  // edge.setup({ glass, top }) asks for glass on every bar, so the bar keeps it even under a colour
+  const withSetupGlass = (bar, glass) => (glass !== undefined && bar.glass === undefined ? { ...bar, glass } : bar);
   const currentPath = () => (global.location ? global.location.pathname : '');
   const markPage = (o) => { if (!o || !o.__fromLayout) edge.__pagePath = currentPath(); };
   const initialDisplay = () => {
@@ -1473,8 +1478,11 @@
     setTop(o) {
       if (!o) return;
       markPage(o);
-      const next = { ...o };
+      const next = showBarColour({ ...o });
       delete next.__fromLayout;
+      // the layout shows one button at the start of the bar: a page that asks for the menu gets it instead of the
+      // automatic back arrow. A page that asks for both (back: true) keeps its back arrow.
+      if (next.menu && next.back === undefined) next.back = false;
       if (next.menu || next.logo) {
         const left = Array.isArray(next.left) ? next.left.slice() : [];
         if (next.logo && !left.some((b) => b && b.id === 'logo')) {
@@ -1490,7 +1498,7 @@
       }
       Object.assign(this.top, next);
     },
-    setBottom(o) { if (!o) return; markPage(o); const next = { ...o }; delete next.__fromLayout; Object.assign(this.bottom, next); },
+    setBottom(o) { if (!o) return; markPage(o); const next = showBarColour({ ...o }); delete next.__fromLayout; Object.assign(this.bottom, next); },
     // one line for the whole app: an Apple-glass top bar, bottom bar and drawer (true | 'thin' | 'thick')
     setGlass(mode = true) { markPage(); this.top.glass = mode; this.bottom.glass = mode; this.menu.glass = mode; },
     setMenu(o) { if (!o) return; markPage(o); const next = { ...o }; delete next.__fromLayout; Object.assign(this.menu, next); },
@@ -1502,8 +1510,8 @@
       if (cfg.theme) this.setTheme(cfg.theme);
       if (cfg.bg !== undefined) this.setBg(cfg.bg);
       if (cfg.glass !== undefined) this.setGlass(cfg.glass);
-      if (cfg.top) this.setTop(cfg.top);
-      if (cfg.bottom) this.setBottom(cfg.bottom);
+      if (cfg.top) this.setTop(withSetupGlass(cfg.top, cfg.glass));
+      if (cfg.bottom) this.setBottom(withSetupGlass(cfg.bottom, cfg.glass));
       if (cfg.menu) this.setMenu(cfg.menu);
     },
     setTheme(vars) {

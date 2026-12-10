@@ -528,6 +528,46 @@ test('Kreftjs.native in a browser: platform, device, files, urls, assets and the
   assert.strictEqual(edge.bottom.show, true);
 });
 
+test('a bar colour a page sets turns the glass of that bar off, so the colour shows', () => {
+  const edge = sandbox().stores.edge;
+  // the layout starts both bars on glass, as a new app does
+  edge.setTop({ glass: true, __fromLayout: true });
+  edge.setBottom({ glass: true, __fromLayout: true });
+  edge.setTop({ title: 'Orders', bg: '#0f172a', color: '#ffffff' });
+  assert.strictEqual(edge.top.glass, false, 'top.bg turns the top glass off');
+  assert.strictEqual(edge.bottom.glass, true, 'the bottom bar keeps its glass');
+  edge.setBottom({ bg: '#111827' });
+  assert.strictEqual(edge.bottom.glass, false, 'bottom.bg turns the bottom glass off');
+  // asking for glass in the same call keeps it
+  edge.setTop({ bg: '#0f172a', glass: 'thin' });
+  assert.strictEqual(edge.top.glass, 'thin');
+  // a call without a colour leaves the glass as it is
+  edge.setTop({ glass: true });
+  edge.setTop({ title: 'Cart' });
+  assert.strictEqual(edge.top.glass, true);
+  // edge.setup({ glass }) asks for glass on every bar, so it also keeps the glass under a colour
+  edge.setup({ glass: true, top: { bg: '#0f172a' } });
+  assert.strictEqual(edge.top.glass, true);
+  edge.setup({ top: { bg: '#0f172a' }, bottom: { bg: '#0f172a' } });
+  assert.strictEqual(edge.top.glass, false);
+  assert.strictEqual(edge.bottom.glass, false);
+});
+
+test('menu: true on a page shows the menu button in place of the automatic back arrow', () => {
+  const edge = sandbox().stores.edge;
+  assert.strictEqual(edge.top.back, 'auto');
+  edge.setTop({ title: 'Orders', menu: true });
+  assert.strictEqual(edge.top.back, false, 'the layout shows one button on the left: the menu now');
+  assert.strictEqual(edge.top.left[0].id, 'menu');
+  // a page that asks for both keeps its back arrow
+  edge.setTop({ menu: true, back: true });
+  assert.strictEqual(edge.top.back, true);
+  // setup goes through setTop
+  edge.reset();
+  edge.setup({ top: { menu: true } });
+  assert.strictEqual(edge.top.back, false);
+});
+
 /* ---------------- icons and splash ---------------- */
 
 function png(file, w, h) {

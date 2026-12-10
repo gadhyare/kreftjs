@@ -1045,6 +1045,16 @@ function isHiddenFlag(val) {
   return val === false || val === 'false' || val === 'hide' || val === 'none';
 }
 
+// The start of the top bar holds the back arrow or the menu button. The page's own back setting decides first;
+// a page that asks for the menu (edge.setTop({ menu: true })) gets it in place of the automatic back arrow, as on the web.
+export function topBarShowsBack({ pageTop = {}, tab = null, layoutBack = 'auto', isHome = false }) {
+  if (pageTop.back !== undefined) return !isHiddenFlag(pageTop.back) && Boolean(pageTop.back);
+  if (pageTop.menu !== undefined && !isHiddenFlag(pageTop.menu) && Boolean(pageTop.menu)) return false;
+  if (tab && tab.back !== undefined) return !isHiddenFlag(tab.back) && Boolean(tab.back);
+  if (layoutBack === 'auto') return !isHome;
+  return !isHiddenFlag(layoutBack) && Boolean(layoutBack);
+}
+
 export function EdgeTabs({
   tabs = [], sideItems, sideMenu, active, variant = 'capsule',
   top = true, side = true, bottom = true, scroll = true,
@@ -1098,9 +1108,7 @@ export function EdgeTabs({
     || (activeTab && (isHiddenFlag(activeTab.search) || isHiddenFlag(activeTab.showSearch)))
     || isHiddenFlag(dynTop.search) || isHiddenFlag(dynTop.showSearch);
   const forceShowSearch = search === 'show' || showSearch === 'show';
-  const showBackBtn = dynTop.back !== undefined ? !isHiddenFlag(dynTop.back) && Boolean(dynTop.back)
-    : (activeTab && activeTab.back !== undefined) ? !isHiddenFlag(activeTab.back) && Boolean(activeTab.back)
-    : (topBack === 'auto' ? !isHome : !isHiddenFlag(topBack) && Boolean(topBack));
+  const showBackBtn = topBarShowsBack({ pageTop: dynTop, tab: activeTab, layoutBack: topBack, isHome });
 
   const resolvedActions = dynTop.actions !== undefined ? dynTop.actions
     : (activeTab && activeTab.actions !== undefined) ? activeTab.actions

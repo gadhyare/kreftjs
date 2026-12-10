@@ -4845,7 +4845,6 @@ on ready {
     bottom: {
       variant: 'floating',   // minimal | glass | floating | center-action | pill | dark | gradient | line
       labels: 'active',      // 'always' | 'active' | 'never'
-      indicator: 'line',     // 'pill' | 'line' | 'none'
       activeColor: '#38bdf8',
     },
   })
@@ -4856,8 +4855,8 @@ on ready {
 |---|---|
 | `title`, `subtitle` | The text. Without a title the page's `.title('…')` from the routes is used. Quick shorthand: `edge.title('Cart', '3 items')`. |
 | `back` | `'auto'` (default: an arrow on pages that are not a bottom button), `true` or `false`. |
-| `menu`, `logo` | `menu: true` adds the sidebar hamburger button; `logo: 'logo-mark.svg'` adds your app logo on the left. |
-| `bg`, `color`, `height` | Colours and the height in px (the notch area is added). |
+| `menu`, `logo` | `menu: true` adds the sidebar hamburger button, in place of the automatic back arrow (the start of the bar holds one button; `back: true` keeps the arrow instead). `logo: 'logo-mark.svg'` adds your app logo on the left. |
+| `bg`, `color`, `height` | Colours and the height in px (the notch area is added). `bg` turns the bar's glass off, so the colour shows; `glass: true` in the same call keeps the glass. |
 | `center`, `border`, `elevated`, `blur`, `glass` | Centre the title, the line under the bar, a shadow, frosted blur, or Apple glass (`true` \| `'thin'` \| `'thick'`). |
 | `large` | A big title under the bar. It folds into the bar when the page scrolls, and opens again at the top. |
 | `loading` | A thin moving line under the bar while you work. |
@@ -4869,8 +4868,8 @@ on ready {
 | `items` | The buttons: `[{ label, icon \| text \| src, activeIcon, to, badge, disabled, primary, onTap }]`. An item with `to` opens that page and is active on it. `badge: true` is a dot. `primary: true` is a raised round button (the "+" in the middle). |
 | `variant` | Ready-made bar presets: `'minimal'`, `'glass'`, `'floating'`, `'center-action'`, `'pill'`, `'dark'`, `'gradient'`, or `'line'`. |
 | `labels` | `'always'`, `'active'` or `'never'`. |
-| `indicator` | `'pill'`, `'line'` or `'none'`: what shows the active button. It slides from one button to the next. |
-| `bg`, `color`, `activeColor`, `height` | Colours and height. |
+| `indicator` | `'pill'`, `'line'` or `'none'`: what shows the active button. It slides from one button to the next. It applies to the bar with no `variant`: each variant brings its own (`minimal`, `line`, `dark`: a line; `pill`, `gradient`: a pill; `glass`, `floating`, `center-action`: none). |
+| `bg`, `color`, `activeColor`, `height` | Colours and height. `bg` turns the bar's glass off, so the colour shows; `glass: true` in the same call keeps the glass. |
 | `border`, `floating`, `blur`, `glass`, `haptics` | The line above, a rounded floating bar, frosted blur, Apple glass (`true` \| `'thin'` \| `'thick'`), a small buzz on tap. |
 
 `edge.reset()` goes back to the defaults. The two bars are also ordinary components you can use anywhere: `<edge-top-bar title="Cart" back bg="#111" color="#fff">` and `<edge-bottom-nav items={tabs} labels="active">`, with the same names as props. The top bar also has a `below` slot for a row under it (a search field, tabs). Colours for the whole app are the variables at the top of `edge.css` (`--edge-top-bg`, `--edge-bottom-active`, `--edge-accent`, `--edge-radius` …); they follow your `ui.css` colours, so dark mode works by itself. See [One look for the whole kit](#one-look-for-the-whole-kit).
@@ -5403,7 +5402,6 @@ on ready {
       activeColor: '#f5b935',
       indicatorColor: 'rgba(245, 185, 53, .18)',
       labels: 'always',       // 'always' | 'active' | 'never'
-      indicator: 'pill',      // 'pill' | 'line' | 'none'
     },
   })
 }

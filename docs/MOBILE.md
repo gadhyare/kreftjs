@@ -125,11 +125,20 @@ on ready {
     bottom: {
       variant: 'center-action', // minimal | glass | floating | center-action | pill | dark | gradient | line
       labels: 'always',         // 'always' | 'active' | 'never'
-      indicator: 'pill',        // 'pill' | 'line' | 'none'
+      items: [
+        { label: 'Home', icon: 'home', to: '/' },
+        { label: 'New', icon: 'plus', primary: true, onTap: () => edge.go('/orders/new') },  // center-action raises this one
+        { label: 'Orders', icon: 'list', to: '/orders' },
+      ],
     },
   })
 }
 ```
+
+- **A bar colour shows:** `top.bg` and `bottom.bg` turn off the glass of that bar (the layout starts both on glass, and the glass would cover the colour). Add `glass: true` in the same call to keep the glass.
+- **The menu or the back arrow:** the start of the top bar holds one button. `menu: true` puts the menu there in place of the automatic back arrow on a subpage; add `back: true` to keep the arrow instead.
+- **The indicator:** each `variant` brings its own (`minimal`, `line`, `dark`: a line; `pill`, `gradient`: a pill; `glass`, `floating`, `center-action`: none). `indicator` applies to the bar with no variant.
+- **`bg` is the page colour in light and dark mode alike**, and the text keeps the colour of the mode: a light `bg` under dark-mode text is hard to read. Set colours for both modes in `frontend/theme.css`, or use `edge.setTheme`.
 
 Use global `toast('Saved!', 'success')` and `buzz('light')` in any page without importing anything.
 

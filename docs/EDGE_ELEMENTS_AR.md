@@ -60,7 +60,7 @@ on ready {
   edge.setup({
     bg: '#f4f7f5',
     top: { title: 'الطلبات', subtitle: '12 قيد الانتظار', menu: true },
-    bottom: { variant: 'floating', labels: 'always', indicator: 'pill' },
+    bottom: { variant: 'floating', labels: 'always' },
   })
 }
 ```

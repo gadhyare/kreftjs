@@ -86,7 +86,8 @@ let bottom0 = {}
 action topLook(look) {
   barLook = look
   const actions = [{ icon: 'search', id: 'search', label: 'Search', onTap: () => toast('Search') }, { icon: 'bell', id: 'bell', label: 'Alerts', badge: 3, onTap: () => toast('3 new') }]
-  edge.setTop({ title: 'Components', subtitle: '', center: false, large: false, loading: false, elevated: false, bg: top0.bg, color: top0.color, borderColor: top0.borderColor, right: [] })
+  // glass follows the switch again: the brand look's colour turned it off
+  edge.setTop({ title: 'Components', subtitle: '', center: false, large: false, loading: false, elevated: false, glass: glassOn, bg: top0.bg, color: top0.color, borderColor: top0.borderColor, right: [] })
   if (look === 'large') edge.setTop({ large: true, right: actions })
   if (look === 'center') edge.setTop({ center: true, subtitle: '42 parts', right: [actions[1]] })
   if (look === 'actions') edge.setTop({ right: actions })

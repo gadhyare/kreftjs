@@ -70,7 +70,6 @@ on ready {
     bottom: {
       variant: 'floating',
       labels: 'always',
-      indicator: 'pill',
       activeColor: '#f5b935',
     },
   })
