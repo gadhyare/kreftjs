@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-16',
+    data: {
+      title: 'Kreft 0.1.16 is out',
+      slug: 'kreft-0-1-16',
+      tag: 'Release',
+      published_at: '2026-12-10T12:00:00.000Z',
+      published: true,
+      body: 'Expo apps draw every text in your own font from frontend/fonts/, and APP_DIRECTION=rtl lays the whole app out right to left. Android no longer cuts an Arabic title to one letter. A layout from kreft publish expo-layout passes every edge.setup option on to its bars, and a top-bar button reads on a dark bar. <edge-fab> takes position and bottom on Expo too. On the web, a colour a page gives a bar now shows, and menu: true shows the menu button. Update with npm i -g kreftjs@latest.',
+    },
+  },
+  {
     slug: 'kreft-0-1-15',
     data: {
       title: 'Kreft 0.1.15 is out',

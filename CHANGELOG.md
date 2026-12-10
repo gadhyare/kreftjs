@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.16
+
+- **0.1.16 is the `latest` release (`package.json`, `package-lock.json`, `kreftjs.js`, `kreftjs.mjs`, `templates/app/frontend/kreftjs.js`, `test/release-latest.test.js`, `demo/database/seeders/ContentSeeder.js`, the docs that name the current version)**: the version moves from 0.1.15 to 0.1.16 in the manifest, the lockfile and the runtime (`Kreftjs.version` and `kreft --version`), and a new app lists `kreftjs` at the same version. It is published on the `latest` tag, so `npm i -g kreftjs` installs it. It brings Expo apps their own font from `frontend/fonts/`, right to left with `APP_DIRECTION=rtl`, Arabic titles that Android no longer cuts to one letter, a published layout that passes every `edge.setup` option to its bars, `<edge-fab position bottom>`, and margin classes that replace a component's own; on the web, a page's bar colour shows and `menu: true` shows the menu button.
+
 - **Expo: an Arabic title is no longer cut to one letter on Android (`bin/expo/edge-native-template.js`, `test/expo.test.js`)**: `<edge-top-bar>` draws its title with `letterSpacing: -0.3`, and Android measures Arabic, Persian and Hebrew text wrongly when it has letter spacing, so a bar titled "صلة" showed "ص…" (seen on an Android 16 emulator). Letter spacing is made for Latin letters and these scripts join theirs, so the app's `Text` now gives a text written in them no letter spacing; Latin text keeps it. Every Edge component and every page draws with that `Text`.
 
 - **Expo docs: which way draws the bars (`docs/MOBILE.md`, `templates/expo/AGENTS.md`)**: the guides called `layouts/expo.kreft` the recommended way, while a new Expo app starts without one and draws its bars from `edge.setup` on the first page, and nothing said that `layouts/mobile.kreft` and `components/edge/` (the Capacitor app's files) draw nothing on Expo. Following the Capacitor steps in an Expo app did nothing. The guides now name the per-page way as the simplest, say that the bars set there stay on every page, and say that the Capacitor files are not for Expo.
