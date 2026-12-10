@@ -364,7 +364,7 @@ export const ScreenShownContext = createContext(true);
 // paints its strip in its own colour and claims it while it is on screen. With no claim, TopInset and
 // BottomInset in the generated App.js keep the page clear of the strip, in the page colour.
 function insetClaims() {
-  const state = { count: 0, color: null, listeners: new Set() };
+  const state = { count: 0, color: null, height: 0, listeners: new Set() };
   const emit = () => { for (const fn of state.listeners) fn(state.count > 0); };
   return {
     claimed: () => state.count > 0,
@@ -386,10 +386,34 @@ function insetClaims() {
       state.listeners.add(fn);
       return () => state.listeners.delete(fn);
     },
+    // The bottom bar's height on screen (0 without one), so <edge-fab> sits above it (EdgeFabHost)
+    height: () => state.height,
+    setHeight(h) {
+      const next = Number(h) || 0;
+      if (next === state.height) return;
+      state.height = next;
+      emit();
+    },
   };
 }
 export const __topBars = insetClaims();
 export const __bottomBars = insetClaims();
+
+// The <edge-fab> buttons on screen. A page's <edge-fab> draws nothing where it is written: while its page is shown
+// it puts its props here, and EdgeFabHost (edge.js), at the top of the app, draws them over the whole screen,
+// as the web button floats over the page. One key per <edge-fab>: a new render replaces its props.
+function fabStore() {
+  const entries = new Map();
+  const listeners = new Set();
+  const emit = () => { const list = [...entries.values()]; for (const fn of listeners) fn(list); };
+  return {
+    list: () => [...entries.values()],
+    set(key, props) { entries.set(key, props); emit(); },
+    remove(key) { if (entries.delete(key)) emit(); },
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  };
+}
+export const __fabs = fabStore();
 
 const scaffoldState = {
   top: {},
@@ -955,6 +979,7 @@ export function __resolveClass(styles, input, themeStyles) {
     for (const k of Object.keys(input)) if (input[k]) names.push(k);
   }
   if (names.length === 0) return null;
+  const ordered = twOrder(names);
 
   const out = [];
   const lookup = (key) => {
@@ -963,12 +988,12 @@ export function __resolveClass(styles, input, themeStyles) {
     if (styles && styles[key]) { out.push(styles[key]); hit = true; }
     if (!hit) { const tw = __tw(key); if (tw) out.push(tw); }
   };
-  for (const name of names) lookup(name);
+  for (const name of ordered) lookup(name);
   // Match compound selectors like .cat-pill.active when both classes are present.
-  for (let i = 0; i < names.length; i++) {
-    for (let j = i + 1; j < names.length; j++) {
-      lookup(names[i] + '.' + names[j]);
-      lookup(names[j] + '.' + names[i]);
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      lookup(ordered[i] + '.' + ordered[j]);
+      lookup(ordered[j] + '.' + ordered[i]);
     }
   }
   return out.length ? out : null;

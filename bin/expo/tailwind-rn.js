@@ -110,15 +110,27 @@ const FIXED_CLASSES = {
   'shadow-lg': { shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 14, elevation: 6 },
 };
 
+// p-, px-, py-, m-, mx- and my- are written side by side (my-1 → marginTop and marginBottom), as CSS does. In React
+// Native a side beats a shorthand whatever comes later, so <edge-card>'s own marginBottom would win over my-1.
 const SPACING_PREFIXES = {
-  p: 'padding', px: 'paddingHorizontal', py: 'paddingVertical',
+  p: ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'], px: ['paddingLeft', 'paddingRight'], py: ['paddingTop', 'paddingBottom'],
   pt: 'paddingTop', pr: 'paddingRight', pb: 'paddingBottom', pl: 'paddingLeft',
-  m: 'margin', mx: 'marginHorizontal', my: 'marginVertical',
+  m: ['marginTop', 'marginRight', 'marginBottom', 'marginLeft'], mx: ['marginLeft', 'marginRight'], my: ['marginTop', 'marginBottom'],
   mt: 'marginTop', mr: 'marginRight', mb: 'marginBottom', ml: 'marginLeft',
   gap: 'gap', 'gap-x': 'columnGap', 'gap-y': 'rowGap',
   w: 'width', h: 'height', 'min-h': 'minHeight', 'max-w': 'maxWidth',
   top: 'top', right: 'right', bottom: 'bottom', left: 'left',
 };
+
+// { marginTop: 4, marginBottom: 4 } for my-1: one value on the property, or on each side of it
+const spacingStyle = (prop, value) => (Array.isArray(prop) ? Object.fromEntries(prop.map((p) => [p, value])) : { [prop]: value });
+
+// Tailwind's order, whatever the order in class="": m-/p- first, then mx-/my-/px-/py-, then the rest (mt-4 beats
+// m-2 wherever it is written). Now that m-2 writes every side, the order the classes are applied in matters.
+const twTier = (token) => (/^[mp]-/.test(token) ? 0 : /^[mp][xy]-/.test(token) ? 1 : 2);
+function tailwindOrder(tokens) {
+  return tokens.map((t, i) => [t, i]).sort((a, b) => twTier(a[0]) - twTier(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
 
 function parseArbitraryLength(raw) {
   if (/^-?\d+(?:\.\d+)?%$/.test(raw)) return raw;
@@ -175,9 +187,9 @@ function resolveTailwindToken(token) {
     const arb = raw.match(/^\[([^\]]+)\]$/);
     if (arb) {
       const val = parseArbitraryLength(arb[1]);
-      if (val != null) return { [prop]: val };
+      if (val != null) return spacingStyle(prop, val);
     } else if (/^\d+(?:\.5)?$/.test(raw)) {
-      return { [prop]: Number(raw) * 4 };
+      return spacingStyle(prop, Number(raw) * 4);
     }
   }
 
@@ -193,6 +205,13 @@ const TW_COLORS = ${JSON.stringify(COLORS)};
 const TW_FIXED = ${JSON.stringify(FIXED_CLASSES)};
 const TW_SPACE = ${JSON.stringify(SPACING_PREFIXES)};
 const twCache = new Map();
+// my-1 → marginTop and marginBottom, as at build time (tailwind-rn.js): a side beats a shorthand in React Native
+const twSpread = (prop, v) => (Array.isArray(prop) ? Object.fromEntries(prop.map((p) => [p, v])) : { [prop]: v });
+// Tailwind's order: m-/p- first, then mx-/my-/px-/py-, then the rest (tailwindOrder in tailwind-rn.js)
+const twTier = (t) => (/^[mp]-/.test(t) ? 0 : /^[mp][xy]-/.test(t) ? 1 : 2);
+function twOrder(names) {
+  return names.map((t, i) => [t, i]).sort((a, b) => twTier(a[0]) - twTier(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
 
 export function __tw(token) {
   if (!token) return null;
@@ -214,10 +233,10 @@ export function __tw(token) {
       const raw = sm[2];
       const arb = raw.match(/^\\[([^\\]]+)\\]$/);
       if (arb) {
-        if (/^-?\\d+(?:\\.\\d+)?%$/.test(arb[1])) res = { [prop]: arb[1] };
-        else { const n = arb[1].match(/^(-?\\d+(?:\\.\\d+)?)(?:px)?$/); if (n) res = { [prop]: Number(n[1]) }; }
+        if (/^-?\\d+(?:\\.\\d+)?%$/.test(arb[1])) res = twSpread(prop, arb[1]);
+        else { const n = arb[1].match(/^(-?\\d+(?:\\.\\d+)?)(?:px)?$/); if (n) res = twSpread(prop, Number(n[1])); }
       } else if (/^\\d+(?:\\.5)?$/.test(raw)) {
-        res = { [prop]: Number(raw) * 4 };
+        res = twSpread(prop, Number(raw) * 4);
       }
     }
   }
@@ -233,5 +252,6 @@ export function __tw(token) {
 
 module.exports = {
   resolveTailwindToken,
+  tailwindOrder,
   tailwindRuntimeSource,
 };

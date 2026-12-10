@@ -92,8 +92,8 @@ action addItem() {
   assert.match(result.code, /\(\$\.items \|\| \[\]\)\.map\(\(item, __idx\) =>/);
   assert.match(result.code, /key=\{item\.id\}/, 'loop variable is not prefixed with $.');
   assert.match(result.code, /__pipes\["currency"\]\(\$\.price, 'USD'\)/);
-  assert.match(result.code, /"paddingVertical": 12/);
-  assert.match(result.code, /"paddingHorizontal": 16/);
+  // padding: 12px 16px is written side by side, as CSS sets all four (a side beats a shorthand in React Native)
+  assert.match(result.code, /"paddingTop": 12,\s*"paddingRight": 16,\s*"paddingBottom": 12,\s*"paddingLeft": 16/);
   assert.match(result.code, /"borderRadius": 16/);
   assertValidJsx(result.code, 'Todos.js');
 });
@@ -402,7 +402,7 @@ state active = true
   assert.match(result.code, /React\.memo\(/, 'compiled screen is automatically memoized');
   assert.match(result.code, /style=\{styles\.__s0\}/, 'static Tailwind styles are hoisted into StyleSheet.create');
   assert.match(result.code, /"flexDirection": "row"/);
-  assert.match(result.code, /"padding": 16/);
+  assert.match(result.code, /"paddingTop": 16,\s*"paddingRight": 16,\s*"paddingBottom": 16,\s*"paddingLeft": 16/, 'p-4 on each side');
   assert.match(result.code, /"backgroundColor": "#FFF6EB"/);
   assert.match(result.code, /"borderRadius": 16/);
   assert.match(result.code, /"color": "#EA580C"/);
@@ -1265,7 +1265,9 @@ test('bare true/false attributes compile to booleans, while quoted "false" stays
   assert.match(code, /labels="always"/);
 });
 
-test('every Native Edge component executes cleanly in a strict VM without undeclared identifiers', () => {
+// Loads _kreft/edge.js in a strict VM with React Native stand-ins: a phone with a home indicator, in a
+// left-to-right language, or right to left with rtl: true. Returns the module and the React Native stand-in.
+function loadEdgeModule({ rtl = false, react = {}, runtime = {} } = {}) {
   const vm = require('node:vm');
   const cjs = esbuild.transformSync(edgeNativeSource(), {
     loader: 'jsx',
@@ -1283,6 +1285,8 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     useRef: (init) => ({ current: init }),
     Children: { toArray: (c) => (Array.isArray(c) ? c : c ? [c] : []) },
     forwardRef: (render) => render,
+    useContext: (ctx) => ctx.defaultValue,
+    ...react,
   };
   class AnimatedValue {
     constructor(v) { this.v = v; }
@@ -1297,6 +1301,7 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
       spring: () => ({ start: () => {} }),
     },
     FlatList: 'FlatList',
+    I18nManager: { isRTL: rtl, doLeftAndRightSwapInRTL: true },
     Image: 'Image',
     Linking: { openURL: () => {} },
     Modal: 'Modal',
@@ -1322,11 +1327,14 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
     './assets.js': { LOCAL_ASSETS: {} },
     './fonts.js': { fontFor: () => null },
     './runtime.js': {
-      __bottomBars: { claimed: () => false, claim: () => () => {}, subscribe: () => () => {} },
+      __bottomBars: { claimed: () => false, claim: () => () => {}, subscribe: () => () => {}, height: () => 0, setHeight: () => {} },
       __modals: { current: {}, subscribe: () => () => {} },
       __resolveClass: () => null,
       __scaffold: { theme: {} },
       __topBars: { claimed: () => false, claim: () => () => {}, color: () => null, subscribe: () => () => {} },
+      __fabs: { list: () => [], set: () => {}, remove: () => {}, subscribe: () => () => {} },
+      ScreenShownContext: { defaultValue: true },
+      ...runtime,
     },
     './theme-styles.js': { themeStyles: {} },
   };
@@ -1344,7 +1352,11 @@ test('every Native Edge component executes cleanly in a strict VM without undecl
   });
   vm.runInContext(cjs, context, { filename: '_kreft/edge.js' });
 
-  const edgeMod = moduleObj.exports;
+  return { edgeMod: moduleObj.exports, stubRn };
+}
+
+test('every Native Edge component executes cleanly in a strict VM without undeclared identifiers', () => {
+  const { edgeMod, stubRn } = loadEdgeModule();
   const sampleItems = [
     { label: 'Home', icon: 'home', to: '/', badge: 2 },
     { section: 'Account' },
@@ -2427,4 +2439,129 @@ test('kreft expo:build: an APP_DIRECTION that is neither rtl nor ltr stops the b
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }
+});
+
+test('<edge-fab position bottom> on Expo: end, start, center, right, left, and how far from the bottom (the button the host draws)', () => {
+  // The bug: the Expo button had no position, and sat 20 from the right; React Native swaps left and right in a
+  // right-to-left app, so in Arabic it was on the left and could not be moved without style={{ … }}.
+  const placeOf = (edgeMod, stubRn, props) => {
+    const fab = edgeMod.EdgeFabButton(props);
+    const st = stubRn.StyleSheet.flatten(fab.props.style({ pressed: false }));
+    const keep = (k) => st[k] !== undefined;
+    return Object.fromEntries(['right', 'left', 'start', 'end', 'alignSelf', 'bottom'].filter(keep).map((k) => [k, st[k]]));
+  };
+  const ltr = loadEdgeModule();
+  const place = (props) => placeOf(ltr.edgeMod, ltr.stubRn, props);
+  assert.deepEqual(place({}), { end: 20, bottom: 24 }, 'end by default: the right in English');
+  assert.deepEqual(place({ position: 'start' }), { start: 20, bottom: 24 });
+  assert.deepEqual(place({ position: 'center', bottom: 100 }), { alignSelf: 'center', bottom: 100 }, 'center, above a bottom bar');
+  assert.deepEqual(place({ position: 'right' }), { right: 20, bottom: 24 });
+  assert.deepEqual(place({ position: 'left', bottom: '90' }), { left: 20, bottom: 90 }, 'bottom="90" is a number of points');
+  assert.deepEqual(place({ position: 'left', style: { left: 8 } }), { left: 8, bottom: 24 }, 'a style of its own still wins');
+
+  const rtl = loadEdgeModule({ rtl: true });
+  const placeRtl = (props) => placeOf(rtl.edgeMod, rtl.stubRn, props);
+  // React Native swaps left and right in RTL, so the physical sides are written the other way round
+  assert.deepEqual(placeRtl({ position: 'right' }), { left: 20, bottom: 24 }, 'right stays on the right of the screen in Arabic');
+  assert.deepEqual(placeRtl({ position: 'left' }), { right: 20, bottom: 24 });
+  assert.deepEqual(placeRtl({}), { end: 20, bottom: 24 }, 'end follows the language: the left in Arabic');
+});
+
+test('Expo runtime: the <edge-fab> store, and the height of the bottom bar for the button to sit above', () => {
+  const rt = loadExpoRuntime();
+  const seen = [];
+  const stop = rt.__fabs.subscribe((list) => seen.push(list.map((f) => f.icon)));
+  const a = {};
+  rt.__fabs.set(a, { icon: 'plus' });
+  rt.__fabs.set(a, { icon: 'edit' });
+  assert.deepEqual(rt.__fabs.list().map((f) => f.icon), ['edit'], 'one page, one button: a new render replaces it');
+  rt.__fabs.remove(a);
+  rt.__fabs.remove(a);
+  assert.deepEqual(seen, [['plus'], ['edit'], []], 'removing twice tells once');
+  stop();
+  assert.equal(rt.__bottomBars.height(), 0, 'no bar yet');
+  rt.__bottomBars.setHeight(84);
+  assert.equal(rt.__bottomBars.height(), 84);
+});
+
+test('<edge-fab> on Expo floats over the screen from any page: the page registers it while shown, the host draws it', () => {
+  // The bug: a page's <edge-fab> floated over the box it was in, so in a list it landed in the middle of the cards.
+  const store = new Map();
+  const fabs = { list: () => [...store.values()], set: (k, p) => store.set(k, p), remove: (k) => store.delete(k), subscribe: () => () => {} };
+  const cleanups = [];
+  for (const shown of [true, false]) {
+    store.clear();
+    const { edgeMod } = loadEdgeModule({
+      react: { useContext: () => shown, useEffect: (fn) => { const undo = fn(); if (typeof undo === 'function') cleanups.push(undo); } },
+      runtime: { __fabs: fabs },
+    });
+    const onPress = () => {};
+    assert.equal(edgeMod.EdgeFab({ icon: 'plus', position: 'start', onPress }), null, 'it draws nothing where it is written');
+    if (shown) {
+      assert.deepEqual(fabs.list().map((f) => [f.icon, f.position, f.onPress === onPress]), [['plus', 'start', true]], 'a shown page puts its button in the store');
+      cleanups.splice(0).forEach((undo) => undo());
+      assert.deepEqual(fabs.list(), [], 'the page leaving takes it away');
+    } else {
+      assert.deepEqual(fabs.list(), [], 'a kept tab that is hidden shows no button');
+    }
+  }
+
+  // the host: above the bottom bar by itself, above the home indicator without one, and bottom={…} when given
+  const hostWith = (barHeight, list) => {
+    const { edgeMod, stubRn } = loadEdgeModule({ runtime: { __fabs: { ...fabs, list: () => list }, __bottomBars: { claimed: () => true, claim: () => () => {}, subscribe: () => () => {}, height: () => barHeight, setHeight: () => {} } } });
+    const host = edgeMod.EdgeFabHost();
+    const buttons = host ? host.children.flat().filter(Boolean) : [];
+    return buttons.map((b) => stubRn.StyleSheet.flatten(edgeMod.EdgeFabButton(b.props).props.style({ pressed: false })).bottom);
+  };
+  assert.deepEqual(hostWith(84, []), [], 'no button, nothing drawn');
+  assert.deepEqual(hostWith(84, [{ icon: 'plus' }]), [108], '24 above an 84-point bottom bar');
+  assert.deepEqual(hostWith(0, [{ icon: 'plus' }]), [58], 'no bar: 24 above the 34-point home indicator');
+  assert.deepEqual(hostWith(84, [{ icon: 'plus', bottom: 140 }]), [140], 'bottom={140} is kept');
+});
+
+test('kreft expo:build: every App.js draws the <edge-fab> host at the top of the app', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-expo-fabhost-'));
+  try {
+    const appDir = path.join(base, 'app');
+    assert.equal(spawnSync(process.execPath, [CLI, 'new', appDir, '--expo', '--empty'], { encoding: 'utf8' }).status, 0);
+    const built = spawnSync(process.execPath, [CLI, 'expo:build', appDir], { encoding: 'utf8' });
+    assert.equal(built.status, 0, built.stdout + built.stderr);
+    const appJs = fs.readFileSync(path.join(appDir, 'dist-expo', 'App.js'), 'utf8');
+    assert.match(appJs, /import \{ EdgeFabHost,[^}]*\bEdgeModalHost\b[^}]*\} from '\.\/_kreft\/edge\.js';/);
+    assert.match(appJs, /<EdgeFabHost \/>\n\s*<EdgeModalHost \/>/);
+    assert.match(fs.readFileSync(path.join(appDir, 'dist-expo', '_kreft', 'edge.js'), 'utf8'), /export function EdgeFabHost\(\)/);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('my-1 on an <edge-card> replaces its default margin, as in CSS: margins and paddings are written side by side', () => {
+  // The bug: <edge-card> has marginBottom 14. my-1 became marginVertical 4, and in React Native a side always beats
+  // the shorthand, whatever comes later, so my-1 (and my-[6px], m-0, margin: 4px 0) could not bring the cards closer.
+  const { resolveTailwindToken } = require('../bin/expo/tailwind-rn.js');
+  assert.deepEqual(resolveTailwindToken('my-1'), { marginTop: 4, marginBottom: 4 });
+  assert.deepEqual(resolveTailwindToken('my-[6px]'), { marginTop: 6, marginBottom: 6 });
+  assert.deepEqual(resolveTailwindToken('m-0'), { marginTop: 0, marginRight: 0, marginBottom: 0, marginLeft: 0 });
+  assert.deepEqual(resolveTailwindToken('px-[10px]'), { paddingLeft: 10, paddingRight: 10 });
+  assert.deepEqual(resolveTailwindToken('mt-3'), { marginTop: 12 });
+
+  // the card's own default loses to it
+  const { edgeMod, stubRn } = loadEdgeModule();
+  const card = stubRn.StyleSheet.flatten(edgeMod.EdgeCard({ style: resolveTailwindToken('my-1') }).props.style);
+  assert.equal(card.marginBottom, 4, 'the card\'s marginBottom 14 is replaced');
+
+  // Tailwind's order, whatever the order in class="": m-, then mx-/my-, then one side
+  const { code } = compileKreftToExpo('<view>\n  <edge-card class="mt-4 my-1 m-2"></edge-card>\n</view>\n', 'pages/Cards.kreft');
+  const style = JSON.parse(code.match(/"__s0": (\{[\s\S]*?\})/)[1]);
+  assert.deepEqual(style, { marginTop: 16, marginRight: 8, marginBottom: 4, marginLeft: 8 });
+
+  // the same in the running app, for :class
+  const rt = loadExpoRuntime();
+  const flat = Object.assign({}, ...rt.__resolveClass(null, 'mt-4 my-1 m-2', {}));
+  assert.deepEqual(flat, { marginTop: 16, marginRight: 8, marginBottom: 4, marginLeft: 8 });
+
+  // and a CSS shorthand in a <style> block
+  const { compileStyles } = require('../bin/expo/compile-style.js');
+  const { styles } = compileStyles([{ css: '.c { margin: 4px 0; padding: 12px 16px 8px; }', scoped: false }], 'Cards.kreft');
+  assert.deepEqual(styles.c, { marginTop: 4, marginRight: 0, marginBottom: 4, marginLeft: 0, paddingTop: 12, paddingRight: 16, paddingBottom: 8, paddingLeft: 16 });
 });

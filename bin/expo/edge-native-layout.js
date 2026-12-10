@@ -362,6 +362,9 @@ export function EdgeBottomNav({
   const insets = useSafeAreaInsets();
   const isFlush = (!isCurved || isCurvedFlush) && !isCapsule && !isFloatingBar;
   useEffect(() => (isFlush ? __bottomBars.claim() : undefined), [isFlush]);
+  // its height on screen, so <edge-fab> sits above it (EdgeFabHost); 0 again when it leaves
+  const reportHeight = (e) => __bottomBars.setHeight(e.nativeEvent.layout.height);
+  useEffect(() => () => __bottomBars.setHeight(0), []);
   const labelsOff = labels === false || labels === 'false' || labels === 'never' || labels === 'none' || labels === 'hide';
   const showLabelFor = (isActive) => !labelsOff && (labels !== 'active' || isActive);
   const resolveFilled = (isActive, defaultWhenActive = true) => {
@@ -435,7 +438,7 @@ export function EdgeBottomNav({
     const capActiveBg = activeColor || t.bottomActive || '#7C6CF2';
     const bDim = Number(bubbleSize) || 48;
     return (
-      <View pointerEvents="box-none" style={[s.tabBarCapsuleWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+      <View pointerEvents="box-none" onLayout={reportHeight} style={[s.tabBarCapsuleWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
         <View
           style={[
             s.tabBarCapsule,
@@ -600,7 +603,7 @@ export function EdgeBottomNav({
       );
     });
     return (
-      <View pointerEvents="box-none" style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+      <View pointerEvents="box-none" onLayout={reportHeight} style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
         <View
           style={[
             s.tabBar,
@@ -629,7 +632,7 @@ export function EdgeBottomNav({
 
   if (isCurved) {
     return (
-      <View style={[isCurvedFlush ? { paddingTop: 18, overflow: 'visible' } : s.tabBarCurvedWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+      <View onLayout={reportHeight} style={[isCurvedFlush ? { paddingTop: 18, overflow: 'visible' } : s.tabBarCurvedWrap, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
         <View
           style={[
             s.tabBarCurved,
@@ -877,7 +880,7 @@ export function EdgeBottomNav({
   });
 
   return (
-    <View pointerEvents="box-none" style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, isCenterAction && { overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
+    <View pointerEvents="box-none" onLayout={reportHeight} style={[isFloatingBar ? s.tabBarWrap : null, overlayWrapStyle, isCenterAction && { overflow: 'visible' }, themeStyles && themeStyles['edge-bottom-wrap'], pickThemeClass(wrapClass), wrapStyle]}>
       <View
         style={[
           s.tabBar,

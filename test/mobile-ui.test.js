@@ -1108,3 +1108,16 @@ test('scrolling stays light: the glass drops its blur while the page moves, and 
   assert.match(list, /nextFirst !== first/, 'and only re-slices when the first row changes');
   assert.match(list, /contain: layout/, 'rows are isolated for layout');
 });
+
+test('the web <edge-fab> takes bottom, as on Expo: a number is pixels, a length stays, nothing keeps it above the bar', () => {
+  const src = read(kit, 'edge', 'EdgeFab.kreft');
+  assert.match(src, /^prop bottom = ''$/m);
+  assert.match(src, /<div class=\{dock\} :style="st"/, 'the style goes on the floating dock');
+  // runs the component's own `derive st` line with each value
+  const expr = /^derive st = (.+)$/m.exec(src)[1];
+  const st = (bottom) => new Function('bg', 'color', 'bottom', `return ${expr}`)('', '', bottom);
+  assert.strictEqual(st(100).bottom, '100px');
+  assert.strictEqual(st('90').bottom, '90px');
+  assert.strictEqual(st('6rem').bottom, '6rem');
+  assert.strictEqual(st('').bottom, null, 'nothing given: the stylesheet keeps it above the bottom bar');
+});

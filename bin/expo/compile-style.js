@@ -72,34 +72,12 @@ function parseValue(rawValue, camelProp) {
   return val;
 }
 
-/**
- * Expands 2-, 3-, or 4-value shorthand `margin` / `padding` into RN properties.
- */
+// margin: 4px 0 → marginTop, marginRight, marginBottom and marginLeft, as CSS sets all four. In React Native a side
+// beats a shorthand whatever comes later, so marginVertical would lose to a component's own marginBottom.
 function expandBoxShorthand(prefix, rawValue) {
-  const parts = rawValue.trim().split(/\s+/);
-  if (parts.length === 1) return { [prefix]: parseValue(parts[0], prefix) };
-  if (parts.length === 2) {
-    return {
-      [`${prefix}Vertical`]: parseValue(parts[0], prefix),
-      [`${prefix}Horizontal`]: parseValue(parts[1], prefix),
-    };
-  }
-  if (parts.length === 3) {
-    return {
-      [`${prefix}Top`]: parseValue(parts[0], prefix),
-      [`${prefix}Horizontal`]: parseValue(parts[1], prefix),
-      [`${prefix}Bottom`]: parseValue(parts[2], prefix),
-    };
-  }
-  if (parts.length === 4) {
-    return {
-      [`${prefix}Top`]: parseValue(parts[0], prefix),
-      [`${prefix}Right`]: parseValue(parts[1], prefix),
-      [`${prefix}Bottom`]: parseValue(parts[2], prefix),
-      [`${prefix}Left`]: parseValue(parts[3], prefix),
-    };
-  }
-  return {};
+  const v = rawValue.trim().split(/\s+/).map((part) => parseValue(part, prefix));
+  const [top, right = top, bottom = top, left = right] = v;
+  return { [`${prefix}Top`]: top, [`${prefix}Right`]: right, [`${prefix}Bottom`]: bottom, [`${prefix}Left`]: left };
 }
 
 /**

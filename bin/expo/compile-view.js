@@ -15,7 +15,7 @@ const Kreftjs = require('../../kreftjs.js');
 const { edgeProps, unknownPropMessage } = require('./edge-props.js');
 const { rewriteScopeIdentifiers } = require('./compile-script.js');
 const { parseDeclarations } = require('./compile-style.js');
-const { resolveTailwindToken } = require('./tailwind-rn.js');
+const { resolveTailwindToken, tailwindOrder } = require('./tailwind-rn.js');
 const { expandBlocks } = Kreftjs.__internal;
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'meta', 'link', 'area', 'base', 'col', 'embed', 'source', 'track', 'wbr']);
@@ -432,7 +432,7 @@ function buildStyleProp(node, ctx, localNames) {
       styleParts.push(`__resolveClass(styles, ${expr}, themeStyles)`);
     } else {
       const twMerged = {};
-      for (const cls of classAttr.value.trim().split(/\s+/).filter(Boolean)) {
+      for (const cls of tailwindOrder(classAttr.value.trim().split(/\s+/).filter(Boolean))) {
         if (ctx.styleKeys.has(cls)) styleParts.push(`styles[${JSON.stringify(cls)}]`);
         else if (ctx.themeKeys.has(cls)) styleParts.push(`themeStyles[${JSON.stringify(cls)}]`);
         else {

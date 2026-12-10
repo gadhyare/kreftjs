@@ -569,7 +569,7 @@ import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
-import { EdgeModalHost } from './_kreft/edge.js';
+import { EdgeFabHost, EdgeModalHost } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
 ${routerPrelude(routeLines)}
@@ -604,6 +604,7 @@ export default function App() {
           ${OTHER_SCREEN}
         </CustomLayout>
         <BottomInset />
+        <EdgeFabHost />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -622,7 +623,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { $route, $router, ScreenShownContext, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
-import { EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
+import { EdgeFabHost, EdgeHeader, EdgeIcon, EdgeModalHost, EdgeSideNav, EdgeTabBar } from './_kreft/edge.js';
 ${imports}${extraImportBlock}
 
 ${routerPrelude(routeLines)}
@@ -767,6 +768,7 @@ export default function App() {
           />
         ) : null}
         <BottomInset />
+        <EdgeFabHost />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>
@@ -906,7 +908,7 @@ function buildExpoProject(args = []) {
   const warnings = [...cssWarnings];
   const compiledRels = [];
   const pageLayouts = new Map();
-  const usedEdge = new Set(['EdgeModalHost']);
+  const usedEdge = new Set(['EdgeModalHost', 'EdgeFabHost']); // every App.js draws both (see generateAppEntry)
   const allRels = allFiles.map((file) => path.relative(root, file).replace(/\\/g, '/'));
   const importErrors = [];
   const apiUsers = [];
@@ -1289,7 +1291,7 @@ import React, { useEffect, useState } from 'react';
 import { BackHandler, Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { $route, $router, __bottomBars, __hydrateStore, __scaffold, __storeReady, __topBars } from './_kreft/runtime.js';
-import { EdgeModalHost } from './_kreft/edge.js';
+import { EdgeFabHost, EdgeModalHost } from './_kreft/edge.js';
 ${screenImports}
 ${layoutImports}
 
@@ -1319,6 +1321,7 @@ export default function App() {
           </ActiveLayout>
         ) : screen}
         <BottomInset />
+        <EdgeFabHost />
         <EdgeModalHost />
       </SafeAreaView>
     </SafeAreaProvider>

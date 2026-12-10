@@ -952,7 +952,8 @@ The round button that floats over the page, above the bottom bar.
           @action="attach($event)"></edge-fab>
 ```
 
-- **Props:** `icon='plus'`, `label`, `extended=false`, `position='end'` (`start`, `end`, `center`, `left`, `right`; `end` is the right in English and the left in Arabic), `bg`, `color`, `size='md'` (`sm`, `md`, `lg`), `variant='filled'` (`filled`, `tonal`, `surface`), `hidden=false`, `loading=false`, `disabled=false`, `actions=[]`, `glass=false`.
+- **Props:** `icon='plus'`, `label`, `extended=false`, `position='end'` (`start`, `end`, `center`, `left`, `right`; `end` is the right in English and the left in Arabic), `bg`, `color`, `size='md'` (`sm`, `md`, `lg`), `variant='filled'` (`filled`, `tonal`, `surface`), `hidden=false`, `loading=false`, `disabled=false`, `actions=[]`, `glass=false`, `bottom` (`bottom={100}` or `"6rem"`: a distance of your own; without it the button sits above the bottom bar).
+- **On Expo:** `icon`, `label`, `position` (the same five, and `right`/`left` stay on that side of the screen in Arabic too) and `bottom` in points from the bottom of the screen. Written in any page, it floats over the whole screen, 24 points above the bottom bar by itself (above the home indicator without one); a kept tab that is hidden takes its button away.
 - **Events:** `@click`, `@action` (the tapped action button).
 - **How we used it:** "New note" floating over the notes list; the `actions` fan out into a speed dial for photo and file attachments.
 

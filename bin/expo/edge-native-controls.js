@@ -59,11 +59,64 @@ export function EdgeButtonGroup({ gap = 10, style, children }) {
   return <View style={[{ flexDirection: 'row', alignItems: 'center', gap }, style]}>{children}</View>;
 }
 
-export function EdgeFab({ icon = 'plus', label = '', onPress, style, children }) {
+// Where <edge-fab> floats, as on the web: position end (the right in English, the left in Arabic), start, center,
+// right or left, and bottom in points (24 by default; about 100 above a bottom bar). React Native swaps left and
+// right in a right-to-left app, so right and left are written the other way round there, to stay where they say.
+function fabPlace(position, bottom) {
+  const swapped = I18nManager.isRTL && I18nManager.doLeftAndRightSwapInRTL !== false;
+  const at = Number(bottom);
+  const place = { right: undefined, left: undefined, bottom: Number.isFinite(at) ? at : 24 };
+  if (position === 'center') return { ...place, alignSelf: 'center' };
+  if (position === 'start') return { ...place, start: 20 };
+  if (position === 'right') return { ...place, [swapped ? 'left' : 'right']: 20 };
+  if (position === 'left') return { ...place, [swapped ? 'right' : 'left']: 20 };
+  return { ...place, end: 20 };
+}
+
+// <edge-fab> floats over the whole screen from any page, as on the web. It draws nothing where it is written:
+// while its page is shown it puts its props in __fabs (runtime.js), and EdgeFabHost, at the top of the app, draws
+// the button. A kept tab that is hidden takes its button away, and it comes back with the tab.
+export function EdgeFab({ icon = 'plus', label = '', position = 'end', bottom, onPress, style, children }) {
+  const shown = React.useContext(ScreenShownContext);
+  const key = useRef(null);
+  if (!key.current) key.current = {};
+  useEffect(() => {
+    if (shown) __fabs.set(key.current, { icon, label, position, bottom, onPress, style, children });
+    else __fabs.remove(key.current);
+  });
+  useEffect(() => () => __fabs.remove(key.current), []);
+  return null;
+}
+
+// Draws the <edge-fab> buttons over the screen: 24 points above the bottom bar (its height comes from
+// __bottomBars), or above the home indicator without one; bottom={…} puts a button where it says.
+export function EdgeFabHost() {
+  const [fabs, setFabs] = useState(__fabs.list());
+  const [barHeight, setBarHeight] = useState(__bottomBars.height());
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    setFabs(__fabs.list());
+    return __fabs.subscribe(setFabs);
+  }, []);
+  useEffect(() => {
+    setBarHeight(__bottomBars.height());
+    return __bottomBars.subscribe(() => setBarHeight(__bottomBars.height()));
+  }, []);
+  if (!fabs.length) return null;
+  const above = 24 + (barHeight || insets.bottom);
+  return (
+    <View pointerEvents="box-none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
+      {fabs.map((f, i) => <EdgeFabButton key={i} {...f} bottom={f.bottom == null || f.bottom === '' ? above : f.bottom} />)}
+    </View>
+  );
+}
+
+// The round button itself, placed by position and bottom (fabPlace)
+export function EdgeFabButton({ icon = 'plus', label = '', position = 'end', bottom = 24, onPress, style, children }) {
   const t = getTheme();
   const parts = splitTextStyle(style);
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.fab, { backgroundColor: t.accent }, pressed && s.pressedScale, parts.outer]}>
+    <Pressable onPress={onPress} style={({ pressed }) => [s.fab, fabPlace(position, bottom), { backgroundColor: t.accent }, pressed && s.pressedScale, parts.outer]}>
       {children || (label ? <Text style={[s.fabText, parts.text]}>{label}</Text> : <EdgeIcon name={icon} size={24} color="#FFFFFF" />)}
     </Pressable>
   );

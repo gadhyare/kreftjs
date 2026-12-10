@@ -238,7 +238,8 @@ A segmented toggle bar where the user picks one option (like Day / Week / Month)
 
 ### `<edge-fab>`
 The floating action button anchored over your screen. Use it as a single round `+` button, a wider labeled pill (`extended`), or a speed-dial menu (`actions`).
-- **Props:** `icon='plus'`, `label=''`, `extended=false`, `position='end'`, `bg=''`, `color=''`, `size='md'`, `variant='filled'`, `hidden=false`, `loading=false`, `disabled=false`, `actions=[]`
+- **Props:** `icon='plus'`, `label=''`, `extended=false`, `position='end'` (`start`, `end`, `center`, `left`, `right`), `bottom=''` (a distance from the bottom: `100` or `"6rem"`), `bg=''`, `color=''`, `size='md'`, `variant='filled'`, `hidden=false`, `loading=false`, `disabled=false`, `actions=[]`
+- **On Expo:** `icon`, `label`, `position` and `bottom` (points from the bottom of the screen). From any page it floats over the whole screen, above the bottom bar by itself.
 - **Events:** `@click`, `@action`
 ```html
 <edge-fab icon="plus" @click={addItem}></edge-fab>

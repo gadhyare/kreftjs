@@ -2,7 +2,7 @@
      icon   label (shown when extended)   extended (a pill with text)   position: end | start | center | right | left (end is the right in English and the left in Arabic)
      bg / color      size: sm | md | lg      variant: filled | tonal | surface      hidden (slides away; use it while scrolling down)      loading      disabled
      actions: [{ icon, label, id, onTap }]   small buttons that fan out above it when it is pressed (a "speed dial"); @action sends the one that was tapped
-     It sits above the bottom bar by itself. 
+     It sits above the bottom bar by itself; bottom={100} (or "6rem") puts it at a distance of your own, as on Expo. 
      glass                Apple glass material: true (regular), 'thin' or 'thick' -->
 prop icon = 'plus'
 prop label = ''
@@ -17,6 +17,7 @@ prop loading = false
 prop disabled = false
 prop actions = []
 prop glass = false
+prop bottom = ''
 derive glassCls = glass === 'thin' ? ' edge-glass edge-glass-thin' : (glass === 'thick' ? ' edge-glass edge-glass-thick' : (glass ? ' edge-glass' : ''))
 
 event click
@@ -24,7 +25,7 @@ event action
 
 state open = false
 
-derive st = ({ '--f-bg': bg || null, '--f-fg': color || null })
+derive st = ({ '--f-bg': bg || null, '--f-fg': color || null, bottom: bottom === '' || bottom === null ? null : (/^\d+(\.\d+)?$/.test(String(bottom)) ? bottom + 'px' : bottom) })
 derive dock = 'dock p-' + position + (hidden ? ' away' : '') + (open ? ' open' : '')
 derive cls = 'fab s-' + size + ' v-' + variant + (extended ? ' ext' : '') + glassCls
 
