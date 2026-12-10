@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A new app's Users page no longer offers Revoke Admin on your own account (`templates/app/frontend/pages/Users.kreft`, `test/admin-auth.test.js`)**: the button was enabled on the signed-in admin's own row, and the server refuses to take away your own admin rights, so a click always ended in `PATCH /api/admin/users/1 422` in the console and the red "You can't take away your own admin rights." It is now disabled on your own row, as Delete already was; the server still refuses such a request. An app made before keeps its own copy of the page: add `|| u.id === $store.auth.user.id` to the button's `disabled`.
+
 ## 0.1.16
 
 - **0.1.16 is the `latest` release (`package.json`, `package-lock.json`, `kreftjs.js`, `kreftjs.mjs`, `templates/app/frontend/kreftjs.js`, `test/release-latest.test.js`, `demo/database/seeders/ContentSeeder.js`, the docs that name the current version)**: the version moves from 0.1.15 to 0.1.16 in the manifest, the lockfile and the runtime (`Kreftjs.version` and `kreft --version`), and a new app lists `kreftjs` at the same version. It is published on the `latest` tag, so `npm i -g kreftjs` installs it. It brings Expo apps their own font from `frontend/fonts/`, right to left with `APP_DIRECTION=rtl`, Arabic titles that Android no longer cuts to one letter, a published layout that passes every `edge.setup` option to its bars, `<edge-fab position bottom>`, and margin classes that replace a component's own; on the web, a page's bar colour shows and `menu: true` shows the menu button.

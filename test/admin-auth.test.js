@@ -214,3 +214,15 @@ test('administrator: password + emailed code, protected dashboard changes, logou
     console.log = originalLog;
   }
 });
+
+test('the Users page of a new app does not offer Revoke Admin on the signed-in account, which the server refuses (422)', () => {
+  const fs = require('node:fs');
+  const app = path.join(__dirname, '..', 'templates', 'app');
+  const page = fs.readFileSync(path.join(app, 'frontend', 'pages', 'Users.kreft'), 'utf8');
+  const button = page.split('\n').find((line) => line.includes('@click="toggleAdmin(u)"'));
+  assert.ok(button, 'the page has the admin toggle');
+  assert.match(button, /disabled=\{[^}]*u\.id === \$store\.auth\.user\.id/, 'it is disabled on your own row, like Delete');
+  // the server still refuses it, for a request sent some other way
+  const controller = fs.readFileSync(path.join(app, 'backend', 'app', 'Http', 'Controllers', 'Admin', 'UserController.js'), 'utf8');
+  assert.match(controller, /abort\(422, "You can't take away your own admin rights\."\)/);
+});
