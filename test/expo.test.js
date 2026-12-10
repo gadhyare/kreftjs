@@ -1355,6 +1355,43 @@ function loadEdgeModule({ rtl = false, react = {}, runtime = {} } = {}) {
   return { edgeMod: moduleObj.exports, stubRn };
 }
 
+test('Expo: the layout from kreft publish expo-layout passes every edge.setup option on to its bars', () => {
+  const { EXPO_LAYOUT } = require('../bin/cli/publish.js');
+  const { code } = compileKreftToExpo(EXPO_LAYOUT, 'expo.kreft');
+  const topBar = code.split('\n').find((line) => line.includes('<EdgeTopBar'));
+  const bottomBar = code.split('\n').find((line) => line.includes('<EdgeBottomNav'));
+  // a page's edge.setup({ top: { … } }): each option reaches the bar, or the page's setting is silently lost
+  for (const option of ['title', 'subtitle', 'bg', 'color', 'menu', 'back', 'actions', 'show']) {
+    assert.match(topBar + code, new RegExp('\\$\\.top\\.' + option + '\\b'), 'top.' + option + ' reaches the top bar');
+  }
+  assert.match(topBar, /onMenu=/, 'the menu button opens the drawer');
+  assert.match(code, /\(\$\.top\.show !== false\) \? \(<EdgeTopBar/, 'edge.hideBars() hides the top bar');
+  for (const option of ['variant', 'labels', 'indicator', 'floating', 'bg', 'color', 'activeColor', 'items', 'show']) {
+    assert.match(bottomBar + code, new RegExp('\\$\\.bottom\\.' + option + '\\b'), 'bottom.' + option + ' reaches the bottom bar');
+  }
+  assert.match(code, /\(\$\.bottom\.show !== false\) \? \(<EdgeBottomNav/, 'edge.hideBars() hides the bottom bar');
+});
+
+test('Expo: a top-bar button on a bar a page coloured itself is a tint of the text colour, not a white circle', () => {
+  const { edgeMod } = loadEdgeModule();
+  const menuButtonFill = (props) => {
+    const found = [];
+    const walk = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { node.forEach(walk); return; }
+      if (node.props && node.props.accessibilityLabel === 'Menu') found.push(node.props.style.backgroundColor);
+      walk(node.children);
+      if (node.props) walk(node.props.children);
+    };
+    walk(edgeMod.EdgeTopBar({ title: 'Orders', menu: true, onMenu() {}, ...props }));
+    assert.equal(found.length, 1, 'one menu button');
+    return found[0];
+  };
+  assert.equal(menuButtonFill({ bg: '#0f172a', fg: '#ffffff' }), 'rgba(255,255,255,0.16)', 'a light tint on a dark bar');
+  assert.equal(menuButtonFill({ bg: '#fef3c7', fg: '#1b1f24' }), 'rgba(0,0,0,0.06)', 'a dark tint on a light bar');
+  assert.doesNotMatch(String(menuButtonFill({})), /^rgba\(255,255,255/, 'the theme bar keeps its card colour');
+});
+
 test('Expo: menu: true on a page shows the menu button in place of the automatic back arrow, as on the web', () => {
   const { topBarShowsBack } = loadEdgeModule().edgeMod;
   const onSubpage = { tab: null, layoutBack: 'auto', isHome: false };

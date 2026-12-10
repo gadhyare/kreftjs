@@ -87,7 +87,9 @@ const THEME_CSS = (fileName) => `/*
 }
 `;
 
-const EXPO_LAYOUT = `<!-- Expo Native App Shell — edit freely with HTML/Tailwind or <edge-*> components -->
+const EXPO_LAYOUT = `<!-- Expo Native App Shell — edit freely with HTML/Tailwind or <edge-*> components.
+     A page's edge.setup({ top, bottom, side }) (and edge.setTop, edge.hideBars …) arrives here as the top, bottom and
+     side props. The bars below show only what they are given: keep passing an option on, or the page's setting is lost. -->
 prop active = '/'
 prop top = {}
 prop bottom = {}
@@ -110,11 +112,16 @@ action selectTab(path) {
 <view>
   <div class="flex-1 bg-slate-50">
     <edge-top-bar
+      k-if="top.show !== false"
       title={top.title || 'My App'}
       subtitle={top.subtitle || ''}
       bg={top.bg || '#0f172a'}
-      fg={top.color || '#ffffff'}
+      fg={top.color || top.fg || '#ffffff'}
+      menu={Boolean(top.menu)}
+      back={Boolean(top.back)}
+      actions={top.actions || []}
       border={false}
+      @menu={openMenu}
     />
 
     <edge-side-nav
@@ -131,7 +138,13 @@ action selectTab(path) {
     </edge-scroll-view>
 
     <edge-bottom-nav
+      k-if="bottom.show !== false"
       variant={bottom.variant || 'curved'}
+      labels={bottom.labels || 'always'}
+      indicator={bottom.indicator || 'none'}
+      floating={Boolean(bottom.floating)}
+      bg={bottom.bg}
+      fg={bottom.color || bottom.fg}
       border={false}
       active={active}
       items={bottom.items || defaultTabs}
@@ -425,4 +438,4 @@ function run(args = []) {
   process.exitCode = 1;
 }
 
-module.exports = { run, THEME_CSS };
+module.exports = { run, THEME_CSS, EXPO_LAYOUT };

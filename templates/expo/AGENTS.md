@@ -17,6 +17,8 @@ Pick **one** shell setup:
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom`, `side` and wraps the page with `<slot />`. Import your own components (`import Card from '../components/Card.kreft'`) and type props (`prop active: string = '/'`).
 
+With a layout, a page's `edge.setup({ top, bottom })` reaches the bars only through the layout's `top` and `bottom` props: pass every option on (`bg={top.bg}`, `fg={top.color}`, `menu={Boolean(top.menu)}` with `@menu`, `variant={bottom.variant}`, `labels={bottom.labels}`, `k-if="top.show !== false"` …), or the page's setting is silently lost. `kreft publish expo-layout` writes a layout that passes them all.
+
 ```html
 <!-- frontend/layouts/expo.kreft — one shell, three ordinary files with your own names -->
 use edge

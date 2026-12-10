@@ -182,6 +182,28 @@ function resolveShadow(shadow, defaultOn = false) {
   return { shadowColor: '#000', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.12, shadowRadius: 14, elevation: 6 };
 }
 
+// The circle behind a top-bar button (menu, back, an action). On the theme's own bar it is the card colour. On a bar a
+// page coloured itself (bg) it is a see-through tint of the text colour, so a white icon on a dark bar is not drawn on
+// a white circle.
+function barButtonFill(bg, fg, cardColor) {
+  if (!bg) return cardColor;
+  return isLightColor(fg) ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.06)';
+}
+
+// True for a colour lighter than mid-grey. Reads #rgb, #rrggbb, #rrggbbaa, rgb() and rgba(); anything else counts as dark.
+function isLightColor(color) {
+  const c = String(color || '').trim().toLowerCase();
+  let rgb = null;
+  if (c.startsWith('#') && [4, 7, 9].includes(c.length)) {
+    const hex = c.length === 4 ? c.slice(1).split('').map((x) => x + x).join('') : c.slice(1, 7);
+    rgb = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  } else if (c.startsWith('rgb') && c.includes('(') && c.endsWith(')')) {
+    rgb = c.slice(c.indexOf('(') + 1, -1).split(',').slice(0, 3).map((x) => parseFloat(x));
+  }
+  if (!rgb || rgb.length < 3 || rgb.some((x) => Number.isNaN(x))) return false;
+  return (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 >= 0.5;
+}
+
 export function EdgeTopBar({
   title = '', subtitle = '', left, right, bg, fg, subtitleColor, border = true, borderColor,
   align = 'center', height, radius, titleSize, subtitleSize, shadow = false,
@@ -202,7 +224,7 @@ export function EdgeTopBar({
   const isLeft = align === 'left' || align === 'start';
   // A developer's own top bar can show the menu/back button itself: menu opens the drawer
   // (pass onMenu) and back goes to the previous screen. left still wins when both are given.
-  const actionStyle = { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: t.card };
+  const actionStyle = { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: barButtonFill(bg, barFg, t.card) };
   const actionList = Array.isArray(actions) ? actions.filter(Boolean) : [];
   const rightNode = right || (actionList.length ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

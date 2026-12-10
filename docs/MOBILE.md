@@ -2139,6 +2139,21 @@ Choose **one** shell setup:
 
 A layout is a normal `.kreft` component: it receives `active`, `routes`, `top`, `bottom` and `side`, and wraps the current page with `<slot />`. It can import components (`import Card from '../components/Card.kreft'`) and declare typed props (`prop active: string = '/'`).
 
+**With a layout, the layout draws the bars, and a page's `edge.setup(...)` reaches them only through it.** `edge.setup({ top: { … } })`, `edge.setTop`, `edge.hideBars()` and the rest arrive as the `top`, `bottom` and `side` props, and the bars show only what the layout passes on. A layout that writes `title={top.title}` alone shows the page's title, but ignores its `bg`, `menu` or `variant`. Pass each option you want a page to control (the layout from `kreft publish expo-layout` passes them all):
+
+```html
+<edge-top-bar k-if="top.show !== false" title={top.title || 'My App'} subtitle={top.subtitle || ''}
+  bg={top.bg} fg={top.color || top.fg} menu={Boolean(top.menu)} back={Boolean(top.back)}
+  actions={top.actions || []} @menu={openMenu} />
+
+<edge-bottom-nav k-if="bottom.show !== false" items={bottom.items || defaultTabs} active={active}
+  variant={bottom.variant || ''} labels={bottom.labels || 'always'} indicator={bottom.indicator || 'none'}
+  floating={Boolean(bottom.floating)} bg={bottom.bg} fg={bottom.color || bottom.fg}
+  activeColor={bottom.activeColor} @select={selectTab} />
+```
+
+A fixed value of your own stays the default a page can change: `bg={bottom.bg || '#fff'}`.
+
 A page can also name its own layout, Livewire-style, with a `layout` directive at the top of the file:
 
 ```html
