@@ -2117,6 +2117,7 @@ on ready {
 | `kreft expo:dev` (alias `kreft expo`) | Watches `.kreft` files, recompiles into `dist-expo/`, and runs Expo Metro with hot reload (`--web` for browser preview) |
 | `kreft expo:build` (or `kreft build --target expo`) | Compiles `frontend/` into standalone React Native JSX & `StyleSheet` files in `dist-expo/` |
 | `kreft expo:check [--strict] [--json]` | Checks `.kreft` screens for React Native / Hermes compatibility issues and browser-only APIs |
+| `kreft publish expo-layout [--force]` | Writes an editable app shell to `frontend/layouts/expo.kreft`; the next build picks it up automatically (no route-file change). `--force` replaces an existing file |
 
 ### Step 3: Write Native `.kreft` Screens
 
@@ -2129,11 +2130,13 @@ on ready {
 
 `frontend/routes/web.kreft` is **routes only**: `Route.view(...)` lines plus, optionally, one `Route.layout('<name>')` line for the whole app. Expo reads that file for those calls and never compiles `routes/*.kreft`; a `<view>`, `<edge-tabs>` or `<slot>` written there renders nothing, and `kreft expo:build` / `kreft expo:check` warn when they see one.
 
+To start your own shell instead of the generated one, run `kreft publish expo-layout`: it writes `frontend/layouts/expo.kreft` (`--force` replaces an existing file), and the next `kreft expo:dev` or `kreft expo:build` picks it up with no route-file change. The file is ordinary `.kreft` — edit it, import your own components, or add `kreft publish expo-bars` for separate bar files.
+
 Choose **one** shell setup:
 
 | Setup | File | How it is wired |
 |---|---|---|
-| Layout (your own design) | `frontend/layouts/expo.kreft` | Picked automatically — no route-file change. The layout draws the bars; pass `edge.setup`'s options on to them (see below). |
+| Layout (your own design) | `frontend/layouts/expo.kreft` (create it with `kreft publish expo-layout`) | Picked automatically — no route-file change. The layout draws the bars; pass `edge.setup`'s options on to them (see below). |
 | Named layout | `frontend/layouts/<name>.kreft` | One `Route.layout('<name>')` line in `web.kreft` (Expo uses a single app-wide shell). |
 | Split bars (any names) | e.g. `frontend/layouts/bars/top.kreft`, `side.kreft`, `bottom.kreft` (any folder) | The layout imports and renders them; nothing is wired by filename. |
 | Per page (the simplest; what a new app does) | `on ready { edge.setup({ top, bottom, side }) }`, with no `layouts/expo.kreft` | The generated default shell (`EdgeHeader` / `EdgeSideNav` / `EdgeTabBar`) renders them. Set them once on the first page; they stay on every page, and a page changes only what it needs (`edge.setTop({ title })`). |

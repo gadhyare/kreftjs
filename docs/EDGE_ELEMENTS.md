@@ -414,6 +414,24 @@ A drawer that slides up from the bottom of the phone — users can drag it back 
 </edge-bottom-sheet>
 ```
 
+- **Customize CSS:** the sheet draws in a portal, so `class`, `:class`, `style` and `id` land on the panel itself. Put a rule in `frontend/theme.css` (it wins over the component's own styles), or change the tokens every sheet reads: `--edge-raised` (panel), `--edge-scrim` (the shade behind it) and `--edge-radius-xl` (its top corners).
+
+```html
+<edge-bottom-sheet k-model="shareOpen" class="share-sheet" style="--edge-radius-xl: 18px" title="Share">
+  <edge-button label="Copy link" full @click={copy}></edge-button>
+</edge-bottom-sheet>
+```
+
+```css
+/* frontend/theme.css */
+.share-sheet {
+  background: linear-gradient(180deg, #ffffff, #f4f6f8);
+  border-top: 2px solid var(--edge-accent);
+}
+```
+
+For the grab bar, title, body or footer inside the panel, give the content you pass in its own class, or run `npx kreft publish edge EdgeBottomSheet` and edit its `<style scoped>`.
+
 ### `<edge-modal>`
 A dialog box for confirmations, alerts, or quick forms, with a `footer` slot for action buttons.
 - **Props:** `k-model`, `title=''`, `icon=''`, `tone='accent'`, `position='center'`, `fullscreen=false`, `dismissible=true`, `closeButton=true`
