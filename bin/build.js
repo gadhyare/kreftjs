@@ -144,7 +144,7 @@ module.exports = function build(args) {
   // Tree-shake unused Edge mobile components & split secondary-page-only Edge components into lazy chunks
   const { keptJobs, lazyEdgeRels, prunedEdgeCount } = analyzeEdgeUsage(jobs, root);
   jobs = keptJobs;
-  const { createProgressBar, renderBox, bold, cyan, green, dim } = require('./terminal.js');
+  const { createProgressBar, renderBox, bold, cyan, green, dim, yellow } = require('./terminal.js');
   // without a terminal (an AI agent, CI, a pipe) the build says what it did in one line: no progress bar, no table.
   // Every line costs an agent tokens on each later turn. --verbose (or a terminal) shows it all.
   const brief = !verbose && !process.stdout.isTTY;
@@ -244,6 +244,9 @@ ${indent(components.join('\n\n'))}
 `;
   // esbuild.transformSync uses a worker_threads bridge that can deadlock under Bun; skip it there and keep the plain copy.
   const esb = minify && typeof Bun === 'undefined' ? deps.loadEsbuild(root) : null;
+  // esbuild is a development package of Kreft, not installed with kreftjs: a new app builds without it. Say so, or a
+  // build that kept every comment looks like a minified one.
+  const missingEsbuild = minify && typeof Bun === 'undefined' && !esb;
   const minifyJs = (code) => {
     if (!esb) return code;
     try { return esb.transformSync(code, { minify: true, target: 'es2018', legalComments: 'none' }).code; }
@@ -456,7 +459,16 @@ ${indent(components.join('\n\n'))}
     require('./host-rules.js').writeHostRules(dist);
   }
 
+  const minifyNote = () => {
+    if (!missingEsbuild) return;
+    console.log(`  ${yellow(bold('Not minified:'))} esbuild is not installed, so kreftjs.js, app.js, main.js and the CSS were copied as they are,`);
+    console.log('  comments included. Run kreft add -D esbuild in this project, then build again (--no-minify hides this).\n');
+  };
   const report = () => {
+    reportFiles();
+    minifyNote();
+  };
+  const reportFiles = () => {
     const files = walk(dist, null).map((f) => [path.relative(dist, f), fs.statSync(f).size]);
     const kb = (n) => (n / 1024).toFixed(1).padStart(7) + ' kB';
     if (brief) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`kreft build` says when it did not minify (`bin/build.js`, `test/build-minify.test.js`, `docs/README.md`)**: the build minifies with esbuild, which is a development package of Kreft and is not installed with `kreftjs`. In a new app the build quietly copied `kreftjs.js`, `app.js`, `main.js` and the CSS as they are, comments included, so the page's code looked like the one in development. It now prints `Not minified: esbuild is not installed …` under its summary, with the fix: `kreft add -D esbuild`. `--no-minify` and a build with esbuild print nothing.
+
 - **A new app's Users page no longer offers Revoke Admin on your own account (`templates/app/frontend/pages/Users.kreft`, `test/admin-auth.test.js`)**: the button was enabled on the signed-in admin's own row, and the server refuses to take away your own admin rights, so a click always ended in `PATCH /api/admin/users/1 422` in the console and the red "You can't take away your own admin rights." It is now disabled on your own row, as Delete already was; the server still refuses such a request. An app made before keeps its own copy of the page: add `|| u.id === $store.auth.user.id` to the button's `disabled`.
 
 ## 0.1.16

@@ -130,3 +130,28 @@ test('kreftjs.config.json build.stealth enables stealth automatically and --no-s
     assert.ok(fs.existsSync(path.join(out2, 'kreftjs.js')), '--no-stealth overrides config build.stealth');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a build without esbuild says that it did not minify, and how to install esbuild; --no-minify and a build with esbuild say nothing', () => {
+  // a preload file that hides esbuild from Node, as in a new app, where only kreftjs is installed
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-no-esbuild-'));
+  const hide = path.join(dir, 'hide-esbuild.js');
+  fs.writeFileSync(hide, "const Module = require('module');\nconst resolve = Module._resolveFilename;\n" +
+    "Module._resolveFilename = function (request, ...rest) {\n  if (request === 'esbuild') { const e = new Error('Cannot find module esbuild'); e.code = 'MODULE_NOT_FOUND'; throw e; }\n" +
+    '  return resolve.call(this, request, ...rest);\n};\n');
+  const site = path.join(dir, 'site');
+  fs.mkdirSync(site);
+  fs.writeFileSync(path.join(site, 'index.html'), '<!doctype html><html><head><base href="/"></head><body><div id="app"></div><script src="kreftjs.js"></script><script>Kreftjs.app("App.kreft").mount("#app")</script></body></html>');
+  fs.writeFileSync(path.join(site, 'App.kreft'), '<view><p>hi</p></view>\n');
+  const run = (pre, ...flags) => {
+    const r = spawnSync(process.execPath, [...pre, CLI, 'build', site, '--out', path.join(dir, 'out'), ...flags], { encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    return r.stdout + r.stderr;
+  };
+  try {
+    const without = run(['--require', hide]);
+    assert.match(without, /Not minified: esbuild is not installed/, 'the build says it did not minify');
+    assert.match(without, /kreft add -D esbuild/, 'and how to fix it');
+    assert.doesNotMatch(run(['--require', hide], '--no-minify'), /Not minified/, '--no-minify asked for it: nothing to say');
+    if (hasEsbuild) assert.doesNotMatch(run([]), /Not minified/, 'with esbuild the files are minified: nothing to say');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
