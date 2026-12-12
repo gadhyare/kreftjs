@@ -362,6 +362,12 @@ A `.kreft` file has three parts:
 2. **`<view>`**: the HTML of the component.
 3. **`<style>`** (optional): CSS. Add `scoped` so it applies only to this component.
 
+### Share a playground example
+
+In the [Kreft Playground](https://kreftjs.com/playground/), change Counter's `state count` to `3`. Run the example and click **Add one** in the preview so it shows `4`. Then click **Share**. If the browser blocks clipboard access, copy the address from the address bar, including `#code=` and everything after it.
+
+Open the link in an incognito window or a [separate Chrome session in your browser](https://cloudbrowser.tv/browser-in-browser). The editor loads `state count = 3` and the preview starts at `3`. A share link carries the component source. Preview interactions stay in the tab where they happened.
+
 ### Keywords
 
 | Keyword | Example | Meaning |

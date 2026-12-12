@@ -109,3 +109,64 @@ test('"From Africa to the world" is a moving line above the bar of every page, n
   }
   assert.doesNotMatch(read('demo/pages/Start.kreft'), /origin-banner/, 'the home page no longer has the large banner');
 });
+
+async function mountPlayground(clipboard) {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<main id="app"></main>', {
+    url: 'https://kreft.test/playground/',
+    runScripts: 'outside-only',
+  });
+  const win = dom.window;
+  try {
+    Object.defineProperty(win.navigator, 'clipboard', { value: clipboard });
+    win.eval(read('kreftjs.js'));
+    const definition = await win.Kreftjs.compile(read('demo/pages/Playground.kreft'), 'Playground.kreft');
+    win.Kreftjs.app(definition).mount('#app');
+    return dom;
+  } catch (error) {
+    win.close();
+    throw error;
+  }
+}
+
+test('the playground confirms a shared link after writing it to the clipboard', async (t) => {
+  let copiedLink;
+  let finishCopy;
+  const pendingCopy = new Promise((resolve) => { finishCopy = resolve; });
+  const dom = await mountPlayground({ writeText: (link) => {
+    copiedLink = link;
+    return pendingCopy;
+  } });
+  t.after(() => dom.window.close());
+  const { document, location } = dom.window;
+  const shareButton = document.querySelector('button[title="Copy a link that contains this code"]');
+  shareButton.click();
+  await new Promise(setImmediate);
+  assert.equal(shareButton.disabled, true);
+  assert.doesNotMatch(shareButton.textContent, /Link copied/);
+  const status = document.querySelector('#playground-share-status');
+  assert.equal(status.textContent, '');
+  assert.match(location.hash, /^#code=/);
+  assert.equal(copiedLink, location.href);
+  finishCopy();
+  await new Promise(setImmediate);
+  assert.equal(status.textContent, 'Link copied.');
+  assert.equal(shareButton.disabled, false);
+});
+
+test('the playground shows an address-bar fallback if clipboard access is unavailable', async (t) => {
+  for (const [name, clipboard] of [
+    ['write denied', { writeText: async () => { throw new Error('denied'); } }],
+    ['API absent', undefined],
+  ]) {
+    await t.test(name, async (subtest) => {
+      const dom = await mountPlayground(clipboard);
+      subtest.after(() => dom.window.close());
+      const { document, location } = dom.window;
+      document.querySelector('button[title="Copy a link that contains this code"]').click();
+      await new Promise(setImmediate);
+      assert.match(location.hash, /^#code=/);
+      assert.equal(document.querySelector('#playground-share-status').textContent, 'Copy the link from the address bar.');
+    });
+  }
+});
