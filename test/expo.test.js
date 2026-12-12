@@ -1266,8 +1266,9 @@ test('bare true/false attributes compile to booleans, while quoted "false" stays
 });
 
 // Loads _kreft/edge.js in a strict VM with React Native stand-ins: a phone with a home indicator, in a
-// left-to-right language, or right to left with rtl: true. Returns the module and the React Native stand-in.
-function loadEdgeModule({ rtl = false, react = {}, runtime = {} } = {}) {
+// left-to-right language, or right to left with rtl: true. ionicons replaces the Ionicons stand-in (a component
+// with a glyphMap, like the real one). Returns the module and the React Native stand-in.
+function loadEdgeModule({ rtl = false, react = {}, runtime = {}, ionicons = 'Ionicons' } = {}) {
   const vm = require('node:vm');
   const cjs = esbuild.transformSync(edgeNativeSource(), {
     loader: 'jsx',
@@ -1321,7 +1322,7 @@ function loadEdgeModule({ rtl = false, react = {}, runtime = {} } = {}) {
   const stubs = {
     react: { __esModule: true, default: stubReact, ...stubReact },
     'react-native': stubRn,
-    '@expo/vector-icons/Ionicons': { __esModule: true, default: 'Ionicons' },
+    '@expo/vector-icons/Ionicons': { __esModule: true, default: ionicons },
     // A phone with a home indicator: 34pt under the screen content.
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 47, bottom: 34, left: 0, right: 0 }) },
     './assets.js': { LOCAL_ASSETS: {} },
@@ -1383,6 +1384,25 @@ test('Expo: Arabic and Hebrew text gets no letter spacing, so Android does not c
   assert.equal(spacingOf('שלום'), 0, 'Hebrew');
   assert.equal(spacingOf('Orders'), -0.3, 'Latin text keeps its letter spacing');
   assert.equal(spacingOf(42), -0.3, 'a number keeps it');
+});
+
+test('Expo: an Ionicons name Kreft does not map is drawn as its outline, like home and user, and solid when selected', () => {
+  // The real Ionicons has a glyphMap: "book" is the solid book and "book-outline" the line one.
+  const Ionicons = Object.assign(() => null, { glyphMap: { book: 1, 'book-outline': 2, car: 3, 'car-outline': 4, rocket: 5 } });
+  const { edgeMod } = loadEdgeModule({ ionicons: Ionicons });
+  const drawn = (props) => edgeMod.EdgeIcon(props).props.name;
+
+  assert.equal(drawn({ name: 'book' }), 'book-outline', 'book is a line icon, like home and user beside it in a bar');
+  assert.equal(drawn({ name: 'car' }), 'car-outline');
+  assert.equal(drawn({ name: 'car', filled: true }), 'car', 'a selected tab draws the solid icon, as home does');
+  assert.equal(drawn({ name: 'rocket' }), 'rocket', 'a name with no outline version is drawn as written');
+  assert.equal(drawn({ name: 'car-sharp' }), 'car-sharp', 'a name that already picks a style keeps it');
+  assert.equal(drawn({ name: 'home' }), 'home-outline', "Kreft's own names keep their pair");
+  assert.equal(drawn({ name: 'home', filled: true }), 'home');
+
+  // Without a glyphMap (an older Ionicons), the name is drawn as written: never a name that may not exist.
+  const { edgeMod: noMap } = loadEdgeModule();
+  assert.equal(noMap.EdgeIcon({ name: 'book' }).props.name, 'book');
 });
 
 test('Expo: a top-bar button on a bar a page coloured itself is a tint of the text colour, not a white circle', () => {

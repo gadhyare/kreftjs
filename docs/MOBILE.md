@@ -1018,6 +1018,7 @@ An icon: one of **68 built-in names**, your own image (`src`), or a glyph or emo
 
 - **Props:** `name`, `size=24`, `color`, `src`, `text`, `stroke=2`, `filled=false`, `mirror='auto'`.
 - **Names:** `home`, `search`, `user`, `users`, `settings`, `menu`, `back`, `close`, `plus`, `minus`, `check`, `chevron-right`, `chevron-left`, `chevron-down`, `chevron-up`, `bell`, `heart`, `star`, `grid`, `list`, `info`, `warning`, `trash`, `edit`, `share`, `camera`, `mail`, `lock`, `eye`, `download`, `upload`, `refresh`, `more`, `bookmark`, `calendar`, `clock`, `pin`, `image`, `file`, `folder`, `wifi`, `battery`, `sun`, `moon`, `logout`, `navigation`, `copy`, `link`, `play`, `pause`, `cart`, `shopping-bag`, `bag`, `chart`, `book`, `phone`, `code`, `eye-off`, `filter`, `send`, `message`, `globe`, `shield`, `zap`, `tag`, `help`, `card`, `check-circle`.
+- **On Expo:** any other Ionicons name works too (see icons.expo.fyi), such as `car` or `rocket`. Like the names above, it is drawn as its outline, and solid when selected or with `filled`. Write `car-outline` or `car-sharp` to pick the style yourself.
 - **Add your own:** `Kreftjs.edgeIcons.add('logo', 'M2 2h20v20H2z')`.
 - **How we used it:** the tab icons, the trash and navigation buttons in Places, and the chevrons in list rows; `mirror: 'auto'` turns the pointing arrows around in Arabic.
 

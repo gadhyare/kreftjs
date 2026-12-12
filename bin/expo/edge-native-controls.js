@@ -394,12 +394,22 @@ const ION_MAP = {
   'arrow-down': ['arrow-down', 'arrow-down'],
 };
 
+// The Ionicons name to draw. Kreft's own names (home, user) are line icons, solid when filled (a selected tab).
+// Any other name is an Ionicons name, where "book" is solid and "book-outline" the line one: it follows the same
+// rule when Ionicons has an outline for it, so book sits beside home in a bar in the same style. A name that
+// already picks a style (car-sharp, book-outline) is drawn as written.
+function ionNameFor(key, filled) {
+  const pair = ION_MAP[key];
+  if (pair) return pair[filled ? 1 : 0];
+  if (filled || /-(outline|sharp)$/.test(key)) return key;
+  const glyphs = Ionicons && Ionicons.glyphMap;
+  return glyphs && glyphs[key + '-outline'] !== undefined ? key + '-outline' : key;
+}
+
 export function EdgeIcon({ name = '', filled = false, size = 18, color, style }) {
   const t = getTheme();
   const col = color || t.fg;
-  const key = String(name).toLowerCase();
-  const pair = ION_MAP[key];
-  const ionName = pair ? pair[filled ? 1 : 0] : key;
+  const ionName = ionNameFor(String(name).toLowerCase(), filled);
   if (Ionicons) {
     return <Ionicons name={ionName} size={Number(size)} color={col} style={style} />;
   }
