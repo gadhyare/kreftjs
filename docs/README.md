@@ -484,6 +484,47 @@ Use `watch … after` for search boxes, filters, checks while typing and saving 
 use `load`, and for work that must happen days later use the server (`schedule:`), since a browser timer lives only while
 the page is open.
 
+### Ownership: what a component starts, it stops
+
+As in Rust, where a value is dropped when its owner goes away, what a component's script starts belongs to the component.
+When the component goes away (the visitor opens another page), Kreft stops it, so nothing keeps running for a page that is
+gone and nothing keeps its state in memory:
+
+```html
+state price = 0
+setInterval(async () => { price = await api.get('/api/price') }, 5000)   stops with the component
+const socket = new WebSocket('wss://example.com/live')                   closed with the component
+```
+
+| Started in a `.kreft` script                                           | Stopped with                     |
+| ---------------------------------------------------------------------- | -------------------------------- |
+| `setInterval`, `setTimeout`                                            | `clearInterval` / `clearTimeout` |
+| `requestAnimationFrame`                                                | `cancelAnimationFrame`           |
+| `new WebSocket`, `new EventSource`, `new BroadcastChannel`             | `close()`                        |
+| `new Worker`                                                           | `terminate()`                    |
+| `new ResizeObserver`, `new MutationObserver`, `new IntersectionObserver` | `disconnect()`                 |
+
+You can still stop them yourself earlier; `clearInterval(id)` works as always. A socket is still a `WebSocket`
+(`socket instanceof WebSocket`, `WebSocket.OPEN`). Something started after the component is gone, for example after an
+`await` that finished once the visitor had left, does not start, and the console says so.
+
+For the rare timer that must outlive its component, use the browser's own: `window.setInterval(…)`. A listener on `window`
+or `document` is not stopped for you: remove it in `on destroy { … }`.
+
+**The leak finder.** While `kreft dev` runs, Kreft also watches what code outside the script starts (an imported `.js`
+file, a library): listeners on `window` and `document`, and intervals, added while a component is set up or in its
+`on ready`. If one is still there after the component goes away, the console says which component and what is still
+running:
+
+```text
+[Kreft warn] Clock was removed, but it left this running:
+  - a "resize" listener on window
+Stop it in `on destroy { … }`, or start it in the component's .kreft script, where Kreft stops it for you.
+```
+
+`Kreftjs.leaks()` returns the same list (`[{ component, what }]`), for a test that opens and leaves a page. A built app
+never runs the leak finder.
+
 ## Templates and directives
 
 ### Showing values

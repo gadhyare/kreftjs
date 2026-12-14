@@ -4572,6 +4572,21 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   let currentInstance = null;
   const getCurrentInstance = () => currentInstance;
 
+  // Makes something that lives as long as the app, even when a component is the first to ask for it,
+  // so it is not stopped with that component and the leak finder does not blame it.
+  function createForApp(make) {
+    const previousInstance = currentInstance;
+    const previousScope = activeScope;
+    currentInstance = null;
+    activeScope = null;
+    try {
+      return make();
+    } finally {
+      currentInstance = previousInstance;
+      activeScope = previousScope;
+    }
+  }
+
   // Bumped whenever app.component() or app.components() registers a new component.
   let compVersion = 0;
 
@@ -5361,6 +5376,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
     if (devMode()) {
       liveInstances.add(instance);
+      installLeakFinder();
       instance.hot = {
         el: element.cloneNode(true),
         parentScope,
@@ -5401,6 +5417,8 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       if (instance.keep) instance.keep.insts.delete(instance);
       liveInstances.delete(instance);
       instance.hooks.destroyed.forEach((hookFn) => safeCall(hookFn, instance.ctx));
+      // The clean-ups registered after this one have not run yet: look once they all have.
+      if (leakFinder.installed) resolved.then(() => reportLeaks(instance));
     });
 
     // Inside `<kreft-wait>`, wait for `load` / async `on start` promises before rendering the view
@@ -5632,6 +5650,224 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (activeScope) activeScope.cleanups.push(stop);
     return { reset, stop, timeoutMs };
   }
+
+  /* ---------- ownership: what a component's script starts belongs to the component ----------
+   * As in Rust, where a value is dropped when its owner goes out of scope. Inside a `.kreft` script the names below
+   * are versions that stop when the component goes away. A timer or a socket left running after its page is gone
+   * keeps that page's state in memory (a leak) and keeps working for nobody.
+   * `window.setInterval(…)` is still the browser's own, for the rare timer that must outlive its component.
+   */
+  // `pool` is where a running timer is noted: timer ids and animation frame ids are counted apart, so they can match.
+  const OWNED_TIMERS = {
+    setTimeout: { pool: 'timers', stop: 'clearTimeout', once: true },
+    setInterval: { pool: 'timers', stop: 'clearInterval', once: false },
+    requestAnimationFrame: { pool: 'frames', stop: 'cancelAnimationFrame', once: true },
+  };
+  const OWNED_TIMER_STOPS = { clearTimeout: 'timers', clearInterval: 'timers', cancelAnimationFrame: 'frames' };
+  // How each connection or observer is closed, and the event that says it closed by itself.
+  const OWNED_CONNECTIONS = {
+    WebSocket: { close: 'close', closedEvent: 'close' },
+    EventSource: { close: 'close' },
+    BroadcastChannel: { close: 'close' },
+    Worker: { close: 'terminate' },
+    ResizeObserver: { close: 'disconnect' },
+    MutationObserver: { close: 'disconnect' },
+    IntersectionObserver: { close: 'disconnect' },
+  };
+
+  // A name the browser does not have (ResizeObserver on an old phone, WebSocket on the server) is left alone,
+  // so the script fails or checks for it exactly as it would without Kreft.
+  function isOwnableName(name) {
+    const isListed = hasOwn(OWNED_TIMERS, name) || hasOwn(OWNED_TIMER_STOPS, name) || hasOwn(OWNED_CONNECTIONS, name);
+    return isListed && typeof global[name] === 'function';
+  }
+
+  function createOwner(instance) {
+    const owner = {
+      instance,
+      timers: new Map(), // id -> the name of the function that stops it
+      frames: new Map(),
+      connections: new Map(), // object -> the name of its close method
+      versions: Object.create(null), // name -> this owner's version of it, made on first use
+    };
+    instance.scope.cleanups.push(() => dropOwned(owner));
+    return owner;
+  }
+
+  function dropOwned(owner) {
+    owner.timers.forEach((stopName, id) => global[stopName](id));
+    owner.frames.forEach((stopName, id) => global[stopName](id));
+    owner.connections.forEach((closeName, connection) => safeCall(() => connection[closeName]()));
+    owner.timers.clear();
+    owner.frames.clear();
+    owner.connections.clear();
+  }
+
+  function ownerName(owner) {
+    const def = owner.instance.def || {};
+    return def.__name || def.name || 'A component';
+  }
+
+  // Starting something after the component is gone would leave it running with nobody to stop it.
+  function isOwnerGone(owner, what) {
+    if (owner.instance.scope.active) return false;
+    warn(`${ownerName(owner)}: ${what} was called after the component was removed, so it does not start. ` +
+      'This usually happens after an `await`: check that the page is still shown before starting more work.');
+    return true;
+  }
+
+  function ownedTimer(owner, startName) {
+    const { pool, stop, once } = OWNED_TIMERS[startName];
+    const running = owner[pool];
+    return (callback, ...args) => {
+      if (isOwnerGone(owner, startName)) return 0;
+      let id;
+      // A timer that runs once is forgotten when it has run, so a long-lived component does not collect old ids.
+      const run = once && isFunction(callback)
+        ? (...runArgs) => { running.delete(id); return callback(...runArgs); }
+        : callback;
+      id = global[startName](run, ...args);
+      running.set(id, stop);
+      return id;
+    };
+  }
+
+  function ownedTimerStop(owner, stopName) {
+    const running = owner[OWNED_TIMER_STOPS[stopName]];
+    return (id) => {
+      running.delete(id);
+      return global[stopName](id);
+    };
+  }
+
+  function ownedConnection(owner, className) {
+    const NativeClass = global[className];
+    const { close, closedEvent } = OWNED_CONNECTIONS[className];
+    function OwnedConnection(...args) {
+      if (!new.target) throw new TypeError(`${className} needs \`new\`: new ${className}(…)`);
+      const connection = new NativeClass(...args);
+      if (isOwnerGone(owner, `new ${className}()`)) {
+        connection[close]();
+        return connection;
+      }
+      owner.connections.set(connection, close);
+      if (closedEvent) connection.addEventListener(closedEvent, () => owner.connections.delete(connection));
+      return connection;
+    }
+    // `socket instanceof WebSocket` and `WebSocket.OPEN` still work.
+    OwnedConnection.prototype = NativeClass.prototype;
+    Object.setPrototypeOf(OwnedConnection, NativeClass);
+    return OwnedConnection;
+  }
+
+  function ownedVersion(owner, name) {
+    if (owner.versions[name]) return owner.versions[name];
+    let version;
+    if (hasOwn(OWNED_TIMERS, name)) version = ownedTimer(owner, name);
+    else if (hasOwn(OWNED_TIMER_STOPS, name)) version = ownedTimerStop(owner, name);
+    else version = ownedConnection(owner, name);
+    owner.versions[name] = version;
+    return version;
+  }
+
+  /* ---------- the leak finder (kreft dev only) ----------
+   * Code outside a `.kreft` script (an imported .js file, a library) still uses the browser's own timers and
+   * listeners. While `kreft dev` runs, Kreft notes the window and document listeners and the intervals that are
+   * added while a component is being set up. If they are still there after the component is removed, it says
+   * which component, what is still running and how to stop it. A built app never runs any of this.
+   */
+  // Changed only by the leak finder functions below.
+  const leakFinder = {
+    installed: false,
+    held: new Map(), // component instance -> Set of what it started and has not stopped yet
+    found: [], // what removed components left running, for Kreftjs.leaks()
+  };
+  const LEAKS_KEPT = 200;
+
+  function installLeakFinder() {
+    if (leakFinder.installed || typeof window === 'undefined' || typeof document === 'undefined') return;
+    leakFinder.installed = true;
+    watchListeners(window, 'window');
+    watchListeners(document, 'document');
+    watchIntervals();
+  }
+
+  function heldBy(instance) {
+    let records = leakFinder.held.get(instance);
+    if (!records) {
+      records = new Set();
+      leakFinder.held.set(instance, records);
+    }
+    return records;
+  }
+
+  function forgetHeld(matches) {
+    leakFinder.held.forEach((records) => {
+      records.forEach((record) => {
+        if (matches(record)) records.delete(record);
+      });
+    });
+  }
+
+  const captureOf = (options) => (isObject(options) ? !!options.capture : !!options);
+
+  function watchListeners(target, targetName) {
+    const add = target.addEventListener;
+    const remove = target.removeEventListener;
+    target.addEventListener = function (type, listener, options) {
+      add.call(target, type, listener, options);
+      // A `once` listener removes itself, and one with a `signal` is removed by whoever holds the signal.
+      if (!currentInstance || !listener) return;
+      if (isObject(options) && (options.once || options.signal)) return;
+      heldBy(currentInstance).add({ kind: 'listener', targetName, type, listener, capture: captureOf(options) });
+    };
+    target.removeEventListener = function (type, listener, options) {
+      remove.call(target, type, listener, options);
+      const capture = captureOf(options);
+      forgetHeld((record) => record.kind === 'listener' && record.targetName === targetName &&
+        record.type === type && record.listener === listener && record.capture === capture);
+    };
+  }
+
+  function watchIntervals() {
+    const start = global.setInterval;
+    const clearByName = (stopName) => {
+      const stop = global[stopName];
+      // clearTimeout stops an interval too, so both are watched.
+      global[stopName] = function (id) {
+        forgetHeld((record) => record.kind === 'interval' && record.id === id);
+        return stop.call(global, id);
+      };
+    };
+    global.setInterval = function (...args) {
+      const id = start.apply(global, args);
+      if (currentInstance) heldBy(currentInstance).add({ kind: 'interval', id });
+      return id;
+    };
+    clearByName('clearInterval');
+    clearByName('clearTimeout');
+  }
+
+  function describeHeld(record) {
+    if (record.kind === 'interval') return 'an interval (setInterval) that still repeats';
+    return `a "${record.type}" listener on ${record.targetName}`;
+  }
+
+  // Runs once the component's own clean-up is over, so what it stopped on the way out is not reported.
+  function reportLeaks(instance) {
+    const records = leakFinder.held.get(instance);
+    leakFinder.held.delete(instance);
+    if (!records || !records.size) return;
+    const def = instance.def || {};
+    const component = def.__name || def.name || 'A component';
+    const running = [...records].map(describeHeld);
+    running.forEach((what) => leakFinder.found.push({ component, what }));
+    if (leakFinder.found.length > LEAKS_KEPT) leakFinder.found.splice(0, leakFinder.found.length - LEAKS_KEPT);
+    warn(`${component} was removed, but it left this running:\n  - ${running.join('\n  - ')}\n` +
+      'Stop it in `on destroy { … }`, or start it in the component\'s .kreft script, where Kreft stops it for you.');
+  }
+
+  const leaks = () => leakFinder.found.map((leak) => ({ ...leak }));
 
   /* ================================================================
    * Where an app may run
@@ -7218,7 +7454,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   }
 
   let defaultEcho = null;
-  const echoInstance = () => defaultEcho || (defaultEcho = createEcho());
+  const echoInstance = () => defaultEcho || (defaultEcho = createForApp(() => createEcho()));
 
   /* ================================================================
    * load — data from an async function, with loading and error built in
@@ -8743,6 +8979,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
     const startHooks = [];
     const hasState = (key) => hasOwn(rawState, key);
+    // Timers and connections the script starts belong to this component (see "ownership" above).
+    let owner = null;
+    const isOwned = (key) => !!(instance && instance.scope) && isOwnableName(key);
+    const ownedByThis = (key) => {
+      if (!owner) owner = createOwner(instance);
+      return ownedVersion(owner, key);
+    };
 
     const scope = new Proxy({}, {
       has: (_, key) => typeof key === 'string' && (
@@ -8750,7 +8993,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         (instance && hasOwn(instance.propsOptions, key)) ||
         hasOwn(imports, key) ||
         key === 'send' || key === 'props' || key === 'theme' ||
-        hasOwn(publicGetters, key) || hasOwn(globals, key) || hasOwn(Kreftjs, key)
+        hasOwn(publicGetters, key) || hasOwn(globals, key) || hasOwn(Kreftjs, key) || isOwned(key)
       ),
       get: (_, key) => {
         if (typeof key !== 'string') return undefined;
@@ -8761,6 +9004,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         if (key === 'props') return props;
         if (key === 'theme') return theme;
         if (hasOwn(publicGetters, key) || hasOwn(globals, key)) return ctx[key];
+        if (isOwned(key)) return ownedByThis(key);
         return Kreftjs[key];
       },
       set: (_, key, value) => {
@@ -10693,6 +10937,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     useInterval,
     useTimeout,
     useInactivityTimer,
+    leaks,
 
     // Router
     router: createRouter,
@@ -10768,6 +11013,7 @@ export const {
   isSignal,
   isState,
   lazy,
+  leaks,
   leaveChannel,
   load,
   locale,

@@ -543,6 +543,8 @@ export interface KreftStatic {
   useTimeout(fn: () => void, ms?: number): () => void
   /** inactivity watchdog: tracks user interaction and auto-redirects upon session expiration */
   useInactivityTimer(options?: number | InactivityTimerOptions): { reset: () => void; stop: () => void; timeoutMs: number }
+  /** in `kreft dev`: what removed components left running (window/document listeners, intervals); empty otherwise */
+  leaks(): Array<{ component: string; what: string }>
 
   router(options: RouterOptions): Router
   currentRoute(): Route | null
@@ -817,6 +819,7 @@ export declare const isRtl: KreftExport<'isRtl'>
 export declare const isSignal: KreftExport<'isSignal'>
 export declare const isState: KreftExport<'isState'>
 export declare const lazy: KreftExport<'lazy'>
+export declare const leaks: KreftExport<'leaks'>
 export declare const leaveChannel: KreftExport<'leaveChannel'>
 export declare const load: KreftExport<'load'>
 export declare const locale: KreftExport<'locale'>

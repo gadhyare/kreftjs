@@ -1,0 +1,157 @@
+'use strict';
+// Ownership, as in Rust: timers and connections a component's script starts belong to the component and stop when
+// it is removed. In `kreft dev`, the leak finder reports what a removed component left running.
+// These tests need jsdom (npm i -D jsdom) and are skipped without it.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let JSDOM = null;
+try { ({ JSDOM } = require('jsdom')); } catch (_) { /* not installed */ }
+const needDom = JSDOM ? {} : { skip: 'jsdom is not installed' };
+const ROOT = path.join(__dirname, '..');
+const RUNTIME = fs.readFileSync(path.join(ROOT, 'kreftjs.js'), 'utf8');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Arrays made inside jsdom belong to its own window, so they are compared as plain data.
+const plain = (value) => JSON.parse(JSON.stringify(value));
+const openWindows = [];
+test.after(() => openWindows.forEach((w) => w.close()));
+
+async function mountApp(appSource, { dev = false, before } = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
+    runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/',
+  });
+  const w = dom.window;
+  openWindows.push(w);
+  const warns = [];
+  w.console.warn = (...args) => warns.push(args.join(' '));
+  if (dev) w.__KREFT_DEV__ = true;
+  if (before) before(w);
+  w.eval(RUNTIME);
+  const K = w.Kreftjs;
+  w.fetch = async (url) => {
+    const found = String(url).endsWith('App.kreft');
+    return { ok: found, status: found ? 200 : 404, text: async () => appSource };
+  };
+  const app = K.app('App.kreft');
+  await app.mount(w.document.getElementById('app'));
+  await sleep(20);
+  return { w, K, app, warns };
+}
+
+test('setInterval and setTimeout in a script stop when the component is removed', needDom, async () => {
+  const { w, app, warns } = await mountApp(`state ticks = 0
+setInterval(() => { ticks++; window.__ticks = ticks }, 10)
+setTimeout(() => { window.__late = true }, 60)
+<view><p>{ticks}</p></view>`);
+  await sleep(40);
+  assert.ok(w.__ticks >= 2, 'the interval ran while the component was shown');
+  app.unmount();
+  const ticksAtRemoval = w.__ticks;
+  await sleep(80);
+  assert.equal(w.__ticks, ticksAtRemoval, 'the interval stopped with the component');
+  assert.equal(w.__late, undefined, 'the waiting timeout was cancelled');
+  assert.deepEqual(warns, []);
+});
+
+test('clearInterval, clearTimeout and window.setInterval still work as the browser\'s own', needDom, async () => {
+  const { w, app } = await mountApp(`const id = setInterval(() => { window.__cleared = (window.__cleared || 0) + 1 }, 10)
+clearInterval(id)
+const waiting = setTimeout(() => { window.__timeout = true }, 10)
+clearTimeout(waiting)
+window.__global = window.setInterval(() => { window.__globalTicks = (window.__globalTicks || 0) + 1 }, 10)
+<view><p>x</p></view>`);
+  await sleep(40);
+  assert.equal(w.__cleared, undefined);
+  assert.equal(w.__timeout, undefined);
+  app.unmount();
+  const globalTicks = w.__globalTicks;
+  await sleep(40);
+  assert.ok(w.__globalTicks > globalTicks, 'window.setInterval is not owned: it outlives the component');
+  w.clearInterval(w.__global);
+});
+
+test('a timer started after the component is gone does not start, and says why', needDom, async () => {
+  const { w, app, warns } = await mountApp(`window.__later = () => setTimeout(() => { window.__ran = true }, 0)
+<view><p>x</p></view>`);
+  app.unmount();
+  assert.equal(w.__later(), 0);
+  await sleep(20);
+  assert.equal(w.__ran, undefined);
+  assert.ok(warns.some((m) => m.includes('App: setTimeout was called after the component was removed')), warns.join('\n'));
+});
+
+test('a WebSocket made in a script is closed with the component, and is still a WebSocket', needDom, async () => {
+  const before = (w) => {
+    w.WebSocket = class FakeSocket {
+      constructor(url) { this.url = url; this.closed = false; w.__sockets = (w.__sockets || []).concat(this); }
+      addEventListener() {}
+      close() { this.closed = true; }
+    };
+    w.WebSocket.OPEN = 1;
+  };
+  const { w, app } = await mountApp(`const socket = new WebSocket('ws://localhost/live')
+window.__isSocket = socket instanceof WebSocket
+window.__open = WebSocket.OPEN
+<view><p>x</p></view>`, { before });
+  assert.equal(w.__isSocket, true);
+  assert.equal(w.__open, 1);
+  assert.equal(w.__sockets[0].closed, false);
+  app.unmount();
+  assert.equal(w.__sockets[0].closed, true);
+});
+
+test('a name the browser does not have is left alone', needDom, async () => {
+  const { w } = await mountApp(`window.__type = typeof ResizeObserver
+<view><p>x</p></view>`, { before: (w) => { delete w.ResizeObserver; } });
+  assert.equal(w.__type, 'undefined');
+});
+
+test('kreft dev: a window listener left by a removed component is reported, with the component and the fix', needDom, async () => {
+  const { K, app, warns } = await mountApp(`const fit = () => {}
+on ready { window.addEventListener('resize', fit) }
+<view><p>x</p></view>`, { dev: true });
+  app.unmount();
+  await sleep(10);
+  const report = warns.find((m) => m.includes('App was removed, but it left this running'));
+  assert.ok(report, warns.join('\n'));
+  assert.match(report, /a "resize" listener on window/);
+  assert.match(report, /on destroy/);
+  assert.deepEqual(plain(K.leaks()), [{ component: 'App', what: 'a "resize" listener on window' }]);
+});
+
+test('kreft dev: a listener removed in on destroy, and an owned interval, are not reported', needDom, async () => {
+  const { K, app, warns } = await mountApp(`const fit = () => {}
+setInterval(() => {}, 10)
+on ready { window.addEventListener('resize', fit) }
+on destroy { window.removeEventListener('resize', fit) }
+<view><p>x</p></view>`, { dev: true });
+  app.unmount();
+  await sleep(10);
+  assert.deepEqual(plain(K.leaks()), []);
+  assert.ok(!warns.some((m) => m.includes('left this running')), warns.join('\n'));
+});
+
+test('kreft dev: an interval started by window.setInterval and never stopped is reported', needDom, async () => {
+  const { w, K, app } = await mountApp(`on ready { window.__id = window.setInterval(() => {}, 10) }
+<view><p>x</p></view>`, { dev: true });
+  app.unmount();
+  await sleep(10);
+  assert.deepEqual(plain(K.leaks()), [{ component: 'App', what: 'an interval (setInterval) that still repeats' }]);
+  w.clearInterval(w.__id);
+});
+
+test('outside kreft dev the browser\'s own functions are not wrapped', needDom, async () => {
+  const { w } = await mountApp('<view><p>x</p></view>');
+  assert.equal(Object.prototype.hasOwnProperty.call(w, 'addEventListener'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(w.document, 'addEventListener'), false);
+});
+
+test('kreft dev: the app\'s realtime connection, first asked for by a component, is not blamed on it', needDom, async () => {
+  const { K, app } = await mountApp(`const orders = channel('orders')
+<view><p>x</p></view>`, { dev: true });
+  app.unmount();
+  await sleep(10);
+  assert.deepEqual(plain(K.leaks()), []);
+});

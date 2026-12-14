@@ -35,6 +35,8 @@ shared settings = { theme: 'dark' }   state that components inside can `receive 
 import Card from '../components/Card.kreft'
 watch query after 300ms { … }   when total > 10 { … }   every 30 seconds { … }   on ready { … }
 watch draft after 1 second, at most 5 seconds { save() }   a run still waiting runs when the page is left
+setInterval / setTimeout / new WebSocket / new ResizeObserver …   owned: stopped when the component goes away
+window.addEventListener('resize', fit)   NOT owned: remove it in on destroy { … }; kreft dev reports it if you don't
 ```
 
 Built-in browser helpers (no boilerplate `try/catch`): `toggle(list, item, key?)`, `await copy(text)`, `online` (reactive boolean), `media('(max-width: 768px)')` (reactive signal).
