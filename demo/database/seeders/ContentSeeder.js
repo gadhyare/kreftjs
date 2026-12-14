@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-18',
+    data: {
+      title: 'Kreft 0.1.18 is out',
+      slug: 'kreft-0-1-18',
+      tag: 'Release',
+      published_at: '2026-12-14T15:00:00.000Z',
+      published: true,
+      body: 'Ownership, as in Rust: a timer, a socket, an observer, a request or a desktop or phone listener that a component\'s script starts now stops when the component goes away, also in Expo apps, so a page you left no longer keeps working for nobody. kreft dev tells you what a removed component left running. Borrowing: receive reads what a parent shared, and receive mut says that a component changes it. kreft build --prerender draws pages that load their data with fetch or api, and the docs on kreftjs.com use more of a wide screen. Update with npm i -g kreftjs@latest.',
+    },
+  },
+  {
     slug: 'kreft-0-1-17',
     data: {
       title: 'Kreft 0.1.17 is out',

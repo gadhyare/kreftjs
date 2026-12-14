@@ -1,6 +1,6 @@
 # KreftJS for Laravel (PHP, Rust & Go)
 
-> **Version:** `kreftjs 0.1.17` · Complete integration guide for **Laravel (PHP)**, **Laravel for Rust** (`laravel-rust`), and **Laravel for Go** (`go.laravel.com`).
+> **Version:** `kreftjs 0.1.18` · Complete integration guide for **Laravel (PHP)**, **Laravel for Rust** (`laravel-rust`), and **Laravel for Go** (`go.laravel.com`).
 
 ### Table of Contents
 
@@ -37,7 +37,7 @@ Install the `kreft` CLI globally once (requires Node.js 22.5 or newer during dev
 
 ```bash
 npm install -g kreftjs@latest
-kreft --version     # 0.1.17
+kreft --version     # 0.1.18
 ```
 
 Inside your Laravel (PHP, Rust, or Go) project folder, run:
