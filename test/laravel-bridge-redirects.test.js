@@ -7,7 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const BRIDGE = fs.readFileSync(path.join(__dirname, '..', 'templates', 'integrations', 'laravel', 'public', 'js', 'kreft-bridge.js'), 'utf8');
+// KREFT_TEST_BRIDGE names another copy to test: test/laravel-minified.test.js runs this file on the minified bridge.
+const BRIDGE = fs.readFileSync(process.env.KREFT_TEST_BRIDGE
+  || path.join(__dirname, '..', 'templates', 'integrations', 'laravel', 'public', 'js', 'kreft-bridge.js'), 'utf8');
 const ORIGIN = 'http://localhost';
 
 function header(headers, name) {

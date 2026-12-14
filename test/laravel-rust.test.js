@@ -10,6 +10,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
+const { filesIn, fileToCopy } = require('../bin/integrations/minified.js');
 const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
 const RUST = path.join(ROOT, 'templates', 'integrations', 'laravel-rust');
 
@@ -64,8 +65,8 @@ test('kreft init laravel in a Laravel for Rust app installs the Rust helper, its
     assert.ok(fs.existsSync(path.join(dir, file)), `${file} is installed`);
   }
   assert.equal(read(dir, 'src/kreft.rs'), fs.readFileSync(path.join(RUST, 'src', 'kreft.rs'), 'utf8'));
-  assert.equal(read(dir, 'public/js/kreft-bridge.js'),
-    read(path.join(ROOT, 'templates', 'integrations', 'laravel'), 'public/js/kreft-bridge.js'));
+  // the bridge, minified when this checkout has an up-to-date minified copy (test/laravel-minified.test.js)
+  assert.equal(read(dir, 'public/js/kreft-bridge.js'), fs.readFileSync(fileToCopy(filesIn()['kreft-bridge.js']), 'utf8'));
   assert.ok(!fs.existsSync(path.join(dir, 'app', 'Support', 'Kreft.php')), 'no PHP helper in a Rust app');
   assert.ok(!fs.existsSync(path.join(dir, 'lib', 'laravel.js')), 'no Sanctum client in a Rust app');
 });

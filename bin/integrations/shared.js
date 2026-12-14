@@ -27,17 +27,22 @@ function copyTemplate(templateSegments, destPath, ctx, root) {
   return writeSafe(destPath, readTemplate(...templateSegments), ctx, root);
 }
 
-function copyRuntime(destPath, { force, created, skipped }, root) {
+// Copies sourcePath to destPath byte for byte, unless destPath exists and force is not set.
+function copyFileSafe(sourcePath, destPath, { force, created, skipped }, root) {
   const rel = path.relative(root, destPath).replace(/\\/g, '/');
-  if (!fs.existsSync(RUNTIME_SOURCE)) return false;
+  if (!fs.existsSync(sourcePath)) return false;
   if (fs.existsSync(destPath) && !force) {
     skipped.push(rel);
     return false;
   }
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
-  fs.copyFileSync(RUNTIME_SOURCE, destPath);
+  fs.copyFileSync(sourcePath, destPath);
   created.push(rel);
   return true;
+}
+
+function copyRuntime(destPath, ctx, root) {
+  return copyFileSafe(RUNTIME_SOURCE, destPath, ctx, root);
 }
 
 function appendEnvExample(root, key, block) {
@@ -53,6 +58,7 @@ module.exports = {
   readTemplate,
   writeSafe,
   copyTemplate,
+  copyFileSafe,
   copyRuntime,
   appendEnvExample,
 };

@@ -8,7 +8,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { copyRuntime, copyTemplate } = require('./shared.js');
+const { copyFileSafe } = require('./shared.js');
+const { filesIn, isFresh, fileToCopy } = require('./minified.js');
 
 const FOLDERS = { js: 'js', vendor: 'vendor/kreft' };
 const RUNTIME_NAMES = ['kreftjs.js', 'kreft-bridge.js'];
@@ -51,10 +52,18 @@ function withFolder(text, folder) {
   return text.replace(FOLDER_IN_PATH, (_, before, name) => `${before}${folder}/${name}`);
 }
 
-// Copies the runtime and the bridge (the same file for every Laravel) into public/<folder>/.
-function installRuntime(root, folder, ctx) {
-  copyRuntime(runtimePath(root, folder, 'kreftjs.js'), ctx, root);
-  copyTemplate(['laravel', 'public', 'js', 'kreft-bridge.js'], runtimePath(root, folder, 'kreft-bridge.js'), ctx, root);
+// The runtime and the bridge in this package, readable and minified (minified.js).
+const PACKAGE_FILES = filesIn();
+
+// Copies the runtime and the bridge (the same file for every Laravel) into public/<folder>/, minified when the package
+// has up-to-date minified copies, which every published package does. `from` is PACKAGE_FILES except in tests.
+function installRuntime(root, folder, ctx, from = PACKAGE_FILES) {
+  const readable = RUNTIME_NAMES.filter((name) => !isFresh(from[name]));
+  if (readable.length) {
+    console.log(`\n  Copying the readable ${readable.join(' and ')}: this copy of Kreft has no up-to-date minified one.`
+      + '\n  To copy minified files (less than half the size), run in Kreft first:  node scripts/minify-runtime.js');
+  }
+  for (const name of RUNTIME_NAMES) copyFileSafe(fileToCopy(from[name]), runtimePath(root, folder, name), ctx, root);
 }
 
 // Makes the app's pages and helper load the runtime from `folder`, and removes Kreft's copies from the other folder: a page
@@ -89,4 +98,4 @@ function removeEmptyFolders(root, folder) {
   }
 }
 
-module.exports = { FOLDERS, folderInUse, chosenFolder, runtimeFiles, withFolder, installRuntime, useFolder };
+module.exports = { FOLDERS, PACKAGE_FILES, folderInUse, chosenFolder, runtimeFiles, withFolder, installRuntime, useFolder };

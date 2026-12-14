@@ -11,6 +11,7 @@ const { spawnSync } = require('node:child_process');
 const { withImport } = require('../bin/integrations/laravel-go.js');
 
 const ROOT = path.join(__dirname, '..');
+const { filesIn, fileToCopy } = require('../bin/integrations/minified.js');
 const CLI = path.join(ROOT, 'bin', 'kreftjs.js');
 const GO = path.join(ROOT, 'templates', 'integrations', 'laravel-go');
 
@@ -77,8 +78,8 @@ test('kreft init laravel in a Laravel for Go app installs the kreft package, its
     assert.ok(fs.existsSync(path.join(dir, file)), `${file} is installed`);
   }
   assert.equal(read(dir, 'kreft/kreft.go'), read(GO, 'kreft/kreft.go'));
-  assert.equal(read(dir, 'public/js/kreft-bridge.js'),
-    read(path.join(ROOT, 'templates', 'integrations', 'laravel'), 'public/js/kreft-bridge.js'));
+  // the bridge, minified when this checkout has an up-to-date minified copy (test/laravel-minified.test.js)
+  assert.equal(read(dir, 'public/js/kreft-bridge.js'), fs.readFileSync(fileToCopy(filesIn()['kreft-bridge.js']), 'utf8'));
   assert.ok(!fs.existsSync(path.join(dir, 'src', 'kreft.rs')), 'no Rust helper in a Go app');
   assert.ok(!fs.existsSync(path.join(dir, 'lib', 'laravel.js')), 'no Sanctum client in a Go app');
 });

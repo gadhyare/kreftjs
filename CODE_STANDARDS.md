@@ -107,6 +107,7 @@ Some files are generated from others. Change the source, then regenerate:
 | --------------------- | -------------------------------------------------------------------------------------------------- |
 | `kreftjs.js`          | `cp kreftjs.js templates/app/frontend/kreftjs.js` and `node bin/esm.js` (writes `kreftjs.mjs` and the exports in `kreftjs.d.ts`) |
 | a public API          | its types in `kreftjs.d.ts` / `server.d.ts`, and their copies under `templates/app/`               |
+| `kreftjs.js` or `templates/integrations/laravel/public/js/kreft-bridge.js` | nothing: their minified copies (`*.min.js` in `templates/integrations/laravel/public/js/`) are not in git, and `npm pack` writes them (`scripts/minify-runtime.js`). To try one in a checkout, run that script |
 | a feature users see   | the manual (`docs/README.md`), the agent guide (`templates/app/AGENTS.md`) and `CHANGELOG.md`      |
 | `.kreft` syntax       | the editor grammars in `editors/` (at least `editors/vscode/syntaxes/kreftjs.tmLanguage.json`)    |
 

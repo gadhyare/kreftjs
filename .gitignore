@@ -22,3 +22,6 @@ demo/downloads/
 
 # an old runtime backup left in the root (kreft update keeps its backups in .kreft/backup/)
 /*.bak
+
+# written when the package is packed (scripts/minify-runtime.js): the minified files `kreft init laravel` copies
+/templates/integrations/laravel/public/js/*.min.js
