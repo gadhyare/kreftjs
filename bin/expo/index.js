@@ -132,7 +132,7 @@ function importResolverFor(fromRel, allRels, source, errors) {
  * Compiles a single `.kreft` file into a React Native JSX module.
  */
 function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImport = './_kreft/runtime.js', edgeImport = './_kreft/edge.js', themeImport = null, themeKeys = [], cssVars = {}, resolveImport = null } = {}) {
-  const { compileScript, compileStyles, compileView } = loadExpoCompiler();
+  const { compileScript, compileStyles, compileView, ownedNamesLine } = loadExpoCompiler();
   const script = compileScript(source, fileLabel);
   const styled = compileStyles(script.styles, fileLabel, cssVars);
   const styleKeys = Object.keys(styled.styles);
@@ -195,6 +195,9 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
   lines.push('  let props = rawProps;');
   for (const line of propInitLines) lines.push(line);
   lines.push('  const $ = useKreft(($, $h) => {');
+  // Timers, requests and sockets the script starts belong to the screen (see ownedNamesLine).
+  const ownedLine = ownedNamesLine(script.setupBody);
+  if (ownedLine) lines.push(`    ${ownedLine}`);
   if (script.setupBody.trim()) {
     for (const stmt of script.setupBody.split('\n')) {
       if (stmt.trim()) lines.push(`    ${stmt}`);

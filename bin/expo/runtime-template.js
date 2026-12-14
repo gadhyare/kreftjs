@@ -628,6 +628,126 @@ function wrapAction(fn, trigger) {
   return wrapped;
 }
 
+// Ownership, as in the browser runtime (see "ownership" in kreftjs.js): a timer, a request or a socket a screen's
+// script starts belongs to the screen and is stopped when it goes away. The build puts these in place of the
+// global names at the top of the script (see ownedNamesLine in bin/expo/compile-script.js).
+const API_OPTIONS_AT = { get: 1, delete: 1, post: 2, put: 2, patch: 2, request: 2 };
+
+function ownedGlobals(life, unmounts, name) {
+  const timers = new Map(); // id -> the function that stops it
+  const frames = new Map();
+  const requests = new Set(); // an AbortController for each request still on its way
+  const sockets = new Set();
+  unmounts.push(() => {
+    timers.forEach((stop, id) => stop(id));
+    frames.forEach((stop, id) => stop(id));
+    requests.forEach((controller) => controller.abort());
+    sockets.forEach((socket) => { try { socket.close(); } catch (_) { /* it was closed already */ } });
+    timers.clear();
+    frames.clear();
+    requests.clear();
+    sockets.clear();
+  });
+
+  // Starting something after the screen is gone would leave it running with nobody to stop it.
+  const isGone = (what) => {
+    if (!life.disposed) return false;
+    console.warn('[Kreft warn] ' + name + ': ' + what + ' was called after the screen was removed, so it does not start.');
+    return true;
+  };
+  const cancelled = (what) => {
+    const error = new Error(what + ' was cancelled because its screen was removed.');
+    error.name = 'AbortError';
+    return error;
+  };
+
+  const ownedTimer = (label, pool, start, stop, once) => (callback, ...args) => {
+    if (isGone(label)) return 0;
+    let id;
+    // A timer that runs once is forgotten when it has run, so a long-lived screen does not collect old ids.
+    const run = once && typeof callback === 'function'
+      ? (...runArgs) => { pool.delete(id); return callback(...runArgs); }
+      : callback;
+    id = start(run, ...args);
+    pool.set(id, stop);
+    return id;
+  };
+  const ownedStop = (pool, stop) => (id) => { pool.delete(id); return stop(id); };
+
+  const { ownedFetch, ownedApi } = ownedRequests(isGone, cancelled, requests);
+
+  const owned = {
+    setTimeout: ownedTimer('setTimeout', timers, setTimeout, clearTimeout, true),
+    setInterval: ownedTimer('setInterval', timers, setInterval, clearInterval, false),
+    clearTimeout: ownedStop(timers, clearTimeout),
+    clearInterval: ownedStop(timers, clearInterval),
+    fetch: ownedFetch,
+    api: ownedApi,
+  };
+  // Every phone has these; a name the platform lacks is left out, so it is the global one, as without Kreft.
+  if (typeof requestAnimationFrame === 'function') {
+    owned.requestAnimationFrame = ownedTimer('requestAnimationFrame', frames, requestAnimationFrame, cancelAnimationFrame, true);
+    owned.cancelAnimationFrame = ownedStop(frames, cancelAnimationFrame);
+  }
+  if (typeof WebSocket === 'function') owned.WebSocket = ownedWebSocket(isGone, sockets);
+  return owned;
+}
+
+function ownedRequests(isGone, cancelled, requests) {
+  // A signal for one request: aborted when the screen goes, or when the caller's own signal is.
+  const requestSignal = (callerSignal) => {
+    const controller = new AbortController();
+    requests.add(controller);
+    const abortWithCaller = () => controller.abort();
+    if (callerSignal && callerSignal.aborted) controller.abort();
+    else if (callerSignal) callerSignal.addEventListener('abort', abortWithCaller);
+    const release = () => {
+      requests.delete(controller);
+      if (callerSignal) callerSignal.removeEventListener('abort', abortWithCaller);
+    };
+    return { signal: controller.signal, release };
+  };
+
+  const ownedFetch = (input, init) => {
+    if (isGone('fetch')) return Promise.reject(cancelled('fetch'));
+    const request = requestSignal((init && init.signal) || null);
+    const response = fetch(input, Object.assign({}, init, { signal: request.signal }));
+    response.then(request.release, request.release);
+    return response;
+  };
+
+  // The app's api with each request owned by the screen; api.setup() and the rest are the app's own.
+  const ownedApi = Object.create(api);
+  Object.keys(API_OPTIONS_AT).forEach((method) => {
+    ownedApi[method] = (...args) => {
+      if (isGone('api.' + method)) return Promise.reject(cancelled('api.' + method));
+      const at = API_OPTIONS_AT[method];
+      const options = args[at] || {};
+      const request = requestSignal(options.signal);
+      args[at] = Object.assign({}, options, { signal: request.signal });
+      const response = api[method](...args);
+      response.then(request.release, request.release);
+      return response;
+    };
+  });
+
+  return { ownedFetch, ownedApi };
+}
+
+function ownedWebSocket(isGone, sockets) {
+  function OwnedWebSocket(...args) {
+    const socket = new WebSocket(...args);
+    if (isGone('new WebSocket()')) { socket.close(); return socket; }
+    sockets.add(socket);
+    if (typeof socket.addEventListener === 'function') socket.addEventListener('close', () => sockets.delete(socket));
+    return socket;
+  }
+  // \`socket instanceof WebSocket\` and \`WebSocket.OPEN\` still work.
+  OwnedWebSocket.prototype = WebSocket.prototype;
+  Object.setPrototypeOf(OwnedWebSocket, WebSocket);
+  return OwnedWebSocket;
+}
+
 export function useKreft(setupFn, props = {}, name = 'app') {
   const [, forceUpdate] = useReducer((n) => n + 1, 0);
   const boxRef = useRef(null);
@@ -734,7 +854,10 @@ export function useKreft(setupFn, props = {}, name = 'app') {
       cleanups.push(() => () => sharedListeners.delete(notify));
     };
 
+    let owned = null;
     const helpers = {
+      // Made on first use: only a script that names one of them gets them (see ownedGlobals).
+      get own() { return owned || (owned = ownedGlobals(life, unmounts, name)); },
       state: (key, initFn) => { defineSlot(key, initFn()); },
       derive: (key, getterFn) => {
         let cachedVer = -1;
@@ -1120,10 +1243,13 @@ async function request(method, path, body, opts = {}) {
     res = await fetch(url, { method, headers, body: payload == null ? undefined : payload, signal: controller ? controller.signal : undefined });
   } catch (err) {
     clearTimeout(timer);
+    const wasCancelled = !timedOut && !!err && err.name === 'AbortError';
     const message = timedOut ? 'Request timed out after ' + o.timeout + ' ms'
-      : err && err.name === 'AbortError' ? 'Request was cancelled'
+      : wasCancelled ? 'Request was cancelled'
         : 'Network error: ' + ((err && err.message) || err);
-    throw new ApiError(message, 0, null);
+    const apiError = new ApiError(message, 0, null);
+    if (wasCancelled) apiError.cancelled = true;
+    throw apiError;
   }
   clearTimeout(timer);
   const text = res.status === 204 ? '' : await res.text();

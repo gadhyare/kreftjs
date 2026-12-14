@@ -504,6 +504,14 @@ const socket = new WebSocket('wss://example.com/live')                   closed 
 | `new Worker`                                                           | `terminate()`                    |
 | `new ResizeObserver`, `new MutationObserver`, `new IntersectionObserver` | `disconnect()`                 |
 | `fetch(…)`, `api.get(…)`, `api.post(…)` and the other `api` calls      | aborted                          |
+| desktop: `kreftDesktop.on(…)`, `onMenu`, `onTray`, `onShortcut`, `onUpdate`, `onDeepLink` … (Electron and Tauri) | the function each returns |
+| phone: `native.on(…)` or `Kreftjs.native.on(…)`, `native.position.watch(…)`, `native.pushBack(…)` | the function each returns |
+
+**On the desktop and the phone.** A desktop or phone listener returns a function that stops it, and Kreft calls that
+function when the component goes away, so a page that listens for a menu click, the app coming back (`resume`) or the
+phone's position stops listening when it is left. A listener you stopped yourself is not stopped twice. In an
+**Expo** app the same goes for `setInterval`, `setTimeout`, `requestAnimationFrame`, `fetch`, `api` and
+`new WebSocket` in a screen's script: they stop when the screen is removed (a kept tab that is only hidden keeps them).
 
 You can still stop them yourself earlier; `clearInterval(id)` works as always. A socket is still a `WebSocket`
 (`socket instanceof WebSocket`, `WebSocket.OPEN`). Something started after the component is gone, for example after an

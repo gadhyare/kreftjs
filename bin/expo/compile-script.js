@@ -514,6 +514,30 @@ function detectSavedSecrets(code, fileLabel) {
 /**
  * Compiles a `.kreft` file's script block into Hermes-safe setup code and metadata.
  */
+// Names a screen's script may use that belong to the screen: stopped or aborted when it goes away (ownedGlobals in
+// bin/expo/runtime-template.js, as "ownership" in kreftjs.js for the browser).
+const OWNED_NAMES = [
+  'setTimeout', 'setInterval', 'clearTimeout', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame',
+  'fetch', 'api', 'WebSocket',
+];
+
+/**
+ * The line that puts the screen's own versions in place of the global names the script uses:
+ *   const { setInterval, fetch } = $h.own;
+ * A name the script declares itself (`const fetch = …`) or only reads as a property (`window.setTimeout`) is left out.
+ * Returns '' when the script uses none.
+ */
+function ownedNamesLine(code) {
+  // Quoted text and comments do not count: '/api/users' does not use api. (A `template` may hold code, so it stays.)
+  code = String(code).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, '""');
+  const used = OWNED_NAMES.filter((name) => {
+    const usedHere = new RegExp(`(^|[^\\w$.])${name}(?![\\w$])`).test(code);
+    const declaredHere = new RegExp(`\\b(?:const|let|var|function|class)\\s+${name}(?![\\w$])`).test(code);
+    return usedHere && !declaredHere;
+  });
+  return used.length ? `const { ${used.join(', ')} } = $h.own;` : '';
+}
+
 function compileScript(source, fileLabel = 'Component.kreft') {
   const parts = splitKreft(source, fileLabel);
   const scopeNames = collectScopeNames(parts);
@@ -550,6 +574,7 @@ function compileScript(source, fileLabel = 'Component.kreft') {
 
 module.exports = {
   compileScript,
+  ownedNamesLine,
   rewriteScopeIdentifiers,
   detectWebOnlyApis,
   collectSecureKeys,

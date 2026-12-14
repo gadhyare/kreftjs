@@ -18,7 +18,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const openWindows = [];
 test.after(() => openWindows.forEach((w) => w.close()));
 
-async function mountApp(appSource, { dev = false, before, server } = {}) {
+async function mountApp(appSource, { dev = false, before, afterRuntime, server } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
     runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/',
   });
@@ -30,6 +30,7 @@ async function mountApp(appSource, { dev = false, before, server } = {}) {
   if (before) before(w);
   w.eval(RUNTIME);
   const K = w.Kreftjs;
+  if (afterRuntime) afterRuntime(w);
   w.fetch = async (url, init) => {
     if (server && String(url).includes('/api/')) return server(String(url), init || {}, w);
     const files = typeof appSource === 'string' ? { 'App.kreft': appSource } : appSource;
@@ -341,4 +342,53 @@ test('a change from the template (@click) through a read-only borrow warns too',
   await sleep(10);
   assert.equal(w.document.querySelector('.owner').textContent, '2');
   assert.ok(warns.some((m) => m.includes('Child changes "cart"')), warns.join('\n'));
+});
+
+/* ---- desktop and phone bridges: their listeners belong to the component too ---- */
+
+// A bridge like Electron's preload gives: frozen, each listener returns a function that stops it.
+function fakeBridges(w) {
+  w.__listening = new Set();
+  const listen = (name) => (callback) => {
+    w.__listening.add(name);
+    return () => w.__listening.delete(name);
+  };
+  w.kreftDesktop = Object.freeze({ isElectron: true, getInfo: () => 'info', onMenu: listen('menu'), onTray: listen('tray') });
+}
+const addNative = (w) => {
+  const listen = (name) => () => { w.__listening.add(name); return () => w.__listening.delete(name); };
+  w.Kreftjs.native = {
+    platform: 'android',
+    on: (event) => listen('native:' + event)(),
+    pushBack: listen('back'),
+    position: { get: () => 'here', watch: listen('gps') },
+  };
+};
+
+test('desktop and phone listeners from a script stop when the component is removed, also from a click', needDom, async () => {
+  const { w, app } = await mountApp(`on ready {
+  kreftDesktop.onMenu(() => {})
+  Kreftjs.native.on('resume', () => {})
+  native.position.watch(() => {})
+}
+window.__click = () => { kreftDesktop.onTray(() => {}); native.pushBack(() => {}) }
+window.__plain = () => [kreftDesktop.getInfo(), kreftDesktop.isElectron, native.position.get(), native.platform]
+<view><p>x</p></view>`, { before: fakeBridges, afterRuntime: addNative });
+  w.__click();
+  assert.deepEqual([...w.__listening].sort(), ['back', 'gps', 'menu', 'native:resume', 'tray']);
+  assert.deepEqual(plain(w.__plain()), ['info', true, 'here', 'android'], 'other functions and values are the bridge\'s own');
+  app.unmount();
+  assert.deepEqual([...w.__listening], [], 'every listener was stopped');
+});
+
+test('a bridge listener the script stopped itself is not stopped again', needDom, async () => {
+  let stops = 0;
+  const before = (w) => {
+    w.kreftDesktop = Object.freeze({ onMenu: () => () => { stops++; } });
+  };
+  const { w, app } = await mountApp(`window.__stop = kreftDesktop.onMenu(() => {})
+<view><p>x</p></view>`, { before });
+  w.__stop();
+  app.unmount();
+  assert.equal(stops, 1);
 });

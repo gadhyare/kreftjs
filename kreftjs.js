@@ -5745,7 +5745,18 @@
   // Requests: `fetch` and Kreft's `api`. Where its options are in each `api` call: get(url, options), post(url, body, options).
   const API_OPTIONS_AT = { get: 1, delete: 1, head: 1, post: 2, put: 2, patch: 2, request: 2 };
 
+  // A listener on a desktop or phone bridge returns a function that stops it: `kreftDesktop.onMenu(fn)`,
+  // `native.on('resume', fn)`, `native.position.watch(fn)`, `native.pushBack(fn)`. Kreft keeps it and calls it.
+  const LISTENER_NAME = /^(?:on(?:[A-Z][\w$]*)?|watch|pushBack)$/;
+  // `kreftDesktop` is the Electron or Tauri bridge, `native` the phone's (Capacitor), and `Kreftjs.native` the same one.
+  const OWNED_BRIDGES = {
+    kreftDesktop: () => global.kreftDesktop,
+    native: () => Kreftjs.native,
+  };
+
   function isOwnableName(name) {
+    if (name === 'Kreftjs' || name === 'Kreft') return true;
+    if (hasOwn(OWNED_BRIDGES, name)) return isObject(OWNED_BRIDGES[name]());
     if (name === 'api') return typeof AbortController !== 'undefined';
     if (name === 'fetch') return typeof global.fetch === 'function' && typeof AbortController !== 'undefined';
     const isListed = hasOwn(OWNED_TIMERS, name) || hasOwn(OWNED_TIMER_STOPS, name) || hasOwn(OWNED_CONNECTIONS, name);
@@ -5759,6 +5770,7 @@
       frames: new Map(),
       connections: new Map(), // object -> the name of its close method
       requests: new Set(), // an AbortController for each request still on its way
+      stops: new Set(), // the stop function of each bridge listener still listening
       versions: Object.create(null), // name -> this owner's version of it, made on first use
     };
     instance.scope.cleanups.push(() => dropOwned(owner));
@@ -5770,6 +5782,8 @@
     owner.frames.forEach((stopName, id) => global[stopName](id));
     owner.connections.forEach((closeName, connection) => safeCall(() => connection[closeName]()));
     owner.requests.forEach((controller) => controller.abort());
+    owner.stops.forEach((stop) => safeCall(stop));
+    owner.stops.clear();
     owner.timers.clear();
     owner.frames.clear();
     owner.connections.clear();
@@ -5887,10 +5901,60 @@
     return owned;
   }
 
+  function ownedListener(owner, bridge, listen, label) {
+    return (...args) => {
+      if (isOwnerGone(owner, label)) return () => {};
+      const stop = listen.apply(bridge, args);
+      if (!isFunction(stop)) return stop;
+      owner.stops.add(stop);
+      return () => {
+        owner.stops.delete(stop);
+        return stop();
+      };
+    };
+  }
+
+  // The bridge as it is, except that its listeners, also in its parts (`native.position.watch`), belong to the owner.
+  // A Proxy over an empty object: Electron gives the page a frozen bridge, whose own functions cannot be replaced.
+  function ownedBridge(owner, bridge, label) {
+    const versions = new Map();
+    return new Proxy({}, {
+      get(_, key) {
+        const value = bridge[key];
+        if (typeof key !== 'string') return value;
+        if (versions.has(key)) return versions.get(key);
+        let version;
+        if (isFunction(value) && LISTENER_NAME.test(key)) version = ownedListener(owner, bridge, value, `${label}.${key}`);
+        else if (isPlainData(value) && !isArray(value)) version = ownedBridge(owner, value, `${label}.${key}`);
+        else return value;
+        versions.set(key, version);
+        return version;
+      },
+      has: (_, key) => key in bridge,
+    });
+  }
+
+  // `Kreftjs` in a script: the runtime, with its `api` and `native` owned like the bare names.
+  function ownedRuntime(owner) {
+    return new Proxy({}, {
+      get(_, key) {
+        if ((key === 'api' || key === 'native') && isOwnableName(key)) return ownedVersion(owner, key);
+        return Kreftjs[key];
+      },
+      has: (_, key) => key in Kreftjs,
+      set(_, key, value) {
+        Kreftjs[key] = value;
+        return true;
+      },
+    });
+  }
+
   function ownedVersion(owner, name) {
     if (owner.versions[name]) return owner.versions[name];
     let version;
-    if (name === 'fetch') version = ownedFetch(owner);
+    if (name === 'Kreftjs' || name === 'Kreft') version = ownedRuntime(owner);
+    else if (hasOwn(OWNED_BRIDGES, name)) version = ownedBridge(owner, OWNED_BRIDGES[name](), name);
+    else if (name === 'fetch') version = ownedFetch(owner);
     else if (name === 'api') version = ownedApi(owner);
     else if (hasOwn(OWNED_TIMERS, name)) version = ownedTimer(owner, name);
     else if (hasOwn(OWNED_TIMER_STOPS, name)) version = ownedTimerStop(owner, name);

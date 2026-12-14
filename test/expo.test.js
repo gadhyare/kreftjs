@@ -2646,3 +2646,76 @@ test('my-1 on an <edge-card> replaces its default margin, as in CSS: margins and
   const { styles } = compileStyles([{ css: '.c { margin: 4px 0; padding: 12px 16px 8px; }', scoped: false }], 'Cards.kreft');
   assert.deepEqual(styles.c, { marginTop: 4, marginRight: 0, marginBottom: 4, marginLeft: 0, paddingTop: 12, paddingRight: 16, paddingBottom: 8, paddingLeft: 16 });
 });
+
+/* ---- ownership: what a screen's script starts stops when the screen goes away (as in the browser) ---- */
+
+test('Expo build: a script\'s timers, requests and sockets are taken from the screen, not the globals', () => {
+  const { compileKreftToExpo } = require('../bin/expo/index.js');
+  const result = compileKreftToExpo(`state ticks = 0
+const load = () => fetch('/api/posts')
+on ready { setInterval(() => { ticks++ }, 1000); window.setTimeout(() => {}, 1) }
+<view><Text>{ticks}</Text></view>`, 'Clock.kreft');
+  assert.match(result.code, /useKreft\(\(\$, \$h\) => \{\n\s+const \{ setInterval, fetch \} = \$h\.own;/);
+  const { ownedNamesLine } = require('../bin/expo/compile-script.js');
+  assert.equal(ownedNamesLine("const fetch = (u) => u; fetch('/api/x')"), '', 'a name the script declares is its own');
+  assert.equal(ownedNamesLine("// setTimeout later\nconst url = '/api/users'"), '', 'comments and quoted text do not count');
+  assert.equal(ownedNamesLine('api.get(path); new WebSocket(address)'), 'const { api, WebSocket } = $h.own;');
+});
+
+test('Expo runtime: a screen\'s setInterval and setTimeout stop when it is removed; one asked for after does not start', async () => {
+  const rt = loadExpoRuntime();
+  let ticks = 0;
+  let late = false;
+  let own = null;
+  const warnings = [];
+  const c = rt.mount(($, $h) => {
+    own = $h.own;
+    own.setInterval(() => { ticks++; }, 5);
+    own.setTimeout(() => { late = true; }, 40);
+  }, {}, 'Clock');
+  await tick(25);
+  assert.ok(ticks >= 2, 'the interval ran while the screen was shown');
+  c.unmount();
+  const ticksAtRemoval = ticks;
+  await tick(40);
+  assert.equal(ticks, ticksAtRemoval, 'the interval stopped with the screen');
+  assert.equal(late, false, 'the waiting timeout was cancelled');
+  const warn = console.warn;
+  console.warn = (...a) => warnings.push(a.join(' '));
+  try { assert.equal(own.setTimeout(() => { late = true; }, 0), 0); } finally { console.warn = warn; }
+  await tick(5);
+  assert.equal(late, false);
+  assert.match(warnings.join('\n'), /Clock: setTimeout was called after the screen was removed/);
+});
+
+test('Expo runtime: a screen\'s fetch and api requests are aborted when it is removed', async () => {
+  const rt = loadExpoRuntime({ apiUrl: 'https://example.test' });
+  const ended = [];
+  // Like a real fetch: an aborted signal stops it, also one aborted before it was called.
+  const slowFetch = (url, init) => new Promise((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(answer);
+      ended.push(url + ' aborted');
+      const error = new Error('aborted');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    const answer = setTimeout(() => { ended.push(url + ' answered'); resolve({ ok: true, status: 200, text: async () => '{}' }); }, 40);
+    if (init.signal.aborted) abort();
+    else init.signal.addEventListener('abort', abort);
+  });
+  const prev = globalThis.fetch;
+  globalThis.fetch = slowFetch;
+  try {
+    let own = null;
+    const c = rt.mount(($, $h) => { own = $h.own; }, {}, 'Feed');
+    const fromFetch = own.fetch('https://example.test/raw').catch((error) => error.name);
+    const fromApi = own.api.get('/api/posts').catch((error) => error.cancelled);
+    c.unmount();
+    assert.equal(await fromFetch, 'AbortError');
+    assert.equal(await fromApi, true, 'a cancelled api request is an ApiError with cancelled: true');
+    assert.deepEqual(ended.sort(), ['https://example.test/api/posts aborted', 'https://example.test/raw aborted']);
+  } finally {
+    globalThis.fetch = prev;
+  }
+});

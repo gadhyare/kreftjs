@@ -186,6 +186,9 @@ const off = Kreftjs.native.on('dirchange', (dir) => {
 })
 ```
 
+In a `.kreft` script, a listener like this one, `native.position.watch(…)` and `native.pushBack(…)` stop by themselves
+when the component goes away; `off()` stops it sooner. See "Ownership" in the manual.
+
 - Top bar, bottom bar, sidebar drawer edge (`side="start"`), tab underline, swipe gestures, and directional icons (`back`, `chevron-left`, `chevron-right`, `send`, `logout`) flip automatically.
 
 ---
