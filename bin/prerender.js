@@ -93,6 +93,17 @@ function jsdomResources(jsdom, { origin, userAgent, external }) {
 // be drawn. This loader stands in for Kreftjs.__import inside the simulated browser: esbuild turns each module into
 // CommonJS, the modules it imports are loaded first, and the code runs in the page's own window.
 // Relative and absolute addresses only; a module that cannot be loaded fails the page as import() would.
+// A page's own requests carry an AbortSignal made by jsdom (Kreft gives every request in a component one), and Node's
+// fetch refuses a signal from another window ("Expected signal to be an instance of AbortSignal"). It gets a Node
+// signal that follows the page's: aborted when it is.
+function nodeSignal(pageSignal) {
+  if (!pageSignal) return undefined;
+  const controller = new AbortController();
+  if (pageSignal.aborted) controller.abort();
+  else pageSignal.addEventListener('abort', () => controller.abort());
+  return controller.signal;
+}
+
 function moduleLoader(w, esbuild) {
   const cache = new Map();
   function load(url) {
@@ -152,7 +163,8 @@ function createRenderer({ jsdom, origin, basePath, maxWait = 10000, userAgent, e
           last = Date.now();
           const headers = new Headers(o && o.headers);
           if (userAgent) headers.set('User-Agent', userAgent); // the app's own API calls are this server's too
-          return fetch(new URL(String(u), w.location.href).href, { ...o, headers }).finally(() => { pending--; last = Date.now(); });
+          const signal = nodeSignal(o && o.signal);
+          return fetch(new URL(String(u), w.location.href).href, { ...o, headers, signal }).finally(() => { pending--; last = Date.now(); });
         };
         // kreftjs.js sets window.Kreftjs before app.js runs: swap its import() for the loader above at that moment
         if (esbuild) {

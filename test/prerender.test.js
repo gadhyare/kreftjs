@@ -119,6 +119,30 @@ test('prerender: a page whose .kreft file imports a .js module (and that module 
   }
 });
 
+test('prerender: a page that loads its data with fetch or api is drawn with that data', { skip: !jsdomModules && 'jsdom is not installed' }, () => {
+  // A request from a component carries an AbortSignal made by jsdom, and Node's fetch refused it, so such a page was
+  // prerendered without its data (kreftjs.com's docs pages came out empty).
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-prerender-'));
+  try {
+    const site = writeSite(tmp);
+    const index = path.join(site, 'index.html');
+    fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace("{ path: '/plain',", "{ path: '/data', component: 'pages/Data.kreft', meta: { title: 'Data' } },\n        { path: '/plain',"));
+    fs.writeFileSync(path.join(site, 'note.json'), '{ "text": "from fetch" }\n');
+    fs.writeFileSync(path.join(site, 'other.json'), '{ "text": "from api" }\n');
+    fs.writeFileSync(path.join(site, 'pages', 'Data.kreft'), `load note = (async () => (await (await fetch('note.json')).json()).text)()
+load other = api.get('other.json')
+<view><h1>{note.data}</h1><p>{other.data && other.data.text}</p></view>
+`);
+    const run = spawnSync(process.execPath, [path.join(ROOT, 'bin/kreftjs.js'), 'build', site, '--out', path.join(tmp, 'dist'), '--prerender'], { cwd: tmp, encoding: 'utf8' });
+    assert.strictEqual(run.status, 0, run.stdout + run.stderr);
+    const html = fs.readFileSync(path.join(tmp, 'dist', 'data', 'index.html'), 'utf8');
+    assert.match(html, /<h1>from fetch<\/h1>/);
+    assert.match(html, /<p>from api<\/p>/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('router: a page without SEO of its own does not keep the last page\'s tags; error pages are noindex', { skip: !jsdomModules && 'jsdom is not installed' }, async () => {
   const { JSDOM, VirtualConsole } = require(require.resolve('jsdom', { paths: [jsdomModules] }));
   const { tmp, dist } = buildSite();
