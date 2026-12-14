@@ -19,6 +19,9 @@ syntax region kreftScript start=/\%^\%(\_s*<\%(view\|style\|script\)\>\)\@!/ end
 
 " state count = 0, action add() { }, layout app, title 'Home', on ready { }, every 30 seconds { } ...
 syntax match kreftKeyword /^\s*\zs\%(layout\|title\|middleware\|import\|prop\|state\|saved\|session\|secure\|query\|derive\|derived\|action\|load\|every\|after\|watch\|when\|on\|event\|use\|shared\|share\|receive\|interface\|type\)\ze\s\+[^ \t=(.]/ contained containedin=javaScript
+" receive mut cart: a borrow that may change what it receives
+syntax match kreftKeyword /\%(^\s*receive\s\+\)\@<=mut\ze\s\+[A-Za-z_$]/ contained containedin=javaScript
+syntax match kreftName /\%(^\s*receive\s\+mut\s\+\)\@<=[A-Za-z_$][A-Za-z0-9_$]*/ contained containedin=javaScript
 " the name after state, prop, action ...: state count = 0
 syntax match kreftName /\%(^\s*\%(prop\|state\|saved\|session\|secure\|query\|derive\|derived\|load\|use\|shared\|share\|receive\|event\|action\|interface\|type\)\s\+\)\@<=[A-Za-z_$][A-Za-z0-9_$]*/ contained containedin=javaScript
 " on ready { }, on destroy { }

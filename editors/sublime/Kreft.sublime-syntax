@@ -56,6 +56,12 @@ contexts:
         - include: kreft-keywords
 
   kreft-keywords:
+    # receive mut cart: a borrow that may change what it receives
+    - match: ^\s*(receive)\s+(mut)\s+({{identifier}})
+      captures:
+        1: keyword.control.kreft storage.type.kreft
+        2: storage.modifier.kreft
+        3: variable.other.readwrite.kreft
     # state count = 0, saved theme = 'dark', use cart, event remove
     - match: ^\s*({{declarations}})\s+({{identifier}})
       captures:

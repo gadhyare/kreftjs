@@ -32,8 +32,9 @@ async function mountApp(appSource, { dev = false, before, server } = {}) {
   const K = w.Kreftjs;
   w.fetch = async (url, init) => {
     if (server && String(url).includes('/api/')) return server(String(url), init || {}, w);
-    const found = String(url).endsWith('App.kreft');
-    return { ok: found, status: found ? 200 : 404, text: async () => appSource };
+    const files = typeof appSource === 'string' ? { 'App.kreft': appSource } : appSource;
+    const file = files[String(url).split('/').pop()];
+    return { ok: file != null, status: file != null ? 200 : 404, text: async () => file };
   };
   const app = K.app('App.kreft');
   await app.mount(w.document.getElementById('app'));
@@ -248,4 +249,96 @@ on ready { for (let i = 0; i < count; i++) api.get('/api/tick') }
     return K.__devtools.instances()[0].scope.cleanups.length;
   };
   assert.equal(await cleanupsAfter(30), await cleanupsAfter(1));
+});
+
+/* ---- borrowing: `receive cart` reads, `receive mut cart` may change ---- */
+
+const OWNER = `shared cart = { items: ['tea'] }
+window.__ownerAdd = (item) => cart.items.push(item)
+import Child from './Child.kreft'
+<view><p class="owner">{cart.items.length}</p><Child></Child></view>`;
+
+test('receive mut cart compiles to a borrow that may change; receive mut alone still receives "mut"', () => {
+  const { splitKreft } = require(path.join(ROOT, 'kreftjs.js')).__internal;
+  const code = (script) => splitKreft(`${script}\n<view><p>x</p></view>`, 'Child.kreft').code;
+  assert.match(code('receive mut cart'), /\$h\.receive\("cart", \(\) => \(undefined\), false, true\);/);
+  assert.match(code('receive cart'), /\$h\.receive\("cart", \(\) => \(undefined\), false, false\);/);
+  assert.match(code("receive mut cart = { items: [] }"), /\$h\.receive\("cart", \(\) => \(\{ items: \[\] \}\), true, true\);/);
+  assert.match(code('receive mut'), /\$h\.receive\("mut", /);
+});
+
+test('a read-only borrow follows the owner\'s changes and does not warn while it only reads', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': OWNER,
+    'Child.kreft': `receive cart
+<view><p class="child">{cart.items.join(',')}</p></view>`,
+  });
+  const text = (selector) => w.document.querySelector(selector).textContent;
+  assert.equal(text('.child'), 'tea');
+  w.__ownerAdd('milk');
+  await sleep(10);
+  assert.equal(text('.child'), 'tea,milk');
+  assert.equal(text('.owner'), '2');
+  assert.deepEqual(warns, []);
+});
+
+test('changing a read-only borrow still works, and warns once with the component, the owner and the fix', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': OWNER,
+    'Child.kreft': `receive cart
+window.__childAdd = (item) => cart.items.push(item)
+window.__childReplace = () => { cart = { items: [] } }
+<view><p class="child">{cart.items.length}</p></view>`,
+  });
+  w.__childAdd('milk');
+  w.__childAdd('sugar');
+  await sleep(10);
+  assert.equal(w.document.querySelector('.owner').textContent, '3', 'the change was made');
+  const borrowWarnings = warns.filter((m) => m.includes('received it read-only'));
+  assert.equal(borrowWarnings.length, 1, warns.join('\n'));
+  assert.match(borrowWarnings[0], /Child changes "cart", but it received it read-only \(receive cart\)/);
+  assert.match(borrowWarnings[0], /`receive mut cart`/);
+  assert.match(borrowWarnings[0], /let App, which owns it/);
+  w.__childReplace();
+  await sleep(10);
+  assert.equal(w.document.querySelector('.owner').textContent, '0', 'replacing it reaches the owner too');
+});
+
+test('receive mut cart changes the owner\'s state without a warning', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': OWNER,
+    'Child.kreft': `receive mut cart
+window.__childAdd = (item) => cart.items.push(item)
+<view><p class="child">{cart.items.length}</p></view>`,
+  });
+  w.__childAdd('milk');
+  await sleep(10);
+  assert.equal(w.document.querySelector('.owner').textContent, '2');
+  assert.equal(w.document.querySelector('.child').textContent, '2');
+  assert.deepEqual(warns, []);
+});
+
+test('what is shared with share (not shared) is received as it is', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': `share settings = { theme: 'dark' }
+import Child from './Child.kreft'
+<view><Child></Child></view>`,
+    'Child.kreft': `receive settings
+window.__childTheme = () => { settings.theme = 'light'; return settings.theme }
+<view><p>x</p></view>`,
+  });
+  assert.equal(w.__childTheme(), 'light');
+  assert.deepEqual(warns, []);
+});
+
+test('a change from the template (@click) through a read-only borrow warns too', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': OWNER,
+    'Child.kreft': `receive cart
+<view><button @click="cart.items.push('milk')">add</button></view>`,
+  });
+  w.document.querySelector('button').click();
+  await sleep(10);
+  assert.equal(w.document.querySelector('.owner').textContent, '2');
+  assert.ok(warns.some((m) => m.includes('Child changes "cart"')), warns.join('\n'));
 });

@@ -99,7 +99,8 @@ test('typed props warn on a wrong value and when a required one is missing', nee
 // `shared settings = { … }` reads like English and is the same as `state settings = { … }` + `share settings = settings`
 const SHARED_FILES = (parent) => ({
   'App.kreft': `import Child from './Child.kreft'\n${parent}\n<view><p class="top">{settings.theme}/{settings.lang}</p><child></child><button class="local" @click="settings.lang = 'so'">so</button></view>`,
-  'Child.kreft': `receive settings\n<view><i>{settings.theme}</i><button class="dark" @click="settings.theme = 'light'">light</button></view>`,
+  // the child changes what it received, so it borrows it with `mut` (a plain `receive` would warn)
+  'Child.kreft': `receive mut settings\n<view><i>{settings.theme}</i><button class="dark" @click="settings.theme = 'light'">light</button></view>`,
 });
 async function mountShared(parent) {
   const { w, K, warns } = boot();
@@ -141,7 +142,7 @@ test('shared: replacing the whole value (settings = { … }) in the component or
   const { w, K, warns } = boot();
   const files = {
     'App.kreft': `import Child from './Child.kreft'\nshared settings = { theme: 'dark' }\n<view><p class="top">{settings.theme}</p><child></child><button class="swap" @click="settings = { theme: 'blue' }">swap</button></view>`,
-    'Child.kreft': `receive settings\n<view><i>{settings.theme}</i><button class="mine" @click="settings = { theme: 'green' }">mine</button></view>`,
+    'Child.kreft': `receive mut settings\n<view><i>{settings.theme}</i><button class="mine" @click="settings = { theme: 'green' }">mine</button></view>`,
   };
   w.fetch = async (url) => { const f = files[String(url).split('/').pop()]; return { ok: !!f, status: f ? 200 : 404, text: async () => f }; };
   const root = w.document.getElementById('app');
@@ -382,7 +383,7 @@ test('a block inside a tag says what to write instead of breaking the HTML', () 
 test('shared works for a plain value too: the component and a receiver change it, both see it', needDom, async () => {
   const { root, warns } = await mountFiles({
     'App.kreft': `import C from './C.kreft'\nshared count = 1\n<view><p class="p">{count}</p><c></c><button class="pp" @click="count++">+</button></view>`,
-    'C.kreft': `receive count\n<view><i>{count}</i><button class="cc" @click="count = count + 10">+10</button></view>`,
+    'C.kreft': `receive mut count\n<view><i>{count}</i><button class="cc" @click="count = count + 10">+10</button></view>`,
   });
   root.querySelector('.pp').click(); await sleep(10);
   assert.equal(root.querySelector('.p').textContent + '/' + root.querySelector('i').textContent, '2/2');
@@ -396,7 +397,7 @@ test('shared in a component with a <slot> reaches what is put in the slot: a com
     const files = {
       'Box.kreft': "shared settings = { name: 'friend' }\n<view><section><slot></slot></section></view>",
       'app.kreft': "shared settings = { name: 'friend' }\n<view><header>{settings.name}</header><main><slot></slot></main></view>",
-      'Inner.kreft': "receive settings\n<view><p class=\"got\">{settings.name}</p><button @click=\"settings.name = 'Ada'\">x</button></view>",
+      'Inner.kreft': "receive mut settings\n<view><p class=\"got\">{settings.name}</p><button @click=\"settings.name = 'Ada'\">x</button></view>",
       'App.kreft': kind === 'slot' ? "import Box from './Box.kreft'\nimport Inner from './Inner.kreft'\n<view><box><inner></inner></box></view>" : '<view><kreft-view></kreft-view></view>',
     };
     const { w, K, warns } = boot();

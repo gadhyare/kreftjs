@@ -989,6 +989,37 @@ share settings = settings
 
 A change made anywhere, in the layout or in a component that received it, shows everywhere, also when the whole value is replaced (`settings = { theme: 'light' }`): receivers get a live reference to the state, not the object it held at the start. (With the long form, a receiver keeps the old object when the whole value is replaced; change its fields instead.) `share` on its own gives a value as it is: `share theme = 'dark'` for a value that does not change; for one that changes, use `shared` (or share a `state`). `Kreftjs.app(…).share('key', value)` shares with the whole app.
 
+#### Borrowing: `receive` reads, `receive mut` changes
+
+As in Rust, where `&cart` lets you read and `&mut cart` lets you change, the component that writes `shared cart = …`
+owns it. A component that writes `receive cart` borrows it to read; one that also changes it says so with `mut`:
+
+```html
+<!-- Layout.kreft: the owner reads and changes it -->
+shared cart = { items: [] }
+
+<!-- CartCount.kreft: only reads -->
+receive cart
+<view><span>{cart.items.length}</span></view>
+
+<!-- AddButton.kreft: changes it, and says so -->
+receive mut cart
+<view><button @click="cart.items.push(product)">Add</button></view>
+```
+
+Reading the file now tells you which components can change the cart, and a change from anywhere else is a mistake you
+see. When a component changes something it received read-only (a field, a list's `push`, or the whole value), from its
+script or from its template, the console says which component, which value, who owns it and how to fix it:
+
+```text
+[Kreft warn] CartCount changes "cart", but it received it read-only (receive cart). Write `receive mut cart` to change
+it, or let Layout, which owns it, do the change (an action it shares). A later major version of Kreft will refuse this change.
+```
+
+For now the change is still made, so an app written before this rule keeps working; each component and value warns
+once. The rule is for what is shared with `shared`; a value given with `share` (`share theme = 'dark'`) is received
+as it is. `receive mut cart = []` takes a fallback, as `receive` does.
+
 ### Event bus
 
 ```html
@@ -6018,7 +6049,7 @@ browser, the build and git still use the files, and they still open by name. `kr
 project, keeps the lines you added, and never writes the same line twice. The helper is `bin/agent-ignore.js`.
 
 **Less code to write.** The same five small apps (a counter, a todo list, a search with loading and retry, a dashboard that
-refreshes itself, a theme shared with a button) take 561 code tokens in Kreft, against 848 in Vue, 851 in Svelte and 1,077 in
+refreshes itself, a theme shared with a button) take 562 code tokens in Kreft, against 848 in Vue, 851 in Svelte and 1,077 in
 React, each written the way its own documentation writes it, with no extra library. The apps and the counting script are in
 `bench/tokens/` of the repository: `node bench/tokens/count.js`.
 

@@ -17,10 +17,10 @@ node bench/tokens/count.js --json   # the numbers
 | todos | 199 | 328 | 242 | 227 |
 | search | 165 | 391 | 280 | 335 |
 | refresh | 76 | 157 | 141 | 112 |
-| shared | 76 | 125 | 109 | 121 |
-| **Total** | **561** | **1077** | **848** | **851** |
+| shared | 77 | 125 | 109 | 121 |
+| **Total** | **562** | **1077** | **848** | **851** |
 
-React takes 1.92 times Kreft's code tokens, Vue 1.51 times and Svelte 1.52 times.
+React takes 1.92 times Kreft's code tokens, Vue 1.51 times and Svelte 1.51 times.
 
 ## The apps
 

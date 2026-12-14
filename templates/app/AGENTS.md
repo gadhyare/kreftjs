@@ -31,7 +31,8 @@ secure token = '' as 'auth.token'     a secret: Keychain/Keystore on a phone (ex
 query search = ''                     state synced with URL `?search=` (`as 'q'` optional)
 load posts = api.get('/api/posts')    posts.data, posts.loading, posts.error, posts.reload()
 prop title = ''                       from the parent;  event save  →  send('save', data)
-shared settings = { theme: 'dark' }   state that components inside can `receive settings`
+shared settings = { theme: 'dark' }   state that components inside can `receive settings` (read only)
+receive mut settings                  a component that changes it says `mut`; without it a change warns
 import Card from '../components/Card.kreft'
 watch query after 300ms { … }   when total > 10 { … }   every 30 seconds { … }   on ready { … }
 watch draft after 1 second, at most 5 seconds { save() }   a run still waiting runs when the page is left

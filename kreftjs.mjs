@@ -5560,6 +5560,68 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     warn(`Nothing was shared with the key "${String(key)}".`);
   }
 
+  /* ---------- borrowing: `receive cart` reads, `receive mut cart` may change ----------
+   * As in Rust, where `&cart` lets you read and `&mut cart` lets you change: the component that writes
+   * `shared cart = …` owns it, and one that receives it only reads it unless it says `receive mut cart`.
+   * When one changes what it received read-only, Kreft says so and makes the change anyway, so apps made
+   * before this rule keep working; a later major version will refuse the change.
+   */
+  // The state made by `shared`, and the component that owns it. Filled by the `shared` helper in runKreft.
+  const sharedOwners = new WeakMap();
+  // "Component\0key" pairs already warned about, so a list that changes in a loop warns once. Filled by warnBorrowedChange.
+  const borrowWarnings = new Set();
+
+  function warnBorrowedChange(borrow) {
+    const pair = borrow.component + '\u0000' + borrow.key;
+    if (borrowWarnings.has(pair)) return;
+    borrowWarnings.add(pair);
+    warn(`${borrow.component} changes "${borrow.key}", but it received it read-only (receive ${borrow.key}). ` +
+      `Write \`receive mut ${borrow.key}\` to change it, or let ${borrow.owner}, which owns it, do the change ` +
+      '(an action it shares). A later major version of Kreft will refuse this change.');
+  }
+
+  const isPlainData = (value) => {
+    const tag = Object.prototype.toString.call(value);
+    return isObject(value) && (tag === '[object Object]' || tag === '[object Array]');
+  };
+
+  // Reading goes through to the owner's state (so it stays reactive); a change warns first.
+  function borrowedView(value, borrow) {
+    if (!isPlainData(value)) return value;
+    let view = borrow.views.get(value);
+    if (view) return view;
+    view = new Proxy(value, {
+      get(target, key) {
+        const found = Reflect.get(target, key);
+        if (typeof key === 'symbol' || key === RAW || key === IS_REACTIVE) return found;
+        return borrowedView(found, borrow);
+      },
+      set(target, key, newValue) {
+        warnBorrowedChange(borrow);
+        return Reflect.set(target, key, newValue);
+      },
+      deleteProperty(target, key) {
+        warnBorrowedChange(borrow);
+        return Reflect.deleteProperty(target, key);
+      },
+    });
+    borrow.views.set(value, view);
+    return view;
+  }
+
+  // What `receive key` stores: the owner's state, read-only. Anything not made by `shared` is passed as it is.
+  function borrowReadOnly(received, key, component) {
+    if (!isRef(received) || !sharedOwners.has(received)) return received;
+    const borrow = { key, component, owner: sharedOwners.get(received), views: new WeakMap() };
+    return computed({
+      get: () => borrowedView(received.value, borrow),
+      set: (value) => {
+        warnBorrowedChange(borrow);
+        received.value = value;
+      },
+    });
+  }
+
   function createLifecycleHook(hookType, label) {
     return (fn) => {
       if (currentInstance) currentInstance.hooks[hookType].push(fn);
@@ -8682,15 +8744,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         }
 
         if (word === 'state' || word === 'derive' || word === 'derived' || word === 'share' || word === 'receive') {
-          const end = readExpr(source, afterWord);
-          const { name, value } = parseNameValue(afterWord, end, word);
+          // `receive mut cart`: a borrow that may change what it receives. `receive mut` alone still receives "mut".
+          const mutWord = word === 'receive' ? /^[ \t]+mut[ \t]+(?=[A-Za-z_$])/.exec(source.slice(afterWord, afterWord + 40)) : null;
+          const nameStart = mutWord ? afterWord + mutWord[0].length : afterWord;
+          const end = readExpr(source, nameStart);
+          const { name, value } = parseNameValue(nameStart, end, word);
           if (value == null && word !== 'receive') {
             fail(afterWord, `"${word} ${name}" needs a value, like: ${word} ${name} = 0`);
           }
           const getterFn = `() => (${value == null ? 'undefined' : value})`;
           const helperName = word === 'derived' ? 'derive' : word;
           out.push(word === 'receive'
-            ? `$h.receive(${JSON.stringify(name)}, ${getterFn}, ${value != null});`
+            ? `$h.receive(${JSON.stringify(name)}, ${getterFn}, ${value != null}, ${!!mutWord});`
             : `$h.${helperName}(${JSON.stringify(name)}, ${getterFn});`);
           i = afterStmt(end);
           continue;
@@ -9070,6 +9135,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
     const startHooks = [];
     const hasState = (key) => hasOwn(rawState, key);
+    const componentName = (instance && instance.def && instance.def.__name) || 'A component';
     // Timers and connections the script starts belong to this component (see "ownership" above).
     let owner = null;
     const isOwned = (key) => !!(instance && instance.scope) && isOwnableName(key);
@@ -9207,10 +9273,14 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       // `shared key = ...`: local state shared as a live getter/setter so descendants track full replacements.
       shared: (key, initFn) => {
         rawState[key] = initFn();
-        share(key, computed({ get: () => stateObj[key], set: (val) => { stateObj[key] = val; } }));
+        const sharedState = computed({ get: () => stateObj[key], set: (val) => { stateObj[key] = val; } });
+        sharedOwners.set(sharedState, componentName);
+        share(key, sharedState);
       },
-      receive: (key, fallbackFn, hasFallback) => {
-        rawState[key] = hasFallback ? receive(key, fallbackFn()) : receive(key);
+      // `receive key` borrows to read; `receive mut key` (mutable) borrows to change (see "borrowing" above).
+      receive: (key, fallbackFn, hasFallback, mutable) => {
+        const received = hasFallback ? receive(key, fallbackFn()) : receive(key);
+        rawState[key] = mutable ? received : borrowReadOnly(received, key, componentName);
       },
       when: (condFn, fn) => doWatch(() => !!condFn(), (matched) => { if (matched) fn(); }, { immediate: true }),
       watch: (sourceFn, fn, delayFn, maxWaitFn) => {
