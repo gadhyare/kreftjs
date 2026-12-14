@@ -503,10 +503,21 @@ const socket = new WebSocket('wss://example.com/live')                   closed 
 | `new WebSocket`, `new EventSource`, `new BroadcastChannel`             | `close()`                        |
 | `new Worker`                                                           | `terminate()`                    |
 | `new ResizeObserver`, `new MutationObserver`, `new IntersectionObserver` | `disconnect()`                 |
+| `fetch(…)`, `api.get(…)`, `api.post(…)` and the other `api` calls      | aborted                          |
 
 You can still stop them yourself earlier; `clearInterval(id)` works as always. A socket is still a `WebSocket`
 (`socket instanceof WebSocket`, `WebSocket.OPEN`). Something started after the component is gone, for example after an
 `await` that finished once the visitor had left, does not start, and the console says so.
+
+A request is cancelled even when it was started by a click, after an `await`: when the visitor leaves the page before the
+answer comes, the server's answer is not waited for. The `await` then fails, as an aborted `fetch` does: with an
+`AbortError` for `fetch`, and with an `ApiError` whose `cancelled` is `true` for `api`. Kreft does not report a
+cancelled request as an error (no `load failed` warning, nothing in the console). A request's own `signal` still works:
+
+```html
+const stopper = new AbortController()
+fetch('/api/search?q=' + query, { signal: stopper.signal })   stops with stopper.abort() or with the component
+```
 
 For the rare timer that must outlive its component, use the browser's own: `window.setInterval(…)`. A listener on `window`
 or `document` is not stopped for you: remove it in `on destroy { … }`.

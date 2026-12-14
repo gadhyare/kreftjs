@@ -18,7 +18,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 const openWindows = [];
 test.after(() => openWindows.forEach((w) => w.close()));
 
-async function mountApp(appSource, { dev = false, before } = {}) {
+async function mountApp(appSource, { dev = false, before, server } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
     runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/',
   });
@@ -30,7 +30,8 @@ async function mountApp(appSource, { dev = false, before } = {}) {
   if (before) before(w);
   w.eval(RUNTIME);
   const K = w.Kreftjs;
-  w.fetch = async (url) => {
+  w.fetch = async (url, init) => {
+    if (server && String(url).includes('/api/')) return server(String(url), init || {}, w);
     const found = String(url).endsWith('App.kreft');
     return { ok: found, status: found ? 200 : 404, text: async () => appSource };
   };
@@ -43,10 +44,11 @@ async function mountApp(appSource, { dev = false, before } = {}) {
 test('setInterval and setTimeout in a script stop when the component is removed', needDom, async () => {
   const { w, app, warns } = await mountApp(`state ticks = 0
 setInterval(() => { ticks++; window.__ticks = ticks }, 10)
-setTimeout(() => { window.__late = true }, 60)
+window.__wait = () => setTimeout(() => { window.__late = true }, 30)
 <view><p>{ticks}</p></view>`);
   await sleep(40);
   assert.ok(w.__ticks >= 2, 'the interval ran while the component was shown');
+  w.__wait();
   app.unmount();
   const ticksAtRemoval = w.__ticks;
   await sleep(80);
@@ -154,4 +156,96 @@ test('kreft dev: the app\'s realtime connection, first asked for by a component,
   app.unmount();
   await sleep(10);
   assert.deepEqual(plain(K.leaks()), []);
+});
+
+/* ---- requests: fetch and api belong to the component too ---- */
+
+// A server that answers after `ms`, unless the request is aborted first; it notes each request and how it ended.
+function slowServer(ms = 40) {
+  const seen = [];
+  const server = (url, init, w) => new Promise((resolve, reject) => {
+    const entry = { url, ended: 'waiting' };
+    seen.push(entry);
+    const answer = setTimeout(() => {
+      entry.ended = 'answered';
+      resolve({
+        ok: true, status: 200, statusText: 'OK',
+        headers: { get: () => 'application/json' },
+        text: async () => '{"ok":true}', json: async () => ({ ok: true }),
+      });
+    }, ms);
+    if (!init.signal) return;
+    init.signal.addEventListener('abort', () => {
+      clearTimeout(answer);
+      entry.ended = 'aborted';
+      reject(new w.DOMException('The operation was aborted.', 'AbortError'));
+    });
+  });
+  return { server, seen };
+}
+
+test('a fetch from a script is aborted when the component is removed, without an error in the console', needDom, async () => {
+  const { server, seen } = slowServer();
+  const errors = [];
+  const { app } = await mountApp(`state answer = null
+on ready { answer = await (await fetch('/api/slow')).json() }
+<view><p>{answer}</p></view>`, { server, before: (w) => { w.console.error = (...a) => errors.push(a.join(' ')); } });
+  assert.equal(seen[0].ended, 'waiting');
+  app.unmount();
+  await sleep(60);
+  assert.equal(seen[0].ended, 'aborted');
+  assert.deepEqual(errors, []);
+});
+
+test('a fetch with its own signal still stops when that signal aborts', needDom, async () => {
+  const { server, seen } = slowServer();
+  const { w } = await mountApp(`const stopper = new AbortController()
+window.__stop = () => stopper.abort()
+window.__ask = () => fetch('/api/slow', { signal: stopper.signal }).catch((error) => error.name)
+<view><p>x</p></view>`, { server });
+  const result = w.__ask();
+  w.__stop();
+  assert.equal(await result, 'AbortError');
+  assert.equal(seen[0].ended, 'aborted');
+});
+
+test('api from a click, after an await, is cancelled with the component; a request after removal is not sent', needDom, async () => {
+  const { server, seen } = slowServer();
+  const { w, app, warns } = await mountApp(`action save() {
+  await Promise.resolve()
+  await api.post('/api/save', { a: 1 })
+}
+window.__save = () => save().catch((error) => error.message)
+window.__later = () => api.get('/api/later').catch((error) => error.name)
+<view><p>x</p></view>`, { server });
+  const saving = w.__save();
+  await sleep(5);
+  app.unmount();
+  assert.equal(await saving, 'Request was cancelled');
+  assert.equal(seen[0].ended, 'aborted');
+  assert.equal(await w.__later(), 'AbortError');
+  assert.equal(seen.length, 1, 'the request after removal was never sent');
+  assert.ok(warns.some((m) => m.includes('App: api.get was called after the component was removed')), warns.join('\n'));
+});
+
+test('a load still on its way when the page is left is cancelled without a "load failed" warning', needDom, async () => {
+  const { server, seen } = slowServer();
+  const { app, warns } = await mountApp(`load posts = api.get('/api/posts')
+<view><p>{posts.loading}</p></view>`, { server });
+  app.unmount();
+  await sleep(60);
+  assert.equal(seen[0].ended, 'aborted');
+  assert.ok(!warns.some((m) => m.includes('load failed')), warns.join('\n'));
+});
+
+test('a component that makes many requests does not keep a clean-up for each one after it is answered', needDom, async () => {
+  const cleanupsAfter = async (count) => {
+    const { server } = slowServer(5);
+    const { K } = await mountApp(`state count = ${count}
+on ready { for (let i = 0; i < count; i++) api.get('/api/tick') }
+<view><p>x</p></view>`, { server, dev: true });
+    await sleep(40);
+    return K.__devtools.instances()[0].scope.cleanups.length;
+  };
+  assert.equal(await cleanupsAfter(30), await cleanupsAfter(1));
 });

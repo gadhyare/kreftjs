@@ -103,6 +103,8 @@ export declare class ApiError extends Error {
   data: any
   /** Standard validation errors: { email: ['The email field is required.'] } */
   errors: Record<string, string[]>
+  /** true when the request was cancelled: its signal aborted, or its component was removed */
+  cancelled?: boolean
 }
 
 export interface Bus {

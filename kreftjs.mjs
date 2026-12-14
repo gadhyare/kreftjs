@@ -77,11 +77,16 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   const normKey = (str) => String(str).toLowerCase().replace(/-/g, '');
   const warn = (...args) => console.warn('[Kreft warn]', ...args);
 
+  // A request cancelled on purpose (its component was removed, or its own signal) is not a mistake to report.
+  const isCancellation = (error) => !!error && (error.name === 'AbortError' || error.cancelled === true);
+
   function safeCall(fn, context) {
     try {
       const result = fn.call(context);
       if (result && typeof result.then === 'function') {
-        result.then(null, (error) => console.error('[Kreft error]', error));
+        result.then(null, (error) => {
+          if (!isCancellation(error)) console.error('[Kreft error]', error);
+        });
       }
       return result;
     } catch (error) {
@@ -5677,7 +5682,12 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
   // A name the browser does not have (ResizeObserver on an old phone, WebSocket on the server) is left alone,
   // so the script fails or checks for it exactly as it would without Kreft.
+  // Requests: `fetch` and Kreft's `api`. Where its options are in each `api` call: get(url, options), post(url, body, options).
+  const API_OPTIONS_AT = { get: 1, delete: 1, head: 1, post: 2, put: 2, patch: 2, request: 2 };
+
   function isOwnableName(name) {
+    if (name === 'api') return typeof AbortController !== 'undefined';
+    if (name === 'fetch') return typeof global.fetch === 'function' && typeof AbortController !== 'undefined';
     const isListed = hasOwn(OWNED_TIMERS, name) || hasOwn(OWNED_TIMER_STOPS, name) || hasOwn(OWNED_CONNECTIONS, name);
     return isListed && typeof global[name] === 'function';
   }
@@ -5688,6 +5698,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       timers: new Map(), // id -> the name of the function that stops it
       frames: new Map(),
       connections: new Map(), // object -> the name of its close method
+      requests: new Set(), // an AbortController for each request still on its way
       versions: Object.create(null), // name -> this owner's version of it, made on first use
     };
     instance.scope.cleanups.push(() => dropOwned(owner));
@@ -5698,9 +5709,11 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     owner.timers.forEach((stopName, id) => global[stopName](id));
     owner.frames.forEach((stopName, id) => global[stopName](id));
     owner.connections.forEach((closeName, connection) => safeCall(() => connection[closeName]()));
+    owner.requests.forEach((controller) => controller.abort());
     owner.timers.clear();
     owner.frames.clear();
     owner.connections.clear();
+    owner.requests.clear();
   }
 
   function ownerName(owner) {
@@ -5760,10 +5773,66 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     return OwnedConnection;
   }
 
+  // The error a request gets when it was never sent or was cancelled, as `fetch` gives with an aborted signal.
+  function cancelledError(what) {
+    const message = `${what} was cancelled because its component was removed.`;
+    if (typeof DOMException === 'function') return new DOMException(message, 'AbortError');
+    const error = new Error(message);
+    error.name = 'AbortError';
+    return error;
+  }
+
+  // A signal for one request: aborted when the component goes away, or when the caller's own signal is.
+  // `release` forgets it once the request is over, so a page that asks every few seconds does not collect them.
+  function ownedRequestSignal(owner, callerSignal) {
+    const controller = new AbortController();
+    owner.requests.add(controller);
+    const abortWithCaller = () => controller.abort();
+    if (callerSignal && callerSignal.aborted) controller.abort();
+    else if (callerSignal) callerSignal.addEventListener('abort', abortWithCaller);
+    const release = () => {
+      owner.requests.delete(controller);
+      if (callerSignal) callerSignal.removeEventListener('abort', abortWithCaller);
+    };
+    return { signal: controller.signal, release };
+  }
+
+  function ownedFetch(owner) {
+    return (input, init) => {
+      if (isOwnerGone(owner, 'fetch')) return Promise.reject(cancelledError('fetch'));
+      const callerSignal = (init && init.signal) || (input && input.signal) || null;
+      const request = ownedRequestSignal(owner, callerSignal);
+      const response = global.fetch(input, { ...init, signal: request.signal });
+      response.then(request.release, request.release);
+      return response;
+    };
+  }
+
+  // The app's `api`, with each request owned by the component. Everything else (setup, before, config …) is the
+  // app's own, so a token set with api.setup() after login is used here too.
+  function ownedApi(owner) {
+    const owned = Object.create(api);
+    Object.keys(API_OPTIONS_AT).forEach((method) => {
+      owned[method] = (...args) => {
+        if (isOwnerGone(owner, `api.${method}`)) return Promise.reject(cancelledError(`api.${method}`));
+        const at = API_OPTIONS_AT[method];
+        const options = args[at] || {};
+        const request = ownedRequestSignal(owner, options.signal);
+        args[at] = { ...options, signal: request.signal };
+        const response = api[method](...args);
+        response.then(request.release, request.release);
+        return response;
+      };
+    });
+    return owned;
+  }
+
   function ownedVersion(owner, name) {
     if (owner.versions[name]) return owner.versions[name];
     let version;
-    if (hasOwn(OWNED_TIMERS, name)) version = ownedTimer(owner, name);
+    if (name === 'fetch') version = ownedFetch(owner);
+    else if (name === 'api') version = ownedApi(owner);
+    else if (hasOwn(OWNED_TIMERS, name)) version = ownedTimer(owner, name);
     else if (hasOwn(OWNED_TIMER_STOPS, name)) version = ownedTimerStop(owner, name);
     else version = ownedConnection(owner, name);
     owner.versions[name] = version;
@@ -6828,7 +6897,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     // What cancels a request: its `timeout`, its `signal`, or the component that started it going away.
     // Made before the first `await`, because only then does `activeScope` still name that component.
     function startRequestController(options) {
-      const cancel = { controller: null, timer: null, timedOut: false };
+      const cancel = { controller: null, timer: null, timedOut: false, release: () => {} };
       if (typeof AbortController === 'undefined') return cancel;
       const controller = new AbortController();
       cancel.controller = controller;
@@ -6842,7 +6911,16 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         if (options.signal.aborted) controller.abort();
         else options.signal.addEventListener('abort', () => controller.abort());
       }
-      if (activeScope) activeScope.cleanups.push(() => controller.abort());
+      // Taken back when the request is over, so a page that asks every few seconds does not collect them.
+      const scope = activeScope;
+      if (scope) {
+        const abortWithComponent = () => controller.abort();
+        scope.cleanups.push(abortWithComponent);
+        cancel.release = () => {
+          const index = scope.cleanups.indexOf(abortWithComponent);
+          if (index !== -1) scope.cleanups.splice(index, 1);
+        };
+      }
       return cancel;
     }
 
@@ -6866,6 +6944,14 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       }
 
       const cancel = startRequestController(options);
+      try {
+        return await sendRequest(method, fullUrl, body, options, cancel);
+      } finally {
+        cancel.release();
+      }
+    }
+
+    async function sendRequest(method, fullUrl, body, options, cancel) {
       const controller = cancel.controller;
       const timer = cancel.timer;
 
@@ -6954,12 +7040,15 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       } catch (error) {
         apiInflight--;
         clearTimeout(timer);
+        const wasCancelled = !cancel.timedOut && !!error && error.name === 'AbortError';
         const message = cancel.timedOut
           ? `Request timed out after ${options.timeout} ms`
-          : error && error.name === 'AbortError'
+          : wasCancelled
             ? 'Request was cancelled'
             : 'Network error: ' + (error && error.message);
-        return failRequest(new ApiError(message, 0, null, null));
+        const apiError = new ApiError(message, 0, null, null);
+        if (wasCancelled) apiError.cancelled = true;
+        return failRequest(apiError);
       }
       clearTimeout(timer);
       apiInflight--;
@@ -7493,7 +7582,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
           res.error = error;
           res.loading = false;
           // Suppress duplicate console warning when `<kreft-wait>` already renders `k-failed`.
-          if (!suppressFirstErrorWarn) warn('load failed:', error && error.message ? error.message : error);
+          if (!suppressFirstErrorWarn && !isCancellation(error)) {
+            warn('load failed:', error && error.message ? error.message : error);
+          }
           suppressFirstErrorWarn = false;
           return undefined;
         }
