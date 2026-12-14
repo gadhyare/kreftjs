@@ -719,6 +719,9 @@ on ready {
   min-height: 100vh;
 }
 .dv *, .dv *::before, .dv *::after { box-sizing: border-box; border-radius: 0; }
+/* The docs use more of a wide screen than the rest of the site: three columns need the room. The site's bar,
+   page and footer all follow --container, so they stay lined up with the docs. */
+body:has(.dv) { --container: 1600px; }
 .dv a, .dv button, .dv input { outline-color: var(--dv-accent); }
 
 /* reading progress */
@@ -742,7 +745,7 @@ on ready {
 .dv-icon svg { width: 16px; height: 16px; }
 
 /* the three columns */
-.dv-grid { display: grid; grid-template-columns: 260px minmax(0, 1fr) 220px; gap: 0 36px; align-items: start; }
+.dv-grid { display: grid; grid-template-columns: 272px minmax(0, 1fr) 240px; gap: 0 44px; align-items: start; }
 .dv-side, .dv-toc { position: sticky; top: calc(var(--dv-bar) + 16px); max-height: calc(100vh - var(--dv-bar) - 32px); overflow: auto; scrollbar-width: thin; }
 .dv-side { padding: 24px 20px 32px 0; border-right: 1px solid var(--dv-line); }
 .dv-main { min-width: 0; padding: 26px 0 64px; }
@@ -785,7 +788,7 @@ on ready {
 .dv-crumb-group { display: inline-flex; align-items: center; gap: 6px; }
 
 /* the page itself */
-.dv-article { max-width: 780px; }
+.dv-article { max-width: 1000px; }
 .dv-body { font-size: 16px; line-height: 1.75; }
 .dv-body > :first-child { margin-top: 0; }
 /* the manual is one long page of 50 chapters: the browser only lays out and draws the chapters near the screen
@@ -844,7 +847,7 @@ on ready {
 .dv .callout p { margin: 0; font-size: 14.5px; line-height: 1.65; }
 .dv .callout p + p { margin-top: 4px; }
 .dv .callout-title { font-family: var(--dv-mono); font-weight: 600; font-size: 10.5px !important; letter-spacing: .07em; text-transform: uppercase; color: var(--c); }
-.dv-soon { max-width: 780px; margin-top: 8px !important; }
+.dv-soon { max-width: 1000px; margin-top: 8px !important; }
 
 /* previous / next */
 .dv-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--dv-line); }
