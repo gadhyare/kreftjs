@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-17',
+    data: {
+      title: 'Kreft 0.1.17 is out',
+      slug: 'kreft-0-1-17',
+      tag: 'Release',
+      published_at: '2026-12-14T12:00:00.000Z',
+      published: true,
+      body: 'Laravel for Rust and Laravel for Go apps load faster: kreft init laravel now copies a minified runtime and bridge, so a first visit downloads 216 KB of Kreft instead of 481 KB, and 76 KB behind a compressing proxy. kreft expo:dev starts on Windows again. An Ionicons name Kreft does not have is drawn as its outline, like Kreft\'s own icons. kreft build says when it did not minify, and a new app\'s Users page no longer offers Revoke Admin on your own account. Update with npm i -g kreftjs@latest.',
+    },
+  },
+  {
     slug: 'kreft-0-1-16',
     data: {
       title: 'Kreft 0.1.16 is out',
