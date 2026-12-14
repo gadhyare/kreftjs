@@ -14,6 +14,7 @@ const { spawn, spawnSync } = require('child_process');
 const os = require('os');
 const readline = require('readline');
 const { shellPath } = require('../shell-path.js');
+const { start: startCmd } = require('../win-spawn.js');
 
 // Cache of loaded bin/expo/* compiler modules, refreshed by loadExpoCompiler() when mtimes change
 // so a long-running `kreft expo:dev` watcher never overwrites dist-expo/ with stale templates.
@@ -1719,7 +1720,8 @@ async function devExpoProject(args = []) {
   const kitWatcher = fs.watch(__dirname, (_, filename) => triggerRebuild(filename));
 
   const childEnv = androidSerial ? { ...process.env, ANDROID_SERIAL: androidSerial } : process.env;
-  const child = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['expo', 'start', ...expoFlags], {
+  const expo = expoStartCommand(expoFlags);
+  const child = startCmd(expo.cmd, expo.args, {
     cwd: outDir,
     stdio: 'inherit',
     env: childEnv,
@@ -1731,8 +1733,15 @@ async function devExpoProject(args = []) {
   });
 }
 
+// The command that starts the Expo dev server. On Windows npx is npx.cmd, which win-spawn starts through a shell:
+// Node.js 20.12+ refuses to start a .cmd file directly ("spawn EINVAL").
+function expoStartCommand(expoFlags = []) {
+  return { cmd: process.platform === 'win32' ? 'npx.cmd' : 'npx', args: ['expo', 'start', ...expoFlags] };
+}
+
 module.exports = {
   secureStorePlugin,
+  expoStartCommand,
   compileKreftToExpo,
   resolveKreftImport,
   findSyntaxChecker,

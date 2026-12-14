@@ -35,3 +35,17 @@ test('other systems: programs start directly, without a shell', () => {
   assert.deepStrictEqual(p.args, ['install', 'a b']);
   assert.notStrictEqual(p.options.shell, true);
 });
+
+test('Windows: kreft expo:dev starts npx.cmd through a shell (it failed with "spawn EINVAL")', () => {
+  const { expoStartCommand } = require(path.join(__dirname, '..', 'bin', 'expo', 'index.js'));
+  const p = onPlatform('win32', () => {
+    const c = expoStartCommand(['--android', '-c']);
+    return prepare(c.cmd, c.args, { stdio: 'inherit' });
+  });
+  assert.strictEqual(p.cmd, 'npx.cmd');
+  assert.deepStrictEqual(p.args, ['expo', 'start', '--android', '-c']);
+  assert.strictEqual(p.options.shell, true);
+  assert.strictEqual(onPlatform('darwin', () => expoStartCommand([]).cmd), 'npx');
+  const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'bin', 'expo', 'index.js'), 'utf8');
+  assert.match(src, /startCmd\(expo\.cmd, expo\.args, /, 'expo:dev starts it with win-spawn, not child_process.spawn');
+});
