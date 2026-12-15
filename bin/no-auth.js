@@ -147,10 +147,13 @@ function removeAuth(target) {
   html = html.replace(/ *\.component\('StatCard'[^\n]*\n/, '');
   write('frontend/index.html', html);
 
-  // the home page loses its Log in / Sign up / Dashboard links
+  // the home page loses its Log in / Sign up / Dashboard links. A link shown only for a signed-in (or signed-out)
+  // visitor goes, and so does the k-else link right after it ("Log in" after "Dashboard"): left alone, that k-else
+  // has no k-if before it and points at a /login page this app does not have.
   const home = 'frontend/pages/Home.kreft';
+  const AUTH_LINK = /[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n(?:[ \t]*<kreft-link k-else\b[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n)?/g;
   if (fs.existsSync(path.join(target, home))) {
-    write(home, read(home).replace(/[ \t]*<kreft-link k-if="!?\$store\.auth\.user"[^>]*>[\s\S]*?<\/kreft-link>[ \t]*\r?\n/g, ''));
+    write(home, read(home).replace(AUTH_LINK, ''));
   }
 
   const readme = read('README.md');

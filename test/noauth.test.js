@@ -28,6 +28,11 @@ test('new --no-auth: no sign-in pages, routes, models or users table', () => {
       assert.ok(!/\$store\.auth|auth\.user|require\('\.\/auth'\)|middleware\('auth'/.test(read(app, rel)), rel + ' still mentions auth');
     }
     assert.ok(has(app, 'frontend/pages/Home.kreft'));
+    // The Dashboard link had a k-else "Log in" after it: removing only the first left a k-else with no k-if
+    // (a warning on every visit) and a link to a /login page the app does not have.
+    const home = read(app, 'frontend/pages/Home.kreft');
+    assert.doesNotMatch(home, /to="\/(?:login|register|dashboard)"/, 'no link to a sign-in page');
+    assert.doesNotMatch(home, /<kreft-link k-else/, 'no k-else left without its k-if');
     assert.ok(!has(app, 'frontend/docs/Docs.kreft'), 'the manual is not copied into new projects');
     assert.ok(!has(app, 'frontend/pages/Welcome.kreft'), 'there is no welcome tour');
     assert.ok(!/\/docs|\/welcome/.test(read(app, 'frontend/routes/web.kreft')), 'no internal docs/welcome routes');

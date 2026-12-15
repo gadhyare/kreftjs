@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **A new app made with `--no-auth` no longer warns on its home page (`bin/no-auth.js`, `test/noauth.test.js`)**: `kreft new --no-auth` took the Dashboard link (`k-if="$store.auth.user"`) out of the home page's bar, but not the `k-else` "Log in" link right after it. Every visit printed "k-elif / k-else has no k-if right before it", and the bar showed a Log in link to a /login page the app does not have. Both links now go together. An app made before keeps its own copy: delete the line `<kreft-link k-else to="/login">Log in</kreft-link>` in `frontend/pages/Home.kreft`.
+
 - **kreftjs.com: Basics and the other example pages use more of a wide screen (`demo/layouts/main.kreft`)**: the pages in the menu layout (Basics, Lifecycle, Loops, Forms and the rest) were 1240px wide, and the page beside the menu stopped at 880px. They are now 1600px wide, like the docs, and the page fills the room beside the menu (1404px on a 1800px screen); the site's bar and footer widen with them. Start, Platforms and News keep their width; smaller screens and phones are unchanged.
 
 ## 0.1.18
