@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **kreftjs.com: Basics and the other example pages use more of a wide screen (`demo/layouts/main.kreft`)**: the pages in the menu layout (Basics, Lifecycle, Loops, Forms and the rest) were 1240px wide, and the page beside the menu stopped at 880px. They are now 1600px wide, like the docs, and the page fills the room beside the menu (1404px on a 1800px screen); the site's bar and footer widen with them. Start, Platforms and News keep their width; smaller screens and phones are unchanged.
+
 ## 0.1.18
 
 - **0.1.18 is the `latest` release (`package.json`, `package-lock.json`, `kreftjs.js`, `kreftjs.mjs`, `templates/app/frontend/kreftjs.js`, `test/release-latest.test.js`, `demo/database/seeders/ContentSeeder.js`, the docs that name the current version)**: the version moves from 0.1.17 to 0.1.18 in the manifest, the lockfile and the runtime (`Kreftjs.version` and `kreft --version`), and a new app lists `kreftjs` at the same version. It is published on the `latest` tag, so `npm i -g kreftjs` installs it. It brings ownership, as in Rust: timers, sockets, observers, requests and desktop and phone listeners that a component's script starts stop when the component goes away, also in Expo, and `kreft dev` finds what a removed component left running. It also brings borrowing (`receive` reads what was shared, `receive mut` changes it), a prerender that draws pages that load their data with `fetch` or `api`, and wider docs on kreftjs.com.

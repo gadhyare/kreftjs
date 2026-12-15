@@ -69,7 +69,7 @@ on destroy {
   <origin-line></origin-line>
   <site-header menu open={menuOpen} @toggle="menuOpen = !menuOpen"></site-header>
   <field-marquee></field-marquee>
-  <div class="frame">
+  <div class="frame example-frame">
     <div class="sidebar-backdrop {menuOpen ? 'open' : ''}" @click="menuOpen = false" aria-hidden="true"></div>
     <nav class="sidebar {menuOpen ? 'open' : ''}" aria-label="Features">
       <div class="sidebar-mobile-header">
@@ -154,7 +154,7 @@ on destroy {
 .credit { margin: 7px 8px 0; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
 .credit a { color: var(--foreground); text-decoration: none; font-weight: 600; }
 .credit a:hover { color: var(--primary); background: transparent; }
-main { width: 100%; max-width: 880px; padding: 36px 44px 72px; box-sizing: border-box; }
+main { width: 100%; padding: 36px 44px 72px; box-sizing: border-box; }
 @media (max-width: 760px) {
   .frame { grid-template-columns: minmax(0, 1fr); min-height: calc(100vh - 64px); }
   .sidebar-backdrop {
@@ -210,4 +210,9 @@ main { width: 100%; max-width: 880px; padding: 36px 44px 72px; box-sizing: borde
   .sidebar-close-btn:hover { color: var(--foreground); background: var(--accent); border-color: var(--border); transform: none; }
   main { padding: 24px 16px 48px; }
 }
+</style>
+<style>
+/* The example pages use more of a wide screen, like the docs. The site's bar, this layout and the footer all
+   follow --container, so they stay lined up. Not scoped: the rule is about <body>, outside this layout. */
+body:has(.example-frame) { --container: 1600px; }
 </style>
