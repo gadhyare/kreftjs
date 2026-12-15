@@ -64,6 +64,78 @@ that earlier version.)
 Limits: one machine, one browser, 8 iterations (the project's default is 15), CPU benchmarks only (no memory, startup or size runs),
 and the Kreft app was written by the Kreft team, not reviewed upstream. These are local numbers, not published results.
 
+### Memory (run on 2026-12-15)
+
+The runner's memory benchmarks: `--benchmark 21_ 22_ 25_ --count 10` with `--runner playwright` and Chrome for Testing 153
+(headless, Apple M5). Each sample is a fresh browser; after a forced garbage collection the page's
+`performance.measureUserAgentSpecificMemory()` is read, which counts the JavaScript heap, the DOM and the scripts' source.
+Median in MB, lower is better. Vue 3.5.39, Svelte 5.42.1, Solid 1.9.3, Preact 11 (hooks), React 19.2 (hooks).
+
+"Kreft built" is the benchmark app made by `kreft build` (precompiled expressions, the minified runtime of about 185 KB).
+"Kreft in browser" is the same app with no build step: the page loads `App.kreft` and the runtime compiles it, as in
+`kreft dev`. Build it with `KREFT_IN_BROWSER=1 npm run build-prod` in a copy of the folder with its own `name`.
+"0.1.18" is the runtime as published; "now" is the runtime after the memory work described below.
+
+| Benchmark | vanilla | Solid | Svelte | Preact | Vue | React | Kreft built 0.1.18 | Kreft built now | Kreft in browser 0.1.18 | Kreft in browser now |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 21 ready memory | 1.02 | 1.08 | 1.11 | 1.08 | 1.33 | 1.61 | 1.59 | 1.61 | 1.75 | 1.75 |
+| 22 run memory (1,000 rows) | 2.30 | 3.17 | 3.37 | 3.83 | 4.41 | 4.93 | 6.15 | **4.26** | 6.32 | **4.42** |
+| 25 create and clear 1,000 rows, 5 times | 1.15 | 1.28 | 1.48 | 1.31 | 1.70 | 2.49 | 2.25 | 2.23 | 2.40 | 2.37 |
+
+The spread between samples was 0.04 MB or less (standard deviation). Compiling `App.kreft` in the browser costs about
+0.15 MB more than a built app, at every step.
+
+What the numbers say, plainly:
+
+- **After loading (ready)**, Kreft is the heaviest with React. The runtime is one file with the router, stores, the API
+  client, validation, i18n, the theme and the `.kreft` compiler, and the browser keeps its source and the compiled code
+  of everything that runs at start-up. Vanilla, Solid, Svelte and Preact ship only what the app uses. The work below did
+  not change this number; only a smaller runtime (for example a build that leaves out the in-browser compiler and what
+  the app does not use) would.
+- **With 1,000 rows (run)**, Kreft went from the heaviest of these to the middle: now lighter than Vue and React.
+  Vanilla JS, Solid and Svelte are still clearly lighter, and Preact a little: they make one or two objects per
+  binding, while Kreft's rows go through proxies, with a Set per key a row reads and an effect object per binding.
+  Kreft cannot beat vanilla JS, Solid or Svelte on memory without becoming a compiler that writes plain DOM code,
+  which is a different design.
+- **After clearing**, the rows are freed (a heap snapshot finds none of their objects), but Kreft stays 0.6 MB above
+  "ready", more than Vue (0.4) and Solid (0.2). What stays is code the browser compiled while the rows were made (about
+  370 KB) and the tables of the runtime's WeakMaps (`targetMap`, `reactiveMap`), which grew to 1,000 entries and are not
+  made smaller when their entries go. This work did not change it; it is the next thing to look at.
+- **So "less memory than any framework" is not reached, and not reachable with this design.** Kreft is now lighter than
+  Vue and React with rows on the page, and as heavy as React after loading.
+
+More of Kreft, measured the same way with a small Playwright script (3 samples each, median in MB):
+
+| Kreft built | 0.1.18 | now |
+|---|---|---|
+| 10,000 rows | 44.13 | 24.91 |
+| 1,000 rows, then "update every 10th row" 5 times | 6.20 | 4.31 |
+| "create 1,000 rows" 5 times | 6.53 | 4.58 |
+
+What changed in `kreftjs.js` for these numbers, all of it per row of a list:
+
+- Dependencies: a row made seven Sets and now makes three. Reading the `__v_isRef` flag (every `isRef` check on a
+  reactive object), the `$d` helper of text bindings (a parameter, but `with ($s)` asked the scope first) and each index of
+  the list's array no longer subscribe; a `{for}` depends on its array once (`ARRAY_ITERATE_KEY`).
+- An effect keeps its dependencies in an array of exactly the right size (an array grown by `push` reserves 17 places).
+- A scope makes its lists of clean-ups, children and effects only when it needs them; effects are chained through
+  `previousInScope` instead of an array.
+- Rows share code instead of making closures: blocks (`Block`), bindings (`RenderEffect`, `PlannedTextEffect`), events
+  without modifiers (`PlainEventListener`), selector classes (`SelectorSubscription`) and one proxy handler per list
+  scope. In this benchmark a row made seventeen closures, and now makes two.
+- Rows are cloned from a copy of the template without the attributes they bind, so the browser shares the attribute
+  storage of the clones instead of giving each row its own copy.
+- Blank text between the cells of a table row template is dropped. It was never drawn, but cost five text nodes per row
+  here (about 430 KB for 1,000 rows).
+
+Not done, and the next places to look: events are still one browser listener per row (vanilla JS and Solid use one
+listener for the whole table, which changes when the handler runs and what `event.currentTarget` is); each row still
+has three proxies and two Maps of dependencies; and the size of the runtime, for "ready".
+
+`bench/regression/snap.js` (below) gave identical snapshots for 0.1.18 and the new runtime.
+Speed did not suffer: in a CPU run (8 samples, same machine), creating 1,000 rows took 40.8 ms instead of 46.2,
+10,000 rows 447.9 ms instead of 497.0, swapping two rows 25.5 instead of 27.8, and clearing 18.3 instead of 21.8.
+
 ## 2. Regression test for the list renderer
 
 `regression/snap.js` renders about 100 list situations (keyed and unkeyed lists, moves, big shuffles, nested lists, root `k-if`,
@@ -76,6 +148,9 @@ node bench/regression/snap.js old/kreftjs.js > old.json
 node bench/regression/snap.js kreftjs.js     > new.json
 cmp old.json new.json && echo identical
 ```
+
+Without puppeteer-core, the scenarios (the `String.raw` text in `snap.js`) can be run in any page that has loaded the runtime,
+for example with Playwright: `page.evaluate('(async () => { ' + scenarios + ' })()')`.
 
 One difference is allowed: clearing a whole list in a table or list removes the blank text around it. The snapshots ignore the
 white space between tags for that reason.

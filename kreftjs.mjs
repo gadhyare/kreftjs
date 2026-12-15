@@ -142,17 +142,23 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
   let effectUid = 0;
 
+  // Memory: a list of 1,000 rows has thousands of effects, so each one should hold only what it needs.
+  // While an effect runs, the dependencies it reads are pushed on `collectedDeps`; when it ends, they are copied into an
+  // array of exactly the right size. (An array that grows by `push` reserves room for 17 entries, about 150 bytes.)
+  // Nested runs are fine: each run owns the part of the stack above the length it started at.
+  const collectedDeps = [];
+  const NO_DEPS = Object.freeze([]);
+
   class ReactiveEffect {
     constructor(fn, scheduler) {
       this.id = effectUid++;
       this.fn = fn;
-      this.scheduler = scheduler;
-      this.deps = [];
+      if (scheduler) this.scheduler = scheduler;
+      this.deps = NO_DEPS;
       this.active = true;
       this.scope = activeScope;
-      if (activeScope && activeScope.active) {
-        activeScope.effects.push(this);
-      }
+      this.previousInScope = null;
+      if (activeScope && activeScope.active) activeScope.addEffect(this);
     }
 
     run() {
@@ -163,6 +169,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
       // Re-collect dependencies on every run so stale branches stop triggering updates.
       cleanupEffect(this);
+      const firstDep = collectedDeps.length;
       activeEffect = this;
       shouldTrack = true;
       activeScope = this.scope;
@@ -170,10 +177,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       try {
         return this.fn();
       } finally {
+        this.keepDeps(firstDep);
         activeEffect = prevEffect;
         shouldTrack = prevTrack;
         activeScope = prevScope;
       }
+    }
+
+    // Moves the dependencies this run collected from the shared stack into the effect.
+    keepDeps(firstDep) {
+      if (collectedDeps.length > firstDep) this.deps = collectedDeps.slice(firstDep);
+      collectedDeps.length = firstDep;
+      // Stopped by its own code while running: what it read after the stop must not keep it subscribed.
+      if (!this.active) cleanupEffect(this);
     }
 
     stop() {
@@ -182,16 +198,21 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       this.active = false;
     }
   }
+  // Effects without a scheduler re-run at once when a dependency changes (see triggerEffects).
+  ReactiveEffect.prototype.scheduler = null;
 
   function cleanupEffect(effect) {
     if (!effect.deps.length) return;
     effect.deps.forEach((dep) => dep.delete(effect));
-    effect.deps.length = 0;
+    effect.deps = NO_DEPS;
   }
 
   // Maps a reactive target object -> Map(propertyKey -> Set<ReactiveEffect>).
   const targetMap = new WeakMap();
   const ITERATE_KEY = Symbol('iterate');
+  // A `k-for` over an array depends on this one key instead of one key per index (1,000 rows: 1 Set, not 1,000).
+  // Any change to an index or to the length triggers it.
+  const ARRAY_ITERATE_KEY = Symbol('array iterate');
 
   function track(target, key) {
     if (!shouldTrack || !activeEffect) return;
@@ -211,7 +232,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   function trackDep(dep) {
     if (!shouldTrack || !activeEffect || dep.has(activeEffect)) return;
     dep.add(activeEffect);
-    activeEffect.deps.push(dep);
+    collectedDeps.push(dep);
+  }
+
+  // Lets the running effect depend on the whole array at once (see ARRAY_ITERATE_KEY).
+  function trackArrayIteration(rawArray) {
+    track(rawArray, 'length');
+    track(rawArray, ARRAY_ITERATE_KEY);
   }
 
   function trigger(target, key, type) {
@@ -229,17 +256,24 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (type === 'add' || type === 'delete') {
       collectEffects(depsMap.get(isArray(target) ? 'length' : ITERATE_KEY));
     }
+    if (isArray(target) && (key === 'length' || isIndexKey(key))) {
+      collectEffects(depsMap.get(ARRAY_ITERATE_KEY));
+    }
 
     // Shrinking an array invalidates effects watching removed indices.
     if (isArray(target) && key === 'length') {
       depsMap.forEach((dep, propKey) => {
-        if (typeof propKey === 'string' && /^\d+$/.test(propKey) && Number(propKey) >= target.length) {
+        if (isIndexKey(propKey) && Number(propKey) >= target.length) {
           collectEffects(dep);
         }
       });
     }
 
     triggerEffects(effectsToRun);
+  }
+
+  function isIndexKey(key) {
+    return typeof key === 'string' && /^\d+$/.test(key);
   }
 
   // Pages a navigation is replacing: from the moment the route changes until they are gone, their effects
@@ -315,10 +349,15 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     };
   });
 
+  // Flags Kreft itself reads to tell what a value is. Reading them must not subscribe the effect: `isRef(row)` in every
+  // row of a list would otherwise make one dependency per row on a key that never changes.
+  const UNTRACKED_KEYS = new Set(['__v_isRef', SKIP, '__proto__']);
+
   const reactiveHandlers = {
     get(target, key, receiver) {
       if (key === IS_REACTIVE) return true;
       if (key === RAW) return target;
+      if (UNTRACKED_KEYS.has(key)) return Reflect.get(target, key, receiver);
       if (isArray(target) && hasOwn(arrayInstrumentations, key)) {
         return arrayInstrumentations[key];
       }
@@ -546,15 +585,44 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
    * Effect scopes — everything created inside a block / component is
    * stopped together when that block or component goes away.
    * ================================================================ */
+  // Every row of a list has its own scope, so a scope keeps nothing it does not use: its lists are made on first use,
+  // and its effects form a chain through `effect.previousInScope` (newest first) instead of an array.
   class EffectScope {
     constructor(detached) {
       this.active = true;
-      this.effects = [];
-      this.cleanups = [];
-      this.beforeStops = [];
-      this.children = new Set();
+      this.lastEffect = null;
+      this.cleanups = null;
+      this.beforeStops = null;
+      this.children = null;
       this.parent = detached ? null : activeScope;
-      if (this.parent) this.parent.children.add(this);
+      if (this.parent) this.parent.addChild(this);
+    }
+
+    addEffect(effect) {
+      effect.previousInScope = this.lastEffect;
+      this.lastEffect = effect;
+    }
+
+    addChild(scope) {
+      if (!this.children) this.children = new Set();
+      this.children.add(scope);
+    }
+
+    // `fn` runs when the scope stops (the component or block goes away).
+    addCleanup(fn) {
+      if (this.cleanups) this.cleanups.push(fn);
+      else this.cleanups = [fn];
+    }
+
+    removeCleanup(fn) {
+      const index = this.cleanups ? this.cleanups.indexOf(fn) : -1;
+      if (index !== -1) this.cleanups.splice(index, 1);
+    }
+
+    // `fn` runs when the scope starts to stop, before its children and effects.
+    addBeforeStop(fn) {
+      if (this.beforeStops) this.beforeStops.push(fn);
+      else this.beforeStops = [fn];
     }
 
     run(fn) {
@@ -570,17 +638,25 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     stop() {
       if (!this.active) return;
       this.active = false;
-      this.beforeStops.forEach((fn) => safeCall(fn));
-      this.children.forEach((child) => child.stop());
-      this.effects.forEach((effect) => effect.stop());
-      this.cleanups.forEach((fn) => safeCall(fn));
-      if (this.parent) this.parent.children.delete(this);
+      if (this.beforeStops) this.beforeStops.forEach((fn) => safeCall(fn));
+      if (this.children) this.children.forEach((child) => child.stop());
+      this.stopEffects();
+      if (this.cleanups) this.cleanups.forEach((fn) => safeCall(fn));
+      if (this.parent && this.parent.children) this.parent.children.delete(this);
+    }
+
+    // Oldest first, as when the effects were kept in an array.
+    stopEffects() {
+      const effects = [];
+      for (let effect = this.lastEffect; effect; effect = effect.previousInScope) effects.push(effect);
+      for (let i = effects.length - 1; i >= 0; i--) effects[i].stop();
+      this.lastEffect = null;
     }
   }
 
   const effectScope = (detached) => new EffectScope(detached);
   const onScopeDispose = (fn) => {
-    if (activeScope) activeScope.cleanups.push(fn);
+    if (activeScope) activeScope.addCleanup(fn);
   };
 
   /* ================================================================
@@ -700,18 +776,27 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       return null;
     }
 
-    const gate = memoGate;
-    const owner = renderOwner;
-    const domEffect = new ReactiveEffect(fn, () => {
-      if (gate) {
-        gate.dirty.add(domEffect);
-        return;
-      }
-      queueJob(domEffect);
-      if (owner) markUpdated(owner);
-    });
+    const domEffect = new RenderEffect(fn, memoGate, renderOwner);
     domEffect.run();
     return domEffect;
+  }
+
+  // The effect behind each binding in a view. Its scheduler is a method, not a closure made per binding.
+  class RenderEffect extends ReactiveEffect {
+    constructor(fn, gate, owner) {
+      super(fn);
+      this.gate = gate;
+      this.owner = owner;
+    }
+
+    scheduler() {
+      if (this.gate) {
+        this.gate.dirty.add(this);
+        return;
+      }
+      queueJob(this);
+      if (this.owner) markUpdated(this.owner);
+    }
   }
 
   // `on update` runs once after a batch of changes reaches the component's view.
@@ -1467,9 +1552,25 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
 
   // Scope for k-each / slot locals: checks local variables first, then falls back to parent scope.
   const LOCALS_KEY = Symbol('locals');
+  // Names a compiled expression gets as parameters (see compileFn). Inside `with ($s)` the scope is asked first, so a
+  // scope that answered for them would make every text binding depend on a `$d` key that never exists.
+  const COMPILED_PARAMS = new Set(['$s', '$d', '$event', '$args']);
+
+  // All rows of one list share a parent scope, so they share one proxy handler (not three closures per row).
+  const childScopeHandlers = new WeakMap();
+
   function createChildScope(parent, locals) {
-    return new Proxy(locals, {
-      has: (target, key) => key in target || key in parent,
+    let handler = childScopeHandlers.get(parent);
+    if (!handler) {
+      handler = childScopeHandler(parent);
+      childScopeHandlers.set(parent, handler);
+    }
+    return new Proxy(locals, handler);
+  }
+
+  function childScopeHandler(parent) {
+    return {
+      has: (target, key) => !COMPILED_PARAMS.has(key) && (key in target || key in parent),
       get(target, key) {
         if (typeof key === 'symbol') return key === LOCALS_KEY ? target : undefined;
         return key in target ? target[key] : parent[key];
@@ -1479,7 +1580,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         else parent[key] = value;
         return true;
       },
-    });
+    };
   }
 
   // Case-insensitive view of an object (HTML lower-cases attribute names).
@@ -2700,7 +2801,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (gestureTypes.has(type)) return bindGesture(element, type, mods, scope, expr);
 
     const handler = plain
-      ? (event) => { invokeHandler(scope, expr, [event]); }
+      ? new PlainEventListener(scope, expr)
       : (event) => {
           if (mods.includes('self') && event.target !== event.currentTarget) return;
           for (const mod of systemMods) {
@@ -2716,6 +2817,19 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         };
 
     element.addEventListener(type, handler, options);
+  }
+
+  // The listener of an event without modifiers, such as `@click="select(row.id)"` in each row of a list.
+  // The browser calls `handleEvent` on it; an object with two fields is smaller than a closure and its context.
+  class PlainEventListener {
+    constructor(scope, expr) {
+      this.scope = scope;
+      this.expr = expr;
+    }
+
+    handleEvent(event) {
+      invokeHandler(this.scope, this.expr, [event]);
+    }
   }
 
   /* ---------- touch gestures: @tap, @longpress, @swipe, @swipeleft/right/up/down ----------
@@ -3133,48 +3247,91 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       context.rec.selectors.set(watchedExpr, selector);
     }
 
-    const subscription = {
-      key: undefined,
-      subscribed: false,
-      apply() {
-        setClassPart(element, 'bind', selector.current === this.key ? parsedSel.yes : parsedSel.no);
-      },
-    };
-
-    const unsubscribe = () => {
-      if (!subscription.subscribed) return;
-      const existing = selector.subs.get(subscription.key);
-      if (existing === subscription) {
-        selector.subs.delete(subscription.key);
-      } else if (existing instanceof Set) {
-        existing.delete(subscription);
-        if (existing.size === 1) {
-          selector.subs.set(subscription.key, existing.values().next().value);
-        }
-      }
-      subscription.subscribed = false;
-    };
-
+    const subscription = new SelectorSubscription(element, selector, parsedSel);
     renderEffect(() => {
-      const rowKey = evaluate(scope, rowExpr);
-      if (!subscription.subscribed || !Object.is(rowKey, subscription.key)) {
-        unsubscribe();
-        subscription.key = rowKey;
-        const existing = selector.subs.get(rowKey);
-        if (existing === undefined) {
-          selector.subs.set(rowKey, subscription);
-        } else if (existing instanceof Set) {
-          existing.add(subscription);
-        } else {
-          selector.subs.set(rowKey, new Set([existing, subscription]));
-        }
-        subscription.subscribed = true;
-      }
+      subscription.follow(evaluate(scope, rowExpr));
       subscription.apply();
     });
-
-    onScopeDispose(unsubscribe);
+    onScopeDispose(() => subscription.unsubscribe());
     return true;
+  }
+
+  // One row's place in a shared selector (see makeSelector): the row's element hears only about its own key.
+  // A class, so the methods are shared by every row instead of being made for each one.
+  class SelectorSubscription {
+    constructor(element, selector, parsedSel) {
+      this.element = element;
+      this.selector = selector;
+      this.parsedSel = parsedSel;
+      this.key = undefined;
+      this.subscribed = false;
+    }
+
+    apply() {
+      const isMatch = this.selector.current === this.key;
+      setClassPart(this.element, 'bind', isMatch ? this.parsedSel.yes : this.parsedSel.no);
+    }
+
+    // Listens under `rowKey`, moving from the old key when the row's key changed.
+    follow(rowKey) {
+      if (this.subscribed && Object.is(rowKey, this.key)) return;
+      this.unsubscribe();
+      this.key = rowKey;
+      const subs = this.selector.subs;
+      const existing = subs.get(rowKey);
+      if (existing === undefined) {
+        subs.set(rowKey, this);
+      } else if (existing instanceof Set) {
+        existing.add(this);
+      } else {
+        subs.set(rowKey, new Set([existing, this]));
+      }
+      this.subscribed = true;
+    }
+
+    unsubscribe() {
+      if (!this.subscribed) return;
+      const subs = this.selector.subs;
+      const existing = subs.get(this.key);
+      if (existing === this) {
+        subs.delete(this.key);
+      } else if (existing instanceof Set) {
+        existing.delete(this);
+        if (existing.size === 1) subs.set(this.key, existing.values().next().value);
+      }
+      this.subscribed = false;
+    }
+  }
+
+  // A text binding of a row plan, such as `{row.label}`. Every row shares one render function, which reads the node,
+  // the plan step and the scope from the effect; a closure per row would cost about 50 bytes more.
+  class PlannedTextEffect extends RenderEffect {
+    constructor(node, op, scope) {
+      super(renderPlannedText, memoGate, renderOwner);
+      this.node = node;
+      this.op = op;
+      this.textScope = scope;
+    }
+  }
+
+  // Runs as the `fn` of a PlannedTextEffect (or of the plain object k-once gives it), so `this` holds what it needs.
+  function renderPlannedText() {
+    const plan = this.op.plan;
+    try {
+      if (!plan.fn) plan.fn = compileFn(plan.code, '$s,$d');
+      this.node.textContent = plan.fn(this.textScope, toDisplayString);
+    } catch (error) {
+      warn(`Error in "${this.op.tpl.trim()}":`, error.message);
+    }
+  }
+
+  function bindPlannedText(node, op, scope) {
+    if (onceDepth) {
+      // `k-once`: drawn once, with no effect kept (as renderEffect does).
+      renderEffect(() => renderPlannedText.call({ node, op, textScope: scope }));
+      return;
+    }
+    new PlannedTextEffect(node, op, scope).run();
   }
 
   function runPlan(operations, root, scope, context) {
@@ -3183,24 +3340,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       const targetNode = nodeAt(root, op.path);
 
       if (op.kind === OP_TEXT_EFFECT) {
-        const plan = op.plan;
-        const tpl = op.tpl;
-        renderEffect(() => {
-          try {
-            if (!plan.fn) plan.fn = compileFn(plan.code, '$s,$d');
-            targetNode.textContent = plan.fn(scope, toDisplayString);
-          } catch (error) {
-            warn(`Error in "${tpl.trim()}":`, error.message);
-          }
-        });
+        bindPlannedText(targetNode, op, scope);
       } else if (op.kind === OP_TEXT_PLAIN) {
         targetNode.textContent = op.plain;
       } else if (op.kind === OP_ATTR) {
-        targetNode.removeAttribute(op.name);
         if (op.sel && bindSelectorClass(targetNode, scope, op.sel, context)) continue;
         bindAttr(targetNode, op.arg, op.expr, scope);
       } else {
-        targetNode.removeAttribute(op.name);
         bindEvent(targetNode, op.ev, op.expr, scope);
       }
     }
@@ -3236,9 +3382,21 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       record.plan = roots && roots.length === 1 && roots[0].nodeType === 1
         ? buildPlan(roots[0], instance)
         : null;
+      record.planRoot = record.plan ? cleanPlanRoot(roots[0], record.plan) : null;
     }
 
     return { infos: record.infos, plan: record.plan, rec: record };
+  }
+
+  // The template's root without the attributes its plan binds (`@click`, `class={...}`): each row is cloned from it.
+  // In the browser, clones share the attribute storage of the element they came from until one of them changes, so
+  // removing those attributes from every row would give each row its own copy (about 110 bytes per element).
+  function cleanPlanRoot(root, operations) {
+    const clean = root.cloneNode(true);
+    for (const op of operations) {
+      if (op.kind === OP_ATTR || op.kind === OP_EVENT) nodeAt(clean, op.path).removeAttribute(op.name);
+    }
+    return clean;
   }
 
   // When `compact` is true and the block is a single plain element (such as a list row),
@@ -3252,9 +3410,11 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     let start = compact ? null : text();
     let end = compact ? null : text();
     const fragment = document.createDocumentFragment();
-    const cloned = rawTemplate.tagName === 'TEMPLATE'
-      ? rawTemplate.content.cloneNode(true)
-      : rawTemplate.cloneNode(true);
+    const cloned = plan
+      ? rec.planRoot.cloneNode(true)
+      : rawTemplate.tagName === 'TEMPLATE'
+        ? rawTemplate.content.cloneNode(true)
+        : rawTemplate.cloneNode(true);
     const nodes = cloned.nodeType === 11 ? childList(cloned) : [cloned];
 
     if (start) fragment.appendChild(start);
@@ -3298,34 +3458,45 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     parent.insertBefore(fragment, before);
     if (start.isConnected) flushPostJobs();
 
-    return {
-      start,
-      end,
-      stop() {
-        blockScope.stop();
-      },
-      remove() {
-        blockScope.stop();
-        removeRange(start, end);
-      },
-      // Stop effects immediately, but keep nodes in the DOM until their leave animation finishes.
-      leave(anim, onDone) {
-        blockScope.stop();
-        animateRange(start, end, anim, 'out', () => {
-          removeRange(start, end);
-          if (onDone) onDone();
-        });
-      },
-      move(targetParent, targetBefore) {
-        const stopAt = end.nextSibling;
-        let current = start;
-        while (current && current !== stopAt) {
-          const next = current.nextSibling;
-          targetParent.insertBefore(current, targetBefore);
-          current = next;
-        }
-      },
-    };
+    return new Block(start, end, blockScope);
+  }
+
+  // A mounted piece of a view: the nodes from `start` to `end` and the scope of their effects.
+  // A class, so the 1,000 rows of a list share its methods instead of making four closures each.
+  class Block {
+    constructor(start, end, scope) {
+      this.start = start;
+      this.end = end;
+      this.scope = scope;
+    }
+
+    stop() {
+      this.scope.stop();
+    }
+
+    remove() {
+      this.scope.stop();
+      removeRange(this.start, this.end);
+    }
+
+    // Stop effects immediately, but keep nodes in the DOM until their leave animation finishes.
+    leave(anim, onDone) {
+      this.scope.stop();
+      animateRange(this.start, this.end, anim, 'out', () => {
+        removeRange(this.start, this.end);
+        if (onDone) onDone();
+      });
+    }
+
+    move(targetParent, targetBefore) {
+      const stopAt = this.end.nextSibling;
+      let current = this.start;
+      while (current && current !== stopAt) {
+        const next = current.nextSibling;
+        targetParent.insertBefore(current, targetBefore);
+        current = next;
+      }
+    }
   }
 
   /* ---------- k-match / k-case / k-default ---------- */
@@ -3460,9 +3631,18 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     if (isRef(source)) source = source.value;
     if (typeof source === 'number') return Array.from({ length: source }, (_, i) => ({ value: i + 1 }));
     if (typeof source === 'string') return [...source].map((value) => ({ value }));
-    if (isArray(source)) return source.map((value) => ({ value }));
+    if (isArray(source)) return arrayEntries(source);
     if (source[Symbol.iterator]) return Array.from(source, (value) => ({ value }));
     return Object.keys(source).map((key) => ({ value: source[key], key, isObj: true }));
+  }
+
+  // A reactive array is read through its raw copy, so the list depends on the array once (ARRAY_ITERATE_KEY)
+  // instead of once per index. Its items come out reactive, as reading them through the array would give them.
+  function arrayEntries(array) {
+    const rawArray = toRaw(array);
+    if (rawArray === array) return array.map((value) => ({ value }));
+    trackArrayIteration(rawArray);
+    return rawArray.map((value) => ({ value: reactive(value) }));
   }
 
   // Returns a mask marking positions that form a longest increasing subsequence of old indices.
@@ -3500,6 +3680,23 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   // Checks whether the list (first..last block) is the only meaningful content inside `parent`.
   // Whitespace-only text nodes are ignored in table/list container tags.
   const BLANK_OK = new Set(['TABLE', 'TBODY', 'THEAD', 'TFOOT', 'TR', 'UL', 'OL', 'SELECT', 'DATALIST', 'COLGROUP']);
+
+  // Blank text directly inside these elements is never drawn: a table only shows what is in its cells.
+  const TABLE_PARTS = new Set(['TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'COLGROUP']);
+
+  // Removes the line breaks and indents between the cells of a list's row template. Each one is a text node in every
+  // row: a `<tr>` with four cells written on their own lines had five, about 430 KB for 1,000 rows.
+  function dropBlankTableText(root) {
+    const blanks = [];
+    const visit = (node) => {
+      for (let child = node.firstChild; child; child = child.nextSibling) {
+        if (child.nodeType === 1) visit(child);
+        else if (child.nodeType === 3 && TABLE_PARTS.has(node.tagName) && !child.data.trim()) blanks.push(child);
+      }
+    };
+    visit(root);
+    blanks.forEach((node) => node.remove());
+  }
 
   function onlyThisList(parent, first, last, anchor) {
     const allowBlankText = BLANK_OK.has(parent.tagName);
@@ -3577,6 +3774,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         content.lastChild.remove();
       }
     }
+    dropBlankTableText(element.tagName === 'TEMPLATE' ? element.content : element);
 
     const anim = readAnimate(element);
     // Fast key lookup for `k-key="row.id"` directly from loop locals without creating a proxy per row.
@@ -5407,17 +5605,17 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     };
     instance.ctx = createCtx(instance);
     instance.scope = new EffectScope();
-    instance.scope.beforeStops.push(() => {
+    instance.scope.addBeforeStop(() => {
       instance.hooks.destroy.forEach((hookFn) => safeCall(hookFn, instance.ctx));
     });
     if (options.viewDepth != null) {
       viewPages.add(instance);
-      instance.scope.cleanups.push(() => {
+      instance.scope.addCleanup(() => {
         viewPages.delete(instance);
         if (instance.scope.leaving) { instance.scope.leaving = false; leavingScopes--; }
       });
     }
-    instance.scope.cleanups.push(() => {
+    instance.scope.addCleanup(() => {
       instance.isMounted = false;
       if (instance.keep) instance.keep.insts.delete(instance);
       liveInstances.delete(instance);
@@ -5644,13 +5842,13 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
   // Auto-cleaning timer helpers to prevent background memory leaks on navigation.
   function useInterval(fn, ms = 1000) {
     const timerId = setInterval(fn, ms);
-    if (activeScope) activeScope.cleanups.push(() => clearInterval(timerId));
+    if (activeScope) activeScope.addCleanup(() => clearInterval(timerId));
     return () => clearInterval(timerId);
   }
 
   function useTimeout(fn, ms = 0) {
     const timerId = setTimeout(fn, ms);
-    if (activeScope) activeScope.cleanups.push(() => clearTimeout(timerId));
+    if (activeScope) activeScope.addCleanup(() => clearTimeout(timerId));
     return () => clearTimeout(timerId);
   }
 
@@ -5714,7 +5912,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
     }
     reset();
 
-    if (activeScope) activeScope.cleanups.push(stop);
+    if (activeScope) activeScope.addCleanup(stop);
     return { reset, stop, timeoutMs };
   }
 
@@ -5775,7 +5973,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       stops: new Set(), // the stop function of each bridge listener still listening
       versions: Object.create(null), // name -> this owner's version of it, made on first use
     };
-    instance.scope.cleanups.push(() => dropOwned(owner));
+    instance.scope.addCleanup(() => dropOwned(owner));
     return owner;
   }
 
@@ -7041,10 +7239,9 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
       const scope = activeScope;
       if (scope) {
         const abortWithComponent = () => controller.abort();
-        scope.cleanups.push(abortWithComponent);
+        scope.addCleanup(abortWithComponent);
         cancel.release = () => {
-          const index = scope.cleanups.indexOf(abortWithComponent);
-          if (index !== -1) scope.cleanups.splice(index, 1);
+          scope.removeCleanup(abortWithComponent);
         };
       }
       return cancel;
@@ -7563,7 +7760,7 @@ if (!(globalThis.Kreftjs && globalThis.Kreftjs.__internal)) {
         // `listen('OrderShipped', fn)` or `listen(['a', 'b'], fn)`; auto-cleans up on component unmount.
         listen(eventName, fn) {
           [].concat(eventName).forEach((ev) => addHandler(ev, fn));
-          if (activeScope) activeScope.cleanups.push(() => channel.stopListening(eventName, fn));
+          if (activeScope) activeScope.addCleanup(() => channel.stopListening(eventName, fn));
           return channel;
         },
 

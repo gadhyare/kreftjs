@@ -1,0 +1,161 @@
+'use strict';
+// Memory of lists: each row of a `{for}` list should hold only what it needs. These tests count what the runtime makes
+// per row and check that the leaner rows still behave the same.
+// They need jsdom (npm i -D jsdom) and are skipped without it.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+let JSDOM = null;
+try { ({ JSDOM } = require('jsdom')); } catch (_) { /* not installed */ }
+const needDom = JSDOM ? {} : { skip: 'jsdom is not installed' };
+const RUNTIME = fs.readFileSync(path.join(__dirname, '..', 'kreftjs.js'), 'utf8');
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const openWindows = [];
+test.after(() => openWindows.forEach((w) => w.close()));
+
+// Counts every Set, Map and Proxy the runtime makes while `window.__counting` is true.
+function countAllocations(w) {
+  w.__made = { Set: 0, Map: 0, Proxy: 0 };
+  const counted = (name) => { if (w.__counting) w.__made[name]++; };
+  const BaseSet = w.Set;
+  const BaseMap = w.Map;
+  w.Set = class extends BaseSet { constructor(items) { super(items); counted('Set'); } };
+  w.Map = class extends BaseMap { constructor(items) { super(items); counted('Map'); } };
+  w.Proxy = new w.Proxy(w.Proxy, { construct(Target, args) { counted('Proxy'); return new Target(...args); } });
+}
+
+async function mountApp(source, { before } = {}) {
+  const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
+    runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/',
+  });
+  const w = dom.window;
+  openWindows.push(w);
+  const warns = [];
+  w.console.warn = (...args) => warns.push(args.join(' '));
+  if (before) before(w);
+  w.eval(RUNTIME);
+  w.fetch = async () => ({ ok: true, status: 200, text: async () => source });
+  const app = w.Kreftjs.app('App.kreft');
+  await app.mount(w.document.getElementById('app'));
+  await sleep(20);
+  return { w, app, warns };
+}
+
+const TABLE_APP = `state rows = []
+state selected = 0
+window.__fill = (count) => { rows = Array.from({ length: count }, (_, i) => ({ id: i + 1, label: 'row ' + (i + 1) })) }
+window.__rows = () => rows
+window.__select = (id) => { selected = id }
+<view>
+  <table>
+    <tbody>
+      {for row in rows key row.id}
+        <tr class={selected === row.id ? 'danger' : ''}>
+          <td>{row.id}</td>
+          <td><a class="lbl" @click="selected = row.id">{row.label}</a></td>
+        </tr>
+      {/for}
+    </tbody>
+  </table>
+</view>`;
+
+const rowTexts = (w) => [...w.document.querySelectorAll('tbody tr')]
+  .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent).join(' '));
+
+test('a list row makes three dependency Sets, two Maps and three proxies, not one per index or flag', needDom, async () => {
+  const { w } = await mountApp(TABLE_APP, { before: countAllocations });
+  w.__counting = true;
+  w.__fill(200);
+  await sleep(20);
+  w.__counting = false;
+  assert.equal(w.document.querySelectorAll('tbody tr').length, 200);
+  const perRow = (name) => w.__made[name] / 200;
+  // Sets: `row` of the row's own variables, and `id` and `label` of its item (before: also `$d`, `__v_isRef`,
+  // the array index and the scope's list of children, seven in all).
+  assert.ok(perRow('Set') <= 3.1, `Sets per row: ${perRow('Set')}`);
+  assert.ok(perRow('Map') <= 2.1, `Maps per row: ${perRow('Map')}`);
+  // Proxies: the row's variables, its item, and the scope that reads them.
+  assert.ok(perRow('Proxy') <= 3.1, `Proxies per row: ${perRow('Proxy')}`);
+});
+
+test('the blank text between the cells of a row template is dropped, the text inside a cell is kept', needDom, async () => {
+  const { w } = await mountApp(`state rows = [{ id: 1, a: 'x', b: 'y' }, { id: 2, a: 'p', b: 'q' }, { id: 3, a: 'm', b: 'n' }]
+<view>
+  <table>
+    <tbody>
+      {for row in rows key row.id}
+        <tr>
+          <td> <b>{row.a}</b> <i>{row.b}</i> </td>
+          <td>end</td>
+        </tr>
+      {/for}
+    </tbody>
+  </table>
+</view>`);
+  for (const tr of w.document.querySelectorAll('tbody tr')) {
+    assert.deepEqual([...tr.childNodes].map((node) => node.nodeName), ['TD', 'TD']);
+  }
+  assert.deepEqual([...w.document.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent), [' x y ', ' p q ', ' m n ']);
+});
+
+test('rows of a list are cloned without their binding attributes and still bind them', needDom, async () => {
+  const { w } = await mountApp(TABLE_APP);
+  w.__fill(3);
+  await sleep(20);
+  for (const tr of w.document.querySelectorAll('tbody tr')) {
+    assert.equal(tr.hasAttribute('class'), false, tr.outerHTML);
+    assert.equal(tr.querySelector('a').getAttribute('@click'), null, tr.outerHTML);
+  }
+  w.document.querySelectorAll('tbody a')[1].click();
+  await sleep(20);
+  assert.deepEqual([...w.document.querySelectorAll('tbody tr')].map((tr) => tr.className), ['', 'danger', '']);
+  w.__select(3);
+  await sleep(20);
+  assert.deepEqual([...w.document.querySelectorAll('tbody tr')].map((tr) => tr.className), ['', '', 'danger']);
+});
+
+test('a list follows changes to single indexes and to the length of its array', needDom, async () => {
+  const { w } = await mountApp(TABLE_APP);
+  w.__fill(4);
+  await sleep(20);
+  const rows = w.__rows();
+  rows[1] = { id: 9, label: 'new' };
+  await sleep(20);
+  assert.deepEqual(rowTexts(w), ['1 row 1', '9 new', '3 row 3', '4 row 4']);
+  const third = rows[2];
+  rows[2] = rows[3];
+  rows[3] = third;
+  await sleep(20);
+  assert.deepEqual(rowTexts(w), ['1 row 1', '9 new', '4 row 4', '3 row 3']);
+  rows.length = 2;
+  await sleep(20);
+  assert.deepEqual(rowTexts(w), ['1 row 1', '9 new']);
+  rows.push({ id: 5, label: 'pushed' });
+  rows[0].label = 'changed';
+  await sleep(20);
+  assert.deepEqual(rowTexts(w), ['1 changed', '9 new', '5 pushed']);
+});
+
+test('a removed row stops following its item', needDom, async () => {
+  const { w, warns } = await mountApp(TABLE_APP);
+  w.__fill(3);
+  await sleep(20);
+  const removed = w.__rows()[0];
+  w.__rows().splice(0, 1);
+  await sleep(20);
+  removed.label = 'after removal';
+  await sleep(20);
+  assert.deepEqual(rowTexts(w), ['2 row 2', '3 row 3']);
+  assert.deepEqual(warns, []);
+});
+
+test('rows inside k-once are drawn once and keep their first text', needDom, async () => {
+  const { w } = await mountApp(`state rows = [{ id: 1, t: 'a' }, { id: 2, t: 'b' }, { id: 3, t: 'c' }]
+window.__rows = () => rows
+<view><div k-once>{for r in rows key r.id}<p>{r.t}</p>{/for}</div></view>`);
+  w.__rows()[2].t = 'changed';
+  await sleep(20);
+  assert.deepEqual([...w.document.querySelectorAll('p')].map((p) => p.textContent), ['a', 'b', 'c']);
+});
