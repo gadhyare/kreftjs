@@ -26,7 +26,8 @@ function countAllocations(w) {
   w.Proxy = new w.Proxy(w.Proxy, { construct(Target, args) { counted('Proxy'); return new Target(...args); } });
 }
 
-async function mountApp(source, { before } = {}) {
+// `files` serves other .kreft files by name (for components); every other request gets `source`.
+async function mountApp(source, { before, files = {} } = {}) {
   const dom = new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>', {
     runScripts: 'outside-only', pretendToBeVisual: true, url: 'http://localhost/',
   });
@@ -36,7 +37,10 @@ async function mountApp(source, { before } = {}) {
   w.console.warn = (...args) => warns.push(args.join(' '));
   if (before) before(w);
   w.eval(RUNTIME);
-  w.fetch = async () => ({ ok: true, status: 200, text: async () => source });
+  w.fetch = async (url) => {
+    const name = String(url).split('/').pop();
+    return { ok: true, status: 200, text: async () => (name in files ? files[name] : source) };
+  };
   const app = w.Kreftjs.app('App.kreft');
   await app.mount(w.document.getElementById('app'));
   await sleep(20);
@@ -168,6 +172,28 @@ test('a {for} over Kreftjs.readonly(...) hands out read-only items', needDom, as
   await sleep(20);
   assert.equal(w.document.querySelector('button').textContent, '1');
   assert.ok(warns.some((m) => m.includes('Set operation on key "n" failed: target is readonly.')), warns.join('\n'));
+});
+
+test('derived values listed by a removed component stop following state', needDom, async () => {
+  // The signal lives in the app, which stays; the list lives in Cols, which is removed.
+  const { w, warns } = await mountApp(`import Cols from './Cols.kreft'
+state show = true
+window.__rate = Kreftjs.signal(1)
+window.__hide = () => { show = false }
+<view>{if show}<Cols />{/if}</view>`, {
+    files: {
+      'Cols.kreft': `state cols = [Kreftjs.derived(() => __rate.value * 2), Kreftjs.derived(() => __rate.value * 3)]
+<view><ul>{for c in cols}<li>{c}</li>{/for}</ul></view>`,
+    },
+  });
+  assert.deepEqual([...w.document.querySelectorAll('li')].map((li) => li.textContent), ['2', '3']);
+  assert.equal(w.__rate.dep.size, 2);
+  w.__hide();
+  await sleep(20);
+  assert.equal(w.document.querySelectorAll('li').length, 0);
+  // Before the fix, each derived value was wrapped in a proxy for its row, and the proxy stayed in the signal's list.
+  assert.equal(w.__rate.dep.size, 0, 'nothing follows the signal after the list is gone');
+  assert.deepEqual(warns, []);
 });
 
 // A plain test without jsdom: in Node, requiring kreftjs.js gives the Kreftjs object.

@@ -3641,14 +3641,16 @@
   }
 
   // A reactive array is read through its raw copy, so the list depends on the array once (ARRAY_ITERATE_KEY)
-  // instead of once per index. Its items come out reactive, as reading them through the array would give them.
+  // instead of once per index. Its items come out as reading them through the array would give them: objects
+  // reactive, signals and derived values as they are (wrapped in a proxy, a derived value's effect would be the
+  // proxy, and stopping the real effect would leave the proxy following its state).
   // Only the array's own reactive proxy is read this way. A read-only view of it (Kreftjs.readonly, a `receive`
   // borrow, router.route) is read through the view, so its items stay read-only; it keeps one dependency per index.
   function arrayEntries(array) {
     const rawArray = toRaw(array);
     if (reactiveMap.get(rawArray) !== array) return array.map((value) => ({ value }));
     trackArrayIteration(rawArray);
-    return rawArray.map((value) => ({ value: reactive(value) }));
+    return rawArray.map((value) => ({ value: isRef(value) ? value : reactive(value) }));
   }
 
   // Returns a mask marking positions that form a longest increasing subsequence of old indices.
