@@ -132,7 +132,8 @@ kreftjs.js (L1–L10001)
 ### 2.2 خريطة التبعيات (`targetMap`, `track`, `trigger`) (`L185–L248`)
 
 - **`targetMap` (`L186`) و`ITERATE_KEY` (`L187`):**
-  - `WeakMap` يربط الكائن الخام `target` بـ `Map(key -> Set<ReactiveEffect>)`، ما يسمح لجامع القمامة (GC) بتحرير الكائنات غير المستخدمة.
+  - `WeakMap` يربط الكائن الخام `target` بكائن `DepsByKey` (مفتاح -> `Set<ReactiveEffect>`)، ما يسمح لجامع القمامة (GC) بتحرير الكائنات غير المستخدمة.
+  - `DepsByKey` كائن عادي سلسلة نماذجه فارغة (`Object.create(null)`)، فكل مفتاح حتى `constructor` و`__proto__` خاصيةٌ خاصة به. يحفظه V8 كائنًا صغيرًا بخصائص سريعة، أصغر بنحو 60 بايت من `Map` فيه مفتاح أو مفتاحان، ولكل صف في القائمة اثنان منه. المفاتيح دائمًا نصوص أو رموز (ما يصل إلى فخاخ الوكيل)، و`trigger` يمرّ على فهارس المصفوفة بـ `for...in`.
   - `ITERATE_KEY = Symbol('iterate')`: مفتاح رمزي يُستخدم لتتبّع عمليات التكرار (`Object.keys`, `for..in`) على الكائنات.
 - **`track(target, key)` (`L189–L202`) و`trackDep(dep)` (`L204–L208`):**
   - لا تفعل شيئًا إذا كان `!shouldTrack || !activeEffect`. تُنشئ البنية الهرمية كسولًا وتضيف العلاقة ثنائية الاتجاه (`dep.add(activeEffect)` و`activeEffect.deps.push(dep)`).
@@ -422,6 +423,10 @@ kreftjs.js (L1–L10001)
 
 - **`eventConfig(rawEventName)` (`L2584–L2603`):** يحلّل ويخبّئ في `eventConfigs` (بحد 500) نوع الحدث ومعدّلات التدفق (`prevent`, `stop`, `self`, `once`, `capture`, `passive`, `exact`)، معدّلات النظام (`ctrl`, `shift`, `alt`, `meta`)، ومفاتيح لوحة المفاتيح/أزرار الفأرة (`keyAliases`, `mouseButtons`). إذا لم توجد معدّلات (`plain = true`) يولّد معالجًا مباشرًا بصفر فحوصات إضافية.
 - **`matchesKeyOrMouseModifiers` (`L2605–L2617`) و`bindEvent` (`L2619–L2640`):** يوجّه الأحداث إلى `bindGesture` إذا كان النوع ضمن `gestureTypes`.
+- **أحداث تسمعها القائمة مرة واحدة (`SHARED_EVENT_TYPES`, `shareRowEvent`, `dispatchSharedEvent`):**
+  - في صف له خطة، يُحفظ الحدث العادي (بلا معدّلات، من أنواع `SHARED_EVENT_TYPES` مثل `click` و`input`) على عنصره تحت رمز (`sharedEventKey`)، ويُضاف مستمع واحد لكل نوع على العنصر الذي تدخل فيه الصفوف. فقائمة من 1,000 صف فيها `@click` على عنصرين لا تضيف 2,000 مستمع (نحو 180 بايت لكل واحد في المتصفح).
+  - يستمع العنصر في طور الالتقاط (`capture`)، ثم يمرّ من هدف الحدث صعودًا كما لو كان الحدث يصعد: معالجات الصف تعمل قبل معالجات القائمة نفسها وما فوقها، و`$event.stopPropagation()` يوقفها، و`$event.currentTarget` هو عنصر الصف أثناء المعالج.
+  - `markSharedEvents` (في `buildPlan`) لا يشارك نوعًا إذا كان لأي مستمع منه في الصف معدّل (`@click.stop`)، فتبقى مستمعات ذلك النوع على عناصرها بترتيبها المعتاد. في قائمة داخل قائمة يقوم عنصر القائمة الخارجية بالعمل كله مرة واحدة.
 - **`bindGesture(element, type, mods, scope, expr)` (`L2647–L2732`):**
   - مبني على `Pointer Events` (`pointerdown`, `pointermove`, `pointercancel`, `pointerup`) ليعمل مع اللمس والقلم والفأرة.
   - القواعد: `tap` (حركة أقل من 10px ومدة أقل من 500ms)، `longpress` (ثبات 500ms بدون حركة > 10px)، `swipe`/`swipeleft`/`swiperight`/`swipeup`/`swipedown` (مسافة ≥ 40px خلال ≤ 800ms).
@@ -451,8 +456,10 @@ kreftjs.js (L1–L10001)
   - **تحسين المُختار (Selector Optimization) (`parseSelector` `L2929–L2938`, `makeSelector` `L3005–L3035`, `bindSelectorClass` `L3037–L3099`):**
     - يتعرّف على النمط الشائع `class={selected === row.id ? 'danger' : ''}` حيث يكون أحد الطرفين محليًا للصف (`locals`) والآخر حالة مشتركة على مستوى القائمة.
     - بدلًا من إنشاء 10,000 تأثير تعيد التقييم عند تغيير `selected`، ينشئ **مراقبًا واحدًا مشتركًا (`makeSelector`)** على نطاق القائمة مع جدول اشتراكات `Map<key, subscriber | Set>` يُخطر **فقط الصف القديم والصف الجديد** في زمن $O(1)$!
+    - مكان كل صف في هذا الجدول كائن واحد من الصنف `SelectorEffect`: هو التأثير الذي يتبع مفتاح الصف، وإيقافه (`stop`) يخرجه من الجدول، بدل تأثير و closure واشتراك ودالة تنظيف لكل صف.
   - **`getCachedTemplatePlan(rawTemplate, instance)` (`L3131–L3163`):** مخبأ في `tplInfo = new WeakMap()`. **ملاحظة ذكية:** في أول تركيب للقالب يكتفي بتسجيله دون تكلفة تحليل؛ وفي التركيب الثاني فما بعده يبني `infos` و`plan` (ويبطل الخطة إذا تغيّر `compVersion` بعد تسجيل مكوّنات جديدة).
-- **`mountBlock(parent, before, rawTemplate, scope, instance, customMount, compact)` (`L3167–L3250`):**
+- **`mountBlock(parent, before, rawTemplate, scope, instance, customMount, listRow)` (`L3167–L3250`):**
+  - `listRow` يُعطى لصف من قائمة `{for}`: `{ eventRoot, compact }`. `eventRoot` هو العنصر الذي تدخل فيه الصفوف، وتُسمع عنده أحداث الصف العادية (انظر `shareRowEvent`).
   - عند `compact = true` وكون الكتلة عنصرًا واحدًا عاديًا (مثل `<tr>` في قائمة)، يستغني عن إنشاء عقدتي `start`/`end` النصيتين ويستخدم العنصر نفسه كبداية ونهاية لتقليل عدد عقد DOM.
   - يعيد كائنًا من الصنف `Block` فيه `start` و`end` و`scope`، ودواله `stop()` و`remove()` و`leave(anim, onDone)` و`move(targetParent, targetBefore)` مشتركة على النموذج (prototype)، لا closures جديدة لكل صف.
 

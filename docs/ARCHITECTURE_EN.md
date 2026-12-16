@@ -131,7 +131,7 @@ kreftjs/
 ### 3.2.1 `ReactiveEffect` & `targetMap` (`L138–L248`)
 - Every dynamic DOM node, attribute, or derived value is wrapped in a `ReactiveEffect` with a monotonically increasing `id` (`effectUid++`) and a `deps` list.
 - Each `effect.run()` invokes `cleanupEffect(this)` first so inactive conditional branches stop triggering updates.
-- Dependencies live in `targetMap = new WeakMap()` (`WeakMap<Object, Map<Key, Set<ReactiveEffect>>>`), enabling automatic garbage collection when state objects are discarded.
+- Dependencies live in `targetMap = new WeakMap()` (`WeakMap<Object, DepsByKey>`, where `DepsByKey` is a small prototype-less object mapping each key to a `Set<ReactiveEffect>`), enabling automatic garbage collection when state objects are discarded.
 - `trigger(target, key, type)` handles additions/deletions (`ITERATE_KEY` & `length`), array shrinking, and guards against self-retriggering (`effect === activeEffect`).
 
 ### 3.2.2 Lazy Proxies & Array Instrumentations (`L250–L360`)

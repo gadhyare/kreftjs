@@ -17,8 +17,13 @@ test.after(() => openWindows.forEach((w) => w.close()));
 
 // Counts every Set, Map and Proxy the runtime makes while `window.__counting` is true.
 function countAllocations(w) {
-  w.__made = { Set: 0, Map: 0, Proxy: 0 };
+  w.__made = { Set: 0, Map: 0, Proxy: 0, listener: 0 };
   const counted = (name) => { if (w.__counting) w.__made[name]++; };
+  const addListener = w.EventTarget.prototype.addEventListener;
+  w.EventTarget.prototype.addEventListener = function (...args) {
+    counted('listener');
+    return addListener.apply(this, args);
+  };
   const BaseSet = w.Set;
   const BaseMap = w.Map;
   w.Set = class extends BaseSet { constructor(items) { super(items); counted('Set'); } };
@@ -68,7 +73,7 @@ window.__select = (id) => { selected = id }
 const rowTexts = (w) => [...w.document.querySelectorAll('tbody tr')]
   .map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent).join(' '));
 
-test('a list row makes three dependency Sets, two Maps and three proxies, not one per index or flag', needDom, async () => {
+test('a list row makes three dependency Sets, three proxies, no Map and no listener', needDom, async () => {
   const { w } = await mountApp(TABLE_APP, { before: countAllocations });
   w.__counting = true;
   w.__fill(200);
@@ -79,9 +84,13 @@ test('a list row makes three dependency Sets, two Maps and three proxies, not on
   // Sets: `row` of the row's own variables, and `id` and `label` of its item (before: also `$d`, `__v_isRef`,
   // the array index and the scope's list of children, seven in all).
   assert.ok(perRow('Set') <= 3.1, `Sets per row: ${perRow('Set')}`);
-  assert.ok(perRow('Map') <= 2.1, `Maps per row: ${perRow('Map')}`);
+  // The dependencies of each reactive object are kept in a small object (DepsByKey), not a Map.
+  assert.ok(perRow('Map') <= 0.1, `Maps per row: ${perRow('Map')}`);
   // Proxies: the row's variables, its item, and the scope that reads them.
   assert.ok(perRow('Proxy') <= 3.1, `Proxies per row: ${perRow('Proxy')}`);
+  // The rows' `@click` is heard by one listener on the <tbody>, not one per row. The first row keeps its own: a list's
+  // first row is drawn before the list makes its row plan.
+  assert.ok(w.__made.listener <= 2, `listeners added: ${w.__made.listener}`);
 });
 
 test('the blank text between the cells of a row template is dropped, the text inside a cell is kept', needDom, async () => {
@@ -119,6 +128,103 @@ test('rows of a list bind their class and click after they are cloned', needDom,
   w.__select(3);
   await sleep(20);
   assert.deepEqual([...w.document.querySelectorAll('tbody tr')].map((tr) => tr.className), ['', '', 'danger']);
+});
+
+const EVENTS_APP = `state rows = [{ id: 1 }, { id: 2 }, { id: 3 }]
+window.__log = []
+window.__rows = () => rows
+window.note = (what, event) => __log.push(what + ':' + (event.currentTarget && event.currentTarget.tagName))
+<view>
+  <table @click="note('table', $event)">
+    <tbody @click="note('tbody', $event)">
+      {for row in rows key row.id}
+        <tr @click="note('tr' + row.id, $event)">
+          <td><a @click="note('a' + row.id, $event); if (row.id === 2) $event.stopPropagation()">{row.id}</a></td>
+        </tr>
+      {/for}
+    </tbody>
+  </table>
+</view>`;
+
+test('row clicks heard by the list run in bubbling order, with the row element as currentTarget', needDom, async () => {
+  const { w, warns } = await mountApp(EVENTS_APP);
+  w.document.querySelectorAll('tbody a')[0].click();
+  assert.deepEqual([...w.__log], ['a1:A', 'tr1:TR', 'tbody:TBODY', 'table:TABLE']);
+  w.__log.length = 0;
+  // `$event.stopPropagation()` in a row stops the handlers above it, the list's own included.
+  w.document.querySelectorAll('tbody a')[1].click();
+  assert.deepEqual([...w.__log], ['a2:A']);
+  w.__log.length = 0;
+  // A click dispatched without bubbling reaches only its target.
+  w.document.querySelectorAll('tbody a')[2].dispatchEvent(new w.Event('click'));
+  assert.deepEqual([...w.__log], ['a3:A']);
+  assert.deepEqual(warns, []);
+});
+
+test('rows added later and rows that moved still hear their clicks', needDom, async () => {
+  const { w } = await mountApp(EVENTS_APP);
+  w.__rows().push({ id: 4 });
+  w.__rows().reverse();
+  await sleep(20);
+  const links = () => [...w.document.querySelectorAll('tbody a')];
+  assert.deepEqual(links().map((a) => a.textContent), ['4', '3', '2', '1']);
+  links()[0].click();
+  links()[3].click();
+  assert.deepEqual([...w.__log].filter((entry) => entry.startsWith('a')), ['a4:A', 'a1:A']);
+});
+
+test('a click in a list inside a list runs the inner row handler once, then the outer one', needDom, async () => {
+  const { w } = await mountApp(`state groups = [{ id: 1, items: [{ id: 11 }, { id: 12 }] }, { id: 2, items: [{ id: 21 }] }]
+window.__log = []
+<view>
+  <ul>
+    {for g in groups key g.id}
+      <li @click="__log.push('group ' + g.id)"><ol>{for it in g.items key it.id}<li @click="__log.push('item ' + it.id)">{it.id}</li>{/for}</ol></li>
+    {/for}
+  </ul>
+</view>`);
+  w.document.querySelectorAll('ol li')[1].click();
+  assert.deepEqual([...w.__log], ['item 12', 'group 1']);
+});
+
+test('a row with a modifier on an event keeps its listeners of that type on its elements', needDom, async () => {
+  const { w } = await mountApp(`state rows = [{ id: 1 }, { id: 2 }]
+window.__log = []
+<view>
+  <ul @click="__log.push('ul')">
+    {for row in rows key row.id}
+      <li @click="__log.push('li ' + row.id)"><b @click.stop="__log.push('b ' + row.id)">{row.id}</b></li>
+    {/for}
+  </ul>
+</view>`, { before: countAllocations });
+  w.__counting = true;
+  w.document.querySelectorAll('b')[1].click();
+  w.document.querySelectorAll('li')[0].click();
+  assert.deepEqual([...w.__log], ['b 2', 'li 1', 'ul']);
+});
+
+test('a row class bound to a shared selector follows it and leaves it with its row; in k-once it is drawn once', needDom, async () => {
+  const { w, warns } = await mountApp(`state rows = [{ id: 1 }, { id: 2 }, { id: 3 }]
+state selected = 0
+window.__rows = () => rows
+window.__select = (id) => { selected = id }
+<view>
+  <ul>{for row in rows key row.id}<li class={selected === row.id ? 'on' : ''}>{row.id}</li>{/for}</ul>
+  <ol k-once>{for row in rows key row.id}<li class={selected === row.id ? 'on' : ''}>{row.id}</li>{/for}</ol>
+</view>`);
+  const classes = (list) => [...w.document.querySelectorAll(list + ' li')].map((li) => li.className);
+  w.__select(2);
+  await sleep(20);
+  assert.deepEqual(classes('ul'), ['', 'on', '']);
+  assert.deepEqual(classes('ol'), ['', '', '']);
+  const removed = w.document.querySelectorAll('ul li')[2];
+  w.__rows().splice(2, 1);
+  await sleep(20);
+  w.__select(3);
+  await sleep(20);
+  assert.equal(removed.className, '', 'a removed row no longer follows the selector');
+  assert.deepEqual(classes('ul'), ['', '']);
+  assert.deepEqual(warns, []);
 });
 
 test('a list follows changes to single indexes and to the length of its array', needDom, async () => {
@@ -197,6 +303,19 @@ window.__hide = () => { show = false }
 });
 
 // A plain test without jsdom: in Node, requiring kreftjs.js gives the Kreftjs object.
+test('state keys named like Object.prototype members are followed like any other key', () => {
+  const K = require(path.join(__dirname, '..', 'kreftjs.js'));
+  const s = K.state({ constructor: 1, toString: 'a', hasOwnProperty: true, list: [1, 2, 3] });
+  const seen = [];
+  K.effect(() => { seen.push([s.constructor, s.toString, s.hasOwnProperty, s.list[2]].join(' ')); }, { flush: 'sync' });
+  s.constructor = 2;
+  s.toString = 'b';
+  s.hasOwnProperty = false;
+  s.list.length = 2; // shrinking the array stops index 2
+  assert.deepEqual(seen, ['1 a true 3', '2 a true 3', '2 b true 3', '2 b false 3', '2 b false ']);
+});
+
+
 test('an effect re-run inside its own run stops following state it no longer reads', () => {
   const K = require(path.join(__dirname, '..', 'kreftjs.js'));
   const s = K.state({ a: 0, b: 0, c: 0 });

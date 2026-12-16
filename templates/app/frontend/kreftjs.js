@@ -211,8 +211,15 @@
     effect.deps = NO_DEPS;
   }
 
-  // Maps a reactive target object -> Map(propertyKey -> Set<ReactiveEffect>).
+  // Maps a reactive target object -> DepsByKey (propertyKey -> Set<ReactiveEffect>).
   const targetMap = new WeakMap();
+
+  // The dependencies of one reactive object, by key (a string or a symbol: the keys a proxy trap gets).
+  // Its prototype chain is empty, so every key, even "constructor" or "__proto__", is an own property.
+  // V8 keeps it as a small object with fast properties: about 60 bytes less than a Map with one or two keys, and
+  // a list of 1,000 rows has two of them per row (the row's variables and its item).
+  function DepsByKey() {}
+  DepsByKey.prototype = Object.create(null);
   const ITERATE_KEY = Symbol('iterate');
   // A `k-for` over an array depends on this one key instead of one key per index (1,000 rows: 1 Set, not 1,000).
   // Any change to an index or to the length triggers it.
@@ -222,13 +229,13 @@
     if (!shouldTrack || !activeEffect) return;
     let depsMap = targetMap.get(target);
     if (!depsMap) {
-      depsMap = new Map();
+      depsMap = new DepsByKey();
       targetMap.set(target, depsMap);
     }
-    let dep = depsMap.get(key);
+    let dep = depsMap[key];
     if (!dep) {
       dep = new Set();
-      depsMap.set(key, dep);
+      depsMap[key] = dep;
     }
     trackDep(dep);
   }
@@ -255,22 +262,22 @@
       dep.forEach((effect) => effectsToRun.add(effect));
     };
 
-    collectEffects(depsMap.get(key));
+    collectEffects(depsMap[key]);
 
     if (type === 'add' || type === 'delete') {
-      collectEffects(depsMap.get(isArray(target) ? 'length' : ITERATE_KEY));
+      collectEffects(depsMap[isArray(target) ? 'length' : ITERATE_KEY]);
     }
     if (isArray(target) && (key === 'length' || isIndexKey(key))) {
-      collectEffects(depsMap.get(ARRAY_ITERATE_KEY));
+      collectEffects(depsMap[ARRAY_ITERATE_KEY]);
     }
 
-    // Shrinking an array invalidates effects watching removed indices.
+    // Shrinking an array invalidates effects watching removed indices (for...in lists the string keys, indices too).
     if (isArray(target) && key === 'length') {
-      depsMap.forEach((dep, propKey) => {
+      for (const propKey in depsMap) {
         if (isIndexKey(propKey) && Number(propKey) >= target.length) {
-          collectEffects(dep);
+          collectEffects(depsMap[propKey]);
         }
-      });
+      }
     }
 
     triggerEffects(effectsToRun);
@@ -2577,12 +2584,14 @@
   }
 
   // Several sources (static class, :class, fallthrough attrs) can each own a "part" of class/style.
+  // `element._cls` holds `base` (the static class) and then one property per part ('bind', 'spread', 'a<uid>'), in
+  // the order they were first set: one object, so each row of a list with `class={...}` keeps one object, not two.
   function setClassPart(element, partId, value) {
     if (!element._cls) {
-      element._cls = { base: element.getAttribute('class') || '', parts: {} };
+      element._cls = { base: element.getAttribute('class') || '' };
     }
-    element._cls.parts[partId] = normalizeClass(value);
-    const combined = [element._cls.base, ...Object.values(element._cls.parts)].filter(Boolean).join(' ');
+    element._cls[partId] = normalizeClass(value);
+    const combined = Object.values(element._cls).filter(Boolean).join(' ');
     if (combined) element.setAttribute('class', combined);
     else element.removeAttribute('class');
   }
@@ -2833,6 +2842,66 @@
 
     handleEvent(event) {
       invokeHandler(this.scope, this.expr, [event]);
+    }
+  }
+
+  /* ---------- events heard once for a whole list ----------
+   * A list of 1,000 rows with `@click` on two elements of each row would add 2,000 listeners; each one costs about
+   * 180 bytes in the browser. Instead, a plain event of a row with a plan is kept on its element under a symbol, and
+   * the element the rows go into (the event root) has one listener per event type, which finds it.
+   * The root listens in the capture phase, so the rows' handlers run before the root's own handlers and those of its
+   * parents, as they would with a listener on each element, and `$event.stopPropagation()` in a row stops them.
+   * While a row handler runs, `$event.currentTarget` is the row's element, as it would be. */
+  const SHARED_EVENT_TYPES = new Set([
+    'click', 'dblclick', 'contextmenu', 'input', 'change', 'keydown', 'keyup',
+    'mousedown', 'mouseup', 'pointerdown', 'pointerup',
+  ]);
+  const sharedEventKeys = new Map(); // event type -> the symbol a row element keeps its listener under
+  const eventRootTypes = new WeakMap(); // event root -> the event types it listens to
+
+  function sharedEventKey(type) {
+    let key = sharedEventKeys.get(type);
+    if (!key) {
+      key = Symbol(`kreft ${type}`);
+      sharedEventKeys.set(type, key);
+    }
+    return key;
+  }
+
+  function shareRowEvent(eventRoot, element, type, expr, scope) {
+    element[sharedEventKey(type)] = new PlainEventListener(scope, expr);
+    let types = eventRootTypes.get(eventRoot);
+    if (!types) {
+      types = new Set();
+      eventRootTypes.set(eventRoot, types);
+    }
+    if (types.has(type)) return;
+    types.add(type);
+    eventRoot.addEventListener(type, dispatchSharedEvent, true);
+  }
+
+  // Runs the row handlers from the event's target up to the event root, as the event would bubble through them.
+  function dispatchSharedEvent(event) {
+    const eventRoot = event.currentTarget;
+    // In a list inside a list, the outer list's root is reached first and runs the handlers of both lists.
+    for (let node = eventRoot.parentNode; node; node = node.parentNode) {
+      const types = eventRootTypes.get(node);
+      if (types && types.has(event.type)) return;
+    }
+    const key = sharedEventKey(event.type);
+    try {
+      for (let node = event.target; node && node !== eventRoot; node = node.parentNode) {
+        const listener = node[key];
+        if (listener) {
+          Object.defineProperty(event, 'currentTarget', { configurable: true, value: node });
+          listener.handleEvent(event);
+          if (event.cancelBubble) break;
+        }
+        // An event that does not bubble (dispatched with `bubbles: false`) reaches only its target.
+        if (!event.bubbles) break;
+      }
+    } finally {
+      delete event.currentTarget;
     }
   }
 
@@ -3183,7 +3252,26 @@
       return true;
     }
 
-    return visit(root, []) ? operations : null;
+    if (!visit(root, [])) return null;
+    markSharedEvents(operations);
+    return operations;
+  }
+
+  // Marks the events of a row plan that the list can hear once for all its rows (see shareRowEvent): those of a
+  // type in SHARED_EVENT_TYPES whose every listener in the row is plain (no modifiers). A row that has `@click.stop`
+  // somewhere keeps all its click listeners on its elements, so they still run in their usual order.
+  function markSharedEvents(operations) {
+    const typesWithModifiers = new Set();
+    for (const op of operations) {
+      if (op.kind !== OP_EVENT) continue;
+      const { type, plain } = eventConfig(op.ev);
+      if (!plain) typesWithModifiers.add(type);
+    }
+    for (const op of operations) {
+      if (op.kind !== OP_EVENT) continue;
+      const { type } = eventConfig(op.ev);
+      op.shared = SHARED_EVENT_TYPES.has(type) && !typesWithModifiers.has(type);
+    }
   }
 
   function nodeAt(root, path) {
@@ -3251,24 +3339,39 @@
       context.rec.selectors.set(watchedExpr, selector);
     }
 
-    const subscription = new SelectorSubscription(element, selector, parsedSel);
-    renderEffect(() => {
-      subscription.follow(evaluate(scope, rowExpr));
-      subscription.apply();
-    });
-    onScopeDispose(() => subscription.unsubscribe());
+    const subscription = new SelectorEffect(element, selector, parsedSel, scope, rowExpr);
+    if (onceDepth) {
+      // `k-once`: the row's key is read once; the row still hears the shared selector, as before.
+      pauseTracking();
+      try {
+        subscription.fn();
+      } finally {
+        resetTracking();
+      }
+    } else {
+      subscription.run();
+    }
     return true;
   }
 
   // One row's place in a shared selector (see makeSelector): the row's element hears only about its own key.
-  // A class, so the methods are shared by every row instead of being made for each one.
-  class SelectorSubscription {
-    constructor(element, selector, parsedSel) {
+  // It is also the effect that follows the row's key, and stopping it leaves the selector, so a row needs one
+  // object here instead of an effect, a closure, a subscription and a clean-up (about 120 bytes less per row).
+  class SelectorEffect extends RenderEffect {
+    constructor(element, selector, parsedSel, rowScope, rowExpr) {
+      super(followRowKey, memoGate, renderOwner);
       this.element = element;
       this.selector = selector;
       this.parsedSel = parsedSel;
+      this.rowScope = rowScope;
+      this.rowExpr = rowExpr;
       this.key = undefined;
       this.subscribed = false;
+    }
+
+    stop() {
+      this.unsubscribe();
+      super.stop();
     }
 
     apply() {
@@ -3305,6 +3408,12 @@
       }
       this.subscribed = false;
     }
+  }
+
+  // Runs as the `fn` of a SelectorEffect.
+  function followRowKey() {
+    this.follow(evaluate(this.rowScope, this.rowExpr));
+    this.apply();
   }
 
   // A text binding of a row plan, such as `{row.label}`. Every row shares one render function, which reads the node,
@@ -3350,6 +3459,8 @@
       } else if (op.kind === OP_ATTR) {
         if (op.sel && bindSelectorClass(targetNode, scope, op.sel, context)) continue;
         bindAttr(targetNode, op.arg, op.expr, scope);
+      } else if (op.shared && context.eventRoot) {
+        shareRowEvent(context.eventRoot, targetNode, op.ev, op.expr, scope);
       } else {
         bindEvent(targetNode, op.ev, op.expr, scope);
       }
@@ -3403,9 +3514,13 @@
     return clean;
   }
 
-  // When `compact` is true and the block is a single plain element (such as a list row),
-  // we skip creating extra start/end marker text nodes and use the element itself as its range.
-  function mountBlock(parent, before, rawTemplate, scope, instance, customMount, compact) {
+  // `listRow` is given for a row of a {for} list: { eventRoot, compact }.
+  // - eventRoot: the element the list's rows go into. The row's plain events (`@click="select(row.id)"`) are heard
+  //   there, once for the whole list (see shareRowEvent), when the row has a plan.
+  // - compact: a row that is a single plain element uses the element itself as its range, without start/end marker
+  //   text nodes.
+  function mountBlock(parent, before, rawTemplate, scope, instance, customMount, listRow) {
+    const compact = !!(listRow && listRow.compact);
     const ownerScope = activeScope;
     const { infos, plan, rec } = customMount
       ? { infos: null, plan: null, rec: null }
@@ -3434,7 +3549,8 @@
         if (customMount) {
           customMount(nodes[0]);
         } else if (plan && nodes.length === 1) {
-          runPlan(plan, nodes[0], scope, { rec, owner: ownerScope });
+          const eventRoot = listRow && listRow.eventRoot && listRow.eventRoot.nodeType === 1 ? listRow.eventRoot : null;
+          runPlan(plan, nodes[0], scope, { rec, owner: ownerScope, eventRoot });
         } else {
           compileNodes(fragment, nodes, scope, instance, infos);
         }
@@ -3887,14 +4003,16 @@
         const entry = nextBlocks[i];
         if (!entry.block) {
           if (anim) {
-            entry.block = mountBlock(parent, insertBeforeNode, element, createChildScope(scope, entry.locals), instance);
+            entry.block = mountBlock(parent, insertBeforeNode, element, createChildScope(scope, entry.locals), instance,
+              undefined, { eventRoot: parent, compact: false });
             if (shouldAnimateIn) animateRange(entry.block.start, entry.block.end, anim, 'in');
           } else {
             if (!batchFragment) {
               batchFragment = document.createDocumentFragment();
               batchAnchor = insertBeforeNode;
             }
-            entry.block = mountBlock(batchFragment, batchFragment.firstChild, element, createChildScope(scope, entry.locals), instance, undefined, true);
+            entry.block = mountBlock(batchFragment, batchFragment.firstChild, element, createChildScope(scope, entry.locals), instance,
+              undefined, { eventRoot: parent, compact: true });
           }
         } else {
           flushBatch();

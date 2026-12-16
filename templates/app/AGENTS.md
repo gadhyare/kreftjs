@@ -72,7 +72,7 @@ action add() {
 
 In `<view>`: `{expression}`; `@click={add}` or `@click="add(1)"`, `@submit.prevent={save}`; `k-model="text"` (always updates state before `@input`/`@change`); `k-show`;
 `{for item in list key item.id} … {empty} … {/for}` (also supports `{for item, i of list | search:q | sortBy:'name.asc'}`); `{if a} … {elif b} … {else} … {/if}`;
-(in a table, the blank text between the cells of a `{for}` row is not copied into each row: if CSS makes cells inline blocks, space them with a margin);
+(in a table, the blank text between the cells of a `{for}` row is not copied into each row: if CSS makes cells inline blocks, space them with a margin; a plain `@click` in a row is heard once by the list's element, and `$event.currentTarget` is still the row's element);
 `<kreft-link to="/path">` between pages; literal braces as `{ "{ text }" }`.
 
 **Write Kreft, not React/Vue:**

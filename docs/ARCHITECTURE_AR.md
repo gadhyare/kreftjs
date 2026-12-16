@@ -133,7 +133,7 @@ kreftjs/
 ### 3.2.1 الفئة `ReactiveEffect` وخريطة التبعيات `targetMap` (`L138–L248`)
 - كل تحديث في الواجهة أو قيمة مشتقة ملفوف في `ReactiveEffect` يحمل `id` تصاعدياً (`effectUid++`) ومصفوفة `deps`.
 - عند كل تشغيل `effect.run()`، تُمسح التبعيات القديمة عبر `cleanupEffect(this)` قبل إعادة التنفيذ لضمان عدم استمرار الفروع الشرطية غير النشطة في إطلاق تحديثات.
-- تخزن التبعيات في `targetMap = new WeakMap()` ببنية `WeakMap<Object, Map<Key, Set<ReactiveEffect>>>`؛ ما يسمح لجامع القمامة بتحرير الذاكرة تلقائياً عند التخلص من الكائنات.
+- تخزن التبعيات في `targetMap = new WeakMap()` ببنية `WeakMap<Object, DepsByKey>` (و`DepsByKey` كائن صغير بلا نموذج يربط كل مفتاح بـ `Set<ReactiveEffect>`)؛ ما يسمح لجامع القمامة بتحرير الذاكرة تلقائياً عند التخلص من الكائنات.
 - تعالج `trigger(target, key, type)` الإضافات والحذف (`ITERATE_KEY` و `length`) وتقلّص المصفوفات، وتمنع التأثير من إعادة تشغيل نفسه (`effect === activeEffect`).
 
 ### 3.2.2 وكيل `Proxy` ومعالجة المصفوفات (`L250–L360`)

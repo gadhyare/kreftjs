@@ -620,6 +620,7 @@ Modifiers: `.prevent` `.stop` `.self` `.once` `.capture` `.passive`. Keys: `.ent
 - Loops work with pipes too: `{for u, i of users | search:q | sortBy:'name.asc'}`.
 - `k-each` on an element does the same: `<li k-each="user in users" k-key="user.id">`.
 - In a table, the line breaks and indents between the cells of a `{for}` row are not copied into each row (they would cost memory in every row). A table does not draw them anyway; if your CSS makes cells inline blocks (`td { display: inline-block }`), space them with a margin, not with blank text.
+- A plain event in a row (`@click="select(row.id)"`, with no modifier) is heard once for the whole list, by the element the rows go into, instead of by one listener on each row. Your handler runs as before: before the handlers of the list's element and its parents, with `$event.currentTarget` set to the row's element, and `$event.stopPropagation()` stops the ones above it. It runs in the capture phase of the list's element, so `$event.eventPhase` is 1, and a row element that was removed from the page no longer runs it when code calls its `click()`. If a row has a modifier on an event (`@click.stop`), all its listeners of that event stay on its elements. The first row of a list always keeps its own listeners.
 - When an input uses both `k-model` and `@input` or `@change`, Kreft updates the bound state **before** running your handler so you always read the new value immediately.
 
 ### Conditions: `{if}`

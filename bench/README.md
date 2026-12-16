@@ -74,9 +74,10 @@ Median in MB, lower is better. Vue 3.5.39, Svelte 5.42.1, Solid 1.9.3, Preact 11
 "Kreft built" is the benchmark app made by `kreft build` (precompiled expressions, the minified runtime of about 185 KB).
 "Kreft in browser" is the same app with no build step: the page loads `App.kreft` and the runtime compiles it, as in
 `kreft dev`. Build it with `KREFT_IN_BROWSER=1 npm run build-prod` in a copy of the folder with its own `name`.
-"0.1.18" is the runtime as published; "now" is the runtime after the memory work described below.
+"0.1.18" is the runtime as published; "first round" is the runtime after the memory work described below (the
+second round, further down, has newer numbers).
 
-| Benchmark | vanilla | Solid | Svelte | Preact | Vue | React | Kreft built 0.1.18 | Kreft built now | Kreft in browser 0.1.18 | Kreft in browser now |
+| Benchmark | vanilla | Solid | Svelte | Preact | Vue | React | Kreft built 0.1.18 | Kreft built, first round | Kreft in browser 0.1.18 | Kreft in browser, first round |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 21 ready memory | 1.02 | 1.08 | 1.11 | 1.08 | 1.33 | 1.61 | 1.59 | 1.61 | 1.75 | 1.75 |
 | 22 run memory (1,000 rows) | 2.30 | 3.17 | 3.37 | 3.83 | 4.41 | 4.93 | 6.15 | **4.26** | 6.32 | **4.42** |
@@ -106,7 +107,7 @@ What the numbers say, plainly:
 
 More of Kreft, measured the same way with a small Playwright script (3 samples each, median in MB):
 
-| Kreft built | 0.1.18 | now |
+| Kreft built | 0.1.18 | first round |
 |---|---|---|
 | 10,000 rows | 44.13 | 24.91 |
 | 1,000 rows, then "update every 10th row" 5 times | 6.20 | 4.31 |
@@ -121,21 +122,71 @@ What changed in `kreftjs.js` for these numbers, all of it per row of a list:
 - A scope makes its lists of clean-ups, children and effects only when it needs them; effects are chained through
   `previousInScope` instead of an array.
 - Rows share code instead of making closures: blocks (`Block`), bindings (`RenderEffect`, `PlannedTextEffect`), events
-  without modifiers (`PlainEventListener`), selector classes (`SelectorSubscription`) and one proxy handler per list
-  scope. In this benchmark a row made seventeen closures, and now makes two.
+  without modifiers (`PlainEventListener`), selector classes (`SelectorSubscription`, merged into `SelectorEffect` in
+  the second round) and one proxy handler per list scope. In this benchmark a row made seventeen closures, and now makes
+  two.
 - Rows are cloned from a copy of the template without the attributes they bind, so the browser shares the attribute
   storage of the clones instead of giving each row its own copy.
 - Blank text between the cells of a table row template is dropped. A table does not draw it (CSS that makes cells
   inline blocks does: see the CHANGELOG), but it cost five text nodes per row
   here (about 430 KB for 1,000 rows).
 
-Not done, and the next places to look: events are still one browser listener per row (vanilla JS and Solid use one
-listener for the whole table, which changes when the handler runs and what `event.currentTarget` is); each row still
-has three proxies and two Maps of dependencies; and the size of the runtime, for "ready".
+Not done in this round: events were still one browser listener per row, each row still had two Maps of dependencies,
+and the size of the runtime sets "ready". The second round (below) took up the first two.
 
 `bench/regression/snap.js` (below) gave identical snapshots for 0.1.18 and the new runtime.
 Speed did not suffer: in a CPU run (8 samples, same machine), creating 1,000 rows took 40.8 ms instead of 46.2,
 10,000 rows 447.9 ms instead of 497.0, swapping two rows 25.5 instead of 27.8, and clearing 18.3 instead of 21.8.
+
+### Memory, second round (run on 2026-12-16)
+
+The same runner and settings, with Chrome for Testing 1243 on macOS 27.4. Vanilla JS and the runtime of the first round
+were measured again in the same session, so the three columns compare like with like. Median in MB of 10 samples, standard
+deviation 0.035 MB or less.
+
+| Benchmark | vanilla | Kreft built, first round | Kreft built, now |
+|---|---|---|---|
+| 21 ready memory | 1.06 | 1.62 | 1.62 |
+| 22 run memory (1,000 rows) | 2.30 | 4.27 | **4.09** |
+| 25 create and clear 1,000 rows, 5 times | 1.16 | 2.25 | 2.23 |
+
+What changed in `kreftjs.js`, per row of a list:
+
+- **One listener for the list.** A plain event of a row (`@click="select(row.id)"`, no modifier) is kept on its element
+  under a symbol, and the element the rows go into listens once per event type, in the capture phase (`shareRowEvent`,
+  `dispatchSharedEvent`). The benchmark's rows had two listeners each. Handlers still run before those of the list's
+  element and its parents, `stopPropagation()` still stops them, and `event.currentTarget` is still the row's element.
+- **One object for a selector class.** The effect behind `class={selected === row.id ? 'danger' : ''}` is also the row's
+  place in the shared selector (`SelectorEffect`), instead of an effect, a closure, a subscription and a clean-up.
+- **No Map per reactive object.** Its dependencies are kept in a small prototype-less object (`DepsByKey`); a row had
+  two Maps (its variables and its item).
+- **One object for an element's class parts** (`element._cls`), instead of two.
+
+Heap snapshots counted about 0.5 MB less for 1,000 rows; the runner's number fell by 0.18 MB. The difference is in the
+listeners: most of their cost is in the browser's own structures, which `measureUserAgentSpecificMemory()` does not count
+the same way as a heap snapshot.
+
+What is left, plainly:
+
+- **Ready (0.56 MB above vanilla)** is the runtime itself: the browser keeps its source (about 190 KB), and compiles the
+  code that runs while the runtime starts and draws the first view (about 150 KB), plus its names and strings. A
+  prototype that let esbuild drop everything the benchmark app does not call left 149 KB of 189 KB and saved 75 KB:
+  the template compiler reaches nearly all of the runtime, because Kreft reads its templates in the browser. Getting
+  near Solid or Svelte here takes a build that turns templates into DOM code, so that the browser gets no compiler.
+- **Run (1.8 MB above vanilla)**: each row still has three proxies, three Sets of dependencies and an effect object per
+  binding, about 850 bytes of JavaScript objects.
+- **After clearing (1.07 MB above vanilla)**: about 300 KB is code the browser compiled while the rows were made, and
+  about 260 KB is the tables of `targetMap` and `reactiveMap`. V8 does not make a WeakMap's table smaller when the
+  garbage collector removes its entries, so after 5,000 rows the two tables keep room for 16,384 entries each
+  (131 KB). Avoiding that means keeping these on the objects themselves, which changes users' objects; not done.
+
+Speed, from the runner's CPU benchmarks in the same session (8 samples, median in ms, first round / now): create 1,000
+rows 41.7 / 40.9, replace 46.9 / 45.3, update every 10th row 21.1 / 22.0, select 5.2 / 5.3, swap 26.7 / 25.9, remove one
+23.1 / 22.5, create 10,000 rows 474.4 / 450.6, append 1,000 56.6 / 54.4, clear 19.2 / 20.6. Clearing was run again
+with 20 samples: 18.85 / 19.45 ms, so clearing 1,000 rows is about 0.6 ms (3%) slower; the rest is the same or faster
+(the spread between samples is 0.5 to 2 ms, up to 15 ms for 10,000 rows).
+
+`bench/regression/snap.js` gave identical snapshots (136) for the first round's runtime and this one.
 
 ## 2. Regression test for the list renderer
 
