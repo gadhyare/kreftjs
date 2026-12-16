@@ -144,12 +144,12 @@ action checkout() {
 .product-foot button { height: 30px; padding: 0 10px; border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground); font: 600 11px var(--font); cursor: pointer; }
 .product-foot button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 
-.tone-1 { color: #a9482b; background: #f4e5db; border-color: #e3c8b7; }
-.tone-2 { color: #2f5a46; background: #e7efe7; border-color: #c9ddcf; }
-.tone-3 { color: #6a7f52; background: #eef0e2; border-color: #d8ddc5; }
-.tone-4 { color: #8a5a2b; background: #f4ecdf; border-color: #e4d4bc; }
-.tone-5 { color: #3b6b6b; background: #e5efee; border-color: #c9ddda; }
-.tone-6 { color: #8a4a3a; background: #f3e7e2; border-color: #e0c9bf; }
+.tone-1 { color: #8a6a1f; background: #f3ead2; border-color: #e2cf9f; }
+.tone-2 { color: #1f6b42; background: #e6f0e8; border-color: #bcd9c8; }
+.tone-3 { color: #a5322a; background: #f8e9e6; border-color: #ebc6c0; }
+.tone-4 { color: #17140f; background: #efe8da; border-color: #ddd2bd; }
+.tone-5 { color: #6f5418; background: #f6efdc; border-color: #e6d6ad; }
+.tone-6 { color: #4a3f2c; background: #ece4d3; border-color: #d6c8ab; }
 
 .cart { position: sticky; top: calc(64px + 16px); padding: 16px; background: var(--card); border: 1px solid var(--border); }
 .cart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }

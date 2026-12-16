@@ -224,7 +224,8 @@ const highlightKreft = (code) => {
 state source = EXAMPLES[0].code
 state example = EXAMPLES[0].id
 state srcdoc = ''
-state shared = false
+state shareMessage = ''
+state sharing = false
 state copied = false
 state autoRun = true
 state wrap = false
@@ -377,12 +378,19 @@ action download() {
 }
 
 // a link that holds the code (it lives in the address after #, never sent to a server)
-action share() {
+action async share() {
   const link = location.href.split('#')[0] + '#code=' + encodeURIComponent(btoa(unescape(encodeURIComponent(source))))
-  if (navigator.clipboard) navigator.clipboard.writeText(link).catch(() => {})
   history.replaceState(null, '', link)
-  shared = true
-  setTimeout(() => { shared = false }, 1800)
+  shareMessage = ''
+  sharing = true
+  try {
+    await navigator.clipboard.writeText(link)
+    shareMessage = 'Link copied.'
+  } catch (_) {
+    shareMessage = 'Copy the link from the address bar.'
+  } finally {
+    sharing = false
+  }
 }
 
 action syncEditor(e) {
@@ -525,9 +533,9 @@ on destroy {
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
             Download
           </button>
-          <button type="button" @click="share" title="Copy a link that contains this code">
+          <button type="button" @click="share" title="Copy a link that contains this code" disabled={sharing}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.2 1.2"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.2-1.2"/></svg>
-            {shared ? 'Link copied' : 'Share'}
+            Share
           </button>
           <button type="button" class="primary" @click="run">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -595,7 +603,7 @@ on destroy {
     </div>
 
     <footer class="pg-foot">
-      <p><strong>Tip</strong> Share puts the component in the URL hash; nothing is sent to a server.</p>
+      <p><strong>Tip</strong> Share puts the component source in the URL hash. The preview starts again from that source. <span id="playground-share-status" role="status">{shareMessage}</span></p>
       <p class="pg-csp">A strict Content-Security-Policy can block the in-browser preview.</p>
       <kreft-link to="/docs/web#components-and-the-kreft-file">Read the component guide <span aria-hidden="true">→</span></kreft-link>
     </footer>

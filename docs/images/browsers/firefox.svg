@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 48 48" role="img" aria-labelledby="t">
+  <title id="t">Mozilla Firefox</title>
+  <!-- a simple drawing of the Firefox mark: an orange tail wrapped round a purple globe, thickest at the bottom left -->
+  <defs>
+    <linearGradient id="firefox-tail" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffbd4f"/>
+      <stop offset=".45" stop-color="#ff7139"/>
+      <stop offset="1" stop-color="#e31587"/>
+    </linearGradient>
+    <radialGradient id="firefox-globe" cx=".35" cy=".3" r=".8">
+      <stop offset="0" stop-color="#9059ff"/>
+      <stop offset="1" stop-color="#4a1fb8"/>
+    </radialGradient>
+  </defs>
+  <circle cx="24" cy="24" r="22" fill="url(#firefox-tail)"/>
+  <circle cx="27" cy="21" r="13.5" fill="url(#firefox-globe)"/>
+</svg>

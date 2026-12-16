@@ -69,43 +69,94 @@ test('the sample content shows the tools it was built with', () => {
   assert.match(seeder, /downloads\/kudo-0\.1\.4-macos-arm64\.dmg/);
 });
 
-test('the home page announces Laravel for Go and Rust and kreft init laravel --auth, links to their manual sections, and is not hidden by ad blockers', () => {
+test('the home page links to the Laravel chapter of the manual, at a heading it really has', () => {
   const page = read('demo/pages/Start.kreft');
-  const band = /<section class="announce"[\s\S]*?<\/section>/.exec(page);
-  assert.ok(band, 'the announcement band is on the home page');
-  assert.match(band[0], /We support Laravel for <strong class="announce-lang">Go<\/strong>[\s\S]*<strong class="announce-lang">Rust<\/strong>/);
-  for (const code of ["Kreft::render('Users'", 'kreft.Page("Users")', 'kreft::page("Users")']) {
-    assert.ok(band[0].includes(code), `the band shows ${code}`);
-  }
-
-  // Each link must land on a heading the manual really has (the docs page gives each heading an id from its text).
+  const link = /\{ title: 'Laravel', text: '[^']+', to: '\/docs\/web#([a-z0-9-]+)' \}/.exec(page);
+  assert.ok(link, 'a "see also" line for Laravel');
+  // the docs page gives each heading an id from its text
   const manual = read('docs/README.md');
   const headingIds = new Set(manual.split('\n').filter((line) => /^#{2,3} /.test(line))
     .map((line) => line.replace(/^#+ /, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')));
-  const anchors = [...band[0].matchAll(/to="\/docs\/web#([a-z0-9-]+)"/g)].map((m) => m[1]);
-  assert.ok(band[0].includes('<code>kreft init laravel --auth</code>'), 'the band shows the --auth command');
-  assert.deepEqual(anchors.sort(), [
-    'accounts-and-dashboard-pages-php-laravel-for-rust-and-go',
-    'commands-and-pages-php-laravel-for-rust-and-laravel-for-go',
-    'laravel-for-go',
-    'laravel-for-rust',
-  ]);
-  for (const id of anchors) assert.ok(headingIds.has(id), `docs/README.md has a heading with the id ${id}`);
-
-  // EasyList-style filters hide elements whose class is "ad", "ads" or starts with "ad-"/"ads-".
-  const classes = [...band[0].matchAll(/class="([^"]+)"/g)].flatMap((m) => m[1].split(/\s+/));
-  for (const name of classes) assert.doesNotMatch(name, /^(ad|ads)$|^ads?[-_]|[-_]ads?$/, `${name} looks like an ad to blockers`);
+  assert.ok(headingIds.has(link[1]), `docs/README.md has a heading with the id ${link[1]}`);
+  assert.ok(manual.includes('kreft init laravel --auth'), 'the chapter still has the --auth command the page used to show');
 });
 
-test('"From Africa to the world" is a moving line above the bar of every page, not a banner on the home page', () => {
+test('"From Africa to the world" is a still line above the bar of every page, not a banner on the home page', () => {
   const line = read('demo/components/OriginLine.kreft');
+  assert.match(line, /'Made in Africa'/);
   assert.match(line, /'From Africa to the world'/);
-  assert.match(line, /@keyframes origin-move/, 'the words move');
-  assert.match(line, /@keyframes origin-shine/, 'a shine passes over them');
-  assert.match(line, /prefers-reduced-motion: reduce[\s\S]*animation: none/, 'it stands still for reduced motion');
+  assert.match(line, /<div class="kente" aria-hidden="true"><\/div>/, 'a narrow band woven like kente cloth under the words');
+  const kente = read('demo/ui.css').slice(read('demo/ui.css').indexOf('.kente {'));
+  for (const c of ['var(--africa-gold)', 'var(--africa-green)', 'var(--africa-red)', 'var(--africa-ebony)']) assert.ok(kente.includes(c), `the band has ${c}`);
+  assert.match(read('demo/layouts/plain.kreft'), /<div class="kente" aria-hidden="true"><\/div>\n\s*<footer>/, 'the band is above the footer too');
+  assert.doesNotMatch(line, /@keyframes/, 'it stands still: the site is simple, and nothing moves at the top of every page');
   assert.match(read('demo/index.html'), /\.component\('OriginLine', 'components\/OriginLine\.kreft'\)/);
   for (const layout of ['demo/layouts/plain.kreft', 'demo/layouts/main.kreft']) {
     assert.match(read(layout), /<origin-line><\/origin-line>\n\s*<site-header/, `${layout} draws the line above the bar`);
+    assert.doesNotMatch(read(layout), /field-marquee/, `${layout} has no field-notes ticker any more`);
   }
+  assert.ok(!exists('demo/components/FieldMarquee.kreft'), 'the ticker is gone');
+  assert.doesNotMatch(read('demo/index.html'), /FieldMarquee/);
   assert.doesNotMatch(read('demo/pages/Start.kreft'), /origin-banner/, 'the home page no longer has the large banner');
+});
+
+async function mountPlayground(clipboard) {
+  const { JSDOM } = require('jsdom');
+  const dom = new JSDOM('<main id="app"></main>', {
+    url: 'https://kreft.test/playground/',
+    runScripts: 'outside-only',
+  });
+  const win = dom.window;
+  try {
+    Object.defineProperty(win.navigator, 'clipboard', { value: clipboard });
+    win.eval(read('kreftjs.js'));
+    const definition = await win.Kreftjs.compile(read('demo/pages/Playground.kreft'), 'Playground.kreft');
+    win.Kreftjs.app(definition).mount('#app');
+    return dom;
+  } catch (error) {
+    win.close();
+    throw error;
+  }
+}
+
+test('the playground confirms a shared link after writing it to the clipboard', async (t) => {
+  let copiedLink;
+  let finishCopy;
+  const pendingCopy = new Promise((resolve) => { finishCopy = resolve; });
+  const dom = await mountPlayground({ writeText: (link) => {
+    copiedLink = link;
+    return pendingCopy;
+  } });
+  t.after(() => dom.window.close());
+  const { document, location } = dom.window;
+  const shareButton = document.querySelector('button[title="Copy a link that contains this code"]');
+  shareButton.click();
+  await new Promise(setImmediate);
+  assert.equal(shareButton.disabled, true);
+  assert.doesNotMatch(shareButton.textContent, /Link copied/);
+  const status = document.querySelector('#playground-share-status');
+  assert.equal(status.textContent, '');
+  assert.match(location.hash, /^#code=/);
+  assert.equal(copiedLink, location.href);
+  finishCopy();
+  await new Promise(setImmediate);
+  assert.equal(status.textContent, 'Link copied.');
+  assert.equal(shareButton.disabled, false);
+});
+
+test('the playground shows an address-bar fallback if clipboard access is unavailable', async (t) => {
+  for (const [name, clipboard] of [
+    ['write denied', { writeText: async () => { throw new Error('denied'); } }],
+    ['API absent', undefined],
+  ]) {
+    await t.test(name, async (subtest) => {
+      const dom = await mountPlayground(clipboard);
+      subtest.after(() => dom.window.close());
+      const { document, location } = dom.window;
+      document.querySelector('button[title="Copy a link that contains this code"]').click();
+      await new Promise(setImmediate);
+      assert.match(location.hash, /^#code=/);
+      assert.equal(document.querySelector('#playground-share-status').textContent, 'Copy the link from the address bar.');
+    });
+  }
 });

@@ -1,1557 +1,386 @@
-<!-- The start page: what Kreft is, shown with a component that runs right here -->
+<!-- The start page, in the site's "Ebony & Gold" look: a headline with the one command to start and a component that
+     runs here, the twelve words of the language as a word wall you can explore, three links to the pages that say
+     more, and who made it. The colours come from the site's theme (ui.css), so the bar's light and dark switch works. -->
 layout plain
 
-state name = 'Enterprise User'
+// the hero's component runs right here; the chips beside its source show the values as they change
+state name = 'Ada'
 state count = 0
-state copied = false
-
 derive double = count * 2
-
-state words = [
-  { word: 'state', says: 'a value that can change', to: '/basics' },
-  { word: 'saved', says: 'a value kept after a reload', to: '/saved' },
-  { word: 'derive', says: 'a value worked out from others', to: '/basics' },
-  { word: 'load', says: 'data from an API or a database', to: '/posts' },
-  { word: 'action', says: 'something the page can do', to: '/basics' },
-  { word: 'when', says: 'run once a condition becomes true', to: '/lifecycle' },
-  { word: 'watch', says: 'run each time a value changes', to: '/lifecycle' },
-  { word: 'on', says: 'start, ready, update, show, hide, destroy', to: '/lifecycle' },
-  { word: 'prop', says: 'a value from the parent', to: '/components' },
-  { word: 'event', says: 'a message to the parent', to: '/components' },
-  { word: 'use', says: 'a shared store or shared logic', to: '/sharing' },
-  { word: 'share', says: 'a value for everything inside', to: '/sharing' },
-]
-state parts = [
-  { title: 'Router', text: 'Clean URLs, nested pages, guards.', to: '/router' },
-  { title: 'Database & ORM', text: 'SQLite, MySQL or PostgreSQL with Active Record.', to: '/backend' },
-  { title: 'Forms & Validation', text: 'Expressive validation rules in the page and on the server.', to: '/posts' },
-  { title: 'HTML Security', text: 'Built-in XSS sanitization, SafeHtml & k-html filtering.', to: '/security' },
-  { title: 'Redis & Queues', text: 'Zero-dependency RESP2 Redis client, locks, jobs & Pub/Sub.', to: '/backend' },
-  { title: 'Animations', text: 'Things come and go with k-animate.', to: '/animations' },
-  { title: 'Server & MCP', text: 'Controllers, middleware, and AI Agent MCP server.', to: '/server' },
-  { title: 'Dev tools & Errors', text: 'Hot reload, DevTools, and Interactive ErrorMonitor.', to: '/error-monitor' },
-  { title: 'Desktop & Vite', text: 'Build desktop apps with Electron or bundle with Vite.', to: '/tools' },
-]
-
-// where a Kreft app runs (the Platforms page has the details and what is tested)
-state targets = [
-  { group: 'Web application', via: 'Browser · PWA', items: ['Every device', 'Installable', 'Works offline'], status: 'Available', tone: 'ok', text: 'The website itself: one `kreft build`, installable and offline with `kreft build --pwa`.' },
-  { group: 'Desktop', via: 'Electron · Tauri', items: ['macOS', 'Linux', 'Windows'], status: 'Available', tone: 'ok', text: 'Installers from one settings file: window, menu, DevTools, security, tray and updates.' },
-  { group: 'Mobile', via: 'Capacitor · Expo · ArkTS', items: ['iOS', 'Android', 'HarmonyOS'], status: 'Available', tone: 'ok', text: 'Capacitor WebView with 44 Edge UI components, or 100% Native React Native (Expo) compiled straight from .kreft files.' },
-  { group: 'TV', via: 'Planned', items: ['Android TV', 'tvOS', 'webOS', 'Tizen'], status: 'Coming soon', tone: 'soon', text: 'Not available yet. Remote-control navigation and TV packaging are planned.' },
-]
-
-// the available targets become cards; the "coming soon" ones become a single bar below
-derive cards = targets.filter((t) => t.tone !== 'soon')
-derive upcoming = targets.filter((t) => t.tone === 'soon')
-
-// the announcement band: the dashboard kreft init laravel --auth adds, drawn for Go or Rust
-state authCopied = false
-state stack = 'go'
-state stacks = [
-  { id: 'go', label: 'Go', file: 'kreft/accounts/accounts.go', code: 'kreft.Page("auth/Dashboard").Prop("user", user).Render(r)' },
-  { id: 'rust', label: 'Rust', file: 'src/kreft_accounts.rs', code: 'kreft::page("auth/Dashboard").prop("user", user).render(&request)' },
-]
-derive shown = stacks.find((s) => s.id === stack) || stacks[0]
-
 action add() { count++ }
-action copyAuth() {
-  navigator.clipboard && navigator.clipboard.writeText('kreft init laravel --auth')
-  authCopied = true
-  setTimeout(() => (authCopied = false), 1500)
-}
+
+// the copy button says "Copied" for a moment, or "Select it" when the browser refuses to copy
+state copyLabel = 'Copy'
 action copy() {
-  navigator.clipboard && navigator.clipboard.writeText('kreft new my-app --db sqlite')
-  copied = true
-  setTimeout(() => (copied = false), 1500)
+  const done = (label) => {
+    copyLabel = label
+    setTimeout(() => (copyLabel = 'Copy'), 1600)
+  }
+  if (!navigator.clipboard) return done('Select it')
+  navigator.clipboard.writeText('kreft new my-app --db sqlite').then(() => done('Copied'), () => done('Select it'))
 }
+
+// the twelve words of the language, each with an example and the page that shows it
+state words = [
+  { word: 'state', says: 'a value that can change', example: 'state count = 0', to: '/basics' },
+  { word: 'saved', says: 'a value kept after a reload', example: 'saved visits = 0', to: '/saved' },
+  { word: 'derive', says: 'a value worked out from others', example: 'derive double = count * 2', to: '/basics' },
+  { word: 'load', says: 'data from an API or a database', example: "load tasks = api.get('/api/tasks')", to: '/posts' },
+  { word: 'action', says: 'something the page can do', example: 'action add() { count++ }', to: '/basics' },
+  { word: 'when', says: 'run once a condition becomes true', example: 'when count >= 5 { … }', to: '/lifecycle' },
+  { word: 'watch', says: 'run each time a value changes', example: 'watch source { … }', to: '/lifecycle' },
+  { word: 'on', says: 'start, ready, update, show, hide, destroy', example: 'on ready { … }', to: '/lifecycle' },
+  { word: 'prop', says: 'a value from the parent', example: "prop title = 'Panel'", to: '/components' },
+  { word: 'event', says: 'a message to the parent', example: 'event remove', to: '/components' },
+  { word: 'use', says: 'a shared store or shared logic', example: 'use cart', to: '/sharing' },
+  { word: 'shared', says: 'a value for everything inside', example: "shared settings = { theme: 'light' }", to: '/sharing' },
+]
+
+// The word wall: one word is shown in the card at a time. While the wall is on the screen and nobody has chosen a
+// word, it moves on by itself every few seconds; choosing one stops that. It never moves for people who asked for
+// less motion, nor while the page is drawn at build time.
+const WALL_STEP = 2800
+state wall = null
+state active = 0
+state cycling = false
+// a list of one, keyed by the word: the card is made again for each word, so its entrance and timer bar replay
+derive shown = [words[active]]
+let cycle = null
+let seen = null
+
+action pick(i) {
+  active = i
+  stopCycle()
+}
+action stopCycle() {
+  clearInterval(cycle)
+  cycle = null
+  cycling = false
+}
+action startCycle() {
+  if (cycle) return
+  cycling = true
+  cycle = setInterval(() => (active = (active + 1) % words.length), WALL_STEP)
+}
+
+on ready {
+  const still = window.__KREFT_PRERENDER__ || window.__KREFT_SSR__ || !window.IntersectionObserver ||
+    (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)
+  if (still || !wall) return
+  let chosen = false
+  wall.addEventListener('click', () => (chosen = true), { once: true })
+  seen = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting && !chosen) startCycle()
+    else stopCycle()
+  }, { threshold: 0.4 })
+  seen.observe(wall)
+}
+on destroy {
+  clearInterval(cycle)
+  if (seen) seen.disconnect()
+}
+
+// "see also": one card for each thing the other pages explain
+state seeAlso = [
+  { title: 'Platforms', text: 'Web, desktop and mobile today; TV is planned.', to: '/platforms' },
+  { title: 'Laravel', text: 'The same .kreft pages from PHP, Go and Rust.', to: '/docs/web#one-page-three-laravels-php-rust-and-go' },
+  { title: 'Examples', text: 'Router, database, forms, security, queues, animations and more.', to: '/basics' },
+]
 
 <view>
-  <div class="welcome-container">
-    <!-- Ambient cobalt and cyan glow orbs -->
-    <div class="glow-orb glow-top-left" aria-hidden="true"></div>
-    <div class="glow-orb glow-bottom-right" aria-hidden="true"></div>
-
-    <!-- Main Hero Section -->
-    <section class="hero-grid">
-      <!-- Left Column: Copy, Headlines & CTA Badges -->
+  <div class="home">
+    <!-- Hero -->
+    <section class="hero">
       <div class="hero-copy">
-        <div class="hero-meta">
-          <p class="version-pill"><span class="version-dot" aria-hidden="true"></span>Kreft v{Kreftjs.version}</p>
-          <p class="hero-kicker">JavaScript framework · Laravel-friendly</p>
+        <p class="pill">Kreft {Kreftjs.version} · JavaScript framework · Laravel-friendly</p>
+        <h1 class="headline">Build full-stack apps in <span class="headline-accent">plain words.</span></h1>
+        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+        <div class="command">
+          <code>kreft new my-app --db sqlite</code>
+          <button type="button" class="command-copy" @click={copy} aria-label="Copy the command">{copyLabel}</button>
         </div>
-        <h1 class="hero-headline"><span class="hw"><span>Build</span></span> <span class="hw"><span>full-stack</span></span> <span class="hw"><span>apps</span></span> <span class="hw"><span>in</span></span> <span class="hw"><span>plain</span></span> <span class="hw"><span>words.</span></span></h1>
-
-        <p class="hero-tagline">Built for scale, speed, and safety.</p>
-
-        <p class="hero-summary">
-          Kreft is a zero-dependency, full-stack JavaScript framework featuring its own component language, built-in SQL ORM, state management, migrations, auth, queues, and desktop packaging—all self-contained with no build steps required. Routes, controllers, models, migrations and commands will feel familiar if you know Laravel.
+        <p class="actions">
+          <kreft-link to="/docs" class="btn btn-primary">Read the docs</kreft-link>
+          <kreft-link to="/playground" class="btn">Open the playground</kreft-link>
         </p>
-
-        <p class="hero-love"><span class="love-mark" aria-hidden="true">◆</span>KreftJS — you’ll love it from the very first line.</p>
-
-        <!-- CTA Buttons -->
-        <div class="cta-actions">
-          <kreft-link to="/docs" class="pill-btn primary">Read the docs</kreft-link>
-          <kreft-link to="/basics" class="pill-btn ghost">Browse Features</kreft-link>
-          <kreft-link to="/docs#downloads" class="pill-btn ghost">Download Docs (EN)</kreft-link>
-        </div>
-
-        <!-- Badges Row -->
-        <div class="feature-badges">
-          <span class="badge highlight">✓ 0 Dependencies</span>
-          <span class="badge">✓ Built-in SQL ORM</span>
-          <span class="badge">✓ Authentication &amp; Gates</span>
-          <span class="badge">✓ Laravel-friendly</span>
-          <span class="badge">✓ TypeScript &amp; JS Choice</span>
-        </div>
       </div>
 
-      <!-- Right Column: Code Window & Floating Live Card -->
-      <div class="hero-visual">
-        <figure class="specimen">
-          <header class="specimen-head">
-            <span class="specimen-no">Specimen 01</span>
-            <span class="specimen-file">hello.ts.kreft</span>
-            <span class="specimen-state"><span class="specimen-dot"></span>Live</span>
-          </header>
-          <div class="specimen-body">
-            <div class="specimen-source">
-              <div class="specimen-caption"><span>Source</span><span>12 lines</span></div>
-              <pre class="terminal-code"><code><span class="syn-k">state</span> <span class="syn-id">name</span><span class="syn-colon">:</span> <span class="syn-t">string</span> = <span class="syn-s">"Enterprise User"</span>
-<span class="syn-k">state</span> <span class="syn-id">count</span><span class="syn-colon">:</span> <span class="syn-t">number</span> = <span class="syn-n">0</span>
-<span class="syn-k">derive</span> <span class="syn-id">double</span><span class="syn-colon">:</span> <span class="syn-t">number</span> = <span class="syn-id">count</span> <span class="syn-op">*</span> <span class="syn-n">2</span>
+      <figure class="demo">
+        <div class="demo-bar"><span>hello.kreft</span><b>● Live</b></div>
+        <pre class="demo-code"><code><span class="kw">state</span> name = <span class="str">"Ada"</span><span class="val" aria-hidden="true">"{name}"</span>
+<span class="kw">state</span> count = 0<span class="val" aria-hidden="true" k-bump={count}>{count}</span>
+<span class="kw">derive</span> double = count * 2<span class="val" aria-hidden="true" k-bump={double}>{double}</span>
 
-<span class="syn-k">action</span> <span class="syn-id">add</span>()<span class="syn-colon">:</span> <span class="syn-t">void</span> \{ <span class="syn-id">count</span><span class="syn-op">++</span> }
+<span class="kw">action</span> add() \{ count++ }
 
-<span class="syn-tag">&lt;view&gt;</span>
-  <span class="syn-tag">&lt;h2&gt;</span>Hello <span class="syn-expr">\{name}</span><span class="syn-tag">&lt;/h2&gt;</span>
-  <span class="syn-tag">&lt;button</span> <span class="syn-attr">@click</span>=<span class="syn-expr">\{add}</span><span class="syn-tag">&gt;</span>
-    Clicks: <span class="syn-expr">\{count}</span>
-  <span class="syn-tag">&lt;/button&gt;</span>
-<span class="syn-tag">&lt;/view&gt;</span></code></pre>
-            </div>
-            <div class="specimen-result">
-              <div class="specimen-caption"><span>Result</span><span>compiled</span></div>
-              <div class="preview-card">
-                <div class="preview-eyebrow">Heading</div>
-                <h2 class="preview-name">Hello {name || 'Enterprise User'}</h2>
-                <div class="preview-field">
-                  <input k-model="name" class="preview-input" placeholder="Enterprise User" aria-label="User name input">
-                </div>
-                <div class="preview-toolbar">
-                  <button class="preview-click-btn" @click={add}>Clicks: <span k-bump={count}>{count}</span></button>
-                  <div class="preview-metrics" aria-hidden="true">
-                    <svg class="metric-chart" width="46" height="24" viewBox="0 0 46 24" fill="none">
-                      <rect x="2" y="15" width="4" height="9" fill="#d9a06f"/>
-                      <rect x="9" y="11" width="4" height="13" fill="#c47a4f"/>
-                      <rect x="16" y="7" width="4" height="17" fill="#a9482b"/>
-                      <rect x="23" y="1" width="4" height="23" fill="#8f3b22"/>
-                      <rect x="30" y="9" width="4" height="15" fill="#2f5a46"/>
-                      <rect x="37" y="5" width="4" height="19" fill="#6a7f52"/>
-                    </svg>
-                    <svg class="metric-db" width="22" height="24" viewBox="0 0 24 24" fill="none">
-                      <ellipse cx="12" cy="4.5" rx="8" ry="2.5" stroke="#5c655d" stroke-width="1.8" fill="#fffdf6"/>
-                      <path d="M4 4.5v5c0 1.38 3.58 2.5 8 2.5s8-1.12 8-2.5v-5" stroke="#5c655d" stroke-width="1.8"/>
-                      <path d="M4 9.5v5c0 1.38 3.58 2.5 8 2.5s8-1.12 8-2.5v-5" stroke="#5c655d" stroke-width="1.8"/>
-                      <circle cx="16" cy="18" r="4.5" fill="#fffdf6" stroke="#5c655d" stroke-width="1.5"/>
-                      <text x="16" y="20.5" font-size="6.5" font-weight="bold" fill="#5c655d" text-anchor="middle">K</text>
-                    </svg>
-                  </div>
-                </div>
-                <div class="preview-badges">
-                  <span class="pill-indicator"><span class="pill-indicator-dot"></span></span>
-                  <span class="pill-item"><span class="dot-bullet red-bullet"></span> SQL ORM</span>
-                  <span class="pill-item"><span class="dot-bullet green-bullet"></span> Auth</span>
-                  <span class="pill-item"><span class="dot-bullet teal-bullet"></span> queues</span>
-                </div>
-              </div>
-            </div>
+<span class="tag">&lt;view&gt;</span>
+  <span class="tag">&lt;h2&gt;</span>Hello \{name}<span class="tag">&lt;/h2&gt;</span>
+  <span class="tag">&lt;input</span> k-model="name"<span class="tag">&gt;</span>
+  <span class="tag">&lt;button</span> @click=\{add}<span class="tag">&gt;</span>Clicks: \{count}<span class="tag">&lt;/button&gt;</span>
+<span class="tag">&lt;/view&gt;</span></code></pre>
+        <div class="demo-result">
+          <p class="demo-title">Hello {name}</p>
+          <div class="demo-row">
+            <input k-model="name" aria-label="Name">
+            <button type="button" @click={add}>Clicks: {count}</button>
           </div>
-          <footer class="specimen-foot">
-            <span><b>.kreft</b> <span class="flow-arrow">→</span> runtime <span class="flow-arrow">→</span> HTML</span>
-            <span>Compiled in the browser</span>
-          </footer>
-        </figure>
+        </div>
+        <figcaption>This component runs here. Type a name or click: the values beside the code follow.</figcaption>
+      </figure>
+    </section>
 
-        <!-- Specimen 02: the word KreftJS hugs a beating heart (its arms come out of the K and the S) -->
-        <figure class="specimen hug">
-          <header class="specimen-head">
-            <span class="specimen-no">Specimen 02</span>
-            <span class="specimen-file">loved.kreft</span>
-            <span class="specimen-state hug-state"><span class="hug-dot" aria-hidden="true"></span>Loved</span>
-          </header>
-          <div class="hug-stage">
-            <svg class="hug-art" viewBox="0 0 520 220" role="img" aria-label="The word KreftJS hugging a beating heart">
-              <defs>
-                <linearGradient id="hug-arm-l" gradientUnits="userSpaceOnUse" x1="176" y1="74" x2="238" y2="152"><stop offset="0" stop-color="#fb5f02"/><stop offset="1" stop-color="#c42b00"/></linearGradient>
-                <linearGradient id="hug-arm-r" gradientUnits="userSpaceOnUse" x1="344" y1="74" x2="282" y2="152"><stop offset="0" stop-color="#ffac00"/><stop offset="1" stop-color="#fb5f02"/></linearGradient>
-              </defs>
-              <ellipse class="hug-ground" cx="260" cy="207" rx="62" ry="5"/>
-              <g class="hug-all">
-                <g transform="translate(260 138)">
-                  <path class="hug-ping" d="M0 -22 C -8 -44 -50 -42 -50 -10 C -50 16 -20 34 0 52 C 20 34 50 16 50 -10 C 50 -42 8 -44 0 -22 Z"/>
-                  <g class="hug-heart">
-                    <path class="hug-heart-fill" d="M0 -22 C -8 -44 -50 -42 -50 -10 C -50 16 -20 34 0 52 C 20 34 50 16 50 -10 C 50 -42 8 -44 0 -22 Z"/>
-                    <path class="hug-shine" d="M-31 -18 q2 -13 15 -15"/>
-                  </g>
-                </g>
-                <path class="hug-lines" d="M200 96 l-11 -11 M190 114 l-15 -3 M320 96 l11 -11 M330 114 l15 -3"/>
-                <g class="hug-arm hug-arm-l">
-                  <path d="M176 74 C 146 116, 170 176, 238 152" stroke="url(#hug-arm-l)"/>
-                  <circle cx="238" cy="152" r="11" fill="#c42b00"/>
-                </g>
-                <g class="hug-arm hug-arm-r">
-                  <path d="M344 74 C 374 116, 350 176, 282 152" stroke="url(#hug-arm-r)"/>
-                  <circle cx="282" cy="152" r="11" fill="#fb5f02"/>
-                </g>
-                <text class="hug-word" x="260" y="68" text-anchor="middle" textLength="250" lengthAdjust="spacingAndGlyphs">Kreft<tspan class="hug-js">JS</tspan></text>
-              </g>
-              <g transform="translate(184 92)"><path class="hug-float" d="M0 -3.5 C -1.3 -7 -8 -6.7 -8 -1.6 C -8 2.6 -3.2 5.4 0 8.3 C 3.2 5.4 8 2.6 8 -1.6 C 8 -6.7 1.3 -7 0 -3.5 Z"/></g>
-              <g transform="translate(338 86)"><path class="hug-float" d="M0 -3.5 C -1.3 -7 -8 -6.7 -8 -1.6 C -8 2.6 -3.2 5.4 0 8.3 C 3.2 5.4 8 2.6 8 -1.6 C 8 -6.7 1.3 -7 0 -3.5 Z"/></g>
-              <g transform="translate(450 70)"><path class="hug-float" d="M0 -3.5 C -1.3 -7 -8 -6.7 -8 -1.6 C -8 2.6 -3.2 5.4 0 8.3 C 3.2 5.4 8 2.6 8 -1.6 C 8 -6.7 1.3 -7 0 -3.5 Z"/></g>
-            </svg>
-          </div>
-          <footer class="specimen-foot">
-            <span><b>saved</b> love = 'forever'</span>
-            <span>Kept after every reload</span>
-          </footer>
-        </figure>
+    <!-- The word index: the twelve words with their meanings, and the chosen one's example under them -->
+    <section class="language" aria-labelledby="language-title">
+      <header class="language-head" k-reveal>
+        <p class="eyebrow">The language</p>
+        <h2 id="language-title" class="language-title">Twelve words. <span>That's all of it.</span></h2>
+        <p class="language-lede">The whole language fits on one screen. Pick a word to see it in a line of code.</p>
+      </header>
+
+      <div class="wall {cycling ? 'cycling' : ''}" k-ref="wall" k-reveal={1}>
+        <!-- the index: every word with its number and meaning; the chosen one has a gold line on top -->
+        <ol class="wall-words">
+          {for (w, i) in words key w.word}
+            <li>
+              <button type="button" class={'wall-word' + (i === active ? ' on' : '')} aria-pressed={i === active ? 'true' : 'false'} @click="pick(i)">
+                <span class="wall-num">{String(i + 1).padStart(2, '0')}</span>
+                <span class="wall-name">{w.word}</span>
+                <span class="wall-says">{w.says}</span>
+              </button>
+            </li>
+          {/for}
+        </ol>
+
+        <!-- the chosen word's example, on one line under the index -->
+        <div class="wall-card">
+          {for w in shown key w.word}
+            <div class="wall-detail">
+              <p class="wall-word-big">{w.word}</p>
+              <pre class="wall-example"><code><b>{w.word}</b>{w.example.slice(w.word.length)}</code></pre>
+              <kreft-link to={w.to} class="wall-link">See {w.word} working →</kreft-link>
+              <span class="wall-timer"></span>
+            </div>
+          {/for}
+        </div>
       </div>
     </section>
 
-    <!-- Announcement: what Kreft 0.1.14 brings to Laravel (no "ad" in the class names: ad blockers hide those) -->
-    <section class="announce" aria-labelledby="announce-title" k-reveal>
-      <div class="announce-grid">
-        <div class="announce-copy">
-          <p class="announce-kicker"><span class="announce-new">New</span><span>Kreft 0.1.14</span><span class="announce-dot" aria-hidden="true">◆</span><span>Laravel</span></p>
-          <h2 id="announce-title" class="announce-title">We support Laravel for <strong class="announce-lang">Go</strong> <span class="announce-amp">&amp;</span> <strong class="announce-lang">Rust</strong></h2>
-          <p class="announce-sub">Your handlers return the same <code>.kreft</code> pages in PHP, Go and Rust. Now one command also gives a Laravel for Go or Rust app the pages of Laravel's starter kits, as <code>.kreft</code> files you can change.</p>
-
-          <div class="announce-term">
-            <code>kreft init laravel --auth</code>
-            <button type="button" class="announce-copy-btn" @click={copyAuth} k-bump={authCopied} aria-label="Copy the command">{authCopied ? 'Copied' : 'Copy'}</button>
-          </div>
-
-          <ul class="announce-list">
-            <li>Sign in, register and log out</li>
-            <li>Password reset and email verification</li>
-            <li>Dashboard and profile, light and dark</li>
-            <li>An admin area, with <code>kreft:admin</code></li>
-          </ul>
-
-          <div class="announce-actions">
-            <kreft-link to="/docs/web#accounts-and-dashboard-pages-php-laravel-for-rust-and-go" class="announce-btn primary">Accounts &amp; dashboard</kreft-link>
-            <kreft-link to="/docs/web#laravel-for-go" class="announce-btn">Laravel for Go</kreft-link>
-            <kreft-link to="/docs/web#laravel-for-rust" class="announce-btn">Laravel for Rust</kreft-link>
-            <kreft-link to="/docs/web#commands-and-pages-php-laravel-for-rust-and-laravel-for-go" class="announce-btn ghost">Every command</kreft-link>
-          </div>
-        </div>
-
-        <figure class="announce-shot">
-          <div class="announce-tabs" role="tablist" aria-label="Show the dashboard for">
-            {for s in stacks key s.id}<button type="button" role="tab" class={'announce-tab' + (stack === s.id ? ' on' : '')} aria-selected={stack === s.id ? 'true' : 'false'} @click="stack = s.id">Laravel for {s.label}</button>{/for}
-          </div>
-          <div class="announce-window" aria-hidden="true">
-            <div class="announce-bar"><i></i><i></i><i></i><span>localhost:8000/dashboard</span></div>
-            <div class="announce-app">
-              <div class="announce-side">
-                <span class="announce-logo">
-                  <svg viewBox="0 0 40 40"><rect width="40" height="40" rx="10" fill="#5b3df0"></rect><path d="M13 11v18M27 11l-9 9 9 9" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"></path><circle cx="30.5" cy="20" r="2.4" fill="#c8f560"></circle></svg>
-                  <b>Laravel</b><em class={'announce-rt announce-rt-' + stack}>{shown.label}</em>
-                </span>
-                <small>Platform</small>
-                <span class="announce-nav on"><i></i>Dashboard</span>
-                <span class="announce-nav"><i></i>Profile</span>
-                <small>Admin</small>
-                <span class="announce-nav"><i></i>Overview</span>
-                <span class="announce-nav"><i></i>Users</span>
-                <span class="announce-me"><b>JD</b><span>Jane Doe</span></span>
-              </div>
-              <div class="announce-main">
-                <p class="announce-top"><i></i>Dashboard</p>
-                <div class="announce-tiles"><span></span><span></span><span></span></div>
-                <span class="announce-wide"></span>
-              </div>
-            </div>
-          </div>
-          <figcaption class="announce-handler"><span>{shown.file}</span><code>{shown.code}</code></figcaption>
-        </figure>
-      </div>
-
-      <ul class="announce-code" aria-label="The same page from three languages">
-        <li><span class="announce-tag">PHP</span><code>Kreft::render('Users', $props)</code></li>
-        <li><span class="announce-tag">Go</span><code>kreft.Page("Users")<wbr>.Render(r)</code></li>
-        <li><span class="announce-tag">Rust</span><code>kreft::page("Users")<wbr>.render(&amp;request)</code></li>
-      </ul>
-    </section>
-
-    <!-- Where it runs: desktop, mobile, TV -->
-    <section class="targets" aria-labelledby="targets-title">
-      <p class="kicker" k-reveal>Platforms</p>
-      <h2 id="targets-title" k-reveal={1}>One codebase. <span class="grad-text">Every screen.</span></h2>
-      <div class="target-grid">
-        {for (t, i) in cards key t.group}
-          <article class="target {t.tone}" k-reveal={i + 2}>
-            <header>
-              <h3>{t.group}</h3>
-              <span class="chip {t.tone}">{t.status}</span>
-            </header>
-            <p class="via">{t.via}</p>
-            <ul class="os-list">
-              {for i in t.items key i}<li>{i}</li>{/for}
-            </ul>
-            <p class="target-text">{t.text}</p>
-          </article>
-        {/for}
-      </div>
-      {for t in upcoming key t.group}
-        <div class="target-bar" k-reveal={2}>
-          <header>
-            <h3>{t.group}</h3>
-            <span class="chip {t.tone}">{t.status}</span>
-          </header>
-          <p class="target-bar-text"><span class="bar-items">{t.items.join(' · ')}</span><span class="bar-sep"> — </span>{t.text}</p>
-        </div>
+    <!-- See also -->
+    <section class="more" aria-label="Learn more">
+      {for (s, i) in seeAlso key s.title}
+        <kreft-link to={s.to} class="more-card" k-reveal={i}>
+          <span class="more-title">{s.title}</span>
+          <span class="more-text">{s.text}</span>
+          <span class="more-arrow" aria-hidden="true">→</span>
+        </kreft-link>
       {/for}
-      <p class="targets-more" k-reveal={3}><kreft-link to="/platforms" class="pill-btn primary">See every platform</kreft-link></p>
-    </section>
-
-    <!-- Additional Architecture Sections -->
-    <section class="language">
-      <h2 k-reveal>The whole language fits on one screen</h2>
-      <dl>
-        {for (w, i) in words key w.word}
-          <div k-reveal={i}><dt><kreft-link to={w.to}>{w.word}</kreft-link></dt><dd>{w.says}</dd></div>
-        {/for}
-      </dl>
-    </section>
-
-    <section class="inside">
-      <h2 k-reveal>Also in the box</h2>
-      <ul>
-        {for (p, i) in parts key p.title}
-          <li k-reveal={i}><kreft-link to={p.to}><strong>{p.title}</strong><span>{p.text}</span></kreft-link></li>
-        {/for}
-      </ul>
-    </section>
-
-    <section class="begin" k-reveal>
-      <h2>Start a project</h2>
-      <div class="term">
-        <code>kreft new my-app --db sqlite</code>
-        <button class="sm" @click={copy} k-bump={copied} aria-label="Copy the command">{copied ? 'Copied' : 'Copy'}</button>
-      </div>
-      <p>Then <code>cd my-app</code> and <code>npm run dev</code>. Coming from Vue? The <kreft-link to="/docs/web#coming-from-vue">docs</kreft-link> have a table with the Kreft name for every Vue feature.</p>
     </section>
 
     <!-- Who made it: the author, with links people (and search engines) can follow to the same person -->
-    <section class="creator" aria-labelledby="creator-title">
-      <h2 id="creator-title" k-reveal>Created by</h2>
-      <div class="creator-card" k-reveal={1}>
-        <a class="creator-avatar" href="https://github.com/gadhyare" target="_blank" rel="me noopener" aria-hidden="true" tabindex="-1">MH</a>
-        <div class="creator-body">
-          <p class="creator-name"><a href="https://github.com/gadhyare" target="_blank" rel="me noopener">Mohamoud Hussen Abdi</a></p>
-          <p class="creator-aka">Also known as Maxamuud Xuseen and Maxamuud Cabdiraxmaan</p>
-          <p class="creator-text">KreftJS is designed and built by Mohamoud Hussen Abdi, with Claude AI.</p>
-          <ul class="creator-links">
-            <li><a href="https://github.com/gadhyare" target="_blank" rel="me noopener">GitHub @gadhyare</a></li>
-            <li><a href="https://github.com/gadhyare/kreftjs" target="_blank" rel="noopener">Source code</a></li>
-            <li><a href="https://www.npmjs.com/package/kreftjs" target="_blank" rel="noopener">npm: kreftjs</a></li>
-          </ul>
-        </div>
-      </div>
+    <section class="maker" aria-labelledby="maker-title" k-reveal>
+      <h2 id="maker-title" class="sr-only">Who made Kreft</h2>
+      <p>Made by <a href="https://github.com/gadhyare" target="_blank" rel="me noopener">Mohamoud Hussen Abdi</a> (Maxamuud Xuseen), with Claude AI. From Africa to the world.</p>
+      <p class="maker-links">
+        <a href="https://github.com/gadhyare/kreftjs" target="_blank" rel="noopener">Source code</a>
+        <a href="https://www.npmjs.com/package/kreftjs" target="_blank" rel="noopener">npm: kreftjs</a>
+      </p>
     </section>
   </div>
 </view>
 
 <style scoped>
-.welcome-container {
+/* Ebony & Gold, like the rest of the site (ui.css): Cormorant Garamond for the large words, gold hairlines instead
+   of shadows, small wide-spaced capitals for labels, square corners. */
+.home {
+  --hair: color-mix(in srgb, var(--africa-gold) 30%, transparent);
+  padding: 0 0 32px;
+  color: var(--foreground);
+  font-family: var(--font);
+  overflow-x: clip; /* nothing inside can widen the page */
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Hero ---------- */
+.hero {
   position: relative;
-  counter-reset: sect;
-  overflow-x: clip; /* the glow circles may reach past the screen edge without making the page scroll sideways */
-  padding: 40px 0 72px;
-}
-
-/* Ambient glow orbs: cobalt and cyan (subtle in dark & light) */
-.glow-orb {
-  position: absolute;
-  pointer-events: none;
-  z-index: 0;
-}
-.glow-top-left {
-  top: -40px;
-  left: -60px;
-  width: 460px;
-  height: 460px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--primary) 18%, transparent) 0%, color-mix(in srgb, var(--primary) 6%, transparent) 45%, transparent 75%);
-  filter: blur(60px);
-}
-.glow-bottom-right {
-  top: 140px;
-  right: 60px;
-  width: 480px;
-  height: 400px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--primary) 15%, transparent) 0%, color-mix(in srgb, var(--primary) 5%, transparent) 50%, transparent 75%);
-  filter: blur(65px);
-}
-
-/* Where it runs */
-.targets { counter-increment: sect; position: relative; z-index: 1; padding: 8px 0 72px; }
-.targets h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.04em; margin-bottom: 22px; }
-.target-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.target { background: var(--card); border: 1px solid var(--card-border); padding: 22px; min-width: 0; transition: transform .18s ease, box-shadow .18s ease; }
-.target:hover { transform: translateY(-2px); }
-.target.soon { border-style: dashed; background: color-mix(in srgb, var(--warm-bg) 45%, var(--card)); }
-.target header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.target h3 { margin: 0; font-size: 22px; letter-spacing: -0.035em; }
-.via { margin: 4px 0 14px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
-.os-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 14px; padding: 0; }
-.os-list li { padding: 4px 10px; font-size: 12.5px; font-weight: 600; background: var(--accent); border: 1px solid var(--border); }
-.target-text { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
-.target-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 16px; padding: 14px 20px; border: 1px dashed var(--border); background: color-mix(in srgb, var(--accent) 55%, var(--card)); }
-.target-bar header { display: flex; align-items: center; gap: 10px; }
-.target-bar h3 { margin: 0; font-size: 16px; letter-spacing: -0.02em; }
-.target-bar-text { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
-.bar-items { font-family: var(--mono); font-size: 12px; color: var(--foreground); }
-.bar-sep { color: var(--acid-ink); opacity: .55; }
-.targets-more { margin: 22px 0 0; }
-@media (max-width: 860px) {
-  .target-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* 2-Column Hero Grid */
-.hero-grid {
-  position: relative;
-  z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-  gap: 48px;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
+  gap: 72px;
   align-items: center;
-  padding-bottom: 72px;
+  padding: 104px 0 112px;
 }
+.hero-copy > * { animation: home-rise .9s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
+.hero-copy > :nth-child(2) { --d: .08s; }
+.hero-copy > :nth-child(3) { --d: .16s; }
+.hero-copy > :nth-child(4) { --d: .24s; }
+.hero-copy > :nth-child(5) { --d: .32s; }
+.demo { animation: home-rise 1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + .25s); }
+@keyframes home-rise { from { opacity: 0; transform: translateY(16px); } }
 
-/* Left Copy */
-.hero-copy {
-  max-width: 540px;
+.pill { display: flex; align-items: center; gap: 14px; margin: 0 0 30px; color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; }
+.pill::before { content: ''; flex: none; width: 44px; height: 1px; background: currentColor; }
+.headline {
+  margin: 0;
+  font-family: var(--display);
+  font-size: clamp(54px, 7.2vw, 98px);
+  line-height: .98;
+  font-weight: 500;
+  letter-spacing: -.012em;
 }
-.version-pill {
-  display: inline-flex;
-  align-items: center;
+.headline-accent { color: var(--primary); font-style: italic; }
+.lede { margin: 30px 0 0; max-width: 33em; font-size: 17px; line-height: 1.8; color: var(--muted); }
+.command { display: inline-flex; align-items: stretch; max-width: 100%; margin-top: 42px; border: 1px solid var(--hair); }
+.command code { padding: 15px 20px; border: 0; background: none; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px; }
+.command code::before { content: '$ '; color: var(--primary); }
+.command-copy { flex: none; min-width: 96px; height: auto; border: 0; border-inline-start: 1px solid var(--hair); color: var(--primary); }
+.command-copy:hover { background: var(--primary); color: var(--primary-foreground); }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; }
+.btn { display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border: 1px solid var(--hair); color: var(--foreground); font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.btn:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
+.btn-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-foreground); }
+
+/* the live component */
+.demo { margin: 0; border: 1px solid var(--hair); background: var(--card); }
+.demo-bar { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--hair); color: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; }
+.demo-bar b { color: var(--primary); font-weight: 500; }
+.demo-code { margin: 0; padding: 22px; border: 0; background: var(--terminal-bg); color: var(--terminal-fg); font-family: var(--mono); font-size: 13px; line-height: 1.9; overflow-x: auto; }
+.demo-code .kw { color: #e3c47a; }
+.demo-code .str { color: #8fc7a2; }
+.demo-code .tag { color: #7d7566; }
+.val { margin-inline-start: 12px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--africa-gold) 45%, transparent); color: #e3c47a; font-size: 11.5px; }
+.demo-result { display: grid; gap: 14px; padding: 22px; border-top: 1px solid var(--hair); }
+.demo-title { margin: 0; font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 500; overflow-wrap: anywhere; }
+.demo-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.demo-row input { flex: 1 1 160px; min-width: 0; }
+.demo-row button { border-color: var(--primary); color: var(--primary); }
+.demo-row button:hover { background: var(--primary); color: var(--primary-foreground); }
+.demo figcaption { padding: 14px 22px 18px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--muted); }
+
+/* ---------- The word wall ---------- */
+.language { padding: 40px 0 96px; }
+.language-head { max-width: 920px; margin-bottom: 40px; }
+.eyebrow { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; }
+.eyebrow::before { content: ''; flex: none; width: 44px; height: 1px; background: currentColor; }
+.language-title { margin: 0; font-family: var(--display); font-size: clamp(40px, 5vw, 64px); line-height: 1; font-weight: 500; letter-spacing: -.01em; }
+.language-title span { color: var(--primary); font-style: italic; }
+.language-lede { margin: 16px 0 0; font-size: 17px; color: var(--muted); }
+
+.wall { position: relative; display: flex; flex-direction: column; border: 1px solid var(--hair); background: var(--card); }
+/* the index: four columns, with gold hairlines between the cells (the gaps show the list's colour) */
+.wall-words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--hair); }
+.wall-words li { display: flex; background: var(--card); }
+.wall-word {
+  display: grid;
+  align-content: start;
+  justify-items: start;
   gap: 8px;
-  margin: 0;
-  padding: 5px 12px;
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--foreground);
-  background: var(--accent);
-  border: 1px solid var(--border);
-}
-.version-dot { width: 7px; height: 7px; background: #10b981; }
-.hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 20px; }
-.hero-kicker { margin: 0; padding: 5px 12px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--muted); border: 1px dashed var(--border); }
-
-.hero-headline {
-  font-size: clamp(30px, 3.9vw, 48px);
-  min-height: 3.3em; /* three lines for the longest headline, so the page below does not jump */
-  overflow: hidden;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
-  font-weight: 800;
-  color: var(--foreground);
-  margin: 0;
-}
-.hero-tagline {
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  color: var(--foreground);
-  margin: 18px 0 16px;
-}
-.hero-summary {
-  font-size: 15.5px;
-  line-height: 1.62;
-  color: var(--muted);
-  margin: 0 0 32px;
-}
-
-/* CTA Pill Buttons */
-.cta-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-bottom: 24px;
-}
-.pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 10px 22px;
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  transition: all 0.15s ease;
-  border: 1px solid transparent;
-}
-.pill-btn.primary {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 600;
-}
-.pill-btn.primary:hover {
-  background: var(--primary-hover);
-}
-.pill-btn.ghost {
-  background: var(--card);
-  color: var(--foreground);
-  border: 1px solid var(--border);
-}
-.pill-btn.ghost:hover {
-  background: var(--accent);
-  border-color: var(--border);
-}
-
-/* Feature Checkmark Badges */
-.feature-badges {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-.badge {
-  font-size: 12.5px;
-  font-weight: 500;
-  padding: 6px 14px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--accent);
-  color: var(--foreground);
-  border: 1px solid var(--border);
-}
-.badge.highlight {
-  background: color-mix(in srgb, var(--primary) 15%, transparent);
-  color: var(--primary);
-  border-color: color-mix(in srgb, var(--primary) 35%, transparent);
-}
-
-/* Right Visual Stack */
-.hero-visual {
-  position: relative;
-  display: flex;
-  justify-content: flex-end;
-  padding: 10px 10px 30px 10px;
-}
-
-/* Code Terminal Window */
-.terminal-card {
-  min-width: 0;
-  background: #0a1020;
-  border: 1px solid #1b2740;
-  overflow: hidden;
   width: 100%;
-  max-width: 510px;
-  position: relative;
-  z-index: 1;
-}
-.terminal-bar {
-  display: grid;
-  grid-template-columns: 80px 1fr 80px;
-  align-items: center;
-  padding: 12px 18px;
-  background: #090d16;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-.window-dots {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-.mac-dot {
-  width: 11px;
-  height: 11px;
-  display: inline-block;
-}
-.mac-dot.red { background: #ff5f56; }
-.mac-dot.yellow { background: #ffbd2e; }
-.mac-dot.green { background: #27c93f; }
-
-.tab-title {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 13px;
-  color: #8d9bb5;
-  letter-spacing: -0.01em;
-  text-align: center;
-}
-.terminal-bar-end {
-  height: 11px;
-}
-
-.terminal-body {
-  position: relative;
-}
-
-/* Red indicator dot on right edge from the screenshot */
-.terminal-side-dot {
-  position: absolute;
-  top: 96px;
-  right: 0px;
-  width: 6px;
-  height: 6px;
-  background: var(--primary);
-  z-index: 3;
-}
-
-.terminal-code {
-  margin: 0;
-  padding: 24px 28px 56px;
-  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 14px;
-  line-height: 1.75;
-  color: #e7eefc;
-  overflow-x: auto;
-}
-.syn-k { color: var(--primary-2); font-weight: 500; }
-.syn-id { color: #e7eefc; }
-.syn-colon { color: #8d9bb5; }
-.syn-t { color: #93c5fd; }
-.syn-s { color: #86efac; }
-.syn-n { color: #c084fc; }
-.syn-op { color: var(--primary-2); }
-.syn-tag { color: #60a5fa; }
-.syn-attr { color: #38bdf8; }
-.syn-expr { color: #e7eefc; }
-
-/* Floating Live Preview Card */
-.floating-preview {
-  position: absolute;
-  right: -12px;
-  bottom: -28px;
-  width: 330px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  padding: 22px 24px;
-  z-index: 2;
-  box-sizing: border-box;
-}
-.preview-eyebrow {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-.preview-name {
-  font-size: 21px;
-  font-weight: 800;
-  color: var(--foreground);
-  margin: 0 0 14px;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
-}
-.preview-field {
-  margin-bottom: 14px;
-}
-.preview-input {
-  width: 100%;
-  box-sizing: border-box;
-  height: 38px;
-  padding: 0 12px;
-  border: 1.5px solid var(--border);
-  font-size: 14px;
-  background: var(--background);
-  color: var(--foreground);
-  outline: none;
-  transition: border-color 0.15s ease;
-}
-.preview-input:focus {
-  border-color: var(--foreground);
-}
-.preview-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-.preview-click-btn {
-  background: var(--primary);
-  color: var(--primary-foreground);
-  border: none;
-  padding: 8px 18px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-}
-.preview-click-btn:hover {
-  opacity: 0.9;
-}
-.preview-metrics {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.metric-chart {
-  display: block;
-}
-.metric-db {
-  display: block;
-}
-
-.preview-badges {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
-.pill-indicator {
-  width: 26px;
-  height: 12px;
-  background: #64748b;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 2px;
-}
-.pill-indicator-dot {
-  width: 8px;
-  height: 8px;
-  background: #ffffff;
-  display: inline-block;
-}
-.pill-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.dot-bullet {
-  width: 6px;
-  height: 6px;
-  display: inline-block;
-}
-.dot-bullet.red-bullet { background: var(--primary); }
-.dot-bullet.green-bullet { background: #10b981; }
-.dot-bullet.teal-bullet { background: #06b6d4; }
-
-/* Subsections */
-section + section { border-top: 1px solid var(--border); }
-.language, .inside, .begin, .creator { padding: 56px 0; }
-.language h2, .inside h2, .begin h2, .creator h2 { font-size: 24px; letter-spacing: -0.03em; margin: 0 0 24px; color: var(--foreground); }
-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; margin: 0; border-top: 1px solid var(--border); }
-dl div { display: grid; grid-template-columns: 96px 1fr; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); align-items: baseline; }
-dt a { font-family: var(--mono); font-size: 13px; font-weight: 500; color: var(--foreground); text-decoration: none; }
-dt a:hover { text-decoration: underline; }
-dd { margin: 0; color: var(--muted); }
-.inside ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
-.inside li { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.inside a { display: grid; gap: 4px; padding: 20px; height: 100%; color: var(--foreground); text-decoration: none; }
-.inside a:hover { background: var(--accent); }
-.inside a strong { font-size: 15px; font-weight: 600; color: var(--foreground); }
-.inside a span { color: var(--muted); }
-.term { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--border); background: var(--accent); padding: 8px 8px 8px 16px; max-width: 480px; margin-bottom: 16px; }
-.term code { background: none; font-size: 14px; padding: 0; color: var(--foreground); }
-.term code::before { content: '$ '; color: var(--muted); }
-.term button { background: var(--primary); color: var(--primary-foreground); border: none; padding: 6px 12px; font-size: 12px; cursor: pointer; }
-.begin p { color: var(--muted); max-width: 40em; }
-.creator-card { display: flex; gap: 20px; align-items: flex-start; padding: 24px; border: 1px solid var(--border); background: var(--card, transparent); max-width: 720px; }
-.creator-avatar { flex: none; display: grid; place-items: center; width: 56px; height: 56px; background: var(--primary); color: var(--primary-foreground, #fff); font-weight: 700; font-size: 18px; letter-spacing: 0.02em; text-decoration: none; }
-.creator-body { min-width: 0; }
-.creator-body p { margin: 0; }
-.creator-name { font-size: 18px; font-weight: 600; }
-.creator-name a { color: var(--foreground); text-decoration: none; }
-.creator-name a:hover { text-decoration: underline; }
-.creator-aka { color: var(--muted); font-size: 13px; margin-top: 2px !important; }
-.creator-text { color: var(--muted); margin-top: 12px !important; max-width: 40em; }
-.creator-links { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 14px 0 0; padding: 0; }
-.creator-links a { color: var(--foreground); font-weight: 500; font-size: 14px; text-decoration: none; }
-.creator-links a:hover { text-decoration: underline; }
-
-@media (max-width: 1100px) {
-  .hero-grid { gap: 32px; }
-  .floating-preview { width: 290px; }
-}
-@media (max-width: 960px) {
-  /* minmax(0, 1fr): the code window may scroll inside itself, it must not make the whole page wider than the screen */
-  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .hero-copy, .hero-visual, .terminal-card { min-width: 0; max-width: 100%; }
-  /* the live card goes under the code window (a column), not beside it: two 100% wide boxes in one row squeezed both to nothing */
-  .hero-visual { flex-direction: column; align-items: center; gap: 20px; width: 100%; padding: 0; }
-  .terminal-card, .floating-preview { width: 100%; max-width: 560px; }
-  .floating-preview { position: static; margin: 0; right: 0; bottom: 0; }
-  .inside ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  .welcome-container { padding: 0 max(14px, env(safe-area-inset-right)) 28px max(14px, env(safe-area-inset-left)); }
-  .site-bar { height: 52px; }
-  .site-nav a { padding: 8px 10px; font-size: 13px; }
-  .site-theme { height: 32px; width: 32px; }
-  .hero-meta { gap: 6px; margin-bottom: 14px; }
-  .hero-grid { gap: 28px; padding-bottom: 36px; }
-  .hero-headline { font-size: 26px; min-height: 3.3em; letter-spacing: -0.03em; }
-  .hero-tagline { font-size: 17px; margin: 10px 0 10px; }
-  .hero-summary { font-size: 14px; line-height: 1.55; margin-bottom: 20px; }
-  /* the main button on its own line, the other two side by side */
-  .cta-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; margin-bottom: 18px; }
-  .pill-btn.primary { grid-column: 1 / -1; }
-  .pill-btn { width: 100%; min-height: 42px; padding: 8px 14px; font-size: 14px; text-align: center; }
-  .feature-badges { gap: 5px; }
-  .badge { font-size: 11px; padding: 4px 9px; }
-  .hero-visual { gap: 14px; }
-  .terminal-card { }
-  .terminal-code { font-size: 11.5px; line-height: 1.6; padding: 14px 14px 30px; }
-  .floating-preview { padding: 14px; }
-  .preview-name { font-size: 17px; }
-  .preview-metrics { display: none; }
-  .language, .inside, .begin, .creator { padding: 28px 0; }
-  .language h2, .inside h2, .begin h2, .creator h2 { font-size: 19px; margin-bottom: 14px; }
-  /* the 12 words and the 9 parts in two columns, not one long list */
-  dl { grid-template-columns: 1fr 1fr; column-gap: 16px; font-size: 13px; }
-  dl div { grid-template-columns: 1fr; gap: 1px; padding: 8px 0; }
-  dl dd { font-size: 12px; line-height: 1.35; }
-  .inside ul { grid-template-columns: 1fr 1fr; }
-  .inside a { padding: 12px; gap: 3px; }
-  .inside a strong { font-size: 13px; }
-  .inside a span { font-size: 12px; line-height: 1.35; }
-  .term { max-width: 100%; }
-  .term code { min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 12.5px; }
-  .begin p { font-size: 13px; }
-  .creator-card { padding: 16px; gap: 14px; }
-  .creator-avatar { width: 44px; height: 44px; font-size: 15px; }
-  .creator-name { font-size: 16px; }
-  .site-foot { flex-wrap: wrap; gap: 6px 14px; padding-top: 16px; font-size: 12px; }
-}
-@media (max-width: 380px) {
-  .hero-headline { font-size: 24px; min-height: 4.3em; }
-  .version-pill, .hero-kicker { font-size: 11px; padding: 4px 10px; }
-  .terminal-code { font-size: 10.5px; }
-  .preview-badges { flex-wrap: wrap; }
-}
-@media (max-width: 340px) {
-  .inside ul { grid-template-columns: 1fr; }
-}
-
-/* ---- Kreft Press home overrides ---- */
-.welcome-container {
-  position: relative;
-  counter-reset: sect;
-  overflow-x: clip;
-  padding: 0 0 56px;
-}
-.glow-orb { display: none; }
-.hero-grid {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr);
-  gap: 48px;
-  align-items: start;
-  padding: 54px 0 66px;
-  border-bottom: 1px solid var(--border);
-}
-.hero-copy { max-width: 630px; }
-.hero-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 22px; }
-.version-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  margin: 0;
-  padding: 6px 9px;
-  background: var(--acid);
-  border: 1px solid var(--border);
-  color: var(--acid-ink);
-  font-family: var(--mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: .05em;
-  text-transform: uppercase;
-}
-.version-dot { width: 6px; height: 6px; background: var(--acid-ink); }
-.hero-kicker {
-  margin: 0;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-.hero-headline {
-  min-height: 3.15em;
-  overflow: hidden;
-  margin: 0;
-  font-family: var(--serif);
-  font-size: clamp(46px, 5.6vw, 82px);
-  font-weight: 600;
-  line-height: 1.01;
-  letter-spacing: -.035em;
-  color: var(--foreground);
-}
-.hero-tagline {
-  margin: 16px 0 16px;
-  color: var(--primary);
-  font-family: var(--serif);
-  font-size: 23px;
-  font-style: italic;
-  font-weight: 500;
-  letter-spacing: -.015em;
-}
-.hero-summary { max-width: 600px; margin: 0 0 28px; color: var(--muted); font-size: 15.5px; line-height: 1.62; }
-.hero-love {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  max-width: 38em;
-  margin: 0 0 24px;
-  padding-left: 13px;
-  border-left: 2px solid var(--primary);
-  color: var(--foreground);
-  font-family: var(--serif);
-  font-size: 20px;
-  font-style: italic;
-  font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: -.01em;
-}
-.hero-love .love-mark { flex: none; color: var(--primary); font-family: var(--mono); font-size: 10px; font-style: normal; }
-.cta-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 22px; }
-.pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 40px;
-  padding: 0 16px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-  font-family: var(--mono);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: .045em;
-  text-transform: uppercase;
-  text-decoration: none;
-  transition: background .12s ease, color .12s ease, box-shadow .12s ease, transform .12s ease;
-}
-.pill-btn:hover { background: var(--acid); color: var(--acid-ink); transform: translate(-2px, -2px); }
-.pill-btn.primary { background: var(--primary); border-color: var(--border); color: var(--primary-foreground); }
-.pill-btn.primary:hover { background: var(--acid); color: var(--acid-ink); }
-.pill-btn.ghost { background: var(--card); color: var(--foreground); }
-.feature-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--foreground);
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: .03em;
-  text-transform: uppercase;
-}
-.badge.highlight { background: var(--acid); color: var(--acid-ink); border-color: var(--border); }
-
-.hero-visual { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 14px; padding: 0; }
-.terminal-card {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-  max-width: 100%;
-  min-width: 0;
-  background: var(--terminal-bg);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-.terminal-bar { display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; padding: 10px 14px; background: var(--accent); border-bottom: 1px solid var(--border); }
-.window-dots { display: flex; gap: 6px; align-items: center; }
-.mac-dot { width: 8px; height: 8px; display: inline-block; }
-.mac-dot.red { background: var(--primary); }
-.mac-dot.yellow { background: var(--acid); }
-.mac-dot.green { background: var(--success); }
-.tab-title { text-align: center; color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .06em; text-transform: uppercase; }
-.terminal-side-dot { display: none; }
-.terminal-code { margin: 0; padding: 20px 22px 30px; overflow-x: auto; background: var(--card); color: var(--foreground); font-family: var(--mono); font-size: 12px; line-height: 1.8; }
-.syn-k { color: var(--primary); font-weight: 600; }
-.syn-id { color: var(--foreground); }
-.syn-colon { color: var(--muted); }
-.syn-t { color: var(--primary-2); }
-.syn-s { color: #7a5a2f; }
-.syn-n { color: #8a5a2b; }
-.syn-op { color: var(--primary); }
-.syn-tag { color: var(--primary-2); }
-.syn-attr { color: var(--primary); }
-.syn-expr { color: var(--foreground); }
-
-.floating-preview {
-  position: static;
-  align-self: flex-end;
-  z-index: 2;
-  width: 100%;
-  max-width: 360px;
-  padding: 18px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  box-sizing: border-box;
-}
-.preview-eyebrow { margin-bottom: 3px; color: var(--primary); font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-.preview-name { margin: 0 0 12px; color: var(--foreground); font-size: 23px; font-weight: 800; line-height: 1.1; letter-spacing: -.04em; }
-.preview-field { margin-bottom: 12px; }
-.preview-input { width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font-size: 13px; outline: none; }
-.preview-input:focus { }
-.preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.preview-click-btn { padding: 7px 10px; border: 1px solid var(--border); background: var(--primary); color: var(--primary-foreground); font-family: var(--mono); font-size: 9.5px; font-weight: 700; text-transform: uppercase; cursor: pointer; }
-.preview-click-btn:hover { background: var(--acid); color: var(--acid-ink); }
-.preview-metrics { display: flex; align-items: center; gap: 8px; }
-.preview-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 8px; text-transform: uppercase; letter-spacing: .03em; }
-.pill-indicator { display: inline-flex; align-items: center; width: 24px; height: 10px; padding: 0 2px; background: var(--foreground); }
-.pill-indicator-dot { width: 7px; height: 7px; background: var(--acid); }
-.pill-item { display: inline-flex; align-items: center; gap: 4px; }
-.dot-bullet { width: 5px; height: 5px; display: inline-block; }
-.dot-bullet.red-bullet { background: var(--primary); }
-.dot-bullet.green-bullet { background: var(--success); }
-.dot-bullet.teal-bullet { background: var(--acid); }
-
-.targets { counter-increment: sect; position: relative; z-index: 1; padding: 58px 0 64px; }
-.targets h2::before, .language h2::before, .inside h2::before, .begin h2::before, .creator h2::before { content: "§ " counter(sect, decimal-leading-zero); display: block; margin-bottom: 7px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; }
-.targets h2 { margin: 0 0 22px; font-size: clamp(30px, 4vw, 44px); letter-spacing: -.045em; }
-.target-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.target { min-width: 0; padding: 20px; background: var(--card); border: 1px solid var(--border); transition: transform .12s ease, box-shadow .12s ease; }
-.target:hover { transform: translate(-2px, -2px); }
-.target.soon { border-style: dashed; background: var(--warm-bg); }
-.target header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.target h3 { margin: 0; font-size: 22px; letter-spacing: -.04em; }
-.via { margin: 4px 0 14px; color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
-.os-list { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 14px; padding: 0; list-style: none; }
-.os-list li { padding: 3px 6px; background: var(--card); border: 1px solid var(--border); color: var(--foreground); font-family: var(--mono); font-size: 8.5px; font-weight: 600; text-transform: uppercase; }
-.target-text { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
-.target-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin-top: 12px; padding: 14px 18px; border: 1px dashed var(--border); background: var(--acid); color: var(--acid-ink); }
-.target-bar header { display: flex; align-items: center; gap: 9px; }
-.target-bar h3 { margin: 0; font-size: 17px; letter-spacing: -.03em; }
-.target-bar-text { margin: 0; font-size: 12px; line-height: 1.5; }
-.bar-items { font-family: var(--mono); font-size: 9px; font-weight: 600; text-transform: uppercase; }
-.bar-sep { color: var(--acid-ink); opacity: .55; }
-.targets-more { margin: 20px 0 0; }
-.targets-more .pill-btn { display: inline-flex; }
-
-.language, .inside, .begin, .creator { counter-increment: sect; padding: 50px 0; }
-.language h2, .inside h2, .begin h2, .creator h2 { margin: 0 0 20px; font-size: clamp(24px, 3vw, 32px); letter-spacing: -.04em; }
-dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 36px; margin: 0; border-top: 1px solid var(--border); }
-dl div { display: grid; grid-template-columns: 94px 1fr; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); align-items: baseline; }
-dt a { color: var(--foreground); font-family: var(--mono); font-size: 12px; font-weight: 600; text-decoration: none; }
-dt a:hover { color: var(--acid-ink); background: var(--acid); }
-dd { margin: 0; color: var(--muted); font-size: 13px; }
-.inside ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
-.inside li { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-.inside a { display: grid; gap: 4px; height: 100%; padding: 18px; color: var(--foreground); text-decoration: none; }
-.inside a:hover { background: var(--acid); }
-.inside a:hover strong, .inside a:hover span { color: var(--acid-ink); }
-.inside a strong { color: var(--foreground); font-size: 14px; font-weight: 700; }
-.inside a span { color: var(--muted); font-size: 12.5px; }
-.term { display: flex; align-items: center; justify-content: space-between; gap: 10px; max-width: 480px; margin-bottom: 15px; padding: 8px 8px 8px 14px; background: var(--terminal-bg); border: 1px solid var(--border); color: var(--terminal-fg); }
-.term code { padding: 0; border: 0; background: none; color: var(--terminal-fg); font-size: 12px; }
-.term code::before { content: '$ '; color: var(--acid); }
-.term button { height: 28px; padding: 0 9px; border: 1px solid var(--shell-muted); background: transparent; color: var(--terminal-fg); font-size: 9px; }
-.term button:hover { background: var(--acid); color: var(--acid-ink); border-color: var(--acid); transform: none; }
-.begin p { max-width: 42em; color: var(--muted); }
-.creator-card { display: flex; align-items: flex-start; gap: 18px; max-width: 740px; padding: 22px; background: var(--card); border: 1px solid var(--border); }
-.creator-avatar { display: grid; place-items: center; flex: none; width: 56px; height: 56px; background: var(--acid); color: var(--acid-ink); border: 1px solid var(--border); font-family: var(--mono); font-size: 15px; font-weight: 700; text-decoration: none; }
-.creator-avatar:hover { background: var(--primary); color: var(--primary-foreground); }
-.creator-body { min-width: 0; }
-.creator-body p { margin: 0; }
-.creator-name { font-size: 18px; font-weight: 700; }
-.creator-name a { color: var(--foreground); text-decoration: none; }
-.creator-name a:hover { background: var(--acid); color: var(--acid-ink); }
-.creator-aka { margin-top: 2px !important; color: var(--muted); font-family: var(--mono); font-size: 9px; text-transform: uppercase; letter-spacing: .03em; }
-.creator-text { margin-top: 11px !important; max-width: 42em; color: var(--muted); font-size: 13px; }
-.creator-links { display: flex; flex-wrap: wrap; gap: 7px 16px; margin: 13px 0 0; padding: 0; list-style: none; }
-.creator-links a { color: var(--primary); font-family: var(--mono); font-size: 10px; font-weight: 600; text-decoration: none; }
-.creator-links a:hover { background: var(--acid); color: var(--acid-ink); }
-
-@media (max-width: 1100px) {
-  .hero-grid { gap: 30px; }
-  .floating-preview { width: 286px; }
-}
-@media (max-width: 960px) {
-  .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 34px; padding: 38px 0 48px; }
-  .hero-copy, .hero-visual, .terminal-card { max-width: 100%; min-width: 0; }
-  .hero-visual { flex-direction: column; align-items: center; gap: 18px; padding: 0; }
-  .terminal-card, .floating-preview { width: 100%; max-width: 580px; }
-  .floating-preview { position: static; }
-  .inside ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  .welcome-container { padding: 0 14px 28px; }
-  .hero-meta { gap: 5px; margin-bottom: 14px; }
-  .hero-grid { padding: 28px 0 34px; }
-  .hero-headline { min-height: 3.35em; font-size: 38px; }
-  .hero-tagline { font-size: 19px; margin: 12px 0 10px; }
-  .hero-summary { margin-bottom: 18px; font-size: 14px; }
-  .hero-love { margin-bottom: 20px; padding-left: 11px; font-size: 17px; }
-  .cta-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: 7px; margin-bottom: 18px; }
-  .pill-btn.primary { grid-column: 1 / -1; }
-  .pill-btn { width: 100%; min-height: 42px; font-size: 9.5px; }
-  .feature-badges { gap: 4px; }
-  .badge { font-size: 8px; padding: 3px 6px; }
-  .terminal-code { padding: 14px 14px 24px; font-size: 10.5px; }
-  .floating-preview { padding: 14px; }
-  .preview-name { font-size: 19px; }
-  .preview-metrics { display: none; }
-  .targets { padding: 36px 0 40px; }
-  .target-grid { grid-template-columns: minmax(0, 1fr); }
-  .language, .inside, .begin, .creator { padding: 28px 0; }
-  dl { grid-template-columns: 1fr 1fr; column-gap: 14px; }
-  dl div { grid-template-columns: 1fr; gap: 1px; padding: 8px 0; }
-  dd { font-size: 12px; }
-  .inside ul { grid-template-columns: 1fr 1fr; }
-  .inside a { padding: 12px; }
-  .inside a strong { font-size: 12.5px; }
-  .inside a span { font-size: 11.5px; }
-  .creator-card { gap: 13px; padding: 15px; }
-  .creator-avatar { width: 42px; height: 42px; font-size: 12px; }
-  .creator-name { font-size: 16px; }
-}
-@media (max-width: 380px) {
-  .hero-headline { font-size: 34px; min-height: 3.5em; }
-  .version-pill, .hero-kicker { font-size: 8px; }
-  .inside ul { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Specimen 01: one plate, source on the left, live result on the right. */
-.specimen {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin: 0;
-  border: 1px solid var(--border);
-  background: var(--card);
-}
-.specimen-head {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  gap: 10px;
-  min-height: 38px;
-  padding: 0 13px;
-  background: var(--accent);
-  border-bottom: 1px solid var(--border);
-  font-family: var(--mono);
-  font-size: 8.5px;
-  font-weight: 600;
-  letter-spacing: .07em;
-  text-transform: uppercase;
-}
-.specimen-no { color: var(--primary); }
-.specimen-file { color: var(--muted); }
-.specimen-state { display: inline-flex; align-items: center; justify-self: end; gap: 6px; color: var(--success); }
-.specimen-dot { width: 6px; height: 6px; background: var(--success); }
-.specimen-body { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); }
-.specimen-source { min-width: 0; border-right: 1px solid var(--border); }
-.specimen-caption {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 27px;
-  padding: 0 13px;
-  border-bottom: 1px solid var(--border);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  font-weight: 500;
-  letter-spacing: .08em;
-  text-transform: uppercase;
-}
-.specimen-caption span:first-child { color: var(--foreground); }
-.specimen .terminal-code {
-  margin: 0;
-  padding: 13px 13px 18px;
-  overflow-x: auto;
-  background: var(--card);
-  color: var(--foreground);
-  font-family: var(--mono);
-  font-size: 10px;
-  line-height: 1.78;
-}
-.specimen-result {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  padding: 0 13px 13px;
-  background: color-mix(in srgb, var(--accent) 42%, var(--card));
-}
-.specimen-result .specimen-caption { margin: 0 -13px; background: transparent; }
-.preview-card { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; padding-top: 12px; }
-.specimen .preview-eyebrow { margin: 0; color: var(--primary); font-family: var(--mono); font-size: 7.5px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; }
-.specimen .preview-name { margin: 0; font-family: var(--serif); font-size: 22px; font-weight: 600; line-height: 1.06; letter-spacing: -.02em; }
-.preview-field { margin-top: 2px; }
-.specimen .preview-input { height: 34px; padding: 0 9px; font-size: 12px; }
-.preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
-.specimen .preview-click-btn { height: 32px; padding: 0 10px; border: 1px solid var(--border); background: var(--primary); color: var(--primary-foreground); font-size: 9px; font-weight: 600; letter-spacing: .04em; }
-.specimen .preview-click-btn:hover { background: var(--primary-hover); color: var(--primary-foreground); }
-.preview-metrics { display: flex; align-items: center; gap: 7px; }
-.metric-chart { width: 40px; height: 24px; }
-.metric-db { width: 20px; height: 24px; }
-.specimen .preview-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--border); }
-.specimen .pill-item { font-size: 7.5px; }
-.specimen-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 31px;
-  padding: 0 13px;
-  border-top: 1px solid var(--border);
-  background: var(--accent);
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 7.5px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-.specimen-foot b { color: var(--primary); font-weight: 600; }
-.flow-arrow { color: var(--primary); padding: 0 3px; }
-@media (max-width: 640px) {
-  .specimen-body { grid-template-columns: minmax(0, 1fr); }
-  .specimen-source { border-right: 0; border-bottom: 1px solid var(--border); }
-  .specimen-result { min-height: 250px; }
-  .specimen .terminal-code { font-size: 9.5px; }
-  .specimen .preview-name { font-size: 20px; }
-  .specimen-foot { font-size: 7px; }
-}
-
-/* Home entrance: quiet, staggered, and optional. While the page is still the copy drawn at build time, the entrance
-   waits (--ssg-wait, in ui.css): the app draws the page again when it starts, and the motion should play once, on that.
-   If the app never starts, it plays after the wait all the same. */
-@keyframes home-rise {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes live-breathe {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .38; }
-}
-.hero-copy > * { animation: home-rise .62s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
-.hero-copy > :nth-child(1) { --d: .04s; }
-.hero-copy > :nth-child(3) { --d: .52s; }
-.hero-copy > :nth-child(4) { --d: .60s; }
-.hero-copy > :nth-child(5) { --d: .68s; }
-.hero-copy > :nth-child(6) { --d: .76s; }
-.hero-copy > :nth-child(7) { --d: .84s; }
-.hero-visual { animation: home-rise .72s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + .18s); }
-.specimen { transition: border-color .2s ease; }
-.specimen:hover { border-color: var(--primary); }
-.specimen-dot { animation: live-breathe 3.2s ease-in-out infinite; }
-
-/* The headline: each word rises out of its own line */
-@keyframes word-up { from { transform: translateY(108%); } to { transform: none; } }
-.hero-copy > .hero-headline { animation: none; }
-.hw { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .12em; margin-bottom: -.12em; }
-.hw > span { display: inline-block; animation: word-up .95s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
-.hw:nth-child(1) > span { --d: .10s; }
-.hw:nth-child(2) > span { --d: .17s; }
-.hw:nth-child(3) > span { --d: .24s; }
-.hw:nth-child(4) > span { --d: .31s; }
-.hw:nth-child(5) > span { --d: .38s; }
-.hw:nth-child(6) > span { --d: .45s; }
-
-/* The specimen: the source prints line by line, then the result appears and its chart grows */
-@keyframes code-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
-@keyframes bar-grow { from { transform: scaleY(0); } to { transform: none; } }
-.specimen .terminal-code code { display: block; animation: code-print 1.3s steps(12, end) both; animation-delay: calc(var(--ssg-wait, 0s) + .6s); }
-.specimen-result .preview-card { animation: home-rise .7s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + 1.7s); }
-.metric-chart rect { transform-box: fill-box; transform-origin: 50% 100%; animation: bar-grow .6s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
-.metric-chart rect:nth-child(1) { --d: 2.0s; }
-.metric-chart rect:nth-child(2) { --d: 2.07s; }
-.metric-chart rect:nth-child(3) { --d: 2.14s; }
-.metric-chart rect:nth-child(4) { --d: 2.21s; }
-.metric-chart rect:nth-child(5) { --d: 2.28s; }
-.metric-chart rect:nth-child(6) { --d: 2.35s; }
-
-/* The glow drifts slowly behind the hero */
-@keyframes glow-drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(48px, 36px, 0) scale(1.1); } }
-.glow-top-left { animation: glow-drift 22s ease-in-out infinite alternate; }
-.glow-bottom-right { animation: glow-drift 27s ease-in-out -9s infinite alternate-reverse; }
-
-/* "Every screen." is marked like a highlighter once the heading has risen */
-@keyframes mark-wipe {
-  0%, 45% { background-size: 0% 100%; color: var(--foreground); }
-  100% { background-size: 100% 100%; color: var(--acid-ink); }
-}
-.targets h2.reveal-in .grad-text {
-  background: linear-gradient(var(--acid), var(--acid)) no-repeat 0 0 / 100% 100%;
-  animation: mark-wipe 1.1s cubic-bezier(.65, 0, .35, 1) .35s backwards;
-}
-
-
-/* Specimen 02: the word KreftJS hugs a heart. The heart beats, the arms give a little on each beat and close again,
-   love lines flash and small hearts float up. */
-.hug { --heart: color-mix(in srgb, var(--primary) 72%, #d4002a); --beat: 1.5s; animation: home-rise .8s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + 2.5s); }
-.hug:hover { --beat: .8s; } /* a visitor's attention makes it beat faster */
-.hug-state { color: var(--heart); }
-.hug-dot { width: 7px; height: 7px; background: var(--heart); clip-path: polygon(50% 100%, 0 38%, 12% 6%, 50% 26%, 88% 6%, 100% 38%); animation: hug-beat var(--beat) ease-in-out infinite; }
-.hug-stage {
-  padding: 14px 16px 6px;
-  background-color: color-mix(in srgb, var(--accent) 42%, var(--card));
-  background-image: radial-gradient(color-mix(in srgb, var(--border) 80%, transparent) 1px, transparent 1.2px);
-  background-size: 14px 14px;
-}
-.hug-art { display: block; width: 100%; height: 190px; overflow: visible; }
-.hug-word { font-family: var(--serif); font-size: 66px; font-weight: 600; fill: var(--foreground); }
-.hug-js { fill: var(--heart); font-style: italic; }
-.hug-ground { fill: var(--foreground); opacity: .08; }
-.hug-heart-fill { fill: var(--heart); }
-.hug-shine { fill: none; stroke: #fff; stroke-opacity: .45; stroke-width: 5; stroke-linecap: round; }
-.hug-ping { fill: none; stroke: var(--heart); stroke-width: 2.5; opacity: 0; }
-.hug-lines { fill: none; stroke: var(--heart); stroke-width: 3; stroke-linecap: round; opacity: 0; }
-.hug-arm path { fill: none; stroke-width: 16; stroke-linecap: round; }
-.hug-float { fill: var(--heart); opacity: 0; }
-
-@keyframes hug-beat { 0%, 52%, 100% { transform: scale(1); } 12% { transform: scale(1.13); } 24% { transform: scale(.97); } 36% { transform: scale(1.08); } }
-@keyframes hug-ping { 0% { transform: scale(1); opacity: .6; } 55%, 100% { transform: scale(1.5); opacity: 0; } }
-@keyframes hug-flash { 0%, 6%, 44%, 100% { opacity: 0; } 14%, 30% { opacity: .9; } }
-@keyframes hug-give-l { 0%, 52%, 100% { transform: none; } 12% { transform: rotate(2.6deg); } 26% { transform: rotate(-1deg); } 36% { transform: rotate(1.6deg); } }
-@keyframes hug-give-r { 0%, 52%, 100% { transform: none; } 12% { transform: rotate(-2.6deg); } 26% { transform: rotate(1deg); } 36% { transform: rotate(-1.6deg); } }
-@keyframes hug-sway { from { transform: rotate(-1.2deg); } to { transform: rotate(1.2deg); } }
-@keyframes hug-rise { 0% { transform: translateY(0) scale(.5); opacity: 0; } 18% { opacity: 1; } 100% { transform: translateY(-48px) scale(1.2); opacity: 0; } }
-
-.hug-heart, .hug-ping, .hug-float { transform-box: fill-box; transform-origin: 50% 50%; }
-.hug-heart { animation: hug-beat var(--beat) ease-in-out infinite; }
-.hug-ping { animation: hug-ping var(--beat) ease-out infinite; }
-.hug-lines { animation: hug-flash var(--beat) ease-out infinite; }
-.hug-arm { transform-box: view-box; }
-.hug-arm-l { transform-origin: 176px 74px; animation: hug-give-l var(--beat) ease-in-out infinite; }
-.hug-arm-r { transform-origin: 344px 74px; animation: hug-give-r var(--beat) ease-in-out infinite; }
-.hug-all { transform-box: view-box; transform-origin: 260px 207px; animation: hug-sway 3.2s ease-in-out infinite alternate; }
-.hug-float { animation: hug-rise 3.6s ease-out infinite; }
-.hug-art > g:nth-of-type(3) .hug-float { animation-delay: 1.2s; }
-.hug-art > g:nth-of-type(4) .hug-float { animation-delay: 2.4s; }
-@media (max-width: 640px) { .hug-art { height: 130px; } }
-
-/* Announcement band: fixed colours, so it reads the same in the light and the dark theme */
-.announce {
-  position: relative;
-  z-index: 1;
-  margin: 40px 0 8px;
-  padding: clamp(36px, 5.5vw, 72px) clamp(20px, 4.5vw, 56px) clamp(28px, 4vw, 44px);
-  background-color: #17120e;
-  background-image:
-    radial-gradient(ellipse 55% 70% at 0% 0%, rgba(201, 92, 52, .38) 0%, transparent 70%),
-    radial-gradient(ellipse 50% 60% at 100% 100%, rgba(91, 61, 240, .22) 0%, transparent 70%),
-    repeating-linear-gradient(135deg, rgba(255, 250, 240, .03) 0 1px, transparent 1px 12px);
-  border: 1px solid #3a2a1f;
-  box-shadow: 0 24px 48px -28px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 214, 153, .14);
-  color: #f6efe3;
-  overflow: hidden;
-}
-.announce::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto;
-  height: 4px;
-  background: linear-gradient(90deg, #c95c34 0 33%, #007d9c 33% 66%, #b7410e 66%);
-}
-.announce-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
-  gap: clamp(28px, 4vw, 56px);
-  align-items: center;
-}
-.announce-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; min-width: 0; }
-.announce-kicker {
-  margin: 0;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: .2em;
-  text-transform: uppercase;
-  color: #ffd699;
-}
-.announce-new { padding: 3px 9px; background: #c95c34; color: #fffaf0; letter-spacing: .14em; }
-.announce-dot { color: #c95c34; font-size: 9px; }
-.announce-title {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: clamp(36px, 5.2vw, 76px);
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: .005em;
-  color: #fffaf0;
-  text-wrap: balance;
-}
-.announce-lang { font-weight: 900; color: #ffd699; font-style: italic; }
-.announce-amp { font-weight: 400; color: #c95c34; }
-.announce-sub { margin: 0; max-width: 560px; font-size: 16.5px; line-height: 1.6; color: #d9cdbd; }
-.announce-sub code, .announce-list code {
-  padding: 1px 6px;
-  font-family: var(--mono);
-  font-size: .86em;
-  background: rgba(255, 250, 240, .08);
-  border: 1px solid rgba(255, 214, 153, .2);
-  color: #fffaf0;
-}
-.announce-term {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  max-width: 460px;
-  padding: 8px 8px 8px 16px;
-  background: #0d0a08;
-  border: 1px solid rgba(255, 214, 153, .28);
-}
-.announce-term code { flex: 1; min-width: 0; font-family: var(--mono); font-size: 15px; color: #fffaf0; background: none; border: 0; padding: 0; overflow-wrap: anywhere; }
-.announce-term code::before { content: '$ '; color: #c95c34; }
-.announce-copy-btn {
-  min-height: 36px;
-  padding: 0 14px;
-  font: 700 12.5px var(--mono);
-  letter-spacing: .06em;
-  color: #17120e;
-  background: #ffd699;
+  height: auto;
+  min-height: 156px;
+  padding: 26px 28px 28px;
   border: 0;
-  cursor: pointer;
-}
-.announce-copy-btn:hover { background: #fffaf0; }
-.announce-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 20px;
-  font-size: 14.5px;
-  color: #efe5d6;
-}
-.announce-list li { position: relative; padding-left: 20px; }
-.announce-list li::before { content: '✓'; position: absolute; left: 0; color: #8fd0a0; font-weight: 700; }
-.announce-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
-.announce-btn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 15px;
-  font-weight: 700;
-  font-size: 14px;
-  text-decoration: none;
-  color: #fffaf0;
-  border: 1px solid rgba(255, 250, 240, .45);
-  transition: background .15s ease, color .15s ease, border-color .15s ease;
-}
-.announce-btn:hover { background: rgba(255, 250, 240, .1); }
-.announce-btn.primary { background: #c95c34; border-color: #c95c34; }
-.announce-btn.primary:hover { background: #e0723f; border-color: #e0723f; }
-.announce-btn.ghost { border-style: dashed; color: #ffd699; border-color: rgba(255, 214, 153, .5); }
-.announce-btn:focus-visible, .announce-tab:focus-visible, .announce-copy-btn:focus-visible { outline: 3px solid #ffd699; outline-offset: 3px; }
-
-/* The picture of the dashboard: drawn like the starter-kit page, with the logo of the runtime chosen in the tabs */
-.announce-shot { margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.announce-tabs { display: flex; gap: 6px; }
-.announce-tab {
-  min-height: 36px;
-  padding: 0 14px;
-  font: 700 12.5px var(--mono);
-  letter-spacing: .04em;
-  color: #d9cdbd;
   background: transparent;
-  border: 1px solid rgba(255, 250, 240, .25);
+  color: var(--foreground);
+  font-family: var(--font);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  white-space: normal;
   cursor: pointer;
+  transition: background .25s ease, box-shadow .25s ease;
 }
-.announce-tab:hover { color: #fffaf0; border-color: rgba(255, 250, 240, .5); }
-.announce-tab.on { color: #17120e; background: #fffaf0; border-color: #fffaf0; }
-.announce-window {
-  background: #ffffff;
-  border: 1px solid #2c2119;
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .8), 0 0 0 6px rgba(255, 250, 240, .05);
-  transform: rotate(-.6deg);
-}
-.announce-bar { display: flex; align-items: center; gap: 6px; padding: 9px 12px; background: #f4f4f5; border-bottom: 1px solid #e4e4e7; }
-.announce-bar i { width: 9px; height: 9px; border-radius: 50%; background: #d4d4d8; }
-.announce-bar i:first-child { background: #f87171; }
-.announce-bar i:nth-child(2) { background: #fbbf24; }
-.announce-bar i:nth-child(3) { background: #34d399; }
-.announce-bar span { margin-left: 10px; padding: 2px 10px; font: 11px var(--mono); color: #71717a; background: #fff; border: 1px solid #e4e4e7; border-radius: 6px; }
-.announce-app { display: grid; grid-template-columns: 150px minmax(0, 1fr); min-height: 270px; color: #18181b; font-family: ui-sans-serif, system-ui, sans-serif; }
-.announce-side { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; background: #fafafa; border-right: 1px solid #e4e4e7; }
-.announce-logo { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.announce-logo svg { width: 22px; height: 22px; flex: none; }
-.announce-logo b { font-size: 13px; font-weight: 700; letter-spacing: -.01em; }
-.announce-rt { padding: 1px 5px; font: 700 9.5px var(--mono); font-style: normal; color: #fff; border-radius: 4px; }
-.announce-rt-go { background: #007d9c; }
-.announce-rt-rust { background: #b7410e; }
-.announce-side small { margin: 8px 6px 2px; font-size: 9.5px; font-weight: 600; color: #a1a1aa; }
-.announce-nav { display: flex; align-items: center; gap: 7px; padding: 5px 6px; font-size: 11.5px; color: #3f3f46; border-radius: 6px; }
-.announce-nav i { width: 10px; height: 10px; border: 1.5px solid currentColor; border-radius: 3px; opacity: .7; }
-.announce-nav.on { background: #ececef; color: #18181b; font-weight: 600; }
-.announce-me { display: flex; align-items: center; gap: 6px; margin-top: auto; padding-top: 10px; font-size: 10.5px; color: #3f3f46; border-top: 1px solid #e4e4e7; }
-.announce-me b { display: grid; place-items: center; width: 20px; height: 20px; font-size: 8.5px; color: #fff; background: #5b3df0; border-radius: 50%; }
-.announce-main { display: flex; flex-direction: column; gap: 10px; padding: 0 14px 14px; min-width: 0; }
-.announce-top { display: flex; align-items: center; gap: 8px; margin: 0 -14px; padding: 10px 14px; font-size: 12px; font-weight: 600; color: #18181b; border-bottom: 1px solid #e4e4e7; }
-.announce-top i { width: 14px; height: 12px; border: 1.5px solid #a1a1aa; border-radius: 3px; }
-.announce-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.announce-tiles span, .announce-wide {
-  border: 1px solid #e4e4e7;
-  border-radius: 8px;
-  background: repeating-linear-gradient(135deg, #f4f4f5 0 1px, transparent 1px 7px);
-}
-.announce-tiles span { height: 62px; }
-.announce-wide { flex: 1; min-height: 110px; }
-.announce-handler { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; background: #0d0a08; border: 1px solid rgba(255, 214, 153, .2); }
-.announce-handler span { font: 700 10.5px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #ffd699; }
-.announce-handler code { padding: 0; font: 12.5px/1.5 var(--mono); color: #fffaf0; background: none; border: 0; overflow-wrap: anywhere; }
+.wall-word:hover { background: var(--accent); color: var(--foreground); }
+.wall-word:active { transform: none; }
+.wall-num { color: var(--primary); font-size: 11px; font-weight: 500; letter-spacing: .22em; }
+.wall-name { font-family: var(--display); font-size: 38px; line-height: 1; font-weight: 500; letter-spacing: -.005em; }
+.wall-says { color: var(--muted); font-size: 14px; line-height: 1.5; }
+/* the chosen word: a gold line along the top of its cell, the word in gold italics */
+.wall-word.on { background: var(--accent); box-shadow: inset 0 2px 0 var(--primary); }
+.wall-word.on .wall-name { color: var(--primary); font-style: italic; }
+.wall-word.on .wall-says { color: var(--foreground); }
 
-/* The same page from PHP, Go and Rust */
-.announce-code {
-  list-style: none;
-  margin: clamp(28px, 4vw, 44px) 0 0;
-  padding: 18px 0 0;
+/* the chosen word's example: the word, its line of code and the link, side by side */
+.wall-card { position: relative; padding: 26px 32px; border-top: 1px solid var(--hair); overflow: hidden; }
+/* a fade only: a moving card would carry the timer bar below (an animated transform holds its absolute children) */
+.wall-detail { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto; gap: 32px; align-items: center; animation: wall-in .5s ease both; }
+@keyframes wall-in { from { opacity: 0; } }
+.wall-word-big { margin: 0; color: var(--primary); font-family: var(--display); font-size: 40px; line-height: 1; font-style: italic; font-weight: 500; }
+.wall-example { margin: 0; padding: 12px 16px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-family: var(--mono); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wall-example b { color: var(--primary); font-weight: 500; }
+.wall-link { color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; text-decoration: none; white-space: nowrap; }
+.wall-link:hover { color: var(--primary-hover); text-decoration: none; }
+/* while the index moves by itself, a gold hairline shows how long until the next word */
+.wall-timer { position: absolute; inset: auto 0 0 0; height: 2px; background: var(--africa-gold); transform-origin: left; transform: scaleX(0); }
+.cycling .wall-timer { animation: wall-timer 2.8s linear both; }
+@keyframes wall-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---------- See also: three panels, numbered i. ii. iii. ---------- */
+.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 96px; border: 1px solid var(--hair); counter-reset: more; }
+.more-card {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  border-top: 1px dashed rgba(255, 214, 153, .25);
+  align-content: start;
+  gap: 10px;
+  padding: 40px 36px 64px;
+  border-inline-end: 1px solid var(--hair);
+  color: var(--foreground);
+  text-decoration: none;
+  counter-increment: more;
+  transition: background .2s ease;
 }
-.announce-code li { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.announce-tag { flex: none; font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; color: #c95c34; }
-.announce-code code { padding: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; color: #d9cdbd; background: none; border: 0; overflow-wrap: break-word; min-width: 0; }
-@media (max-width: 1080px) {
-  .announce-grid { grid-template-columns: minmax(0, 1fr); }
-  .announce-shot { max-width: 620px; }
+.more-card:last-child { border-inline-end: 0; }
+.more-card::before { content: counter(more, lower-roman) '.'; color: var(--primary); font-family: var(--display); font-size: 22px; font-style: italic; }
+.more-card:hover { background: var(--card); text-decoration: none; }
+.more-title { font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 600; }
+.more-text { font-size: 15px; line-height: 1.7; color: var(--muted); }
+.more-arrow { position: absolute; inset: auto auto 26px 36px; color: var(--primary); font-size: 18px; transition: transform .2s ease; }
+.more-card:hover .more-arrow { transform: translateX(5px); }
+
+/* ---------- Who made it ---------- */
+.maker { display: grid; justify-items: center; gap: 14px; padding: 8px 0 0; text-align: center; color: var(--muted); }
+.maker p { margin: 0; max-width: 46em; font-family: var(--display); font-size: 22px; line-height: 1.5; font-style: italic; }
+.maker a { color: var(--foreground); text-decoration: none; }
+.maker a:hover { color: var(--primary); text-decoration: none; }
+.maker-links { display: flex; gap: 26px; }
+.maker .maker-links { font-family: var(--font); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.maker-links a { color: var(--primary); }
+
+/* ---------- Narrower screens ---------- */
+@media (max-width: 960px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 64px 0 80px; }
+  .wall-words { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wall-detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .more { grid-template-columns: minmax(0, 1fr); }
+  .more-card { border-inline-end: 0; border-bottom: 1px solid var(--hair); }
+  .more-card:last-child { border-bottom: 0; }
 }
 @media (max-width: 760px) {
-  .announce-code { grid-template-columns: minmax(0, 1fr); }
+  .home { padding: 0 max(0px, env(safe-area-inset-right)) 24px max(0px, env(safe-area-inset-left)); }
+  .hero { padding: 44px 0 64px; }
+  .lede { font-size: 16px; }
+  .language { padding-bottom: 72px; }
+  .wall-words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* on a phone the example line comes first, so it stays in sight above the word just tapped */
+  .wall-card { order: -1; border-top: 0; border-bottom: 1px solid var(--hair); }
+  .wall-word { min-height: 128px; padding: 20px 18px 22px; }
+  .wall-name { font-size: 30px; }
+  .wall-says { font-size: 13px; }
+  .wall-card { padding: 22px 18px; }
+  .wall-word-big { font-size: 34px; }
+  .more { margin-bottom: 64px; }
+  .more-card { padding: 30px 24px 56px; }
+  .more-arrow { left: 24px; }
+  .maker p { font-size: 19px; }
 }
-@media (max-width: 640px) {
-  .announce { margin: 28px 0 6px; padding: 34px 16px 24px; }
-  .announce-title { font-size: clamp(32px, 10vw, 46px); }
-  .announce-sub { font-size: 15px; }
-  .announce-kicker { font-size: 10px; letter-spacing: .14em; }
-  .announce-list { grid-template-columns: minmax(0, 1fr); }
-  .announce-btn { flex: 1 1 100%; justify-content: center; }
-  .announce-app { grid-template-columns: 112px minmax(0, 1fr); min-height: 220px; }
-  .announce-window { transform: none; }
-  .announce-tab { flex: 1 1 0; padding: 0 8px; font-size: 12px; }
-  .announce-term { gap: 8px; padding-left: 12px; }
-  .announce-term code { font-size: 12px; white-space: nowrap; overflow-x: auto; }
-  .announce-copy-btn { padding: 0 10px; }
+@media (max-width: 380px) {
+  .command code { padding: 13px 12px; font-size: 12.5px; }
+  .command-copy { min-width: 0; padding: 0 12px; }
+  .btn { padding: 0 18px; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .hero-copy > *, .hero-visual, .specimen-dot, .hw > span, .specimen .terminal-code code, .specimen-result .preview-card,
-  .metric-chart rect, .glow-orb, .targets h2.reveal-in .grad-text,
-  .hug, .hug-dot, .hug-heart, .hug-ping, .hug-lines, .hug-arm-l, .hug-arm-r, .hug-all, .hug-float { animation: none; }
+  .hero-copy > *, .demo, .wall-detail { animation: none; }
+  .cycling .wall-timer { animation: none; }
+  .wall-word, .btn, .more-card, .more-arrow { transition: none; }
 }
 </style>

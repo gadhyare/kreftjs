@@ -75,20 +75,30 @@ test('the website has a Platforms page, linked from the bar and the menu, that s
   assert.match(page, /Coming soon/);
   assert.doesNotMatch(page, /kreft tv:/);
   assert.match(page, /@media \(max-width: 760px\)/, 'it adapts to phones');
-  // the start page shows the three groups and marks TV as coming soon
-  const start = read('demo/pages/Start.kreft');
-  assert.match(start, /group: 'TV'[^}]*status: 'Coming soon', tone: 'soon'/);
-  assert.match(start, /group: 'Desktop'[^}]*items: \['macOS', 'Linux', 'Windows'\]/);
-  assert.match(start, /group: 'Mobile'[^}]*items: \['iOS', 'Android', 'HarmonyOS'\]/);
+  // the start page keeps it to one line that leads here, and says TV is planned
+  assert.match(read('demo/pages/Start.kreft'), /\{ title: 'Platforms', text: '[^']*TV is planned[^']*', to: '\/platforms' \}/);
 });
 
 test('the design system defines both colour schemes with the same variables', () => {
   const css = read('demo/ui.css');
-  assert.match(css, /the "Kreft Field Manual" design system/);
   const light = css.slice(css.indexOf(':root {'), css.indexOf('@media (prefers-color-scheme: dark)'));
   const dark = css.slice(css.indexOf(':root[data-theme="dark"]'), css.indexOf(':root[data-theme="light"]'));
+  assert.match(css, /the Kreft site's design system, "Ebony & Gold"/);
+  // square corners everywhere, also in pages with their own styles: the site has no rounded UI
+  assert.match(css, /\*, \*::before, \*::after \{ box-sizing: border-box; border-radius: 0 !important; \}/);
+  for (const v of ['--radius: 0px;', '--radius-lg: 0px;']) assert.ok(css.includes(v), v);
+  // ebony and gold in the dark theme, ivory and a deeper gold in the light one; the kente colours are the same in both
+  assert.ok(dark.includes('--background: #0f0d0a;') && dark.includes('--primary: #c9a24a;'), 'dark: ebony and gold');
+  assert.ok(light.includes('--background: #f6f1e7;') && light.includes('--primary: #8a6a1f;'), 'light: ivory and a deeper gold');
+  for (const c of ['--africa-gold: #c9a24a;', '--africa-green: #1f7a4a;', '--africa-red: #b8372b;', '--africa-ebony: #0f0d0a;']) assert.ok(css.includes(c), c);
+  // headings in Cormorant Garamond, which the page loads
+  assert.match(css, /--serif: 'Cormorant Garamond'/);
+  assert.match(css, /h1, h2, h3, h4, h5, h6 \{[^}]*font-family: var\(--display\);/);
+  assert.match(read('demo/index.html'), /family=Cormorant\+Garamond:/);
+  // a button that is a card keeps normal letters in what it holds
+  assert.match(css, /:where\(button, \.btn\) :where\(p, small, em, ul, ol, li, dl, dt, dd, div\) \{ text-transform: none; letter-spacing: normal; \}/);
   const vars = (block) => [...block.matchAll(/^\s*(--[a-z0-9-]+):/gm)].map((m) => m[1]);
-  for (const v of ['--background', '--foreground', '--card', '--primary', '--primary-2', '--muted', '--border', '--warm', '--shadow-md', '--terminal-bg']) {
+  for (const v of ['--background', '--foreground', '--card', '--primary', '--primary-2', '--muted', '--border', '--warm', '--shadow-md', '--terminal-bg', '--radius']) {
     assert.ok(vars(light).includes(v), 'light has ' + v);
     assert.ok(vars(dark).includes(v), 'dark has ' + v);
   }

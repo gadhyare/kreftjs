@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kreft · a dictionary entry — KreftJS home page concept</title>
+<!--
+  "Lexicon": a design concept for the kreftjs.com home page.
+  Kreft promises "components in plain words", so the whole page is one dictionary entry for the word *kreft*:
+  a headword, numbered senses, a glossary of the twelve words, a conjugation table for the platforms,
+  translations for PHP, Go and Rust, and an etymology for who made it.
+  Plain HTML, CSS and a little JavaScript, so it can be read on its own before it is ported to demo/pages/Start.kreft.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=JetBrains+Mono:wght@400;500;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  /* ---------- The paper ---------- */
+  :root {
+    --paper: #f2ede2;
+    --paper-deep: #e8e1d2;
+    --ink: #17140f;
+    --ink-soft: #5c554a;
+    --rule: rgba(23, 20, 15, .18);
+    --red: #d8341a;          /* headwords and senses, as in a printed dictionary */
+    --marker: #f7dc3c;       /* a reader's highlighter */
+    --pencil: #2d4ed8;       /* a reader's notes in the margin */
+    --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --hand: 'Caveat', 'Bradley Hand', cursive;
+    --tab-width: 46px;
+    --page: 1180px;
+  }
+  /* reading at night: the same page, ink on dark paper */
+  :root[data-night] {
+    --paper: #15130f;
+    --paper-deep: #1e1b16;
+    --ink: #efe8d8;
+    --ink-soft: #a39a88;
+    --rule: rgba(239, 232, 216, .16);
+    --red: #ff6a4a;
+    --marker: #6b5a00;
+    --pencil: #8fa6ff;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--serif);
+    font-size: 18px;
+    line-height: 1.55;
+    font-variation-settings: 'opsz' 14;
+    -webkit-font-smoothing: antialiased;
+    transition: background .3s ease, color .3s ease;
+  }
+  /* the grain of the paper: a faint noise, drawn once */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 100;
+    opacity: .35;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.1  0 0 0 0 0.08  0 0 0 0 0.05  0 0 0 .22 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  :root[data-night] body::before { mix-blend-mode: screen; opacity: .12; }
+  ::selection { background: var(--marker); color: var(--ink); }
+  a { color: inherit; }
+  code, kbd, pre { font-family: var(--mono); }
+
+  .page {
+    max-width: var(--page);
+    margin: 0 auto;
+    padding: 0 calc(var(--tab-width) + 40px) 0 40px;
+  }
+
+  /* ---------- Running head: guide words, as at the top of every dictionary page ---------- */
+  .running-head {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    background: var(--paper);
+    border-bottom: 1.5px solid var(--ink);
+    transition: background .3s ease;
+  }
+  .running-head .page {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 52px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .guide-word { font-family: var(--serif); font-weight: 700; font-size: 17px; letter-spacing: 0; text-transform: none; }
+  .guide-word.last { justify-self: end; }
+  .folio { display: flex; gap: 18px; align-items: center; color: var(--ink-soft); }
+  .folio b { color: var(--ink); font-weight: 700; }
+  .night-switch {
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: var(--ink);
+    background: none;
+    border: 1px solid var(--rule);
+    padding: 4px 9px;
+    cursor: pointer;
+  }
+  .night-switch:hover { border-color: var(--ink); }
+
+  /* ---------- Thumb index: the site's menu, cut into the edge of the book ---------- */
+  .thumb-index {
+    position: fixed;
+    top: 52px;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: var(--tab-width);
+  }
+  .thumb-index a {
+    writing-mode: vertical-rl;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 92px;
+    padding: 12px 0;
+    background: var(--ink);
+    color: var(--paper);
+    text-decoration: none;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    border-radius: 8px 0 0 8px;
+    transform: translateX(6px);
+    transition: transform .18s cubic-bezier(.2, .8, .2, 1), background .18s ease;
+  }
+  .thumb-index a b { writing-mode: horizontal-tb; font-family: var(--serif); font-size: 17px; letter-spacing: 0; text-transform: none; }
+  .thumb-index a:hover, .thumb-index a:focus-visible { transform: translateX(0); background: var(--red); color: #fff; }
+  .thumb-index a[aria-current] { background: var(--red); color: #fff; transform: translateX(0); }
+
+  /* ---------- The entry: headword, pronunciation, senses ---------- */
+  .entry { position: relative; padding: 64px 0 40px; border-bottom: 1px solid var(--rule); }
+  .entry-edition {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+    margin: 0 0 18px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+  }
+  .entry-edition span::before { content: '◆ '; color: var(--red); }
+  .headword {
+    margin: 0;
+    font-size: clamp(120px, 23vw, 300px);
+    line-height: .78;
+    font-weight: 800;
+    font-style: italic;
+    letter-spacing: -.045em;
+    font-variation-settings: 'opsz' 144;
+    color: var(--ink);
+  }
+  .headword sup { font-size: .16em; font-style: normal; font-weight: 500; letter-spacing: 0; vertical-align: top; position: relative; top: .5em; color: var(--red); }
+  .pronunciation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 18px;
+    margin: 26px 0 0;
+    font-size: 21px;
+  }
+  .pronunciation .ipa { font-family: var(--mono); font-size: 16px; }
+  .pronunciation i { color: var(--red); }
+  .pronunciation .plural { color: var(--ink-soft); font-size: 16px; }
+  .play-ipa {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px 2px 7px;
+    border: 1px solid var(--rule);
+    background: none;
+    color: var(--ink);
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    border-radius: 99px;
+    cursor: pointer;
+  }
+  .play-ipa:hover { border-color: var(--ink); }
+
+  .entry-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+    gap: 56px;
+    margin-top: 44px;
+  }
+  .senses { margin: 0; padding: 0; list-style: none; counter-reset: sense; }
+  .senses > li { position: relative; padding: 0 0 26px 48px; counter-increment: sense; }
+  .senses > li::before {
+    content: counter(sense);
+    position: absolute;
+    left: 0;
+    top: -2px;
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1;
+    color: var(--red);
+    font-variation-settings: 'opsz' 72;
+  }
+  .pos { font-style: italic; color: var(--red); margin-right: 4px; }
+  .label { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); border: 1px solid var(--rule); padding: 1px 6px; margin-right: 6px; vertical-align: 2px; }
+  .example { display: block; margin-top: 6px; font-style: italic; color: var(--ink-soft); }
+  .example::before { content: '— '; }
+  .see-also { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); }
+  .see-also a { color: var(--red); text-decoration: none; border-bottom: 1px dotted currentColor; }
+  .see-also a:hover { border-bottom-style: solid; }
+
+  /* a word the reader marked: the highlighter is drawn in when it is reached */
+  mark {
+    color: inherit;
+    background: linear-gradient(100deg, transparent 0 .4%, var(--marker) .6% 99.2%, transparent 99.6%) no-repeat 0 62% / 0% 72%;
+    padding: 0 .12em;
+    margin: 0 -.12em;
+    transition: background-size .9s cubic-bezier(.6, .05, .2, 1) .15s;
+  }
+  mark.drawn { background-size: 100% 72%; }
+
+  /* ---------- Usage: the one command ---------- */
+  .usage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 22px;
+    margin-top: 8px;
+    padding: 18px 0 0 48px;
+    border-top: 1px dashed var(--rule);
+  }
+  .usage-label { font-weight: 700; font-style: italic; }
+  .command {
+    display: inline-flex;
+    align-items: stretch;
+    border: 1.5px solid var(--ink);
+    background: var(--paper-deep);
+    font-family: var(--mono);
+    font-size: 15px;
+  }
+  .command code { padding: 10px 14px; }
+  .command code::before { content: '$ '; color: var(--red); }
+  .copy {
+    border: 0;
+    border-left: 1.5px solid var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    font: 600 11px/1 var(--mono);
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    padding: 0 14px;
+    cursor: pointer;
+  }
+  .copy:hover { background: var(--red); color: #fff; }
+  .usage small { font-size: 15px; color: var(--ink-soft); }
+  .usage small code { font-size: 13px; color: var(--ink); }
+
+  /* ---------- Fig. 1: a component as written, and as it runs ---------- */
+  .figure { margin: 0; align-self: start; position: relative; }
+  .figure-frame { border: 1.5px solid var(--ink); background: var(--paper-deep); transform: rotate(.6deg); box-shadow: 8px 8px 0 var(--ink); transition: transform .3s ease; }
+  .figure:hover .figure-frame { transform: rotate(0deg); }
+  .figure-bar { display: flex; justify-content: space-between; padding: 8px 14px; border-bottom: 1.5px solid var(--ink); font: 500 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .figure-bar span:last-child { color: var(--red); }
+  .source { margin: 0; padding: 16px 18px; font-size: 13.5px; line-height: 1.75; overflow-x: auto; }
+  .source .kw { color: var(--red); font-weight: 700; }
+  .source .str { color: var(--pencil); }
+  .source .tag { color: var(--ink-soft); }
+  .source .live {
+    font-family: var(--hand);
+    font-size: 19px;
+    color: var(--pencil);
+    margin-left: 14px;
+    display: inline-block;
+  }
+  .source .live::before { content: '← '; font-size: 16px; }
+  .source .live {
+    transition: transform .2s ease;
+  }
+  .source .live.bumped { animation: bump .35s ease; }
+  @keyframes bump { 40% { transform: translateY(-3px) scale(1.15); } }
+  .result { border-top: 1.5px dashed var(--ink); padding: 18px; display: grid; gap: 12px; }
+  .result-title { margin: 0; font-size: 30px; line-height: 1.1; font-weight: 700; font-variation-settings: 'opsz' 72; overflow-wrap: anywhere; }
+  .result-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .result input {
+    flex: 1 1 160px;
+    min-width: 0;
+    font: 15px var(--serif);
+    color: var(--ink);
+    background: var(--paper);
+    border: 1.5px solid var(--ink);
+    padding: 8px 10px;
+  }
+  .result button {
+    font: 600 12px/1 var(--mono);
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    padding: 0 16px;
+    min-height: 40px;
+    border: 1.5px solid var(--ink);
+    background: var(--red);
+    color: #fff;
+    cursor: pointer;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .result button:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  .figure figcaption { margin-top: 18px; font-size: 14px; font-style: italic; color: var(--ink-soft); }
+  .figure figcaption b { font-style: normal; color: var(--ink); }
+
+  /* ---------- Marginalia: a reader's pencil notes ---------- */
+  .note {
+    position: absolute;
+    font-family: var(--hand);
+    font-weight: 500;
+    font-size: 24px;
+    line-height: 1.05;
+    color: var(--pencil);
+    transform: rotate(-4deg);
+    pointer-events: none;
+  }
+  .note svg { display: block; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .note-hero { right: 4%; top: 120px; width: 230px; text-align: right; }
+  .note-hero svg { margin: 4px 0 0 auto; width: 90px; height: 50px; }
+  .note-figure { left: -26px; bottom: -64px; transform: rotate(-3deg); }
+
+  /* ---------- Sections after the entry ---------- */
+  .section { padding: 72px 0 64px; border-bottom: 1px solid var(--rule); scroll-margin-top: 20px; }
+  .section-head { display: grid; grid-template-columns: 160px 1fr; gap: 24px; align-items: baseline; margin-bottom: 36px; }
+  .section-mark { font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
+  .section-title { margin: 0; font-size: clamp(34px, 5vw, 58px); line-height: 1; font-weight: 300; font-variation-settings: 'opsz' 144; letter-spacing: -.02em; }
+  .section-title em { font-weight: 800; }
+  .section-lede { grid-column: 2; margin: 10px 0 0; max-width: 60ch; color: var(--ink-soft); }
+
+  /* the glossary: three columns, run in, with rules between, as on a dictionary page */
+  .glossary { margin: 0; columns: 3 280px; column-gap: 48px; column-rule: 1px solid var(--rule); }
+  .gloss { break-inside: avoid; margin: 0 0 22px; padding: 6px 8px 8px; margin-left: -8px; cursor: default; transition: background .2s ease; }
+  .gloss dt { display: inline; font-weight: 800; font-size: 23px; font-variation-settings: 'opsz' 72; }
+  .gloss dt::after { content: ' '; }
+  .gloss .pos { font-size: 15px; }
+  .gloss dd { display: inline; margin: 0; font-size: 16.5px; }
+  .gloss code { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-soft); white-space: pre-wrap; }
+  .gloss:hover, .gloss:focus-within { background: var(--marker); }
+  .gloss:hover code, .gloss:focus-within code { color: var(--ink); }
+
+  /* the conjugation table: the verb *kreft* across platforms; the tense says what ships today */
+  .conjugation { width: 100%; border-collapse: collapse; font-size: 17px; }
+  .conjugation caption { caption-side: bottom; text-align: left; padding-top: 14px; font-size: 14px; font-style: italic; color: var(--ink-soft); }
+  .conjugation th, .conjugation td { text-align: left; vertical-align: top; padding: 18px 16px 18px 0; border-top: 1px solid var(--rule); }
+  .conjugation thead th { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); border-top: 0; border-bottom: 1.5px solid var(--ink); padding-bottom: 12px; }
+  .conjugation tbody th { font-size: 26px; font-weight: 700; font-style: italic; white-space: nowrap; font-variation-settings: 'opsz' 72; }
+  .conjugation td code { font-size: 14px; background: var(--paper-deep); padding: 2px 6px; white-space: nowrap; }
+  .tense { font: 600 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: 4px 7px; border: 1.5px solid currentColor; white-space: nowrap; }
+  .tense.present { color: var(--red); }
+  .tense.future { color: var(--ink-soft); border-style: dashed; }
+  .conjugation tr.later td, .conjugation tr.later th { color: var(--ink-soft); }
+  .targets { font-family: var(--mono); font-size: 12px; letter-spacing: .06em; color: var(--ink-soft); }
+
+  /* translations: the same page served from other languages */
+  .translations { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
+  .translation-list { margin: 0; padding: 0; list-style: none; }
+  .translation-list li { display: grid; grid-template-columns: 70px 1fr; gap: 16px; align-items: baseline; padding: 14px 0; border-top: 1px solid var(--rule); }
+  .translation-list li:last-child { border-bottom: 1px solid var(--rule); }
+  .lang { font-style: italic; font-weight: 700; color: var(--red); }
+  .translation-list code { font-size: 14px; overflow-wrap: anywhere; }
+  .translations p { margin: 0 0 16px; }
+  .checks { margin: 18px 0 0; padding: 0; list-style: none; }
+  .checks li { padding: 4px 0 4px 26px; position: relative; }
+  .checks li::before { content: '✓'; position: absolute; left: 0; color: var(--red); font-weight: 700; }
+
+  /* derived terms: everything else in the box, run on in one paragraph */
+  .derived { margin: 0; font-size: clamp(22px, 2.6vw, 30px); line-height: 1.5; font-weight: 300; font-variation-settings: 'opsz' 72; }
+  .derived b { font-weight: 800; }
+  .derived .sep { color: var(--red); padding: 0 .25em; font-weight: 400; }
+  .derived small { font-size: .62em; font-style: italic; color: var(--ink-soft); }
+
+  /* etymology */
+  .etymology { display: grid; grid-template-columns: 160px 1fr; gap: 24px; }
+  .etymology p { margin: 0; max-width: 62ch; font-size: 21px; }
+  .etymology .origin { margin-top: 22px; font-family: var(--mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); }
+  .etymology .origin::before { content: ''; display: inline-block; width: 28px; height: 1.5px; background: var(--red); vertical-align: middle; margin-right: 10px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .links a { font: 500 12px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; text-decoration: none; padding: 10px 14px; border: 1.5px solid var(--ink); }
+  .links a:first-child { background: var(--ink); color: var(--paper); }
+  .links a:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
+  /* colophon */
+  .colophon { padding: 36px 0 120px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font: 500 11px/1.6 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-soft); }
+  .colophon .catchword { font-family: var(--serif); font-size: 18px; font-style: italic; letter-spacing: 0; text-transform: none; color: var(--ink); }
+
+  /* the pencil notes appear only after the page is read to them */
+  .note { opacity: 0; transition: opacity .6s ease .6s; }
+  .note.drawn { opacity: 1; }
+
+  /* ---------- Small screens: the thumb index moves to the bottom edge ---------- */
+  @media (max-width: 900px) {
+    .entry-body, .translations { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+    .note-hero { display: none; }
+  }
+  @media (max-width: 760px) {
+    :root { --tab-width: 0px; }
+    body { font-size: 17px; }
+    .page { padding: 0 20px; }
+    .running-head .page { grid-template-columns: 1fr auto; }
+    .guide-word.last { display: none; }
+    .folio .edition { display: none; }
+    .thumb-index { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 50px; flex-direction: row; gap: 2px; }
+    .thumb-index a { writing-mode: horizontal-tb; flex: 1; min-height: 0; padding: 0; transform: translateY(5px); border-radius: 8px 8px 0 0; font-size: 9px; letter-spacing: .02em; }
+    .thumb-index a:last-child { display: none; } /* Source stays in the etymology links */
+    .thumb-index a b { display: none; }
+    .thumb-index a:hover, .thumb-index a[aria-current] { transform: translateY(0); }
+    .entry { padding-top: 40px; }
+    .senses > li, .usage { padding-left: 36px; }
+    .senses > li::before { font-size: 22px; }
+    .section-head, .etymology { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .section-lede { grid-column: 1; }
+    .conjugation thead { display: none; }
+    .conjugation tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 18px 0; border-top: 1px solid var(--rule); }
+    .conjugation th, .conjugation td { padding: 0; border: 0; }
+    .conjugation td:nth-of-type(1), .conjugation td:nth-of-type(3) { grid-column: 1 / -1; }
+    .note-figure { display: none; }
+    .colophon { padding-bottom: 90px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+    mark { background-size: 100% 72%; }
+    .note { opacity: 1; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Running head: guide words left and right, the edition in the middle -->
+<header class="running-head">
+  <div class="page">
+    <span class="guide-word">kreft</span>
+    <span class="folio">
+      <span class="edition">Edition <b>0.1.19</b></span>
+      <button class="night-switch" type="button" aria-pressed="false" data-night-switch>Night reading</button>
+    </span>
+    <span class="guide-word last">kreftjs.com</span>
+  </div>
+</header>
+
+<!-- Thumb index: the menu, as tabs cut into the book's edge -->
+<nav class="thumb-index" aria-label="Site">
+  <a href="#" aria-current="page"><b>K</b>Home</a>
+  <a href="https://kreftjs.com/docs"><b>D</b>Docs</a>
+  <a href="https://kreftjs.com/platforms"><b>P</b>Platforms</a>
+  <a href="https://kreftjs.com/playground"><b>R</b>Playground</a>
+  <a href="https://kreftjs.com/news"><b>N</b>News</a>
+  <a href="https://github.com/gadhyare/kreftjs"><b>S</b>Source</a>
+</nav>
+
+<main class="page">
+
+  <!-- The entry -->
+  <article class="entry">
+    <p class="entry-edition">
+      <span>JavaScript framework</span>
+      <span>Laravel-friendly</span>
+      <span>0 dependencies</span>
+    </p>
+    <h1 class="headword">kreft<sup>1</sup></h1>
+    <p class="pronunciation">
+      <span class="ipa">/krɛft/</span>
+      <button class="play-ipa" type="button" data-say="kreft">▶ Say it</button>
+      <span><i>noun</i> &amp; <i>verb</i></span>
+      <span class="plural">pl. <i>none</i> · deps. <i>none</i></span>
+    </p>
+
+    <div class="note note-hero" aria-hidden="true">
+      you'll love it from<br>the very first line
+      <svg viewBox="0 0 90 50"><path d="M80 4 C 70 30, 40 44, 8 40 M8 40 l 12 -9 M8 40 l 13 6"/></svg>
+    </div>
+
+    <div class="entry-body">
+      <div>
+        <ol class="senses">
+          <li>
+            <span class="pos">n.</span>
+            A <mark>zero-dependency, full-stack</mark> JavaScript framework with its own component language, a built-in SQL ORM,
+            state, migrations, auth, queues and desktop packaging, with no build step to start.
+            <span class="example">Routes, controllers, models and commands feel familiar if you know Laravel.</span>
+          </li>
+          <li>
+            <span class="pos">n.</span>
+            The small language itself: <mark>twelve plain words</mark> that fit on one screen.
+            <span class="see-also">see <a href="#glossary">§ Glossary</a></span>
+          </li>
+          <li>
+            <span class="pos">v.</span> <span class="label">informal</span>
+            To write an app once and ship it to <mark>the web, the desktop and the phone</mark>.
+            <span class="example">we krefted the shop on Friday and it was on three screens by Monday.</span>
+            <span class="see-also">see <a href="#conjugation">§ Conjugation</a></span>
+          </li>
+        </ol>
+
+        <div class="usage">
+          <span class="usage-label">Usage</span>
+          <span class="command"><code>kreft new my-app --db sqlite</code><button class="copy" type="button" data-copy="kreft new my-app --db sqlite">Copy</button></span>
+          <small>then <code>cd my-app</code> and <code>npm run dev</code>.</small>
+        </div>
+      </div>
+
+      <!-- Fig. 1: the source updates its pencil notes as the result is used -->
+      <figure class="figure">
+        <div class="figure-frame">
+          <div class="figure-bar"><span>Fig. 1 · hello.kreft</span><span>● live</span></div>
+<pre class="source"><code><span class="kw">state</span> name = <span class="str">"Ada"</span><span class="live" data-show="name">"Ada"</span>
+<span class="kw">state</span> count = 0<span class="live" data-show="count">0</span>
+<span class="kw">derive</span> double = count * 2<span class="live" data-show="double">0</span>
+
+<span class="kw">action</span> add() { count++ }
+
+<span class="tag">&lt;view&gt;</span>
+  <span class="tag">&lt;h2&gt;</span>Hello {name}<span class="tag">&lt;/h2&gt;</span>
+  <span class="tag">&lt;input</span> k-model="name"<span class="tag">&gt;</span>
+  <span class="tag">&lt;button</span> @click={add}<span class="tag">&gt;</span>
+    Clicks: {count}
+  <span class="tag">&lt;/button&gt;</span>
+<span class="tag">&lt;/view&gt;</span></code></pre>
+          <div class="result" aria-label="The component, running">
+            <p class="result-title">Hello <span data-show="name">Ada</span></p>
+            <div class="result-row">
+              <input type="text" value="Ada" aria-label="Name" data-name-input>
+              <button type="button" data-add>Clicks: <span data-show="count">0</span></button>
+            </div>
+          </div>
+        </div>
+        <figcaption><b>Fig. 1.</b> A component as written, above, and as it runs, below. Type a name or click: the pencil notes in the source follow.</figcaption>
+        <div class="note note-figure" aria-hidden="true">try it ↑</div>
+      </figure>
+    </div>
+  </article>
+
+  <!-- The twelve words -->
+  <section class="section" id="glossary">
+    <div class="section-head">
+      <span class="section-mark">§ Glossary</span>
+      <h2 class="section-title">The whole language <em>fits on one screen.</em></h2>
+      <p class="section-lede">Twelve words, each with one job. Hover one to mark it.</p>
+    </div>
+    <dl class="glossary">
+      <div class="gloss" tabindex="0"><dt>state</dt><dd><span class="pos">kw.</span> a value that can change.<code>state count = 0</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>saved</dt><dd><span class="pos">kw.</span> a value kept after a reload.<code>saved visits = 0</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>derive</dt><dd><span class="pos">kw.</span> a value worked out from others.<code>derive double = count * 2</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>load</dt><dd><span class="pos">kw.</span> data from an API or a database.<code>load tasks = api.get('/api/tasks')</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>action</dt><dd><span class="pos">kw.</span> something the page can do.<code>action add() { count++ }</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>when</dt><dd><span class="pos">kw.</span> run once a condition becomes true.<code>when count &gt;= 5 { … }</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>watch</dt><dd><span class="pos">kw.</span> run each time a value changes.<code>watch source { … }</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>on</dt><dd><span class="pos">kw.</span> start, ready, update, show, hide, destroy.<code>on ready { … }</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>prop</dt><dd><span class="pos">kw.</span> a value from the parent.<code>prop title = 'Panel'</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>event</dt><dd><span class="pos">kw.</span> a message to the parent.<code>event remove</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>use</dt><dd><span class="pos">kw.</span> a shared store or shared logic.<code>use cart</code></dd></div>
+      <div class="gloss" tabindex="0"><dt>shared</dt><dd><span class="pos">kw.</span> a value for everything inside.<code>shared settings = { theme: 'light' }</code></dd></div>
+    </dl>
+  </section>
+
+  <!-- Platforms, as a verb table -->
+  <section class="section" id="conjugation">
+    <div class="section-head">
+      <span class="section-mark">§ Conjugation</span>
+      <h2 class="section-title"><em>to kreft</em>, across every screen.</h2>
+      <p class="section-lede">One codebase. The present tense ships today; the future tense is planned.</p>
+    </div>
+    <table class="conjugation">
+      <thead><tr><th scope="col">Screen</th><th scope="col">Form</th><th scope="col">Tense</th><th scope="col">Meaning</th></tr></thead>
+      <tbody>
+        <tr>
+          <th scope="row">web</th>
+          <td><code>kreft build --pwa</code><div class="targets">Browser · PWA</div></td>
+          <td><span class="tense present">Present</span></td>
+          <td>The website itself, on every device: installable, and works offline.</td>
+        </tr>
+        <tr>
+          <th scope="row">desktop</th>
+          <td><code>Electron · Tauri</code><div class="targets">macOS · Linux · Windows</div></td>
+          <td><span class="tense present">Present</span></td>
+          <td>Installers from one settings file: window, menu, DevTools, security, tray and updates.</td>
+        </tr>
+        <tr>
+          <th scope="row">mobile</th>
+          <td><code>Capacitor · Expo · ArkTS</code><div class="targets">iOS · Android · HarmonyOS</div></td>
+          <td><span class="tense present">Present</span></td>
+          <td>A Capacitor WebView with 44 Edge UI components, or native React Native (Expo) compiled from .kreft files.</td>
+        </tr>
+        <tr class="later">
+          <th scope="row">TV</th>
+          <td><code>—</code><div class="targets">Android TV · tvOS · webOS · Tizen</div></td>
+          <td><span class="tense future">Future</span></td>
+          <td>Not available yet. Remote-control navigation and TV packaging are planned.</td>
+        </tr>
+      </tbody>
+      <caption>See every platform at <a href="https://kreftjs.com/platforms">kreftjs.com/platforms</a>.</caption>
+    </table>
+  </section>
+
+  <!-- Laravel, PHP, Go and Rust -->
+  <section class="section" id="translations">
+    <div class="section-head">
+      <span class="section-mark">§ Translations</span>
+      <h2 class="section-title">The same page, <em>in your server's language.</em></h2>
+    </div>
+    <div class="translations">
+      <div>
+        <p>Your handlers return the same <code>.kreft</code> pages in PHP, Go and Rust. One command gives a Laravel for Go or Rust app the pages of Laravel's starter kits, as <code>.kreft</code> files you can change.</p>
+        <span class="command"><code>kreft init laravel --auth</code><button class="copy" type="button" data-copy="kreft init laravel --auth">Copy</button></span>
+        <ul class="checks">
+          <li>Sign in, register and log out</li>
+          <li>Password reset and email verification</li>
+          <li>Dashboard and profile, light and dark</li>
+          <li>An admin area, with <code>kreft:admin</code></li>
+        </ul>
+      </div>
+      <ul class="translation-list">
+        <li><span class="lang">PHP</span><code>Kreft::render('Users', $props)</code></li>
+        <li><span class="lang">Go</span><code>kreft.Page("Users").Render(r)</code></li>
+        <li><span class="lang">Rust</span><code>kreft::page("Users").render(&amp;request)</code></li>
+        <li><span class="lang">Arabic</span><span>right-to-left, built in.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Everything else -->
+  <section class="section" id="derived">
+    <div class="section-head">
+      <span class="section-mark">§ Derived terms</span>
+      <h2 class="section-title">Also in the box.</h2>
+    </div>
+    <p class="derived">
+      <b>router</b> <small>clean URLs, nested pages, guards</small><span class="sep">◆</span>
+      <b>database &amp; ORM</b> <small>SQLite, MySQL, PostgreSQL</small><span class="sep">◆</span>
+      <b>forms &amp; validation</b> <small>in the page and on the server</small><span class="sep">◆</span>
+      <b>HTML security</b> <small>SafeHtml, k-html</small><span class="sep">◆</span>
+      <b>Redis &amp; queues</b> <small>locks, jobs, Pub/Sub</small><span class="sep">◆</span>
+      <b>animations</b> <small>k-animate</small><span class="sep">◆</span>
+      <b>server &amp; MCP</b> <small>controllers, middleware, an MCP server for AI agents</small><span class="sep">◆</span>
+      <b>dev tools</b> <small>hot reload, ErrorMonitor</small><span class="sep">◆</span>
+      <b>desktop &amp; Vite</b>
+    </p>
+  </section>
+
+  <!-- Who made it -->
+  <section class="section" id="etymology">
+    <div class="etymology">
+      <span class="section-mark">§ Etymology</span>
+      <div>
+        <p>Designed and built by <mark>Mohamoud Hussen Abdi</mark>, also known as Maxamuud Xuseen and Maxamuud Cabdiraxmaan, with Claude AI.</p>
+        <p class="origin">From Africa to the world</p>
+        <div class="links">
+          <a href="https://kreftjs.com/docs">Read the docs</a>
+          <a href="https://github.com/gadhyare/kreftjs">Source code</a>
+          <a href="https://github.com/gadhyare">GitHub @gadhyare</a>
+          <a href="https://www.npmjs.com/package/kreftjs">npm: kreftjs</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="colophon">
+    <span>Kreft 0.1.19 · Elastic License 2.0</span>
+    <span>Set in Fraunces &amp; JetBrains Mono</span>
+    <span class="catchword">— end of entry —</span>
+  </footer>
+</main>
+
+<script>
+  // Fig. 1: a tiny stand-in for the component in the figure. On the real site this is the component itself.
+  const figure = { name: 'Ada', count: 0 }
+
+  function showFigure(changed) {
+    const values = { name: figure.name, count: figure.count, double: figure.count * 2 }
+    document.querySelectorAll('[data-show]').forEach((el) => {
+      const key = el.dataset.show
+      const inSource = el.classList.contains('live')
+      el.textContent = key === 'name' && inSource ? '"' + values.name + '"' : values[key]
+      if (inSource && changed.includes(key)) {
+        el.classList.remove('bumped')
+        void el.offsetWidth // restart the animation
+        el.classList.add('bumped')
+      }
+    })
+  }
+
+  document.querySelector('[data-add]').addEventListener('click', () => {
+    figure.count++
+    showFigure(['count', 'double'])
+  })
+  document.querySelector('[data-name-input]').addEventListener('input', (e) => {
+    figure.name = e.target.value
+    showFigure(['name'])
+  })
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy)
+        button.textContent = 'Copied'
+      } catch (e) {
+        button.textContent = 'Select it'
+      }
+      setTimeout(() => (button.textContent = 'Copy'), 1600)
+    })
+  })
+
+  // "Say it": the browser reads the headword aloud, where it can
+  document.querySelector('[data-say]').addEventListener('click', (e) => {
+    if (!('speechSynthesis' in window)) return
+    speechSynthesis.cancel()
+    speechSynthesis.speak(new SpeechSynthesisUtterance(e.currentTarget.dataset.say))
+  })
+
+  // Night reading: remembered for the next visit, and follows the system the first time
+  const nightSwitch = document.querySelector('[data-night-switch]')
+  function setNight(on) {
+    document.documentElement.toggleAttribute('data-night', on)
+    nightSwitch.setAttribute('aria-pressed', String(on))
+    nightSwitch.textContent = on ? 'Day reading' : 'Night reading'
+  }
+  // Some pages cannot keep anything (a private window, a file opened as data:): then the choice lasts for this visit only.
+  function remembered() {
+    try { return localStorage.getItem('kreft-night') } catch (e) { return null }
+  }
+  function remember(value) {
+    try { localStorage.setItem('kreft-night', value) } catch (e) { /* kept for this visit only */ }
+  }
+  const savedNight = remembered()
+  setNight(savedNight === null ? matchMedia('(prefers-color-scheme: dark)').matches : savedNight === '1')
+  nightSwitch.addEventListener('click', () => {
+    const on = !document.documentElement.hasAttribute('data-night')
+    remember(on ? '1' : '0')
+    setNight(on)
+  })
+
+  // The highlighter and the pencil notes are drawn when the reader reaches them
+  const toDraw = document.querySelectorAll('mark, .note')
+  if ('IntersectionObserver' in window) {
+    const seen = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('drawn')
+        seen.unobserve(entry.target)
+      })
+    }, { rootMargin: '0px 0px -12% 0px' })
+    toDraw.forEach((el) => seen.observe(el))
+  } else {
+    toDraw.forEach((el) => el.classList.add('drawn'))
+  }
+</script>
+</body>
+</html>

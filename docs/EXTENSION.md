@@ -1,5 +1,7 @@
 # Kreft Browser Extension Guide (Chrome, Edge and Firefox)
 
+![](images/browsers/chrome.svg) **Chrome** · ![](images/browsers/edge.svg) **Edge** · ![](images/browsers/firefox.svg) **Firefox**
+
 Make a browser extension from a Kreft app. The popup that opens from the toolbar, the options page and a side panel
 are pages of your app, written in `.kreft` like any other page. One build makes a Manifest V3 extension for Chrome and
 Edge and one for Firefox, with the zips to send to the stores.

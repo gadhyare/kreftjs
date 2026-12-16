@@ -1,5 +1,5 @@
 // A small Markdown reader for the documentation page: headings, paragraphs, lists, tables,
-// code blocks, quotes, links, **bold**, *italic* and `code`. Everything is escaped first,
+// code blocks, quotes, links, images, **bold**, *italic* and `code`. Everything is escaped first,
 // so a .md file can't put its own scripts on the page.
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -8,25 +8,41 @@ export function slug(text) {
     .replace(/[^\p{L}\p{M}\p{N}\s-]/gu, '').replace(/\s/g, '-');
 }
 
-function inline(text) {
+// Only safe addresses: http/https, page anchors, or relative paths (no protocol-relative // and no javascript:).
+// Anything else becomes '#'.
+function safeUrl(href) {
+  if (/^https?:\/\/[^\s"'<>]+$/i.test(href)) return href;
+  if (/^#[a-z0-9_\u0080-\uffff-]+$/i.test(href)) return href;
+  if (/^(?!\/\/)(?:\.{0,2}\/)?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*(?:#[a-z0-9_\u0080-\uffff-]+)?$/i.test(href)) return href;
+  return '#';
+}
+
+// imageBase: the folder the .md file was read from ('docs/'), put before an image's relative path, so
+// ![Chrome](images/chrome.svg) finds docs/images/chrome.svg from the page, as it does next to the file on GitHub.
+function inline(text, imageBase = '') {
   const codes = [];
   let s = text.replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
   s = esc(s)
     .replace(/&lt;kbd&gt;(.*?)&lt;\/kbd&gt;/g, '<kbd>$1</kbd>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>')
+    // images before links: ![alt](src) holds a [label](href) inside it
+    .replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => {
+      const url = safeUrl(src);
+      if (url === '#' || url.startsWith('#')) return alt;
+      const full = /^(https?:|\/)/i.test(url) ? url : imageBase + url; // a full address or a site path is used as it is
+      return `<img src="${esc(full)}" alt="${alt}" loading="lazy" decoding="async">`;
+    })
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-      // only safe URLs: http/https, page anchors, or safe relative paths (no protocol-relative // or javascript:)
-      let safe = '#';
-      if (/^https?:\/\/[^\s"'<>]+$/i.test(href)) safe = href;
-      else if (/^#[a-z0-9_\u0080-\uffff-]+$/i.test(href)) safe = href;
-      else if (/^(?!\/\/)(?:\.{0,2}\/)?[a-z0-9_.-]+(?:\/[a-z0-9_.-]+)*(?:#[a-z0-9_\u0080-\uffff-]+)?$/i.test(href)) safe = href;
+      const safe = safeUrl(href);
       return `<a href="${esc(safe)}"${/^https?:/i.test(safe) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${label}</a>`;
     });
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`);
 }
 
-export function markdown(source) {
+// options.imageBase: see inline()
+export function markdown(source, { imageBase = '' } = {}) {
+  const format = (text) => inline(text, imageBase);
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const out = [], toc = [], sections = [], parts = [], usedIds = new Map();
   const marks = []; // where each part (#) and chapter (##) starts in `out`: the page can show some chapters only
@@ -92,7 +108,7 @@ export function markdown(source) {
       }
       if (level === 1) { closeChapter(); marks.push({ kind: 'part', id, at: out.length }); }
       if (level === 2) { closeChapter(); marks.push({ kind: 'chapter', id, partId: currentPart ? currentPart.id : null, at: out.length }); out.push(`<section class="doc-chapter" data-chapter="${esc(id)}">`); inChapter = true; }
-      out.push(`<h${level} id="${esc(id)}" class="doc-heading doc-h${level}" data-id="${esc(id)}"><a href="#${esc(id)}" class="heading-anchor" aria-label="Link to section">#</a><span class="heading-title">${inline(text)}</span></h${level}>`);
+      out.push(`<h${level} id="${esc(id)}" class="doc-heading doc-h${level}" data-id="${esc(id)}"><a href="#${esc(id)}" class="heading-anchor" aria-label="Link to section">#</a><span class="heading-title">${format(text)}</span></h${level}>`);
       i++; continue;
     }
     if ((m = line.match(/^```(\w*)/))) {
@@ -114,7 +130,7 @@ export function markdown(source) {
     if (/^\|/.test(line)) {
       const rows = [];
       while (i < lines.length && /^\|/.test(lines[i])) rows.push(lines[i++]);
-      const cells = (r) => r.replace(/^\||\|\s*$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, '|')));
+      const cells = (r) => r.replace(/^\||\|\s*$/g, '').split(/(?<!\\)\|/).map((c) => format(c.trim().replace(/\\\|/g, '|')));
       const head = cells(rows[0]);
       const body = rows.slice(/^\|[\s:|-]+\|?\s*$/.test(rows[1] || '') ? 2 : 1).map(cells);
       addTextToCurrent(head.join(' '));
@@ -130,8 +146,8 @@ export function markdown(source) {
       const call = quoteText.match(/^\[!(NOTE|TIP|WARNING|DANGER|IMPORTANT)\]\s*(.*)$/i);
       if (call) {
         const kind = call[1].toLowerCase();
-        out.push(`<aside class="callout callout-${kind}" role="note"><p class="callout-title">${kind.charAt(0).toUpperCase() + kind.slice(1)}</p><p>${inline(call[2])}</p></aside>`);
-      } else out.push(`<blockquote>${inline(quoteText)}</blockquote>`);
+        out.push(`<aside class="callout callout-${kind}" role="note"><p class="callout-title">${kind.charAt(0).toUpperCase() + kind.slice(1)}</p><p>${format(call[2])}</p></aside>`);
+      } else out.push(`<blockquote>${format(quoteText)}</blockquote>`);
       continue;
     }
     if ((m = line.match(/^(\s*)([-*]|\d+\.)\s+/))) {
@@ -140,7 +156,7 @@ export function markdown(source) {
       while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
         let item = lines[i++].replace(/^\s*([-*]|\d+\.)\s+/, '');
         while (i < lines.length && lines[i].trim() && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !/^\s*```/.test(lines[i])) item += ' ' + lines[i++].trim();
-        items.push(inline(item));
+        items.push(format(item));
         addTextToCurrent(item);
         // more of the same item, indented under it (after blank lines too): text or a code block
         for (;;) {
@@ -162,7 +178,7 @@ export function markdown(source) {
             while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*([-*]|\d+\.)\s+/.test(lines[i]) && !/^\s+```/.test(lines[i])) para.push(lines[i++].trim());
             const textPara = para.join(' ');
             addTextToCurrent(textPara);
-            items[items.length - 1] += `<p>${inline(textPara)}</p>`;
+            items[items.length - 1] += `<p>${format(textPara)}</p>`;
           }
         }
         while (i < lines.length && !lines[i].trim() && /^\s*([-*]|\d+\.)\s+/.test(lines[i + 1] || '')) i++;
@@ -176,7 +192,7 @@ export function markdown(source) {
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) para.push(lines[i++]);
     const pText = para.join(' ');
     addTextToCurrent(pText);
-    out.push(`<p>${inline(pText)}</p>`);
+    out.push(`<p>${format(pText)}</p>`);
   }
   closeChapter();
   // the manual in pieces: { kind: 'part' | 'chapter', id, partId, html }. A part's piece is its # heading and the text

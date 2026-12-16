@@ -32,7 +32,8 @@ load doc = (async () => {
       try {
         const res = await fetch(new URL(path, document.baseURI))
         if (!res.ok || /html/.test(res.headers.get('content-type') || '')) continue
-        return markdown(await res.text())
+        // images in the manual are next to it: docs/README.md → docs/images/…
+        return markdown(await res.text(), { imageBase: path.slice(0, path.lastIndexOf('/') + 1) })
       } catch (_) {
         continue
       }
@@ -795,6 +796,8 @@ body:has(.dv) { --container: 1600px; }
    (the others keep the size they had, or about 2400px before they were ever shown). Ctrl+F and links still find them. */
 .dv-body .doc-chapter { content-visibility: auto; contain-intrinsic-size: auto 2400px; }
 .dv-body p { margin: 0 0 16px; }
+/* images in the manual: an icon in a line of text sits on the line, a larger picture fits the column */
+.dv-body img { max-width: 100%; height: auto; vertical-align: -6px; margin-inline-end: 4px; }
 .dv-body a { color: var(--dv-accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--dv-accent) 38%, transparent); text-underline-offset: 3px; }
 .dv-body a:hover { text-decoration-color: currentColor; }
 .dv-body strong { font-weight: 600; }
@@ -882,12 +885,12 @@ body:has(.dv) { --container: 1600px; }
 .dv-top { position: fixed; inset-inline-end: 20px; bottom: 76px; /* above the DevTools button (bottom right, `kreft dev` only) */ z-index: 40; display: grid; place-items: center; width: 40px; height: 40px; background: var(--dv-card); color: var(--dv-text); border: 1px solid var(--dv-line); cursor: pointer; opacity: 0; pointer-events: none; transform: translateY(8px); transition: opacity .2s, transform .2s; }
 .dv-top.show { opacity: 1; pointer-events: auto; transform: none; }
 
-/* the four sections: one restrained colour each */
-.dv-card-web { --c: #a9482b; }
-.dv-card-desktop { --c: #2f5a46; }
-.dv-card-mobile { --c: #6a7f52; }
-.dv-card-extension { --c: #4f6a8a; }
-.dv-card-tv { --c: #b07a3a; }
+/* the sections: one colour each from the site's Ebony & Gold palette (gold, kente green and red, bronze, stone) */
+.dv-card-web { --c: #b58c2e; }
+.dv-card-desktop { --c: #1f7a4a; }
+.dv-card-mobile { --c: #b8372b; }
+.dv-card-extension { --c: #8a6a1f; }
+.dv-card-tv { --c: #8a8172; }
 
 /* the start page */
 .dv-home { padding: 0 0 56px; }

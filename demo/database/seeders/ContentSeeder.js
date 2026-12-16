@@ -77,7 +77,7 @@ const news = [
       tag: 'Release',
       published_at: '2026-12-16T15:00:00.000Z',
       published: true,
-      body: 'Lists use less memory. In the js-framework-benchmark app, a page with 1,000 rows took 6.2 MB in 0.1.18 and now takes 4.1 MB, and 10,000 rows about 25 MB instead of 44, and making rows is faster. A list now hears its rows\' clicks with one listener instead of one per row; your handlers run as before, with event.currentTarget still the row. Read-only lists keep their items read-only, and a list of signals or derived values no longer leaks after its page is left. Update with npm i -g kreftjs@latest.',
+      body: 'Lists use less memory. In the js-framework-benchmark app, a page with 1,000 rows took 6.2 MB in 0.1.18 and now takes 4.1 MB, and 10,000 rows about 25 MB instead of 44, and making rows is faster. A list now hears its rows\' clicks with one listener instead of one per row; your handlers run as before, with event.currentTarget still the row. Read-only lists keep their items read-only, and a list of signals or derived values no longer leaks after its page is left. On kreftjs.com, every page gets the new "Ebony & Gold" look and a shorter start page, the docs page shows images from the manual with Chrome, Edge and Firefox icons in the Browser extensions chapter and guides, and the Playground\'s Share button reports whether the link was copied. Update with npm i -g kreftjs@latest.',
     },
   },
   {

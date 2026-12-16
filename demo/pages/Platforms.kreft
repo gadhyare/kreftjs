@@ -198,6 +198,8 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
 </view>
 
 <style scoped>
+/* the tabs and runtime choices are buttons that hold text, not short labels: normal letters, not the button capitals */
+.tab, .runtime-card { text-transform: none; letter-spacing: normal; height: auto; }
 .plat { padding: 44px 0 72px; font-family: var(--font); color: var(--foreground); }
 .plat, .plat * { }
 .intro-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 48px; align-items: start; margin-bottom: 32px; }

@@ -1,5 +1,7 @@
 # دليل إضافات المتصفح في KreftJS (Chrome وEdge وFirefox)
 
+![](images/browsers/chrome.svg) **Chrome** · ![](images/browsers/edge.svg) **Edge** · ![](images/browsers/firefox.svg) **Firefox**
+
 > **الإصدار:** `kreftjs 0.1.19` · اصنع إضافة متصفح من تطبيق Kreft. النسخة الإنجليزية: [EXTENSION.md](EXTENSION.md). ملف Word: `book/kreft-extension-ar.docx` (`npm run book:extension`).
 
 النافذة المنبثقة (popup) التي تُفتح من شريط الأدوات، وصفحة الخيارات (options)، واللوحة الجانبية (side panel): كلها صفحات

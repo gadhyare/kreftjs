@@ -11,9 +11,9 @@
   <link rel="icon" type="image/svg+xml" href="logo-mark.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- only the two families the design uses (Geist and Geist Mono), loaded without blocking the first paint -->
-  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap"></noscript>
+  <!-- the three families the design uses (Cormorant Garamond for headings, Geist and Geist Mono), loaded without blocking the first paint -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600&display=swap"></noscript>
   <!-- the look: "Horizon" (see ui.css): cool canvas, cobalt and cyan, soft shadows, dark mode -->
   <link rel="stylesheet" href="ui.css">
   <style>
@@ -163,7 +163,6 @@
 
     // 3) The app itself is a .kreft file too
     Kreftjs.app('App.kreft')
-      .component('FieldMarquee', 'components/FieldMarquee.kreft') // the shared field-notes ticker
       .component('OriginLine', 'components/OriginLine.kreft') // the "From Africa to the world" line above the bar
       .component('SiteHeader', 'components/SiteHeader.kreft') // the bar both layouts use
       .component('Counter', 'components/Counter.kreft')

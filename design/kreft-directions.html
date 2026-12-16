@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreft · ثلاثة اتجاهات للتصميم</title>
+<!--
+  Three design directions for kreftjs.com, side by side, to choose one before it is applied to every page.
+  Each direction shows the same things: the bar, the hero (headline, command, buttons), a code card, three feature
+  cards and a docs heading. All of them keep square corners (the site has no rounded UI).
+    1. Ebony & Gold   — black ebony, ivory and gold, a narrow kente-woven band, an elegant serif.
+    2. Sahel Clay     — sand, terracotta, indigo and ochre, a bògòlanfini (mud cloth) panel.
+    3. Ndebele Modern — white walls, thick black lines and flat colour, an Ndebele mural band.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=DM+Serif+Display:ital@0;1&family=Archivo:wght@400;500;700;800;900&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Noto+Kufi+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; }
+  body { font-family: 'Geist', system-ui, sans-serif; background: #e9e6df; color: #1b1a17; }
+
+  /* ---------- the board ---------- */
+  .board-head { padding: 48px 56px 32px; font-family: 'Noto Kufi Arabic', sans-serif; }
+  .board-head h1 { margin: 0 0 8px; font-size: 30px; font-weight: 700; }
+  .board-head p { margin: 0; max-width: 70ch; color: #57534b; line-height: 1.9; }
+  .option-label {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 28px 56px 14px;
+    font-family: 'Noto Kufi Arabic', sans-serif;
+  }
+  .option-label b { font-size: 40px; line-height: 1; font-weight: 700; }
+  .option-label span { font-size: 22px; font-weight: 700; }
+  .option-label em { font-style: normal; color: #57534b; font-size: 15px; }
+  .frame { margin: 0 56px 56px; border: 1px solid rgba(0,0,0,.12); box-shadow: 0 30px 60px -30px rgba(0,0,0,.35); overflow: hidden; }
+  /* every mock site inside is an English page, left to right, like kreftjs.com */
+  .site { direction: ltr; text-align: left; }
+
+  /* ================================================================
+     1. Ebony & Gold
+     ================================================================ */
+  .ebony { --bg: #0f0d0a; --bg2: #17140f; --ivory: #f3ede0; --muted: #a79f8f; --gold: #c9a24a; --gold-2: #e3c47a;
+           --green: #1f7a4a; --red: #b8372b; --line: rgba(201,162,74,.28);
+           background: var(--bg); color: var(--ivory); }
+  /* a narrow band woven like kente: gold, green, red and black, with a fine thread across */
+  .kente {
+    height: 12px;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg, #c9a24a 0 34px, #0f0d0a 34px 38px, #1f7a4a 38px 58px, #0f0d0a 58px 62px, #b8372b 62px 72px, #0f0d0a 72px 76px, #c9a24a 76px 90px, #0f0d0a 90px 94px);
+  }
+  .ebony .bar { display: flex; align-items: center; gap: 36px; padding: 22px 64px; border-bottom: 1px solid var(--line); }
+  .ebony .brand { display: flex; align-items: center; gap: 12px; font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 600; letter-spacing: .01em; }
+  .ebony .brand i { width: 26px; height: 26px; border: 1px solid var(--gold); display: grid; place-items: center; font-style: normal; font-family: 'Cormorant Garamond', serif; color: var(--gold); font-size: 18px; }
+  .ebony nav { display: flex; gap: 30px; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .ebony nav a:first-child { color: var(--ivory); border-bottom: 1px solid var(--gold); padding-bottom: 4px; }
+  .ebony .bar-end { margin-left: auto; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); border: 1px solid var(--line); padding: 9px 16px; }
+  .ebony .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 72px; align-items: center; padding: 110px 64px 120px; position: relative; }
+  .ebony .eyebrow { display: flex; align-items: center; gap: 14px; margin: 0 0 30px; font-size: 12px; letter-spacing: .28em; text-transform: uppercase; color: var(--gold); }
+  .ebony .eyebrow::before { content: ''; width: 44px; height: 1px; background: var(--gold); }
+  .ebony h2 { margin: 0; font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 92px; line-height: .98; letter-spacing: -.01em; }
+  .ebony h2 em { color: var(--gold-2); }
+  .ebony .lede { margin: 30px 0 0; max-width: 34em; font-size: 17px; line-height: 1.75; color: var(--muted); }
+  .ebony .cmd { display: inline-flex; margin-top: 42px; border: 1px solid var(--line); font-family: 'Geist Mono', monospace; font-size: 14px; }
+  .ebony .cmd code { padding: 15px 20px; } .ebony .cmd code::before { content: '$ '; color: var(--gold); }
+  .ebony .cmd span { padding: 15px 18px; border-left: 1px solid var(--line); color: var(--gold); font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+  .ebony .actions { display: flex; gap: 14px; margin-top: 18px; }
+  .ebony .btn { padding: 15px 26px; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; border: 1px solid var(--gold); }
+  .ebony .btn.gold { background: var(--gold); color: #17120a; font-weight: 600; }
+  .ebony .btn.line { color: var(--ivory); border-color: var(--line); }
+  .ebony .code { border: 1px solid var(--line); background: var(--bg2); }
+  .ebony .code-head { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
+  .ebony .code-head b { color: var(--gold); font-weight: 500; }
+  .ebony pre { margin: 0; padding: 24px 22px; font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 1.9; color: #d9d2c3; }
+  .ebony pre .k { color: var(--gold-2); } .ebony pre .s { color: #8fc7a2; } .ebony pre .t { color: #7d7566; }
+  .ebony .result { border-top: 1px solid var(--line); padding: 22px; display: flex; align-items: center; justify-content: space-between; }
+  .ebony .result p { margin: 0; font-family: 'Cormorant Garamond', serif; font-size: 30px; }
+  .ebony .result span { border: 1px solid var(--gold); color: var(--gold); padding: 10px 16px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase; }
+  .ebony .features { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); }
+  .ebony .feature { padding: 46px 64px 54px; border-right: 1px solid var(--line); }
+  .ebony .feature:last-child { border-right: 0; }
+  .ebony .feature small { display: block; margin-bottom: 18px; font-family: 'Cormorant Garamond', serif; font-size: 22px; font-style: italic; color: var(--gold); }
+  .ebony .feature h3 { margin: 0 0 10px; font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 30px; }
+  .ebony .feature p { margin: 0; color: var(--muted); line-height: 1.7; font-size: 15px; }
+  .ebony .doc { display: grid; grid-template-columns: 220px 1fr; border-top: 1px solid var(--line); }
+  .ebony .doc aside { padding: 40px 30px 40px 64px; border-right: 1px solid var(--line); font-size: 13px; color: var(--muted); line-height: 2.3; }
+  .ebony .doc aside b { color: var(--gold); font-weight: 500; }
+  .ebony .doc div { padding: 40px 64px; }
+  .ebony .doc h4 { margin: 0 0 12px; font-family: 'Cormorant Garamond', serif; font-weight: 600; font-size: 38px; }
+  .ebony .doc p { margin: 0; max-width: 60ch; color: var(--muted); line-height: 1.8; }
+
+  /* ================================================================
+     2. Sahel Clay
+     ================================================================ */
+  .sahel { --sand: #f4ecdf; --sand-2: #ebe0cd; --earth: #2a1c14; --clay: #b4532a; --clay-2: #8f3f1e; --indigo: #233159; --ochre: #d6a23b; --mud: #3b2a20;
+           --muted: #6e5b4b; --line: #dccdb5;
+           background: var(--sand); color: var(--earth); }
+  .sahel .bar { display: flex; align-items: center; gap: 36px; padding: 22px 64px; border-bottom: 1px solid var(--line); }
+  .sahel .brand { display: flex; align-items: center; gap: 12px; font-family: 'DM Serif Display', serif; font-size: 28px; }
+  .sahel .brand i { width: 26px; height: 26px; background: var(--clay); }
+  .sahel nav { display: flex; gap: 28px; font-size: 14.5px; color: var(--muted); }
+  .sahel nav a:first-child { color: var(--earth); font-weight: 600; box-shadow: inset 0 -2px 0 var(--clay); }
+  .sahel .bar-end { margin-left: auto; padding: 10px 18px; background: var(--indigo); color: var(--sand); font-size: 14px; font-weight: 600; }
+  .sahel .hero { display: grid; grid-template-columns: 1.15fr .85fr; min-height: 600px; }
+  .sahel .hero-text { padding: 96px 64px; }
+  .sahel .eyebrow { margin: 0 0 26px; font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--clay); }
+  .sahel h2 { margin: 0; font-family: 'DM Serif Display', serif; font-weight: 400; font-size: 84px; line-height: 1; letter-spacing: -.015em; }
+  .sahel h2 em { color: var(--clay); }
+  .sahel .lede { margin: 28px 0 0; max-width: 33em; font-size: 18px; line-height: 1.7; color: var(--muted); }
+  .sahel .cmd { display: inline-flex; margin-top: 40px; background: var(--earth); color: var(--sand); font-family: 'Geist Mono', monospace; font-size: 14.5px; }
+  .sahel .cmd code { padding: 15px 20px; } .sahel .cmd code::before { content: '$ '; color: var(--ochre); }
+  .sahel .cmd span { padding: 15px 18px; background: var(--clay); font-family: 'Geist', sans-serif; font-weight: 600; font-size: 13.5px; }
+  .sahel .actions { display: flex; gap: 12px; margin-top: 16px; }
+  .sahel .btn { padding: 14px 24px; font-size: 15px; font-weight: 600; }
+  .sahel .btn.clay { background: var(--clay); color: #fff; }
+  .sahel .btn.line { border: 1.5px solid var(--earth); }
+  /* the mud-cloth panel: cream marks painted on dark earth, with the code card laid over it */
+  .sahel .mudcloth { position: relative; background: var(--mud); display: grid; place-items: center; padding: 60px 48px; }
+  .sahel .mudcloth svg.cloth { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .sahel .code { position: relative; width: 100%; max-width: 430px; background: var(--sand); border: 1px solid var(--earth); box-shadow: 14px 14px 0 var(--ochre); }
+  .sahel .code-head { display: flex; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
+  .sahel .code-head b { color: var(--clay); }
+  .sahel pre { margin: 0; padding: 20px 18px; font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 1.85; }
+  .sahel pre .k { color: var(--clay); font-weight: 600; } .sahel pre .s { color: var(--indigo); } .sahel pre .t { color: #9a8774; }
+  .sahel .result { display: flex; align-items: center; justify-content: space-between; padding: 18px; border-top: 1px dashed var(--line); }
+  .sahel .result p { margin: 0; font-family: 'DM Serif Display', serif; font-size: 28px; }
+  .sahel .result span { background: var(--indigo); color: var(--sand); padding: 10px 16px; font-weight: 600; font-size: 14px; }
+  .sahel .features { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--sand-2); }
+  .sahel .feature { padding: 48px 64px; border-top: 4px solid var(--c); }
+  .sahel .feature:nth-child(1) { --c: var(--clay); } .sahel .feature:nth-child(2) { --c: var(--ochre); } .sahel .feature:nth-child(3) { --c: var(--indigo); }
+  .sahel .feature h3 { margin: 0 0 10px; font-family: 'DM Serif Display', serif; font-weight: 400; font-size: 30px; }
+  .sahel .feature p { margin: 0; color: var(--muted); line-height: 1.7; }
+  .sahel .doc { display: grid; grid-template-columns: 230px 1fr; border-top: 1px solid var(--line); }
+  .sahel .doc aside { padding: 40px 30px 40px 64px; font-size: 14px; color: var(--muted); line-height: 2.3; border-right: 1px solid var(--line); }
+  .sahel .doc aside b { color: var(--clay); box-shadow: inset 3px 0 0 var(--clay); padding-left: 10px; margin-left: -13px; }
+  .sahel .doc div { padding: 40px 64px; }
+  .sahel .doc h4 { margin: 0 0 12px; font-family: 'DM Serif Display', serif; font-weight: 400; font-size: 40px; }
+  .sahel .doc p { margin: 0; max-width: 60ch; color: var(--muted); line-height: 1.8; }
+
+  /* ================================================================
+     3. Ndebele Modern
+     ================================================================ */
+  .ndebele { --wall: #fbfaf6; --ink: #111111; --blue: #1f4fb4; --yellow: #f2c230; --red: #d13b2f; --green: #1f8a4c; --muted: #555; --line: #111;
+             background: var(--wall); color: var(--ink); font-family: 'Archivo', sans-serif; }
+  .ndebele .bar { display: flex; align-items: center; gap: 34px; padding: 20px 64px; border-bottom: 3px solid var(--ink); }
+  .ndebele .brand { display: flex; align-items: center; gap: 10px; font-weight: 900; font-size: 24px; letter-spacing: -.02em; }
+  .ndebele .brand i { width: 26px; height: 26px; background: linear-gradient(135deg, var(--yellow) 50%, var(--blue) 50%); border: 3px solid var(--ink); }
+  .ndebele nav { display: flex; gap: 26px; font-weight: 600; font-size: 15px; color: var(--muted); }
+  .ndebele nav a:first-child { color: var(--ink); text-decoration: underline 3px var(--red); text-underline-offset: 8px; }
+  .ndebele .bar-end { margin-left: auto; padding: 9px 16px; border: 3px solid var(--ink); font-weight: 800; background: var(--yellow); }
+  .ndebele .hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 56px; align-items: center; padding: 84px 64px 70px; }
+  .ndebele .eyebrow { display: inline-block; margin: 0 0 26px; padding: 6px 12px; border: 3px solid var(--ink); font-weight: 800; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; background: var(--wall); box-shadow: 5px 5px 0 var(--green); }
+  .ndebele h2 { margin: 0; font-weight: 900; font-size: 88px; line-height: .95; letter-spacing: -.045em; }
+  .ndebele h2 em { font-style: normal; background: linear-gradient(transparent 62%, var(--yellow) 62% 92%, transparent 92%); }
+  .ndebele .lede { margin: 26px 0 0; max-width: 32em; font-size: 18px; line-height: 1.65; color: #333; }
+  .ndebele .cmd { display: inline-flex; margin-top: 36px; border: 3px solid var(--ink); font-family: 'Geist Mono', monospace; font-size: 14.5px; font-weight: 500; }
+  .ndebele .cmd code { padding: 13px 18px; } .ndebele .cmd code::before { content: '$ '; color: var(--red); }
+  .ndebele .cmd span { padding: 13px 16px; border-left: 3px solid var(--ink); background: var(--ink); color: #fff; font-family: 'Archivo', sans-serif; font-weight: 800; }
+  .ndebele .actions { display: flex; gap: 14px; margin-top: 18px; }
+  .ndebele .btn { padding: 13px 22px; border: 3px solid var(--ink); font-weight: 800; font-size: 15px; }
+  .ndebele .btn.blue { background: var(--blue); color: #fff; box-shadow: 5px 5px 0 var(--ink); }
+  .ndebele .code { border: 3px solid var(--ink); background: #fff; box-shadow: 10px 10px 0 var(--blue); }
+  .ndebele .code-head { display: flex; justify-content: space-between; padding: 11px 16px; border-bottom: 3px solid var(--ink); font-weight: 800; font-size: 13px; background: var(--yellow); }
+  .ndebele pre { margin: 0; padding: 18px 16px; font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 1.85; }
+  .ndebele pre .k { color: var(--red); font-weight: 600; } .ndebele pre .s { color: var(--blue); } .ndebele pre .t { color: #888; }
+  .ndebele .result { display: flex; align-items: center; justify-content: space-between; padding: 16px; border-top: 3px solid var(--ink); }
+  .ndebele .result p { margin: 0; font-weight: 900; font-size: 26px; letter-spacing: -.02em; }
+  .ndebele .result span { padding: 9px 14px; border: 3px solid var(--ink); background: var(--green); color: #fff; font-weight: 800; }
+  /* the mural band: Ndebele-style shapes, thick black outlines and flat colour */
+  .ndebele .mural { display: block; width: 100%; height: 96px; border-top: 3px solid var(--ink); border-bottom: 3px solid var(--ink); }
+  .ndebele .features { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .ndebele .feature { padding: 44px 64px; border-right: 3px solid var(--ink); }
+  .ndebele .feature:last-child { border-right: 0; }
+  .ndebele .feature i { display: block; width: 34px; height: 34px; margin-bottom: 18px; border: 3px solid var(--ink); background: var(--c); }
+  .ndebele .feature:nth-child(1) { --c: var(--red); } .ndebele .feature:nth-child(2) { --c: var(--yellow); } .ndebele .feature:nth-child(3) { --c: var(--green); }
+  .ndebele .feature h3 { margin: 0 0 10px; font-weight: 900; font-size: 26px; letter-spacing: -.02em; }
+  .ndebele .feature p { margin: 0; color: #333; line-height: 1.65; }
+  .ndebele .doc { display: grid; grid-template-columns: 230px 1fr; border-top: 3px solid var(--ink); }
+  .ndebele .doc aside { padding: 36px 28px 36px 64px; border-right: 3px solid var(--ink); font-weight: 600; font-size: 14px; color: var(--muted); line-height: 2.3; }
+  .ndebele .doc aside b { color: var(--ink); background: var(--yellow); padding: 2px 6px; margin-left: -6px; }
+  .ndebele .doc div { padding: 36px 64px; }
+  .ndebele .doc h4 { margin: 0 0 12px; font-weight: 900; font-size: 36px; letter-spacing: -.03em; }
+  .ndebele .doc p { margin: 0; max-width: 60ch; color: #333; line-height: 1.75; }
+
+  a { color: inherit; text-decoration: none; }
+
+  /* narrower screens: one column, smaller headlines, less room at the sides */
+  @media (max-width: 1100px) {
+    .board-head, .option-label { padding-left: 24px; padding-right: 24px; }
+    .option-label { flex-wrap: wrap; }
+    .frame { margin: 0 24px 40px; }
+    .ebony .hero, .sahel .hero, .ndebele .hero { grid-template-columns: minmax(0, 1fr); gap: 44px; }
+    .ebony .hero { padding: 64px 32px 72px; }
+    .sahel .hero-text { padding: 56px 32px; }
+    .ndebele .hero { padding: 56px 32px; }
+    .ebony h2 { font-size: 64px; }
+    .sahel h2 { font-size: 58px; }
+    .ndebele h2 { font-size: 60px; }
+    .ebony .bar, .sahel .bar, .ndebele .bar { padding-left: 32px; padding-right: 32px; gap: 22px; }
+    .ebony nav a:nth-child(n+4), .sahel nav a:nth-child(n+4), .ndebele nav a:nth-child(n+4) { display: none; }
+    .ebony .features, .sahel .features, .ndebele .features { grid-template-columns: minmax(0, 1fr); }
+    .ebony .feature, .sahel .feature, .ndebele .feature { padding: 32px; border-right: 0; }
+    .ebony .feature + .feature { border-top: 1px solid var(--line); }
+    .ndebele .feature + .feature { border-top: 3px solid var(--ink); }
+    .ebony .doc, .sahel .doc, .ndebele .doc { grid-template-columns: minmax(0, 1fr); }
+    .ebony .doc aside, .sahel .doc aside, .ndebele .doc aside { display: none; }
+    .ebony .doc div, .sahel .doc div, .ndebele .doc div { padding: 32px; }
+    .ebony pre, .sahel pre, .ndebele pre { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header class="board-head">
+  <h1>ثلاثة اتجاهات لتصميم kreftjs.com</h1>
+  <p>كل اتجاه يعرض الشيء نفسه: الشريط العلوي، والواجهة الرئيسية، وبطاقة الكود، وثلاث بطاقات، وعنوانًا من صفحة التوثيق. كلها بزوايا حادة بلا تدوير. اختر اتجاهًا واحدًا (أو اجمع بين اثنين)، وسأطبّقه على كل صفحات الموقع.</p>
+</header>
+
+<!-- ======================= 1 ======================= -->
+<div class="option-label"><b>١</b><span>أبنوس وذهب</span><em>أسود الأبنوس، والعاج، والذهب، وشريط منسوج مثل الكِنتي، وخط مَسْنَن أنيق. الأكثر فخامة.</em></div>
+<div class="frame">
+  <section class="site ebony">
+    <div class="kente"></div>
+    <div class="bar">
+      <span class="brand"><i>K</i>Kreft</span>
+      <nav><a>Docs</a><a>Platforms</a><a>Extensions</a><a>News</a><a>Playground</a></nav>
+      <span class="bar-end">Get started</span>
+    </div>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Made in Africa · for the world</p>
+        <h2>Build full-stack apps in <em>plain words.</em></h2>
+        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+        <div class="cmd"><code>kreft new my-app --db sqlite</code><span>Copy</span></div>
+        <div class="actions"><a class="btn gold">Read the docs</a><a class="btn line">Open the playground</a></div>
+      </div>
+      <div class="code">
+        <div class="code-head"><span>hello.kreft</span><b>● Live</b></div>
+<pre><span class="k">state</span> name = <span class="s">"Amara"</span>
+<span class="k">state</span> count = 0
+<span class="k">derive</span> double = count * 2
+
+<span class="k">action</span> add() { count++ }
+
+<span class="t">&lt;view&gt;</span>
+  <span class="t">&lt;h2&gt;</span>Hello {name}<span class="t">&lt;/h2&gt;</span>
+  <span class="t">&lt;button</span> @click={add}<span class="t">&gt;</span>{count}<span class="t">&lt;/button&gt;</span>
+<span class="t">&lt;/view&gt;</span></pre>
+        <div class="result"><p>Hello Amara</p><span>Clicks: 3</span></div>
+      </div>
+    </div>
+    <div class="kente"></div>
+    <div class="features">
+      <div class="feature"><small>i.</small><h3>One small language</h3><p>Twelve plain words, from state to shared. The whole language fits on one screen.</p></div>
+      <div class="feature"><small>ii.</small><h3>The whole stack</h3><p>Routes, controllers, models, migrations and auth, the way Laravel taught us.</p></div>
+      <div class="feature"><small>iii.</small><h3>Every screen</h3><p>The web, macOS, Windows, Linux, iOS and Android, from one codebase.</p></div>
+    </div>
+    <div class="doc">
+      <aside>Getting started<br><b>Your first app</b><br>The language<br>Routing<br>Database</aside>
+      <div><h4>Your first app</h4><p>Make a project with one command, open it in the browser, and change a page: it updates as you type. Everything you need is already inside.</p></div>
+    </div>
+  </section>
+</div>
+
+<!-- ======================= 2 ======================= -->
+<div class="option-label"><b>٢</b><span>طين الساحل</span><em>رمل، وطين محروق، ونيلي الطوارق، ومغرة، ولوحة مرسومة مثل قماش البوغولان الطيني. الأدفأ والأكثر إنسانية.</em></div>
+<div class="frame">
+  <section class="site sahel">
+    <div class="bar">
+      <span class="brand"><i></i>Kreft</span>
+      <nav><a>Docs</a><a>Platforms</a><a>Extensions</a><a>News</a><a>Playground</a></nav>
+      <span class="bar-end">Get started</span>
+    </div>
+    <div class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">Made in Africa · for the world</p>
+        <h2>Build full-stack apps in <em>plain words.</em></h2>
+        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+        <div class="cmd"><code>kreft new my-app --db sqlite</code><span>Copy</span></div>
+        <div class="actions"><a class="btn clay">Read the docs</a><a class="btn line">Open the playground</a></div>
+      </div>
+      <div class="mudcloth">
+        <svg class="cloth" aria-hidden="true">
+          <defs>
+            <!-- bògòlanfini: rows of strokes, crosses and dots painted in cream -->
+            <pattern id="mud" width="72" height="72" patternUnits="userSpaceOnUse">
+              <g stroke="#e8d7bd" stroke-width="3" stroke-linecap="square" fill="none" opacity=".55">
+                <path d="M6 10h14M28 10h14M50 10h14"/>
+                <path d="M14 28l8 8M22 28l-8 8M50 28l8 8M58 28l-8 8"/>
+                <path d="M6 54h60" stroke-dasharray="4 6"/>
+                <path d="M36 22v20"/>
+              </g>
+              <g fill="#e8d7bd" opacity=".55"><rect x="34" y="62" width="4" height="4"/><rect x="6" y="62" width="4" height="4"/><rect x="62" y="62" width="4" height="4"/></g>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#mud)"/>
+        </svg>
+        <div class="code">
+          <div class="code-head"><span>hello.kreft</span><b>● Live</b></div>
+<pre><span class="k">state</span> name = <span class="s">"Amara"</span>
+<span class="k">state</span> count = 0
+<span class="k">derive</span> double = count * 2
+
+<span class="k">action</span> add() { count++ }
+
+<span class="t">&lt;view&gt;</span>
+  <span class="t">&lt;h2&gt;</span>Hello {name}<span class="t">&lt;/h2&gt;</span>
+<span class="t">&lt;/view&gt;</span></pre>
+          <div class="result"><p>Hello Amara</p><span>Clicks: 3</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="features">
+      <div class="feature"><h3>One small language</h3><p>Twelve plain words, from state to shared. The whole language fits on one screen.</p></div>
+      <div class="feature"><h3>The whole stack</h3><p>Routes, controllers, models, migrations and auth, the way Laravel taught us.</p></div>
+      <div class="feature"><h3>Every screen</h3><p>The web, macOS, Windows, Linux, iOS and Android, from one codebase.</p></div>
+    </div>
+    <div class="doc">
+      <aside>Getting started<br><b>Your first app</b><br>The language<br>Routing<br>Database</aside>
+      <div><h4>Your first app</h4><p>Make a project with one command, open it in the browser, and change a page: it updates as you type. Everything you need is already inside.</p></div>
+    </div>
+  </section>
+</div>
+
+<!-- ======================= 3 ======================= -->
+<div class="option-label"><b>٣</b><span>نديبيلي الحديث</span><em>جدران بيضاء، وخطوط سوداء عريضة، وألوان صريحة مثل جداريات نساء النديبيلي. الأجرأ والأكثر حيوية.</em></div>
+<div class="frame">
+  <section class="site ndebele">
+    <div class="bar">
+      <span class="brand"><i></i>kreft</span>
+      <nav><a>Docs</a><a>Platforms</a><a>Extensions</a><a>News</a><a>Playground</a></nav>
+      <span class="bar-end">Get started</span>
+    </div>
+    <div class="hero">
+      <div>
+        <p class="eyebrow">Made in Africa</p>
+        <h2>Build full-stack apps in <em>plain words.</em></h2>
+        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+        <div class="cmd"><code>kreft new my-app --db sqlite</code><span>Copy</span></div>
+        <div class="actions"><a class="btn blue">Read the docs</a><a class="btn">Open the playground</a></div>
+      </div>
+      <div class="code">
+        <div class="code-head"><span>hello.kreft</span><span>● LIVE</span></div>
+<pre><span class="k">state</span> name = <span class="s">"Amara"</span>
+<span class="k">state</span> count = 0
+<span class="k">derive</span> double = count * 2
+
+<span class="k">action</span> add() { count++ }
+
+<span class="t">&lt;view&gt;</span>
+  <span class="t">&lt;h2&gt;</span>Hello {name}<span class="t">&lt;/h2&gt;</span>
+<span class="t">&lt;/view&gt;</span></pre>
+        <div class="result"><p>Hello Amara</p><span>Clicks: 3</span></div>
+      </div>
+    </div>
+    <!-- the mural: one unit of shapes, repeated across -->
+    <svg class="mural" viewBox="0 0 960 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <pattern id="nde" width="192" height="96" patternUnits="userSpaceOnUse">
+          <rect width="192" height="96" fill="#fbfaf6"/>
+          <g stroke="#111" stroke-width="5" stroke-linejoin="miter">
+            <path d="M0 96 L48 24 L96 96 Z" fill="#1f4fb4"/>
+            <path d="M24 96 L48 60 L72 96 Z" fill="#f2c230"/>
+            <rect x="96" y="12" width="96" height="72" fill="#d13b2f"/>
+            <path d="M96 12 L144 48 L192 12" fill="none"/>
+            <path d="M96 84 L144 48 L192 84" fill="#f2c230"/>
+            <rect x="132" y="38" width="24" height="20" fill="#1f8a4c"/>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="960" height="96" fill="url(#nde)"/>
+    </svg>
+    <div class="features">
+      <div class="feature"><i></i><h3>One small language</h3><p>Twelve plain words, from state to shared. The whole language fits on one screen.</p></div>
+      <div class="feature"><i></i><h3>The whole stack</h3><p>Routes, controllers, models, migrations and auth, the way Laravel taught us.</p></div>
+      <div class="feature"><i></i><h3>Every screen</h3><p>The web, macOS, Windows, Linux, iOS and Android, from one codebase.</p></div>
+    </div>
+    <div class="doc">
+      <aside>Getting started<br><b>Your first app</b><br>The language<br>Routing<br>Database</aside>
+      <div><h4>Your first app</h4><p>Make a project with one command, open it in the browser, and change a page: it updates as you type. Everything you need is already inside.</p></div>
+    </div>
+  </section>
+</div>
+
+</body>
+</html>
