@@ -144,6 +144,8 @@
   // While an effect runs, the dependencies it reads are pushed on `collectedDeps`; when it ends, they are copied into an
   // array of exactly the right size. (An array that grows by `push` reserves room for 17 entries, about 150 bytes.)
   // Nested runs are fine: each run owns the part of the stack above the length it started at.
+  // An effect can also run again inside its own run (a sync effect whose read changes what it reads). The inner run
+  // keeps its dependencies first; the outer run then adds its own to them, so the next run can remove them all.
   const collectedDeps = [];
   const NO_DEPS = Object.freeze([]);
 
@@ -184,7 +186,11 @@
 
     // Moves the dependencies this run collected from the shared stack into the effect.
     keepDeps(firstDep) {
-      if (collectedDeps.length > firstDep) this.deps = collectedDeps.slice(firstDep);
+      if (collectedDeps.length > firstDep) {
+        const collected = collectedDeps.slice(firstDep);
+        // The effect ran again inside this run (a sync watcher whose read changed what it reads): keep both lists.
+        this.deps = this.deps.length ? this.deps.concat(collected) : collected;
+      }
       collectedDeps.length = firstDep;
       // Stopped by its own code while running: what it read after the stop must not keep it subscribed.
       if (!this.active) cleanupEffect(this);
@@ -233,9 +239,9 @@
     collectedDeps.push(dep);
   }
 
-  // Lets the running effect depend on the whole array at once (see ARRAY_ITERATE_KEY).
+  // Lets the running effect depend on the whole array at once (see ARRAY_ITERATE_KEY). No separate 'length'
+  // dependency is needed: trigger fires ARRAY_ITERATE_KEY for a change to the length as well as to an index.
   function trackArrayIteration(rawArray) {
-    track(rawArray, 'length');
     track(rawArray, ARRAY_ITERATE_KEY);
   }
 
@@ -3636,9 +3642,11 @@
 
   // A reactive array is read through its raw copy, so the list depends on the array once (ARRAY_ITERATE_KEY)
   // instead of once per index. Its items come out reactive, as reading them through the array would give them.
+  // Only the array's own reactive proxy is read this way. A read-only view of it (Kreftjs.readonly, a `receive`
+  // borrow, router.route) is read through the view, so its items stay read-only; it keeps one dependency per index.
   function arrayEntries(array) {
     const rawArray = toRaw(array);
-    if (rawArray === array) return array.map((value) => ({ value }));
+    if (reactiveMap.get(rawArray) !== array) return array.map((value) => ({ value }));
     trackArrayIteration(rawArray);
     return rawArray.map((value) => ({ value: reactive(value) }));
   }

@@ -619,6 +619,7 @@ Modifiers: `.prevent` `.stop` `.self` `.once` `.capture` `.passive`. Keys: `.ent
 - `{for (user, i) in users}` or `{for user, i of users}` gives the index, `{for (value, key) in object}` walks an object, `{for n in 5}` counts 1 to 5.
 - Loops work with pipes too: `{for u, i of users | search:q | sortBy:'name.asc'}`.
 - `k-each` on an element does the same: `<li k-each="user in users" k-key="user.id">`.
+- In a table, the line breaks and indents between the cells of a `{for}` row are not copied into each row (they would cost memory in every row). A table does not draw them anyway; if your CSS makes cells inline blocks (`td { display: inline-block }`), space them with a margin, not with blank text.
 - When an input uses both `k-model` and `@input` or `@change`, Kreft updates the bound state **before** running your handler so you always read the new value immediately.
 
 ### Conditions: `{if}`

@@ -100,10 +100,11 @@ test('the blank text between the cells of a row template is dropped, the text in
   assert.deepEqual([...w.document.querySelectorAll('tbody tr td:first-child')].map((td) => td.textContent), [' x y ', ' p q ', ' m n ']);
 });
 
-test('rows of a list are cloned without their binding attributes and still bind them', needDom, async () => {
+test('rows of a list bind their class and click after they are cloned', needDom, async () => {
   const { w } = await mountApp(TABLE_APP);
   w.__fill(3);
   await sleep(20);
+  // These held before rows were cloned from a bare template too: they guard that no binding attribute is left behind.
   for (const tr of w.document.querySelectorAll('tbody tr')) {
     assert.equal(tr.hasAttribute('class'), false, tr.outerHTML);
     assert.equal(tr.querySelector('a').getAttribute('@click'), null, tr.outerHTML);
@@ -158,4 +159,42 @@ window.__rows = () => rows
   w.__rows()[2].t = 'changed';
   await sleep(20);
   assert.deepEqual([...w.document.querySelectorAll('p')].map((p) => p.textContent), ['a', 'b', 'c']);
+});
+
+test('a {for} over Kreftjs.readonly(...) hands out read-only items', needDom, async () => {
+  const { w, warns } = await mountApp(`state src = { items: [{ n: 1 }] }
+<view>{for it in Kreftjs.readonly(src).items}<button @click="it.n++">{it.n}</button>{/for}</view>`);
+  w.document.querySelector('button').click();
+  await sleep(20);
+  assert.equal(w.document.querySelector('button').textContent, '1');
+  assert.ok(warns.some((m) => m.includes('Set operation on key "n" failed: target is readonly.')), warns.join('\n'));
+});
+
+// A plain test without jsdom: in Node, requiring kreftjs.js gives the Kreftjs object.
+test('an effect re-run inside its own run stops following state it no longer reads', () => {
+  const K = require(path.join(__dirname, '..', 'kreftjs.js'));
+  const s = K.state({ a: 0, b: 0, c: 0 });
+  let runs = 0;
+  let bump = true;
+  let readC = true;
+  // The first time it is read, this derived value changes `a`, so the effect below runs again inside its own run.
+  const d = K.derived(() => {
+    s.b;
+    if (bump) {
+      bump = false;
+      s.a++;
+    }
+    return 1;
+  });
+  K.effect(() => {
+    runs++;
+    s.a;
+    d.value;
+    if (readC && runs >= 2) s.c;
+  }, { flush: 'sync' });
+  readC = false;
+  s.a++;
+  const before = runs;
+  s.c++;
+  assert.equal(runs - before, 0);
 });

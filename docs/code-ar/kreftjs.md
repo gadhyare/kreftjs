@@ -120,13 +120,14 @@ kreftjs.js (L1–L10001)
 - **`pauseTracking()` (`L126–L129`) و`resetTracking()` (`L131–L134`):**
   - يدفعان ويسترجعان قيمة `shouldTrack` على المكدّس `trackStack`، ما يسمح بنداءات متداخلة آمنة دون كسر حالة التتبّع المحيطة.
 - **الصنف `ReactiveEffect` (`L138–L177`):**
-  - **الباني (`L139–L149`):** يسجّل `id`, `fn`, `scheduler`, `deps = []`, `active = true`, `scope = activeScope`. إذا كان هناك `activeScope` نشط، يُضيف التأثير تلقائيًا إلى `activeScope.effects`.
+  - **الباني (`L139–L149`):** يسجّل `id`, `fn`, `deps = NO_DEPS` (مصفوفة فارغة مجمّدة مشتركة), `active = true`, `scope = activeScope`, `previousInScope = null`. لا يحفظ `scheduler` في الكائن إلا إذا أُعطي، وإلا فالقيمة من `ReactiveEffect.prototype.scheduler = null`. إذا كان هناك `activeScope` نشط، ينضم التأثير إلى سلسلة تأثيراته عبر `activeScope.addEffect(this)`.
+  - **توفير الذاكرة:** أثناء التشغيل تُدفع التبعيات التي يقرؤها التأثير على مكدّس مشترك `collectedDeps`، وفي نهاية التشغيل تنسخها `keepDeps(firstDep)` إلى مصفوفة بالحجم المضبوط تمامًا (المصفوفة التي تكبر بـ `push` تحجز 17 خانة). إذا شُغّل التأثير نفسه مرة أخرى داخل تشغيله، تُضمّ القائمتان معًا حتى يستطيع التشغيل التالي إزالتها كلها.
   - **`run()` (`L151–L170`):**
     - إذا كان التأثير متوقفًا (`!this.active`) ينفّذ `this.fn()` فقط دون تتبّع.
     - يحفظ `prevEffect`, `prevTrack`, `prevScope`، ثم يستدعي `cleanupEffect(this)` **في كل تشغيل** لإزالة التبعيات القديمة؛ **لماذا؟** حتى تتوقف الفروع الشرطية غير النشطة (مثل `cond ? a : b`) عن إطلاق التحديثات عند تغيّر الفرع الخامل.
     - يعيد ضبط المتغيرات السابقة داخل `finally` لضمان عدم فساد الحالة عند حدوث استثناء.
   - **`stop()` (`L172–L176`):** ينظّف التبعيات ويضبط `this.active = false`.
-- **`cleanupEffect(effect)` (`L179–L183`):** يحذف التأثير من كل `Set` في `effect.deps` ثم يفرّغ المصفوفة.
+- **`cleanupEffect(effect)` (`L179–L183`):** يحذف التأثير من كل `Set` في `effect.deps` ثم يضبط `effect.deps = NO_DEPS`.
 
 ### 2.2 خريطة التبعيات (`targetMap`, `track`, `trigger`) (`L185–L248`)
 
@@ -187,12 +188,12 @@ kreftjs.js (L1–L10001)
 
 - **الصنف `EffectScope` (`L517–L547`):**
   - **الغرض:** تجميع كل التأثيرات والمراقبين ودوال التنظيف المنشأة داخل مكوّن أو كتلة `k-if`/`k-each` لإيقافها دفعة واحدة عند الإزالة.
-  - **الحقول:** `active`, `effects`, `cleanups`, `beforeStops`, `children` (`Set`), `parent` (يُضبط إلى `null` إذا مرّرت `detached = true` كما في `createApp`).
+  - **الحقول:** `active`, `lastEffect` (سلسلة التأثيرات، الأحدث أولًا، عبر `effect.previousInScope`), `cleanups`, `beforeStops`, `children`, `parent` (يُضبط إلى `null` إذا مرّرت `detached = true` كما في `createApp`). الحقول `cleanups` و`beforeStops` و`children` تبقى `null` حتى أول استعمال، عبر `addCleanup` و`removeCleanup` و`addBeforeStop` و`addChild`، لأن لكل صف في القائمة نطاقه الخاص.
   - **`run(fn)` (`L528–L536`):** ينفّذ `fn` مع جعل `activeScope = this` وإعادته في `finally`.
   - **`stop()` (`L538–L546`):** ترتيب الإيقاف مقصود ودقيق:
     1. `beforeStops` (مثل خطاف `on destroy` قبل إزالة DOM).
     2. إيقاف النطاقات الأبناء `children` تكراريًا.
-    3. إيقاف كل `effects`.
+    3. إيقاف كل التأثيرات عبر `stopEffects()`، الأقدم أولًا.
     4. تنفيذ `cleanups` (مثل إزالة مستمعات الأحداث، `on destroyed`، وإلغاء `AbortController`).
     5. فصل النطاق عن `this.parent.children`.
 - **`effectScope(detached)` (`L549`) و`onScopeDispose(fn)` (`L550–L552`):** تسجيل دالة تنظيف على النطاق النشط حاليًا.
@@ -453,7 +454,7 @@ kreftjs.js (L1–L10001)
   - **`getCachedTemplatePlan(rawTemplate, instance)` (`L3131–L3163`):** مخبأ في `tplInfo = new WeakMap()`. **ملاحظة ذكية:** في أول تركيب للقالب يكتفي بتسجيله دون تكلفة تحليل؛ وفي التركيب الثاني فما بعده يبني `infos` و`plan` (ويبطل الخطة إذا تغيّر `compVersion` بعد تسجيل مكوّنات جديدة).
 - **`mountBlock(parent, before, rawTemplate, scope, instance, customMount, compact)` (`L3167–L3250`):**
   - عند `compact = true` وكون الكتلة عنصرًا واحدًا عاديًا (مثل `<tr>` في قائمة)، يستغني عن إنشاء عقدتي `start`/`end` النصيتين ويستخدم العنصر نفسه كبداية ونهاية لتقليل عدد عقد DOM.
-  - يعيد واجهة تحكم موحّدة: `{ start, end, stop(), remove(), leave(anim, onDone), move(targetParent, targetBefore) }`.
+  - يعيد كائنًا من الصنف `Block` فيه `start` و`end` و`scope`، ودواله `stop()` و`remove()` و`leave(anim, onDone)` و`move(targetParent, targetBefore)` مشتركة على النموذج (prototype)، لا closures جديدة لكل صف.
 
 ### 8.10 الشروط (`k-match`, `k-if`) والقوائم (`k-each` + `stayMask` LIS) (`L3252–L3626`)
 

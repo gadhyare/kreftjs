@@ -344,6 +344,21 @@ test('a change from the template (@click) through a read-only borrow warns too',
   assert.ok(warns.some((m) => m.includes('Child changes "cart"')), warns.join('\n'));
 });
 
+test('a {for} over a read-only borrow hands out read-only items, so a change from a row warns', needDom, async () => {
+  const { w, warns } = await mountApp({
+    'App.kreft': `shared cart = { items: [{ name: 'tea', qty: 1 }] }
+import Child from './Child.kreft'
+<view><Child></Child></view>`,
+    'Child.kreft': `receive cart
+<view>{for item in cart.items}<button @click="item.qty++">{item.name} {item.qty}</button>{/for}</view>`,
+  });
+  w.document.querySelector('button').click();
+  await sleep(10);
+  assert.equal(w.document.querySelector('button').textContent, 'tea 2');
+  const borrowWarnings = warns.filter((m) => /Child changes "cart", but it received it read-only/.test(m));
+  assert.equal(borrowWarnings.length, 1, warns.join('\n'));
+});
+
 /* ---- desktop and phone bridges: their listeners belong to the component too ---- */
 
 // A bridge like Electron's preload gives: frozen, each listener returns a function that stops it.

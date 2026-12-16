@@ -125,7 +125,8 @@ What changed in `kreftjs.js` for these numbers, all of it per row of a list:
   scope. In this benchmark a row made seventeen closures, and now makes two.
 - Rows are cloned from a copy of the template without the attributes they bind, so the browser shares the attribute
   storage of the clones instead of giving each row its own copy.
-- Blank text between the cells of a table row template is dropped. It was never drawn, but cost five text nodes per row
+- Blank text between the cells of a table row template is dropped. A table does not draw it (CSS that makes cells
+  inline blocks does: see the CHANGELOG), but it cost five text nodes per row
   here (about 430 KB for 1,000 rows).
 
 Not done, and the next places to look: events are still one browser listener per row (vanilla JS and Solid use one
