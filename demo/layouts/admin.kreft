@@ -40,11 +40,11 @@ action signOut() {
 .mark { display: grid; place-items: center; width: 28px; height: 28px; border: 1px solid var(--border); color: var(--primary); font-family: var(--serif); font-size: 17px; font-weight: 600; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .brand-text b { font-family: var(--serif); font-size: 18px; font-weight: 600; letter-spacing: -.03em; }
-.brand-text em { color: var(--muted); font-family: var(--mono); font-size: 7.5px; font-style: normal; letter-spacing: .12em; text-transform: uppercase; }
+.brand-text em { color: var(--muted); font-family: var(--mono); font-size: 7.5px; font-style: normal; letter-spacing: 0; }
 .end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
-.quiet { color: var(--shell-muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-decoration: none; text-transform: uppercase; padding: 8px 10px; border: 1px solid transparent; }
+.quiet { color: var(--shell-muted); font-family: var(--mono); font-size: 9px; letter-spacing: 0; text-decoration: none; padding: 8px 10px; border: 1px solid transparent; }
 .quiet:hover { color: var(--shell-fg); border-color: var(--border); background: transparent; }
-.signout { padding: 8px 11px; background: transparent; border: 1px solid var(--border); color: var(--shell-fg); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; }
+.signout { padding: 8px 11px; background: transparent; border: 1px solid var(--border); color: var(--shell-fg); font-family: var(--mono); font-size: 9px; letter-spacing: 0; }
 .signout:hover { background: var(--accent); color: var(--foreground); }
 main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 34px 28px 64px; box-sizing: border-box; }
 footer {
@@ -56,8 +56,7 @@ footer {
   color: var(--muted);
   font-family: var(--mono);
   font-size: 9px;
-  letter-spacing: .05em;
-  text-transform: uppercase;
+  letter-spacing: 0;
 }
 footer a { color: var(--foreground); text-decoration: none; }
 footer a:hover { color: var(--primary); background: transparent; }

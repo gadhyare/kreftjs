@@ -1,60 +1,64 @@
 /*
- * ui.css: the Kreft site's design system, "Ebony & Gold".
- * Ebony, ivory and gold, with green and red from kente cloth as small accents. Headings in Cormorant Garamond,
- * text in Geist, small labels in wide-spaced capitals. Fine gold hairlines instead of shadows, and square corners
- * everywhere. Dark is ebony with ivory text; light is ivory with ebony text and a deeper gold, so gold text stays
- * easy to read. The class names and colour variables are the same as before, so every page takes the look at once.
+ * ui.css: the Kreft site's design system, "Afro-Chic".
+ * Warm paper and earth ink, with clay, ochre and deep indigo. Headings in Bodoni Moda, text in Geist, labels in
+ * ordinary small letters. Fine hairlines instead of shadows, square corners everywhere, a narrow hand-woven rule
+ * (.kente, with the africa-* colours) at the top and above the footer, and a printed wax-print cloth behind the live
+ * component. Dark is warm earth with cream text. The class names and colour variables are the same as before, so
+ * every page takes the look at once.
  */
 
 :root {
   color-scheme: light;
-  --background: #f6f1e7;
-  --foreground: #17140f;
-  --card: #fbf8f1;
-  --card-border: #ddd2bd;
-  --primary: #8a6a1f;
-  --primary-2: #1f7a4a;
-  --primary-hover: #6f5418;
-  --primary-foreground: #fbf8f1;
-  --accent: #efe8da;
-  --accent-strong: #e6dcc8;
-  --muted: #6d6455;
-  --border: #ddd2bd;
-  --border-subtle: #ebe3d4;
+  --background: #f4efe4;
+  --foreground: #1e1913;
+  --card: #faf5ea;
+  --card-border: #ded2bd;
+  --primary: #9c4526;
+  --primary-2: #586b4f;
+  --primary-hover: #7d341a;
+  --primary-foreground: #faf5ea;
+  --accent: #ece4d3;
+  --accent-strong: #e2d7c3;
+  --muted: #6b5e4c;
+  --border: #ded2bd;
+  --border-subtle: #e8dfcd;
   --input: #cbbd9f;
-  --ring: #8a6a1f;
+  --ring: #9c4526;
   --radius: 0px;
   --radius-lg: 0px;
   --destructive: #a5322a;
   --destructive-bg: #f8e9e6;
-  --success: #1f6b42;
-  --success-bg: #e6f0e8;
-  --warm: #8a6a1f;
-  --warm-bg: #f3ead2;
-  --terminal-bg: #17140f;
-  --terminal-fg: #efe7d6;
-  --shell: rgba(246, 241, 231, .86);
-  --shell-fg: #17140f;
-  --shell-muted: #6d6455;
-  --acid: #efe8da;
-  --acid-ink: #17140f;
-  --paper: #f6f1e7;
+  --success: #586b4f;
+  --success-bg: #e7ecdf;
+  --warm: #9c4526;
+  --warm-bg: #f3e6d7;
+  --terminal-bg: #1e1913;
+  --terminal-fg: #e9dfcc;
+  --shell: rgba(244, 239, 228, .86);
+  --shell-fg: #1e1913;
+  --shell-muted: #6b5e4c;
+  --acid: #ece4d3;
+  --acid-ink: #1e1913;
+  --paper: #f4efe4;
   --grid-line: transparent;
   --shadow-sm: none;
   --shadow-md: none;
-  --shadow-lg: 0 24px 48px -24px rgba(23, 20, 15, .35);
-  --glow-a: rgba(201, 162, 74, .16);
+  --shadow-lg: 0 24px 48px -24px rgba(30, 25, 19, .35);
+  --glow-a: rgba(194, 138, 62, .14);
   --glow-b: transparent;
+  /* deep indigo cloth, the one strong colour: behind the live component and in the footer */
+  --cloth: #243255;
+  --cloth-fg: #efe6d2;
   --font: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  /* the headings' face: Cormorant Garamond, a fine old-style serif */
-  --serif: 'Cormorant Garamond', 'Cormorant', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  /* the headings' face: Bodoni Moda, a high-contrast Didone */
+  --serif: 'Bodoni Moda', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --display: var(--serif);
-  /* the colours of kente cloth, the same in both themes: for the woven band, marks and highlights */
-  --africa-gold: #c9a24a;
-  --africa-green: #1f7a4a;
+  /* earth colours from the region, the same in both themes: for the woven rule, marks and highlights */
+  --africa-gold: #c28a3e;
+  --africa-green: #586b4f;
   --africa-red: #b8372b;
-  --africa-ebony: #0f0d0a;
+  --africa-ebony: #17130e;
   /* compatibility aliases */
   --ink: var(--foreground);
   --ember: var(--primary);
@@ -68,83 +72,87 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --background: #0f0d0a;
-    --foreground: #f3ede0;
-    --card: #16130e;
-    --card-border: #3a3122;
-    --primary: #c9a24a;
-    --primary-2: #4fae7c;
-    --primary-hover: #e3c47a;
+    --background: #17130e;
+    --foreground: #efe7d7;
+    --card: #1f1a13;
+    --card-border: #3a3125;
+    --primary: #d99766;
+    --primary-2: #9dbb8d;
+    --primary-hover: #e8b285;
     --primary-foreground: #17120a;
-    --accent: #1c1812;
-    --accent-strong: #252017;
-    --muted: #a79f8f;
-    --border: #3a3122;
-    --border-subtle: #221d15;
+    --accent: #241e16;
+    --accent-strong: #2d261c;
+    --muted: #a89b86;
+    --border: #3a3125;
+    --border-subtle: #241e16;
     --input: #4a3f2c;
-    --ring: #c9a24a;
+    --ring: #d99766;
     --destructive: #e0766a;
     --destructive-bg: #2a1210;
-    --success: #6fbf8e;
-    --success-bg: #12241a;
-    --warm: #c9a24a;
-    --warm-bg: #2a2210;
-    --terminal-bg: #0a0907;
-    --terminal-fg: #efe7d6;
-    --shell: rgba(15, 13, 10, .84);
-    --shell-fg: #f3ede0;
-    --shell-muted: #a79f8f;
-    --acid: #1c1812;
-    --acid-ink: #f3ede0;
-    --paper: #0f0d0a;
+    --success: #9dbb8d;
+    --success-bg: #1a2217;
+    --warm: #d99766;
+    --warm-bg: #2a1f14;
+    --terminal-bg: #0e0c09;
+    --terminal-fg: #e9dfcc;
+    --shell: rgba(23, 19, 14, .86);
+    --shell-fg: #efe7d7;
+    --shell-muted: #a89b86;
+    --acid: #241e16;
+    --acid-ink: #efe7d7;
+    --paper: #17130e;
     --grid-line: transparent;
     --shadow-sm: none;
     --shadow-md: none;
     --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, .7);
-    --glow-a: rgba(201, 162, 74, .12);
+    --glow-a: rgba(217, 151, 102, .10);
     --glow-b: transparent;
+    --cloth: #2b3a60;
+    --cloth-fg: #efe6d2;
   }
 }
 
 :root[data-theme="dark"], [data-theme="dark"], html.dark, .dark, [data-bs-theme="dark"] {
   color-scheme: dark;
-  --background: #0f0d0a;
-  --foreground: #f3ede0;
-  --card: #16130e;
-  --card-border: #3a3122;
-  --primary: #c9a24a;
-  --primary-2: #4fae7c;
-  --primary-hover: #e3c47a;
+  --background: #17130e;
+  --foreground: #efe7d7;
+  --card: #1f1a13;
+  --card-border: #3a3125;
+  --primary: #d99766;
+  --primary-2: #9dbb8d;
+  --primary-hover: #e8b285;
   --primary-foreground: #17120a;
-  --accent: #1c1812;
-  --accent-strong: #252017;
-  --muted: #a79f8f;
-  --border: #3a3122;
-  --border-subtle: #221d15;
+  --accent: #241e16;
+  --accent-strong: #2d261c;
+  --muted: #a89b86;
+  --border: #3a3125;
+  --border-subtle: #241e16;
   --input: #4a3f2c;
-  --ring: #c9a24a;
+  --ring: #d99766;
   --radius: 0px;
   --radius-lg: 0px;
   --destructive: #e0766a;
   --destructive-bg: #2a1210;
-  --success: #6fbf8e;
-  --success-bg: #12241a;
-  --warm: #c9a24a;
-  --warm-bg: #2a2210;
-  --terminal-bg: #0a0907;
-  --terminal-fg: #efe7d6;
-  --shell: rgba(15, 13, 10, .84);
-  --shell-fg: #f3ede0;
-  --shell-muted: #a79f8f;
-  --acid: #1c1812;
-  --acid-ink: #f3ede0;
-  --paper: #0f0d0a;
+  --success: #9dbb8d;
+  --success-bg: #1a2217;
+  --warm: #d99766;
+  --warm-bg: #2a1f14;
+  --terminal-bg: #0e0c09;
+  --terminal-fg: #e9dfcc;
+  --shell: rgba(23, 19, 14, .86);
+  --shell-fg: #efe7d7;
+  --shell-muted: #a89b86;
+  --acid: #241e16;
+  --acid-ink: #efe7d7;
+  --paper: #17130e;
   --grid-line: transparent;
   --shadow-sm: none;
   --shadow-md: none;
   --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, .7);
-  --glow-a: rgba(201, 162, 74, .12);
+  --glow-a: rgba(217, 151, 102, .10);
   --glow-b: transparent;
+  --cloth: #2b3a60;
+  --cloth-fg: #efe6d2;
   /* UI library compatibility bridge */
   --bs-body-bg: var(--background);
   --bs-body-color: var(--foreground);
@@ -157,43 +165,46 @@
 
 :root[data-theme="light"], [data-theme="light"], html.light, .light, [data-bs-theme="light"] {
   color-scheme: light;
-  --background: #f6f1e7;
-  --foreground: #17140f;
-  --card: #fbf8f1;
-  --card-border: #ddd2bd;
-  --primary: #8a6a1f;
-  --primary-2: #1f7a4a;
-  --primary-hover: #6f5418;
-  --primary-foreground: #fbf8f1;
-  --accent: #efe8da;
-  --accent-strong: #e6dcc8;
-  --muted: #6d6455;
-  --border: #ddd2bd;
-  --border-subtle: #ebe3d4;
+  --background: #f4efe4;
+  --foreground: #1e1913;
+  --card: #faf5ea;
+  --card-border: #ded2bd;
+  --primary: #9c4526;
+  --primary-2: #586b4f;
+  --primary-hover: #7d341a;
+  --primary-foreground: #faf5ea;
+  --accent: #ece4d3;
+  --accent-strong: #e2d7c3;
+  --muted: #6b5e4c;
+  --border: #ded2bd;
+  --border-subtle: #e8dfcd;
   --input: #cbbd9f;
-  --ring: #8a6a1f;
+  --ring: #9c4526;
   --radius: 0px;
   --radius-lg: 0px;
   --destructive: #a5322a;
   --destructive-bg: #f8e9e6;
-  --success: #1f6b42;
-  --success-bg: #e6f0e8;
-  --warm: #8a6a1f;
-  --warm-bg: #f3ead2;
-  --terminal-bg: #17140f;
-  --terminal-fg: #efe7d6;
-  --shell: rgba(246, 241, 231, .86);
-  --shell-fg: #17140f;
-  --shell-muted: #6d6455;
-  --acid: #efe8da;
-  --acid-ink: #17140f;
-  --paper: #f6f1e7;
+  --success: #586b4f;
+  --success-bg: #e7ecdf;
+  --warm: #9c4526;
+  --warm-bg: #f3e6d7;
+  --terminal-bg: #1e1913;
+  --terminal-fg: #e9dfcc;
+  --shell: rgba(244, 239, 228, .86);
+  --shell-fg: #1e1913;
+  --shell-muted: #6b5e4c;
+  --acid: #ece4d3;
+  --acid-ink: #1e1913;
+  --paper: #f4efe4;
   --grid-line: transparent;
   --shadow-sm: none;
   --shadow-md: none;
-  --shadow-lg: 0 24px 48px -24px rgba(23, 20, 15, .35);
-  --glow-a: rgba(201, 162, 74, .16);
+  --shadow-lg: 0 24px 48px -24px rgba(30, 25, 19, .35);
+  --glow-a: rgba(194, 138, 62, .14);
   --glow-b: transparent;
+  /* deep indigo cloth, the one strong colour: behind the live component and in the footer */
+  --cloth: #243255;
+  --cloth-fg: #efe6d2;
   /* UI library compatibility bridge */
   --bs-body-bg: var(--background);
   --bs-body-color: var(--foreground);
@@ -227,9 +238,9 @@ html {
 body {
   margin: 0;
   font-family: var(--font);
-  font-size: 15px;
+  font-size: 15.5px;
   font-weight: 400;
-  line-height: 1.65;
+  line-height: 1.7;
   letter-spacing: -0.006em;
   background-color: var(--background);
   color: var(--foreground);
@@ -237,18 +248,18 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings: Cormorant Garamond, large and light. Its letters are small for their size, so headings are set bigger. */
+/* Headings: Bodoni Moda, large and exact, with room to breathe. */
 h1, h2, h3, h4, h5, h6 {
   margin: 0 0 12px;
   font-family: var(--display);
-  line-height: 1.08;
-  letter-spacing: -0.01em;
-  font-weight: 600;
+  line-height: 1.06;
+  letter-spacing: -0.018em;
+  font-weight: 500;
   color: var(--foreground);
 }
 
-h1 { font-size: clamp(44px, 5.6vw, 66px); font-weight: 500; line-height: 1; }
-h2 { font-size: clamp(30px, 3.6vw, 40px); font-weight: 500; }
+h1 { font-size: clamp(44px, 5.6vw, 68px); font-weight: 400; line-height: .99; }
+h2 { font-size: clamp(30px, 3.6vw, 42px); font-weight: 400; }
 h3 { font-size: 24px; }
 h4 { font-size: 19px; }
 
@@ -263,19 +274,18 @@ a:hover { color: var(--primary-hover); text-decoration: underline; text-decorati
 hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
 ::selection { background: color-mix(in srgb, var(--africa-gold) 35%, transparent); color: var(--foreground); }
 
-/* ---- Buttons: small wide-spaced capitals, a hairline, gold for the main one ---- */
+/* ---- Buttons: ordinary letters in a quiet frame; clay for the main one ---- */
 button, .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 18px;
+  height: 44px;
+  padding: 0 20px;
   font-family: var(--font);
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
   white-space: nowrap;
   color: var(--foreground);
   background: transparent;
@@ -294,8 +304,7 @@ button:hover, .btn:hover {
 
 button:active, .btn:active { transform: translateY(1px); }
 
-/* The capitals are for a button's own short label. A button that is a card (a tab with a description, a choice
-   with notes) keeps normal letters in what it holds. */
+/* A button that is a card (a tab with a description, a choice with notes) keeps normal letters in what it holds. */
 :where(button, .btn) :where(p, small, em, ul, ol, li, dl, dt, dd, div) { text-transform: none; letter-spacing: normal; }
 
 button.primary, .btn.primary {
@@ -341,8 +350,8 @@ button.danger:hover, .btn.danger:hover {
   color: #ffffff;
 }
 
-button.sm, .btn.sm { height: 30px; padding: 0 11px; font-size: 10.5px; }
-button.lg, .btn.lg { height: 50px; padding: 0 26px; font-size: 12.5px; }
+button.sm, .btn.sm { height: 32px; padding: 0 12px; font-size: 12.5px; }
+button.lg, .btn.lg { height: 50px; padding: 0 26px; font-size: 15px; }
 button.icon-btn, .btn.icon-btn { width: 40px; height: 40px; padding: 0; }
 button:disabled, .btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
 
@@ -388,7 +397,7 @@ input[type=checkbox], input[type=radio] {
 }
 
 input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
-.label, label.label { display: block; margin-bottom: 7px; font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.label, label.label { display: block; margin-bottom: 7px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .field { display: grid; gap: 6px; margin-bottom: 18px; }
 .field small { color: var(--muted); font-size: 12px; }
 
@@ -422,10 +431,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   gap: 6px;
   height: 22px;
   padding: 0 9px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--muted);
@@ -547,11 +555,10 @@ th, td {
 }
 
 th {
-  font-weight: 600;
-  font-size: 10.5px;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--primary);
+  font-weight: 500;
+  font-size: 12.5px;
+  letter-spacing: 0;
+  color: var(--muted);
   background: transparent;
 }
 
@@ -573,8 +580,8 @@ tbody tr:hover { background: var(--accent); }
 }
 
 /* ---- Extras used by the start page, platforms and docs ---- */
-/* a small label above a heading: wide-spaced gold capitals after a short gold line */
-.kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; color: var(--primary); }
+/* a small label above a heading: clay text after a short clay line */
+.kicker { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--primary); }
 .kicker::before { content: ''; flex: none; width: 32px; height: 1px; background: currentColor; }
 .grad-text {
   display: inline;
@@ -589,10 +596,9 @@ tbody tr:hover { background: var(--accent); }
   gap: 6px;
   min-height: 22px;
   padding: 2px 9px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: .14em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
   border: 1px solid var(--border);
   background: transparent;
   color: var(--foreground);
@@ -601,18 +607,18 @@ tbody tr:hover { background: var(--accent); }
 .chip.soon { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 45%, transparent); }
 .chip.untested { color: var(--muted); }
 
-/* A narrow band woven like kente cloth: gold, green and red on ebony, with fine threads across.
+/* A narrow hand-woven rule in clay, ochre, green and earth, with fine paper gaps between the threads.
    <div class="kente" aria-hidden="true"></div> — at the top of every page and above the footer. */
 .kente {
   display: block;
-  height: 10px;
+  height: 7px;
   background:
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, .28) 0 1px, transparent 1px 4px),
     repeating-linear-gradient(90deg,
-      var(--africa-gold) 0 34px, var(--africa-ebony) 34px 38px,
-      var(--africa-green) 38px 58px, var(--africa-ebony) 58px 62px,
-      var(--africa-red) 62px 72px, var(--africa-ebony) 72px 76px,
-      var(--africa-gold) 76px 90px, var(--africa-ebony) 90px 94px);
+      var(--africa-red) 0 3px, transparent 3px 11px,
+      var(--africa-gold) 11px 14px, transparent 14px 22px,
+      var(--africa-green) 22px 25px, transparent 25px 33px,
+      var(--africa-red) 33px 36px, transparent 36px 41px,
+      var(--africa-ebony) 41px 44px, transparent 44px 52px);
 }
 
 /* Motion (the k-reveal and k-bump directives in index.html). The fill is "backwards" only, so once a part has risen

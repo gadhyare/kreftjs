@@ -1,4 +1,4 @@
-<!-- The bar at the top of both layouts: the gold-framed K, the name and version, six links (Examples leaves on small phones), the theme switch and the cart. -->
+<!-- The bar at the top of both layouts: the clay K, the name and version, six links (Examples leaves on small phones), the theme switch and the cart. -->
 use cart
 prop menu = false
 prop open = false
@@ -32,8 +32,8 @@ event toggle
 </view>
 
 <style scoped>
-/* Ebony & Gold: the name in Cormorant beside a gold-framed K, the links in small wide-spaced capitals, a gold
-   hairline under the page you are on. It stays at the top, a little see-through, with the page blurred under it. */
+/* Afro-Chic: the name in Bodoni Moda beside a solid clay K, the links in ordinary letters, a clay line under the page
+   you are on. It stays at the top, a little see-through, with the page blurred under it. */
 .bar {
   position: sticky;
   top: 0;
@@ -62,9 +62,9 @@ event toggle
   margin-right: 36px;
   color: var(--shell-fg);
   font-family: var(--display);
-  font-size: 27px;
-  font-weight: 600;
-  letter-spacing: .01em;
+  font-size: 29px;
+  font-weight: 500;
+  letter-spacing: -.01em;
   text-decoration: none;
 }
 .brand:hover { color: var(--shell-fg); text-decoration: none; }
@@ -73,11 +73,12 @@ event toggle
   place-items: center;
   width: 28px;
   height: 28px;
+  background: var(--primary);
   border: 1px solid var(--primary);
-  color: var(--primary);
+  color: var(--primary-foreground);
   font-family: var(--display);
   font-size: 19px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
 }
 .version { align-self: center; margin-left: 2px; color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 400; letter-spacing: 0; }
@@ -91,16 +92,15 @@ event toggle
   position: relative;
   padding: 8px 12px;
   color: var(--shell-muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: .16em;
-  text-transform: uppercase;
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: 0;
   text-decoration: none;
   transition: color .15s ease;
 }
 .top a:hover { color: var(--shell-fg); text-decoration: none; }
 .top a.kreft-link-active { color: var(--shell-fg); }
-.top a.kreft-link-active::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 1px; background: var(--primary); }
+.top a.kreft-link-active::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; background: var(--primary); }
 .end {
   display: flex;
   align-items: center;
@@ -130,10 +130,9 @@ event toggle
   background: transparent;
   color: var(--shell-fg);
   border: 1px solid var(--border);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .16em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
   text-decoration: none;
 }
 .cart-btn:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
@@ -150,7 +149,7 @@ event toggle
 @media (max-width: 960px) {
   .brand { margin-right: 18px; }
   .version { display: none; }
-  .top a { padding: 8px 8px; letter-spacing: .1em; }
+  .top a { padding: 8px 8px; font-size: 13.5px; }
   .top a.kreft-link-active::after { left: 8px; right: 8px; }
   .bar-inner { padding: 0 18px; }
 }
@@ -166,7 +165,7 @@ event toggle
   .brand { margin-right: auto; gap: 9px; font-size: 24px; }
   .end { margin-left: 0; gap: 6px; }
   .mark { width: 25px; height: 25px; font-size: 17px; }
-  .cart-btn { padding: 0 11px; letter-spacing: .1em; }
+  .cart-btn { padding: 0 11px; }
 }
 @media (max-width: 380px) {
   .bar-inner { padding: 0 10px; }

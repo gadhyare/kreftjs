@@ -83,12 +83,12 @@ action track(download) {
 <style scoped>
 .products { max-width: calc(var(--container) + var(--container-pad) * 2); margin: 0 auto; padding: 48px var(--container-pad, 28px) 72px; box-sizing: border-box; }
 .prod-hero { max-width: 800px; padding: 22px 0 38px; border-bottom: 1px solid var(--border); }
-.kicker { margin: 0 0 12px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+.kicker { margin: 0 0 12px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; }
 h1 { margin: 0 0 18px; font-family: var(--serif); font-size: clamp(44px, 6vw, 72px); font-weight: 600; line-height: .98; letter-spacing: -.04em; }
 .lead { max-width: 680px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
-.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 22px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: 0; }
 .facts span + span { border-left: 1px solid var(--border); padding-left: 18px; }
-.state { padding: 34px 0; color: var(--muted); font-family: var(--mono); font-size: 10px; line-height: 1.7; text-transform: uppercase; }
+.state { padding: 34px 0; color: var(--muted); font-family: var(--mono); font-size: 10px; line-height: 1.7; }
 .state.bad { color: var(--destructive); }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 34px 0; }
 .product { min-width: 0; border: 1px solid var(--border); background: var(--card); }
@@ -99,35 +99,35 @@ h1 { margin: 0 0 18px; font-family: var(--serif); font-size: clamp(44px, 6vw, 72
 .body { display: flex; flex-direction: column; min-height: 290px; padding: 20px; }
 .title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 h2 { margin: 0; font-family: var(--serif); font-size: 30px; font-weight: 600; letter-spacing: -.03em; }
-.code { color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .05em; text-transform: uppercase; }
+.code { color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: 0; }
 .version { margin-left: auto; color: var(--primary); font-family: var(--mono); font-size: 8px; }
 .body > p { margin: 10px 0 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .built { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; }
-.built-label { color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .05em; text-transform: uppercase; }
+.built-label { color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: 0; }
 .tools { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tools li { padding: 3px 6px; border: 1px solid var(--primary); color: var(--primary); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.tools li { padding: 3px 6px; border: 1px solid var(--primary); color: var(--primary); font-family: var(--mono); font-size: 7px; letter-spacing: 0; }
 .tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 18px; padding: 0; list-style: none; }
-.tags li { padding: 4px 6px; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.tags li { padding: 4px 6px; border: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: 0; }
 .downloads { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
-.download { display: inline-flex; align-items: center; gap: 9px; padding: 9px 11px; background: var(--primary); border: 1px solid var(--border); color: var(--primary-foreground); font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: .04em; text-decoration: none; text-transform: uppercase; }
+.download { display: inline-flex; align-items: center; gap: 9px; padding: 9px 11px; background: var(--primary); border: 1px solid var(--border); color: var(--primary-foreground); font-family: var(--mono); font-size: 8px; font-weight: 600; letter-spacing: 0; text-decoration: none; }
 .download span { padding-left: 8px; border-left: 1px solid color-mix(in srgb, var(--primary-foreground) 35%, transparent); opacity: .8; }
 .download:hover { background: var(--primary-hover); }
-.downloads-count { margin: 8px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; letter-spacing: .04em; text-transform: uppercase; }
+.downloads-count { margin: 8px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; letter-spacing: 0; }
 .downloads-count b { color: var(--foreground); font-weight: 600; }
-.note { margin: 9px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; text-transform: uppercase; }
-.kind { display: block; margin-top: 12px; color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: .03em; text-transform: uppercase; }
+.note { margin: 9px 0 0 !important; color: var(--muted); font-family: var(--mono); font-size: 7px !important; }
+.kind { display: block; margin-top: 12px; color: var(--muted); font-family: var(--mono); font-size: 7px; letter-spacing: 0; }
 .install { display: grid; grid-template-columns: 1fr 1.1fr; gap: 38px; margin-top: 16px; padding: 30px 0 36px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .install h2 { margin: 0 0 12px; font-family: var(--serif); font-size: 36px; font-weight: 600; letter-spacing: -.035em; }
 .install-copy p { max-width: 500px; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .install-copy b { color: var(--foreground); }
-.checks { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--primary); font-family: var(--mono); font-size: 8px; text-decoration: none; text-transform: uppercase; }
+.checks { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--primary); font-family: var(--mono); font-size: 8px; text-decoration: none; }
 .platforms { display: grid; border: 1px solid var(--border); background: var(--card); }
 .platforms div { display: grid; grid-template-columns: 90px 1fr auto; gap: 10px; align-items: baseline; padding: 12px; border-bottom: 1px solid var(--border); }
 .platforms div:last-child { border-bottom: 0; }
 .platforms b { font-size: 12px; }
-.platforms span { color: var(--muted); font-family: var(--mono); font-size: 8px; text-transform: uppercase; }
-.platforms em { color: var(--primary); font-family: var(--mono); font-size: 8px; font-style: normal; text-transform: uppercase; }
-.lab { margin: 22px 0 0; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.7; text-transform: uppercase; }
+.platforms span { color: var(--muted); font-family: var(--mono); font-size: 8px; }
+.platforms em { color: var(--primary); font-family: var(--mono); font-size: 8px; font-style: normal; }
+.lab { margin: 22px 0 0; color: var(--muted); font-family: var(--mono); font-size: 8px; line-height: 1.7; }
 .lab span { color: var(--primary); margin-right: 8px; }
 .lab a { color: var(--primary); text-decoration: none; }
 @media (max-width: 1100px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

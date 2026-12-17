@@ -213,19 +213,19 @@ on destroy { clearTimeout(staggerTimer) }
 <style scoped>
 .anim-page { color: var(--foreground); }
 .anim-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
-.anim-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.anim-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .anim-head h1 { margin: 0 0 10px; font-size: clamp(38px, 5vw, 48px); line-height: 1.04; letter-spacing: -.045em; }
 .anim-head .lead { max-width: 620px; margin: 0; font-size: 15px; line-height: 1.6; }
 .anim-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
-.anim-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.anim-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: 0; white-space: nowrap; }
 .anim-badges i { width: 5px; height: 5px; background: var(--success); }
 
 .card { margin-bottom: 14px; }
 .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 8px; }
-.section-kicker { margin: 0 0 5px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.section-kicker { margin: 0 0 5px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .section-head h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
 .section-lede { margin: 0 0 16px; max-width: 720px; font-size: 13px; line-height: 1.6; }
-.small-note { font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.small-note { font-family: var(--mono); font-size: 9px; letter-spacing: 0; color: var(--muted); }
 
 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
 .spot { height: 66px; border: 1px dashed var(--input); display: grid; place-items: center; background: var(--background); }
@@ -234,7 +234,7 @@ on destroy { clearTimeout(staggerTimer) }
 
 .motion-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
 .motion-card { min-width: 0; border: 1px solid var(--border); background: var(--background); }
-.motion-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.motion-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border-bottom: 1px solid var(--border); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .motion-head button { height: 24px; padding: 0 8px; border: 1px solid var(--border); background: transparent; color: var(--foreground); font: 500 10px var(--font); text-transform: none; letter-spacing: 0; cursor: pointer; }
 .motion-head button:hover { border-color: var(--muted); }
 .motion-stage { display: grid; place-items: center; min-height: 88px; padding: 12px; overflow: hidden; }

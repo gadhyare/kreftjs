@@ -230,22 +230,22 @@ action copyHtml() {
 <style scoped>
 .rp { width: 100%; padding-top: 38px; color: var(--foreground); }
 .rp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
-.rp-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); }
+.rp-eyebrow { margin: 0 0 9px; font-family: var(--mono); font-size: 10px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .rp-head h1 { margin: 0 0 10px; font-size: clamp(38px, 4.5vw, 52px); line-height: 1.03; letter-spacing: -.045em; }
 .rp-head .lead { max-width: 680px; margin: 0; font-size: 15px; line-height: 1.6; }
 .rp-head .lead code { padding: 1px 5px; border: 1px solid var(--border); background: var(--accent); font-size: .9em; }
 .rp-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
-.rp-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.rp-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: 0; white-space: nowrap; }
 .rp-badges i { width: 5px; height: 5px; background: var(--success); }
 
 .rp-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
 .rp-examples { display: flex; align-items: center; gap: 5px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .rp-examples::-webkit-scrollbar { display: none; }
-.rp-examples-label { flex: none; margin-right: 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.rp-examples-label { flex: none; margin-right: 4px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .rp-example { flex: none; height: 29px; padding: 0 10px; border: 1px solid var(--border); background: transparent; color: var(--muted); font: 500 12px var(--font); cursor: pointer; }
 .rp-example:hover { color: var(--foreground); border-color: var(--muted); }
 .rp-example.on { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
-.rp-custom { flex: none; margin-left: 4px; padding: 3px 7px; border: 1px dashed var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; text-transform: uppercase; }
+.rp-custom { flex: none; margin-left: 4px; padding: 3px 7px; border: 1px dashed var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; }
 .rp-actions { display: flex; gap: 5px; flex: none; }
 .rp-actions button { height: 30px; padding: 0 10px; border: 1px solid var(--border); background: var(--card); color: var(--foreground); font: 500 11px var(--font); cursor: pointer; }
 .rp-actions button:hover { border-color: var(--muted); }
@@ -254,12 +254,12 @@ action copyHtml() {
 
 .rp-work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .82fr) minmax(0, 1.13fr); height: 600px; border: 1px solid #1b2740; background: #0a1020; }
 .rp-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #080d18; border-right: 1px solid #1b2740; }
-.rp-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid #1b2740; background: #0b1322; color: #8fa3c4; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.rp-pane-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 12px; border-bottom: 1px solid #1b2740; background: #0b1322; color: #8fa3c4; font-family: var(--mono); font-size: 9px; letter-spacing: 0; }
 .rp-pane textarea { flex: 1; min-height: 0; width: 100%; margin: 0; padding: 14px 16px; resize: none; border: 0; outline: 0; background: #080d18; color: #dbe6fa; font: 12px/1.7 var(--mono); tab-size: 2; overflow: auto; scrollbar-color: #2a3a5c transparent; }
 .rp-pane textarea:focus { }
 
 .rp-result { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
-.rp-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 10px 0 12px; border-bottom: 1px solid #dfe7f3; background: #f4f7fc; color: #8a97aa; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+.rp-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 38px; flex: none; padding: 0 10px 0 12px; border-bottom: 1px solid #dfe7f3; background: #f4f7fc; color: #8a97aa; font-family: var(--mono); font-size: 9px; letter-spacing: 0; }
 .rp-tabs { display: flex; gap: 3px; }
 .rp-tabs button { height: 22px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: #7b8aa3; font: 500 10px var(--mono); cursor: pointer; }
 .rp-tabs button:hover { color: #1f46e0; }
@@ -269,7 +269,7 @@ action copyHtml() {
 .rp-preview > :last-child { margin-bottom: 0; }
 .rp-html { flex: 1; min-height: 0; margin: 0; padding: 15px 16px; overflow: auto; background: #080d18; color: #dbe6fa; font: 11.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .rp-error { flex: 1; min-height: 0; overflow: auto; padding: 16px; background: #2a1017; color: #fecdd3; }
-.rp-error strong { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #fda4af; }
+.rp-error strong { display: block; margin-bottom: 6px; font-family: var(--mono); font-size: 9px; letter-spacing: 0; color: #fda4af; }
 .rp-error pre { margin: 0; white-space: pre-wrap; font: 11.5px/1.6 var(--mono); }
 
 .rp-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 7px 16px; margin-top: 12px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }

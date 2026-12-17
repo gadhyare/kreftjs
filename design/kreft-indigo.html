@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreft · Indigo — a page design direction</title>
+<!--
+  "Indigo": warm paper and earth ink with a deep indigo cloth behind the live component, a narrow hand-woven rule,
+  large considered serif type and generous empty space. The African reference is in the cloth, the indigo and the
+  palette, held to one accent so the page stays quiet. Square corners stay.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f2eadb;
+    --paper-2: #e7ddca;
+    --card: #fbf6ea;
+    --ink: #1c1712;
+    --muted: #6c5d4a;
+    --clay: #a64928;
+    --clay-2: #84361c;
+    --ochre: #c58b3c;
+    --indigo: #243255;
+    --sage: #586b4f;
+    --line: #dbcdb4;
+    --line-soft: #e6dbc7;
+    --dark: #1a1511;
+    --cream: #f1e8d6;
+  }
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; }
+  body { background: #dcd4c4; font-family: 'Geist', system-ui, sans-serif; color: var(--ink); padding: 40px 24px 80px; }
+
+  .board { max-width: 1320px; margin: 0 auto 26px; }
+  .board h1 { margin: 0 0 6px; font-family: 'Fraunces', serif; font-weight: 500; font-size: 30px; }
+  .board p { margin: 0; max-width: 80ch; color: #52483b; line-height: 1.7; }
+  .frame { max-width: 1320px; margin: 0 auto; border: 1px solid rgba(0,0,0,.14); overflow: hidden; }
+
+  /* ---------- the page ---------- */
+  .site { background: var(--paper); color: var(--ink); }
+
+  /* a narrow hand-woven rule: clay, ochre and indigo on paper */
+  .weave {
+    height: 7px;
+    background:
+      repeating-linear-gradient(90deg,
+        var(--clay) 0 3px, transparent 3px 11px,
+        var(--ochre) 11px 14px, transparent 14px 22px,
+        var(--indigo) 22px 25px, transparent 25px 33px,
+        var(--clay) 33px 36px, transparent 36px 44px);
+    border-bottom: 1px solid var(--line-soft);
+    opacity: .9;
+  }
+  .origin { padding: 13px 24px 11px; border-bottom: 1px solid var(--line); text-align: center; }
+  .origin span { color: var(--clay); font-size: 12px; font-weight: 500; letter-spacing: .02em; }
+  .origin i { display: inline-block; width: 18px; height: 1px; margin: 0 12px 3px; background: var(--ochre); vertical-align: middle; }
+
+  .bar { display: flex; align-items: center; gap: 34px; height: 76px; padding: 0 56px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-family: 'Fraunces', serif; font-size: 29px; font-weight: 500; letter-spacing: -.01em; }
+  .mark { display: grid; place-items: center; width: 30px; height: 30px; background: var(--clay); color: var(--cream); font-size: 19px; line-height: 1; }
+  nav { display: flex; gap: 28px; margin-left: 12px; }
+  nav a { color: var(--muted); font-size: 14.5px; text-decoration: none; }
+  nav a.on { color: var(--ink); box-shadow: inset 0 -2px 0 var(--clay); padding-bottom: 5px; }
+  .end { margin-left: auto; display: flex; align-items: center; gap: 22px; color: var(--ink); font-size: 14px; }
+  .end .cart { color: var(--muted); }
+
+  .hero { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); gap: 80px; align-items: center; padding: 96px 56px 108px; }
+  .eyebrow { margin: 0 0 26px; color: var(--clay); font-size: 14px; font-weight: 500; }
+  h2.hero-title { margin: 0; font-family: 'Fraunces', serif; font-weight: 400; font-size: 86px; line-height: .99; letter-spacing: -.025em; }
+  h2.hero-title em { color: var(--clay); font-weight: 300; }
+  .lede { margin: 30px 0 0; max-width: 35em; color: var(--muted); font-size: 17px; line-height: 1.75; }
+  .cmd { display: inline-flex; margin-top: 40px; border: 1px solid var(--line); background: var(--card); font-family: 'Geist Mono', monospace; font-size: 14px; }
+  .cmd code { padding: 14px 18px; }
+  .cmd code::before { content: '$ '; color: var(--clay); }
+  .cmd b { align-self: stretch; display: grid; place-items: center; padding: 0 18px; border-left: 1px solid var(--line); color: var(--clay); font-weight: 500; font-size: 13px; }
+  .actions { display: flex; gap: 12px; margin-top: 18px; }
+  .btn { display: inline-grid; place-items: center; height: 48px; padding: 0 24px; border: 1px solid var(--ink); color: var(--ink); font-size: 15px; font-weight: 500; }
+  .btn.fill { background: var(--clay); border-color: var(--clay); color: var(--cream); }
+
+  .cloth {
+    position: relative;
+    padding: 34px;
+    background-color: var(--indigo);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='112' height='112' viewBox='0 0 112 112'%3E%3Crect width='112' height='112' fill='%23243255'/%3E%3Cg fill='none' stroke='%23efe6d2' stroke-width='1.5' opacity='.34'%3E%3Cpath d='M8 16h20M38 16h20M68 16h20M98 16h6'/%3E%3Cpath d='M22 36l8 8-8 8-8-8zM78 36l8 8-8 8-8-8z'/%3E%3Cpath d='M0 64h112' stroke-dasharray='4 8'/%3E%3Cpath d='M14 84h22M58 84h22'/%3E%3Cpath d='M42 96l7 6 7-6M86 96l7 6 7-6'/%3E%3C/g%3E%3Cg fill='%23efe6d2' opacity='.34'%3E%3Ccircle cx='56' cy='36' r='2'/%3E%3Ccircle cx='100' cy='88' r='2'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: 112px 112px;
+    border: 1px solid var(--indigo);
+  }
+  .code { border: 1px solid var(--line); background: var(--card); }
+  .code-head { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-family: 'Geist Mono', monospace; font-size: 12px; }
+  .code-head b { color: var(--sage); font-weight: 500; }
+  pre { margin: 0; padding: 22px; background: var(--dark); color: #ddd3c0; font-family: 'Geist Mono', monospace; font-size: 13px; line-height: 1.9; }
+  pre .k { color: #d8a35c; } pre .s { color: #9dbb8d; } pre .t { color: #8b7f6c; }
+  .result { display: flex; justify-content: space-between; align-items: center; padding: 22px; border-top: 1px solid var(--line); }
+  .result p { margin: 0; font-family: 'Fraunces', serif; font-size: 30px; }
+  .result span { padding: 9px 14px; border: 1px solid var(--clay); color: var(--clay); font-size: 14px; }
+
+  /* a second section to judge the rhythm: the word index */
+  .section { padding: 0 56px 96px; }
+  .section h2 { margin: 0; font-family: 'Fraunces', serif; font-weight: 400; font-size: 56px; letter-spacing: -.02em; line-height: 1; }
+  .section h2 em { color: var(--clay); font-weight: 300; }
+  .section .sub { margin: 16px 0 34px; color: var(--muted); font-size: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  .cell { background: var(--card); padding: 26px 24px 28px; min-height: 150px; }
+  .cell small { color: var(--clay); font-family: 'Geist Mono', monospace; font-size: 11px; }
+  .cell strong { display: block; margin: 12px 0 8px; font-family: 'Fraunces', serif; font-weight: 400; font-size: 34px; letter-spacing: -.01em; }
+  .cell p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+  .cell.on { background: var(--paper); box-shadow: inset 0 2px 0 var(--clay); }
+  .cell.on strong { color: var(--clay); font-style: italic; }
+
+  .foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 28px 56px; background: var(--indigo); color: #e9e0cd; font-size: 13px; }
+  .foot b { font-family: 'Fraunces', serif; font-size: 24px; font-weight: 500; color: var(--cream); }
+
+  @media (max-width: 900px) {
+    body { padding: 20px 12px 50px; }
+    .bar { padding: 0 24px; gap: 20px; } nav { display: none; }
+    .hero { grid-template-columns: 1fr; padding: 56px 24px 64px; gap: 50px; }
+    h2.hero-title { font-size: 58px; }
+    .section { padding: 0 24px 64px; }
+    .cloth { padding: 18px; }
+    .foot { padding: 22px 24px; flex-wrap: wrap; }
+    .section h2 { font-size: 40px; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .origin span { letter-spacing: .1em; }
+  }
+</style>
+</head>
+<body>
+<header class="board">
+  <h1>Indigo — النيل المغربي قماشًا حيًّا</h1>
+  <p>ورق دافئ وحبر أرضي، وقماش نيلي عميق تحت المكوّن الحي، وخيط نسج رفيع، وعنوان كبير متأنٍّ، وفراغ سخيّ. المرجع الإفريقي في القماش والنيل واللون، مع لمسة واحدة بارزة تُبقي الصفحة هادئة. الزوايا تبقى حادة.</p>
+</header>
+
+<div class="frame">
+  <section class="site">
+    <div class="weave"></div>
+    <div class="origin"><span><i></i>Made in Africa · From Africa to the world<i></i></span></div>
+    <header class="bar">
+      <div class="brand"><span class="mark">K</span>Kreft</div>
+      <nav>
+        <a class="on">Docs</a><a>Platforms</a><a>Extensions</a><a>News</a><a>Playground</a><a>Examples</a>
+      </nav>
+      <div class="end"><span class="cart">Cart 0</span><span>◐</span></div>
+    </header>
+
+    <div class="hero">
+      <div>
+        <p class="eyebrow">JavaScript framework · Laravel-friendly</p>
+        <h2 class="hero-title">Build full-stack apps in <em>plain words.</em></h2>
+        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+        <div class="cmd"><code>kreft new my-app --db sqlite</code><b>Copy</b></div>
+        <div class="actions"><a class="btn fill">Read the docs</a><a class="btn">Open the playground</a></div>
+      </div>
+      <div class="cloth">
+      <div class="code">
+        <div class="code-head"><span>hello.kreft</span><b>● Live</b></div>
+<pre><span class="k">state</span> name = <span class="s">"Amara"</span>
+<span class="k">state</span> count = 0
+<span class="k">derive</span> double = count * 2
+
+<span class="k">action</span> add() { count++ }
+
+<span class="t">&lt;view&gt;</span>
+  <span class="t">&lt;h2&gt;</span>Hello {name}<span class="t">&lt;/h2&gt;</span>
+  <span class="t">&lt;button</span> @click={add}<span class="t">&gt;</span>{count}<span class="t">&lt;/button&gt;</span>
+<span class="t">&lt;/view&gt;</span></pre>
+        <div class="result"><p>Hello Amara</p><span>Clicks: 3</span></div>
+      </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Twelve words. <em>That's all of it.</em></h2>
+      <p class="sub">The whole language fits on one screen. Pick a word to see it in a line of code.</p>
+      <div class="grid">
+        <div class="cell on"><small>01</small><strong>state</strong><p>a value that can change</p></div>
+        <div class="cell"><small>02</small><strong>saved</strong><p>a value kept after a reload</p></div>
+        <div class="cell"><small>03</small><strong>derive</strong><p>a value worked out from others</p></div>
+        <div class="cell"><small>04</small><strong>load</strong><p>data from an API or a database</p></div>
+      </div>
+    </div>
+    <footer class="foot"><b>Kreft</b><span>Made in Africa · From Africa to the world</span></footer>
+  </section>
+</div>
+</body>
+</html>

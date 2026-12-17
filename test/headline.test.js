@@ -78,7 +78,7 @@ test(`${START}: motion that plays once, never hides content from crawlers, and s
 test(`${START}: follows the site's theme and square corners, with no fonts of its own`, () => {
   const src = read(START);
   assert.doesNotMatch(src, /border-radius/, 'ui.css makes every corner square; a rule against it would do nothing');
-  assert.doesNotMatch(read('demo/index.html'), /Fraunces|Caveat/, 'only the site\'s own families are loaded: Cormorant Garamond, Geist and Geist Mono');
+  assert.doesNotMatch(read('demo/index.html'), /Fraunces|Cormorant|Caveat/, 'only the site\'s own families are loaded: Bodoni Moda, Geist and Geist Mono');
   for (const v of ['var(--foreground)', 'var(--primary)', 'var(--terminal-bg)', 'var(--africa-gold)', 'var(--display)']) assert.ok(src.includes(v), v);
 });
 

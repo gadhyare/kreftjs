@@ -241,7 +241,7 @@ action copyReport() {
 .frame-item.internal { opacity: 0.65; }
 .frame-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .frame-item .fn { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; }
-.frame-item .tag { font-family: var(--mono); font-size: 10px; text-transform: uppercase; padding: 1px 5px; border: 1px solid var(--border); color: var(--muted); }
+.frame-item .tag { font-family: var(--mono); font-size: 10px; padding: 1px 5px; border: 1px solid var(--border); color: var(--muted); }
 .frame-item .file { font-family: var(--mono); font-size: 11px; color: var(--muted); word-break: break-all; white-space: normal; }
 
 .source-pane { display: flex; flex-direction: column; min-width: 0; }

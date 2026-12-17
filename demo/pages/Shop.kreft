@@ -118,25 +118,25 @@ action checkout() {
 <style scoped>
 .shop { color: var(--foreground); }
 .shop-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
-.shop-eyebrow { margin: 0 0 7px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.shop-eyebrow { margin: 0 0 7px; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
 .shop-head h1 { margin: 0 0 10px; max-width: 590px; font-size: clamp(34px, 4.5vw, 46px); line-height: 1.04; letter-spacing: -.045em; }
 .shop-head h1 span { color: var(--primary); }
 .shop-head .lead { max-width: 610px; margin: 0; font-size: 15px; line-height: 1.6; }
 .shop-head .lead code { padding: 1px 5px; border: 1px solid var(--border); background: var(--accent); font-size: .9em; }
 .shop-badges { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 3px; }
-.shop-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.shop-badges span { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted); font-family: var(--mono); font-size: 9px; letter-spacing: 0; white-space: nowrap; }
 .shop-badges i { width: 5px; height: 5px; background: var(--success); }
 
 .shop-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
 .catalog { min-width: 0; }
 .catalog-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 10px; }
 .catalog-head h2 { margin: 0; font-size: 24px; letter-spacing: -.03em; line-height: 1.15; }
-.catalog-count { font-family: var(--mono); font-size: 9px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.catalog-count { font-family: var(--mono); font-size: 9px; letter-spacing: 0; color: var(--muted); }
 .product-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .product { display: flex; flex-direction: column; min-width: 0; padding: 14px; background: var(--card); border: 1px solid var(--border); }
 .product-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .product-icon, .cart-icon { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid; font-family: var(--mono); font-size: 15px; font-weight: 700; }
-.product-kind { font-family: var(--mono); font-size: 8.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.product-kind { font-family: var(--mono); font-size: 8.5px; letter-spacing: 0; color: var(--muted); }
 .product h3 { margin: 0 0 5px; font-size: 17px; letter-spacing: -.02em; }
 .product p { margin: 0 0 16px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .product-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 11px; border-top: 1px solid var(--border); }
@@ -144,11 +144,11 @@ action checkout() {
 .product-foot button { height: 30px; padding: 0 10px; border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground); font: 600 11px var(--font); cursor: pointer; }
 .product-foot button:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 
-.tone-1 { color: #8a6a1f; background: #f3ead2; border-color: #e2cf9f; }
-.tone-2 { color: #1f6b42; background: #e6f0e8; border-color: #bcd9c8; }
+.tone-1 { color: #9c4526; background: #f3e6d7; border-color: #e2cfbf; }
+.tone-2 { color: #586b4f; background: #e7ecdf; border-color: #c4d1bb; }
 .tone-3 { color: #a5322a; background: #f8e9e6; border-color: #ebc6c0; }
-.tone-4 { color: #17140f; background: #efe8da; border-color: #ddd2bd; }
-.tone-5 { color: #6f5418; background: #f6efdc; border-color: #e6d6ad; }
+.tone-4 { color: #1e1913; background: #ece4d3; border-color: #ded2bd; }
+.tone-5 { color: #8a5a20; background: #f6efdc; border-color: #e6d6ad; }
 .tone-6 { color: #4a3f2c; background: #ece4d3; border-color: #d6c8ab; }
 
 .cart { position: sticky; top: calc(64px + 16px); padding: 16px; background: var(--card); border: 1px solid var(--border); }

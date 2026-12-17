@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Kreft · Fait en Afrique, pour le monde</title>
+<!--
+  An Afro-French image for Kreft, 1200 × 630 (the size of a link preview on social sites).
+  French: Bodoni type, as on Paris fashion posters, double rules and a fleuron, the words in French.
+  African: a wax-print cloth on indigo, and a woven band, in the site's "Afro-Chic" colours (demo/ui.css):
+  paper #f4efe4, ink #1e1913, clay #9c4526, ochre #c28a3e, sage #586b4f, indigo #243255, cream #f1e6cf.
+  Render it to PNG with Chrome:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
+      --window-size=1200,630 --virtual-time-budget=8000 --screenshot=design/kreft-afro-french.png \
+      file://$PWD/design/kreft-afro-french.html
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..800;1,6..96,400..700&family=Geist:wght@400;500&family=Geist+Mono:wght@400&display=block" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f4efe4; --ink: #1e1913; --clay: #9c4526; --ochre: #c28a3e; --sage: #586b4f;
+    --indigo: #243255; --cream: #f1e6cf; --muted: #6b5e4c;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { position: relative; background: var(--paper); color: var(--ink); font-family: 'Geist', sans-serif; }
+
+  /* ---- the wax-print cloth, on the left ---- */
+  .cloth { position: absolute; top: 0; left: 0; width: 468px; height: 606px; background: var(--indigo); }
+  .cloth svg { display: block; width: 100%; height: 100%; }
+  /* a cream frame inside the cloth, as round a print in a Paris gallery */
+  .cloth::after { content: ''; position: absolute; inset: 20px; border: 1.5px solid rgba(241, 230, 207, .75); pointer-events: none; }
+
+  /* ---- the words, on the right ---- */
+  .words { position: absolute; top: 0; left: 468px; right: 0; height: 606px; padding: 58px 64px 0 72px; }
+  .made { display: flex; align-items: center; gap: 14px; color: var(--clay); font-family: 'Bodoni Moda', serif; font-style: italic; font-size: 25px; }
+  .made::after { content: ''; flex: 1; height: 1px; background: var(--ochre); opacity: .7; }
+  .name { margin-top: 18px; font-family: 'Bodoni Moda', serif; font-weight: 700; font-size: 168px; line-height: .9; letter-spacing: -.02em; font-variation-settings: 'opsz' 96; }
+  .name em { color: var(--clay); font-style: normal; }
+  .fr { margin-top: 26px; font-family: 'Bodoni Moda', serif; font-size: 40px; line-height: 1.15; font-variation-settings: 'opsz' 48; }
+  .fr i { color: var(--clay); }
+  .en { margin-top: 14px; color: var(--muted); font-size: 19px; }
+  /* a double rule, then the address and the screens, at the foot */
+  .foot { position: absolute; left: 72px; right: 64px; bottom: 34px; padding-top: 16px; border-top: 3px double var(--ink); display: flex; justify-content: space-between; align-items: baseline; }
+  .foot b { font-family: 'Geist Mono', monospace; font-weight: 400; font-size: 19px; }
+  .foot span { font-family: 'Bodoni Moda', serif; font-style: italic; font-size: 21px; color: var(--muted); }
+  .foot span em { color: var(--ochre); font-style: normal; padding: 0 6px; }
+
+  /* ---- the woven band along the bottom ---- */
+  .band {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 24px;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, .18) 0 1px, transparent 1px 4px),
+      repeating-linear-gradient(90deg,
+        var(--ochre) 0 46px, var(--ink) 46px 50px,
+        var(--clay) 50px 74px, var(--ink) 74px 78px,
+        var(--cream) 78px 90px, var(--ink) 90px 94px,
+        var(--sage) 94px 120px, var(--ink) 120px 124px,
+        var(--indigo) 124px 146px, var(--ink) 146px 150px);
+  }
+</style>
+</head>
+<body>
+  <div class="cloth" aria-hidden="true">
+    <svg viewBox="0 0 468 606" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <!-- one tile of the wax print: a large ringed medallion, quarter rings at the corners, a dotted lattice -->
+        <pattern id="wax" width="156" height="156" patternUnits="userSpaceOnUse">
+          <rect width="156" height="156" fill="#243255"/>
+          <!-- the lattice of fine diagonals and dots -->
+          <g stroke="#f1e6cf" stroke-width="1.5" opacity=".35">
+            <path d="M0 78L78 0M78 156L156 78M0 78L78 156M78 0L156 78"/>
+          </g>
+          <!-- the medallion -->
+          <circle cx="78" cy="78" r="50" fill="#c28a3e"/>
+          <circle cx="78" cy="78" r="41" fill="#243255"/>
+          <circle cx="78" cy="78" r="34" fill="none" stroke="#f1e6cf" stroke-width="5" stroke-dasharray="3 5"/>
+          <circle cx="78" cy="78" r="25" fill="#9c4526"/>
+          <circle cx="78" cy="78" r="16" fill="#f1e6cf"/>
+          <path d="M78 66 L90 78 L78 90 L66 78 Z" fill="#243255"/>
+          <circle cx="78" cy="78" r="3.5" fill="#c28a3e"/>
+          <!-- the quarter rings in the four corners, which join into whole rings across tiles -->
+          <g fill="none">
+            <circle cx="0" cy="0" r="24" stroke="#f1e6cf" stroke-width="6"/>
+            <circle cx="156" cy="0" r="24" stroke="#f1e6cf" stroke-width="6"/>
+            <circle cx="0" cy="156" r="24" stroke="#f1e6cf" stroke-width="6"/>
+            <circle cx="156" cy="156" r="24" stroke="#f1e6cf" stroke-width="6"/>
+          </g>
+          <g fill="#586b4f">
+            <circle cx="0" cy="0" r="13"/><circle cx="156" cy="0" r="13"/><circle cx="0" cy="156" r="13"/><circle cx="156" cy="156" r="13"/>
+          </g>
+          <!-- small leaves between the medallions -->
+          <g fill="#c28a3e">
+            <path d="M78 0 C 70 8, 70 14, 78 20 C 86 14, 86 8, 78 0 Z"/>
+            <path d="M78 156 C 70 148, 70 142, 78 136 C 86 142, 86 148, 78 156 Z"/>
+            <path d="M0 78 C 8 70, 14 70, 20 78 C 14 86, 8 86, 0 78 Z"/>
+            <path d="M156 78 C 148 70, 142 70, 136 78 C 142 86, 148 86, 156 78 Z"/>
+          </g>
+        </pattern>
+      </defs>
+      <rect width="468" height="606" fill="url(#wax)"/>
+    </svg>
+  </div>
+
+  <div class="words">
+    <p class="made">Fait en Afrique, pour le monde</p>
+    <h1 class="name">Kreft<em>.</em></h1>
+    <p class="fr">Des applications complètes,<br><i>en mots simples.</i></p>
+    <p class="en">Build full-stack apps in plain words.</p>
+    <div class="foot">
+      <b>kreftjs.com</b>
+      <span>Web<em>·</em>Bureau<em>·</em>Mobile</span>
+    </div>
+  </div>
+
+  <div class="band" aria-hidden="true"></div>
+</body>
+</html>

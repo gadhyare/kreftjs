@@ -1,6 +1,6 @@
-<!-- The line at the very top of every page: "Made in Africa · From Africa to the world" in gold capitals on ebony,
-     still and centred, over a narrow band woven like kente cloth (the .kente class in ui.css).
-     It scrolls away with the page; the bar under it stays. The same colours in the light and dark themes. -->
+<!-- The line at the very top of every page: "Made in Africa · From Africa to the world" in small clay capitals on
+     paper, still and centred, over a narrow hand-woven rule (the .kente class in ui.css).
+     It scrolls away with the page; the bar under it stays. -->
 state lines = [
   'Made in Africa',
   'From Africa to the world',
@@ -21,22 +21,30 @@ state lines = [
   align-items: center;
   justify-content: center;
   gap: 14px;
-  height: 30px;
+  height: 34px;
   margin: 0;
   padding: 0 16px;
-  background: var(--africa-ebony);
-  color: var(--africa-gold);
+  background: var(--background);
+  color: var(--primary);
   font-family: var(--font);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: .3em;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
   white-space: nowrap;
   overflow: hidden;
 }
-.origin-sep { color: #a79f8f; letter-spacing: 0; }
-.kente { height: 6px; }
+.origin-line::before,
+.origin-line::after {
+  content: '';
+  flex: none;
+  width: 20px;
+  height: 1px;
+  background: var(--africa-gold);
+  opacity: .8;
+}
+.origin-sep { color: var(--muted); letter-spacing: 0; }
 @media (max-width: 420px) {
-  .origin-line { gap: 8px; font-size: 9.5px; letter-spacing: .18em; }
+  .origin-line { gap: 8px; font-size: 10.5px; letter-spacing: 0; }
+  .origin-line::before, .origin-line::after { width: 10px; }
 }
 </style>

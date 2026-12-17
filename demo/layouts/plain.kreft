@@ -114,10 +114,10 @@ main {
     margin-bottom: 8px;
     border-bottom: 1px solid var(--border);
   }
-  .drawer-title { color: var(--primary); font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; }
+  .drawer-title { color: var(--primary); font-size: 13px; font-weight: 500; letter-spacing: 0; }
   .drawer-close { width: 32px; height: 32px; padding: 0; border: 1px solid transparent; background: transparent; box-shadow: none; color: var(--muted); }
   .drawer-close:hover { color: var(--primary); border-color: var(--border); }
-  .drawer-group { margin: 24px 10px 8px; color: var(--primary); font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; }
+  .drawer-group { margin: 24px 10px 8px; color: var(--primary); font-size: 12px; font-weight: 500; letter-spacing: 0; }
   .drawer a {
     display: block;
     padding: 8px 10px;
@@ -140,20 +140,19 @@ footer {
   width: 100%;
   margin: 0;
   padding: 30px max(16px, calc((100vw - var(--container)) / 2 + var(--container-pad))) 36px;
-  background: var(--africa-ebony);
-  color: #a79f8f;
+  background: var(--cloth);
+  color: #d9cfbb;
   font-family: var(--font);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: .18em;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: 0;
   box-sizing: border-box;
 }
-.footer-name { margin-right: 10px; color: #f3ede0; font-family: var(--display); font-size: 24px; font-weight: 600; letter-spacing: .01em; text-transform: none; }
-.footer-name small { color: #a79f8f; font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: 0; }
-footer a { color: #f3ede0; text-decoration: none; font-weight: 500; }
+.footer-name { margin-right: 10px; color: #f1e9d8; font-family: var(--display); font-size: 26px; font-weight: 500; letter-spacing: -.01em; }
+.footer-name small { color: #a89b86; font-family: var(--mono); font-size: 11px; font-weight: 400; letter-spacing: 0; }
+footer a { color: #f1e9d8; text-decoration: none; font-weight: 400; }
 footer a:hover { color: var(--africa-gold); text-decoration: none; }
-footer .credit { margin-inline-start: auto; letter-spacing: .08em; text-transform: none; font-size: 13px; }
+footer .credit { margin-inline-start: auto; letter-spacing: 0; font-size: 13px; }
 footer .credit a { color: var(--africa-gold); }
 @media (max-width: 640px) {
   main { padding: 0 16px 40px; }

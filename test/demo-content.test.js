@@ -85,7 +85,7 @@ test('"From Africa to the world" is a still line above the bar of every page, no
   const line = read('demo/components/OriginLine.kreft');
   assert.match(line, /'Made in Africa'/);
   assert.match(line, /'From Africa to the world'/);
-  assert.match(line, /<div class="kente" aria-hidden="true"><\/div>/, 'a narrow band woven like kente cloth under the words');
+  assert.match(line, /<div class="kente" aria-hidden="true"><\/div>/, 'a narrow hand-woven rule under the words');
   const kente = read('demo/ui.css').slice(read('demo/ui.css').indexOf('.kente {'));
   for (const c of ['var(--africa-gold)', 'var(--africa-green)', 'var(--africa-red)', 'var(--africa-ebony)']) assert.ok(kente.includes(c), `the band has ${c}`);
   assert.match(read('demo/layouts/plain.kreft'), /<div class="kente" aria-hidden="true"><\/div>\n\s*<footer>/, 'the band is above the footer too');

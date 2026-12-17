@@ -1,4 +1,4 @@
-<!-- The start page, in the site's "Ebony & Gold" look: a headline with the one command to start and a component that
+<!-- The start page, in the site's "Afro-Chic" look: a headline with the one command to start and a component that
      runs here, the twelve words of the language as a word wall you can explore, three links to the pages that say
      more, and who made it. The colours come from the site's theme (ui.css), so the bar's light and dark switch works. -->
 layout plain
@@ -92,7 +92,7 @@ state seeAlso = [
     <!-- Hero -->
     <section class="hero">
       <div class="hero-copy">
-        <p class="pill">Kreft {Kreftjs.version} · JavaScript framework · Laravel-friendly</p>
+        <p class="pill">JavaScript framework · Laravel-friendly</p>
         <h1 class="headline">Build full-stack apps in <span class="headline-accent">plain words.</span></h1>
         <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
         <div class="command">
@@ -106,6 +106,7 @@ state seeAlso = [
       </div>
 
       <figure class="demo">
+        <div class="demo-card">
         <div class="demo-bar"><span>hello.kreft</span><b>● Live</b></div>
         <pre class="demo-code"><code><span class="kw">state</span> name = <span class="str">"Ada"</span><span class="val" aria-hidden="true">"{name}"</span>
 <span class="kw">state</span> count = 0<span class="val" aria-hidden="true" k-bump={count}>{count}</span>
@@ -126,6 +127,7 @@ state seeAlso = [
           </div>
         </div>
         <figcaption>This component runs here. Type a name or click: the values beside the code follow.</figcaption>
+        </div>
       </figure>
     </section>
 
@@ -138,7 +140,7 @@ state seeAlso = [
       </header>
 
       <div class="wall {cycling ? 'cycling' : ''}" k-ref="wall" k-reveal={1}>
-        <!-- the index: every word with its number and meaning; the chosen one has a gold line on top -->
+        <!-- the index: every word with its number and meaning; the chosen one has a clay line on top -->
         <ol class="wall-words">
           {for (w, i) in words key w.word}
             <li>
@@ -189,10 +191,11 @@ state seeAlso = [
 </view>
 
 <style scoped>
-/* Ebony & Gold, like the rest of the site (ui.css): Cormorant Garamond for the large words, gold hairlines instead
-   of shadows, small wide-spaced capitals for labels, square corners. */
+/* Afro-Chic, like the rest of the site (ui.css): warm paper and earth ink, clay for the marks, Bodoni Moda for
+   the large words, fine hairlines, and generous room between the parts. The colours come from ui.css, so the bar's
+   light and dark switch works here too. */
 .home {
-  --hair: color-mix(in srgb, var(--africa-gold) 30%, transparent);
+  --hair: var(--border);
   padding: 0 0 32px;
   color: var(--foreground);
   font-family: var(--font);
@@ -204,10 +207,10 @@ state seeAlso = [
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
-  gap: 72px;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
+  gap: 80px;
   align-items: center;
-  padding: 104px 0 112px;
+  padding: 92px 0 108px;
 }
 .hero-copy > * { animation: home-rise .9s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
 .hero-copy > :nth-child(2) { --d: .08s; }
@@ -217,40 +220,48 @@ state seeAlso = [
 .demo { animation: home-rise 1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + .25s); }
 @keyframes home-rise { from { opacity: 0; transform: translateY(16px); } }
 
-.pill { display: flex; align-items: center; gap: 14px; margin: 0 0 30px; color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; }
-.pill::before { content: ''; flex: none; width: 44px; height: 1px; background: currentColor; }
+.pill { margin: 0 0 24px; color: var(--primary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
 .headline {
   margin: 0;
   font-family: var(--display);
-  font-size: clamp(54px, 7.2vw, 98px);
+  font-size: clamp(52px, 6.4vw, 82px);
   line-height: .98;
   font-weight: 500;
-  letter-spacing: -.012em;
+  letter-spacing: -.035em;
 }
-.headline-accent { color: var(--primary); font-style: italic; }
-.lede { margin: 30px 0 0; max-width: 33em; font-size: 17px; line-height: 1.8; color: var(--muted); }
-.command { display: inline-flex; align-items: stretch; max-width: 100%; margin-top: 42px; border: 1px solid var(--hair); }
-.command code { padding: 15px 20px; border: 0; background: none; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px; }
+.headline-accent { color: var(--primary); font-style: italic; font-weight: 400; }
+.lede { margin: 30px 0 0; max-width: 33em; font-size: 17px; line-height: 1.75; color: var(--muted); }
+.command { display: inline-flex; align-items: stretch; max-width: 100%; margin-top: 40px; border: 1px solid var(--hair); background: var(--card); }
+.command code { min-width: 0; padding: 14px 18px; border: 0; background: none; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px; }
 .command code::before { content: '$ '; color: var(--primary); }
-.command-copy { flex: none; min-width: 96px; height: auto; border: 0; border-inline-start: 1px solid var(--hair); color: var(--primary); }
+.command-copy { flex: none; min-width: 92px; height: auto; border: 0; border-inline-start: 1px solid var(--hair); color: var(--primary); }
 .command-copy:hover { background: var(--primary); color: var(--primary-foreground); }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; }
-.btn { display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border: 1px solid var(--hair); color: var(--foreground); font-size: 11.5px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.btn { display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border: 1px solid var(--ink); color: var(--foreground); font-size: 15px; font-weight: 500; letter-spacing: 0; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
 .btn:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
 .btn-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
 .btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-foreground); }
 
-/* the live component */
-.demo { margin: 0; border: 1px solid var(--hair); background: var(--card); }
-.demo-bar { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--hair); color: var(--muted); font-size: 10.5px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; }
-.demo-bar b { color: var(--primary); font-weight: 500; }
+/* the live component on a deep indigo cloth: the one strong colour on the page, so the rest can stay quiet */
+.demo {
+  position: relative;
+  margin: 0;
+  padding: 30px;
+  border: 1px solid var(--cloth);
+  background-color: var(--cloth);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='none' stroke='%23f1e6cf' stroke-width='2' opacity='.6'%3E%3Cpath d='M80 10L150 80L80 150L10 80Z'/%3E%3Cpath d='M80 32L128 80L80 128L32 80Z'/%3E%3Ccircle cx='80' cy='80' r='13'/%3E%3Cpath d='M80 67v26M67 80h26'/%3E%3Cpath d='M0 40l16 16M160 40l-16 16M0 120l16-16M160 120l-16-16'/%3E%3C/g%3E%3Cg fill='%23d29a3a' opacity='.75'%3E%3Ccircle cx='80' cy='80' r='4'/%3E%3Ccircle cx='0' cy='0' r='3'/%3E%3Ccircle cx='160' cy='0' r='3'/%3E%3Ccircle cx='0' cy='160' r='3'/%3E%3Ccircle cx='160' cy='160' r='3'/%3E%3Ccircle cx='80' cy='0' r='3'/%3E%3Ccircle cx='80' cy='160' r='3'/%3E%3Ccircle cx='0' cy='80' r='3'/%3E%3Ccircle cx='160' cy='80' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 160px 160px;
+}
+.demo-card { border: 1px solid var(--line); background: var(--card); }
+.demo-bar { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--hair); color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.demo-bar b { color: var(--primary-2); font-weight: 500; }
 .demo-code { margin: 0; padding: 22px; border: 0; background: var(--terminal-bg); color: var(--terminal-fg); font-family: var(--mono); font-size: 13px; line-height: 1.9; overflow-x: auto; }
-.demo-code .kw { color: #e3c47a; }
-.demo-code .str { color: #8fc7a2; }
-.demo-code .tag { color: #7d7566; }
-.val { margin-inline-start: 12px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--africa-gold) 45%, transparent); color: #e3c47a; font-size: 11.5px; }
+.demo-code .kw { color: #d8a35c; }
+.demo-code .str { color: #9dbb8d; }
+.demo-code .tag { color: #8b7f6c; }
+.val { margin-inline-start: 12px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--africa-gold) 45%, transparent); color: #d8a35c; font-size: 11.5px; }
 .demo-result { display: grid; gap: 14px; padding: 22px; border-top: 1px solid var(--hair); }
-.demo-title { margin: 0; font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 500; overflow-wrap: anywhere; }
+.demo-title { margin: 0; font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 400; overflow-wrap: anywhere; }
 .demo-row { display: flex; flex-wrap: wrap; gap: 10px; }
 .demo-row input { flex: 1 1 160px; min-width: 0; }
 .demo-row button { border-color: var(--primary); color: var(--primary); }
@@ -258,16 +269,15 @@ state seeAlso = [
 .demo figcaption { padding: 14px 22px 18px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--muted); }
 
 /* ---------- The word wall ---------- */
-.language { padding: 40px 0 96px; }
-.language-head { max-width: 920px; margin-bottom: 40px; }
-.eyebrow { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .26em; text-transform: uppercase; }
-.eyebrow::before { content: ''; flex: none; width: 44px; height: 1px; background: currentColor; }
-.language-title { margin: 0; font-family: var(--display); font-size: clamp(40px, 5vw, 64px); line-height: 1; font-weight: 500; letter-spacing: -.01em; }
-.language-title span { color: var(--primary); font-style: italic; }
-.language-lede { margin: 16px 0 0; font-size: 17px; color: var(--muted); }
+.language { padding: 32px 0 92px; }
+.language-head { max-width: 920px; margin-bottom: 36px; }
+.eyebrow { margin: 0 0 16px; color: var(--primary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.language-title { margin: 0; font-family: var(--display); font-size: clamp(38px, 4.6vw, 60px); line-height: 1; font-weight: 500; letter-spacing: -.03em; }
+.language-title span { color: var(--primary); font-style: italic; font-weight: 400; }
+.language-lede { margin: 16px 0 0; font-size: 16px; color: var(--muted); }
 
 .wall { position: relative; display: flex; flex-direction: column; border: 1px solid var(--hair); background: var(--card); }
-/* the index: four columns, with gold hairlines between the cells (the gaps show the list's colour) */
+/* the index: four columns, with fine hairlines between the cells (the gaps show the list's colour) */
 .wall-words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--hair); }
 .wall-words li { display: flex; background: var(--card); }
 .wall-word {
@@ -277,8 +287,8 @@ state seeAlso = [
   gap: 8px;
   width: 100%;
   height: auto;
-  min-height: 156px;
-  padding: 26px 28px 28px;
+  min-height: 146px;
+  padding: 24px 24px 26px;
   border: 0;
   background: transparent;
   color: var(--foreground);
@@ -292,37 +302,37 @@ state seeAlso = [
 }
 .wall-word:hover { background: var(--accent); color: var(--foreground); }
 .wall-word:active { transform: none; }
-.wall-num { color: var(--primary); font-size: 11px; font-weight: 500; letter-spacing: .22em; }
-.wall-name { font-family: var(--display); font-size: 38px; line-height: 1; font-weight: 500; letter-spacing: -.005em; }
+.wall-num { color: var(--primary); font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.wall-name { font-family: var(--display); font-size: 34px; line-height: 1; font-weight: 400; letter-spacing: -.01em; }
 .wall-says { color: var(--muted); font-size: 14px; line-height: 1.5; }
-/* the chosen word: a gold line along the top of its cell, the word in gold italics */
-.wall-word.on { background: var(--accent); box-shadow: inset 0 2px 0 var(--primary); }
-.wall-word.on .wall-name { color: var(--primary); font-style: italic; }
+/* the chosen word: a clay line along the top of its cell, the word in clay italics */
+.wall-word.on { background: var(--background); box-shadow: inset 0 2px 0 var(--primary); }
+.wall-word.on .wall-name { color: var(--primary); font-style: italic; font-weight: 300; }
 .wall-word.on .wall-says { color: var(--foreground); }
 
 /* the chosen word's example: the word, its line of code and the link, side by side */
-.wall-card { position: relative; padding: 26px 32px; border-top: 1px solid var(--hair); overflow: hidden; }
+.wall-card { position: relative; padding: 24px 30px; border-top: 1px solid var(--hair); overflow: hidden; }
 /* a fade only: a moving card would carry the timer bar below (an animated transform holds its absolute children) */
 .wall-detail { display: grid; grid-template-columns: minmax(150px, auto) minmax(0, 1fr) auto; gap: 32px; align-items: center; animation: wall-in .5s ease both; }
 @keyframes wall-in { from { opacity: 0; } }
-.wall-word-big { margin: 0; color: var(--primary); font-family: var(--display); font-size: 40px; line-height: 1; font-style: italic; font-weight: 500; }
+.wall-word-big { margin: 0; color: var(--primary); font-family: var(--display); font-size: 38px; line-height: 1; font-style: italic; font-weight: 400; }
 .wall-example { margin: 0; padding: 12px 16px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font-family: var(--mono); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .wall-example b { color: var(--primary); font-weight: 500; }
-.wall-link { color: var(--primary); font-size: 11px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; text-decoration: none; white-space: nowrap; }
+.wall-link { color: var(--primary); font-size: 14px; font-weight: 500; letter-spacing: 0; text-decoration: none; white-space: nowrap; }
 .wall-link:hover { color: var(--primary-hover); text-decoration: none; }
-/* while the index moves by itself, a gold hairline shows how long until the next word */
-.wall-timer { position: absolute; inset: auto 0 0 0; height: 2px; background: var(--africa-gold); transform-origin: left; transform: scaleX(0); }
+/* while the index moves by itself, a clay hairline shows how long until the next word */
+.wall-timer { position: absolute; inset: auto 0 0 0; height: 2px; background: var(--primary); transform-origin: left; transform: scaleX(0); }
 .cycling .wall-timer { animation: wall-timer 2.8s linear both; }
 @keyframes wall-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
 /* ---------- See also: three panels, numbered i. ii. iii. ---------- */
-.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 96px; border: 1px solid var(--hair); counter-reset: more; }
+.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 88px; border: 1px solid var(--hair); counter-reset: more; }
 .more-card {
   position: relative;
   display: grid;
   align-content: start;
   gap: 10px;
-  padding: 40px 36px 64px;
+  padding: 36px 34px 62px;
   border-inline-end: 1px solid var(--hair);
   color: var(--foreground);
   text-decoration: none;
@@ -330,25 +340,30 @@ state seeAlso = [
   transition: background .2s ease;
 }
 .more-card:last-child { border-inline-end: 0; }
-.more-card::before { content: counter(more, lower-roman) '.'; color: var(--primary); font-family: var(--display); font-size: 22px; font-style: italic; }
+.more-card::before { content: counter(more, lower-roman) '.'; color: var(--primary); font-family: var(--display); font-size: 20px; font-style: italic; }
 .more-card:hover { background: var(--card); text-decoration: none; }
-.more-title { font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 600; }
-.more-text { font-size: 15px; line-height: 1.7; color: var(--muted); }
-.more-arrow { position: absolute; inset: auto auto 26px 36px; color: var(--primary); font-size: 18px; transition: transform .2s ease; }
+.more-title { font-family: var(--display); font-size: 30px; line-height: 1.05; font-weight: 400; }
+.more-text { font-size: 15px; line-height: 1.65; color: var(--muted); }
+.more-arrow { position: absolute; inset: auto auto 24px 34px; color: var(--primary); font-size: 18px; transition: transform .2s ease; }
 .more-card:hover .more-arrow { transform: translateX(5px); }
 
 /* ---------- Who made it ---------- */
 .maker { display: grid; justify-items: center; gap: 14px; padding: 8px 0 0; text-align: center; color: var(--muted); }
-.maker p { margin: 0; max-width: 46em; font-family: var(--display); font-size: 22px; line-height: 1.5; font-style: italic; }
+.maker p { margin: 0; max-width: 46em; font-family: var(--display); font-size: 21px; line-height: 1.5; font-style: italic; }
 .maker a { color: var(--foreground); text-decoration: none; }
 .maker a:hover { color: var(--primary); text-decoration: none; }
 .maker-links { display: flex; gap: 26px; }
-.maker .maker-links { font-family: var(--font); font-size: 11px; font-style: normal; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+.maker .maker-links { font-family: var(--font); font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; }
 .maker-links a { color: var(--primary); }
 
+/* ---------- Wide screens: the headline gets a little more room than the component ---------- */
+@media (min-width: 1100px) {
+  .hero { grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr); }
+}
 /* ---------- Narrower screens ---------- */
 @media (max-width: 960px) {
   .hero { grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 64px 0 80px; }
+  .demo { padding: 24px; }
   .wall-words { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .wall-detail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .more { grid-template-columns: minmax(0, 1fr); }
@@ -358,6 +373,8 @@ state seeAlso = [
 @media (max-width: 760px) {
   .home { padding: 0 max(0px, env(safe-area-inset-right)) 24px max(0px, env(safe-area-inset-left)); }
   .hero { padding: 44px 0 64px; }
+  .demo { padding: 14px; }
+  .command { display: flex; width: 100%; }
   .lede { font-size: 16px; }
   .language { padding-bottom: 72px; }
   .wall-words { grid-template-columns: repeat(2, minmax(0, 1fr)); }

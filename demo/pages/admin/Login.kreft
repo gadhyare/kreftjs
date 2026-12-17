@@ -137,17 +137,17 @@ action useAnotherAccount() {
 
 <style scoped>
 .auth { display: grid; grid-template-columns: 1.05fr .95fr; gap: 54px; align-items: start; padding: 30px 0 20px; }
-.kicker { margin: 0 0 14px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: .13em; text-transform: uppercase; }
+.kicker { margin: 0 0 14px; color: var(--primary); font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; }
 h1 { margin: 0 0 16px; font-family: var(--serif); font-size: clamp(40px, 5vw, 62px); font-weight: 600; line-height: .98; letter-spacing: -.04em; }
 .lead { max-width: 520px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
 .points { margin: 26px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.points li { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; text-transform: uppercase; }
+.points li { display: flex; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); color: var(--muted); font-family: var(--mono); font-size: 9px; }
 .points b { width: 72px; flex: none; color: var(--primary); font-weight: 600; }
 .card { padding: 26px; border: 1px solid var(--border); background: var(--card); }
 .card h2 { margin: 0 0 6px; font-family: var(--serif); font-size: 28px; font-weight: 600; letter-spacing: -.03em; }
 .hint { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .field { display: block; margin-bottom: 13px; }
-.field > span { display: block; margin-bottom: 5px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; }
+.field > span { display: block; margin-bottom: 5px; color: var(--muted); font-family: var(--mono); font-size: 8px; letter-spacing: 0; }
 .field input { width: 100%; box-sizing: border-box; padding: 10px 11px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: inherit; font-size: 14px; }
 .field input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
 .field input.code { font-family: var(--mono); font-size: 22px; letter-spacing: .38em; text-align: center; }
@@ -156,7 +156,7 @@ button.primary { width: 100%; }
 .error { margin: 14px 0 0; padding: 9px 11px; border: 1px solid var(--destructive); background: var(--destructive-bg); color: var(--destructive); font-size: 13px; line-height: 1.5; }
 .notice { margin: 0 0 8px; padding: 9px 11px; border: 1px solid var(--border); background: var(--accent); color: var(--foreground); font-size: 13px; line-height: 1.5; }
 .links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
-.links a, button.link { color: var(--primary); background: none; border: 0; padding: 0; font-family: var(--mono); font-size: 9px; letter-spacing: .03em; text-decoration: none; text-transform: uppercase; cursor: pointer; }
+.links a, button.link { color: var(--primary); background: none; border: 0; padding: 0; font-family: var(--mono); font-size: 9px; letter-spacing: 0; text-decoration: none; cursor: pointer; }
 .links a:hover, button.link:hover { text-decoration: underline; }
 button.link:disabled { opacity: .55; cursor: default; }
 @media (max-width: 860px) {

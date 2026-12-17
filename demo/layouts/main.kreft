@@ -120,7 +120,7 @@ on destroy {
   scrollbar-width: thin;
   scrollbar-color: var(--shell-muted) var(--shell);
 }
-.group { margin: 26px 10px 8px; font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--primary); }
+.group { margin: 26px 10px 8px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--primary); }
 .group:first-child { margin-top: 0; }
 .sidebar a {
   display: block;
@@ -189,7 +189,7 @@ main { width: 100%; padding: 36px 44px 72px; box-sizing: border-box; }
     margin-bottom: 10px;
     border-bottom: 1px solid var(--border);
   }
-  .sidebar-mobile-title { font-size: 10px; font-weight: 600; letter-spacing: .24em; text-transform: uppercase; color: var(--primary); }
+  .sidebar-mobile-title { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--primary); }
   .sidebar-close-btn {
     display: inline-flex;
     align-items: center;

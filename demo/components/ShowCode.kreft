@@ -53,8 +53,7 @@ action copy() {
   background: transparent;
   color: var(--foreground);
   font: 600 10px var(--mono);
-  letter-spacing: .08em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   cursor: pointer;
 }
 .sc-toggle:hover, .sc-copy:hover { border-color: var(--primary); color: var(--primary); }
