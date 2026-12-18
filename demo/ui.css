@@ -1,9 +1,8 @@
 /*
  * ui.css: the Kreft site's design system, "Afro-Chic".
- * Warm paper and earth ink, with clay, ochre and deep indigo. Headings in Bodoni Moda, text in Geist, labels in
+ * Warm paper and earth ink, with clay, ochre and deep indigo. Headings in Newsreader, text in Geist, labels in
  * ordinary small letters. Fine hairlines instead of shadows, square corners everywhere, a narrow hand-woven rule
- * (.kente, with the africa-* colours) at the top and above the footer, and a printed wax-print cloth behind the live
- * component. Dark is warm earth with cream text. The class names and colour variables are the same as before, so
+ * (.kente, with the africa-* colours) at the top and above the footer, and a deep indigo footer. Dark is warm earth with cream text. The class names and colour variables are the same as before, so
  * every page takes the look at once.
  */
 
@@ -51,8 +50,8 @@
   --cloth-fg: #efe6d2;
   --font: 'Geist', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  /* the headings' face: Bodoni Moda, a high-contrast Didone */
-  --serif: 'Bodoni Moda', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  /* the headings' face: Newsreader, an editorial serif from Paris */
+  --serif: 'Newsreader', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --display: var(--serif);
   /* earth colours from the region, the same in both themes: for the woven rule, marks and highlights */
   --africa-gold: #c28a3e;
@@ -248,7 +247,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Headings: Bodoni Moda, large and exact, with room to breathe. */
+/* Headings: Newsreader, large and warm, with room to breathe. */
 h1, h2, h3, h4, h5, h6 {
   margin: 0 0 12px;
   font-family: var(--display);

@@ -38,8 +38,9 @@ test(`${START}: the word index shows all twelve words with their meanings, and t
   assert.match(src, /<span class="wall-num">\{String\(i \+ 1\)\.padStart\(2, '0'\)\}<\/span>\s*<span class="wall-name">\{w\.word\}<\/span>\s*<span class="wall-says">\{w\.says\}<\/span>/);
   assert.match(src, /aria-pressed=\{i === active \? 'true' : 'false'\} @click="pick\(i\)"/);
   assert.doesNotMatch(src, /\.wall-word \{[^}]*opacity/, 'the words not chosen are not faded');
-  assert.match(src, /\.wall-words \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/, 'four columns on a wide screen');
-  assert.match(src, /\.wall-card \{ order: -1;/, 'on a phone the example line is above the index, in sight of the word tapped');
+  assert.match(src, /\.wall-words \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, 'two columns on a wide screen');
+  assert.ok(src.indexOf('<div class="wall-card">') < src.indexOf('<ol class="wall-words">'), 'the chosen word comes first, so it is above the index on a phone');
+  assert.match(src, /\.wall-words \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'one column on a phone');
   // the example line is made again for each word (a list of one, keyed by the word), so its entrance replays
   assert.match(src, /derive shown = \[words\[active\]\]/);
   assert.match(src, /\{for w in shown key w\.word\}/);
@@ -78,7 +79,7 @@ test(`${START}: motion that plays once, never hides content from crawlers, and s
 test(`${START}: follows the site's theme and square corners, with no fonts of its own`, () => {
   const src = read(START);
   assert.doesNotMatch(src, /border-radius/, 'ui.css makes every corner square; a rule against it would do nothing');
-  assert.doesNotMatch(read('demo/index.html'), /Fraunces|Cormorant|Caveat/, 'only the site\'s own families are loaded: Bodoni Moda, Geist and Geist Mono');
+  assert.doesNotMatch(read('demo/index.html'), /Fraunces|Bodoni|Cormorant|Caveat/, 'only the site\'s own families are loaded: Newsreader, Geist and Geist Mono');
   for (const v of ['var(--foreground)', 'var(--primary)', 'var(--terminal-bg)', 'var(--africa-gold)', 'var(--display)']) assert.ok(src.includes(v), v);
 });
 

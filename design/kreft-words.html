@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreft · the twelve words — a section design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..600;1,6..72,300..600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f2eadb; --paper-2: #e7ddca; --card: #fbf6ea; --ink: #1c1712; --muted: #6c5d4a;
+    --clay: #a64928; --ochre: #c58b3c; --indigo: #243255; --line: #dbcdb4; --line-soft: #e6dbc7;
+  }
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; }
+  body { background: #e3dbc9; color: var(--ink); font-family: 'Geist', system-ui, sans-serif; padding: 50px 24px 80px; }
+  .wrap { max-width: 1240px; margin: 0 auto; background: var(--paper); padding: 64px 40px 72px; }
+
+  .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30ch); gap: 48px; align-items: end; max-width: 1100px; margin-bottom: 42px; }
+  .eyebrow { margin: 0 0 14px; color: var(--clay); font-size: 14px; font-weight: 500; }
+  h2 { margin: 0; font-family: 'Newsreader', serif; font-weight: 400; font-size: 60px; line-height: 1; letter-spacing: -.025em; }
+  h2 em { color: var(--clay); font-weight: 400; }
+  .lede { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.7; }
+
+  .wall { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); border: 1px solid var(--line); }
+
+  /* the chosen word, on a block of indigo */
+  .feature { position: relative; display: flex; flex-direction: column; align-items: flex-start; padding: 42px 44px 58px; background: var(--indigo); color: #f1e8d6; overflow: hidden; }
+  .feature small { color: var(--ochre); font-family: 'Geist Mono', monospace; font-size: 12px; letter-spacing: .04em; }
+  .word { margin: 30px 0 10px; font-family: 'Newsreader', serif; font-weight: 400; font-style: italic; font-size: 104px; line-height: .85; letter-spacing: -.035em; color: #f5eddd; }
+  .says { margin: 0; color: #d8cdb9; font-size: 16px; line-height: 1.6; }
+  .feature pre { margin: auto 0 24px; padding: 15px 18px; width: 100%; background: var(--card); color: var(--ink); font-family: 'Geist Mono', monospace; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .feature pre b { color: var(--clay); font-weight: 500; }
+  .feature a { color: var(--ochre); font-size: 15px; font-weight: 500; text-decoration: none; }
+  .timer { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--ochre); transform-origin: left; transform: scaleX(.64); }
+
+  /* the index: two columns of plain entries on paper */
+  .index { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: stretch; }
+  .cell {
+    display: grid; grid-template-columns: 30px minmax(0, 1fr); grid-template-areas: "num word" ". says";
+    gap: 5px 12px; align-items: baseline; padding: 22px 24px 23px;
+    border: 0; border-bottom: 1px solid var(--line-soft); background: transparent;
+    color: var(--ink); font-family: 'Geist', sans-serif; text-align: left; cursor: pointer;
+  }
+  .cell:nth-child(odd) { border-right: 1px solid var(--line-soft); }
+  .cell:nth-last-child(-n+2) { border-bottom: 0; }
+  .cell small { grid-area: num; color: var(--clay); font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 400; }
+  .cell strong { grid-area: word; font-family: 'Newsreader', serif; font-size: 31px; font-weight: 400; line-height: 1; letter-spacing: -.01em; }
+  .cell span { grid-area: says; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+  .cell:hover { background: var(--card); }
+  .cell.on { background: var(--card); box-shadow: inset 3px 0 0 var(--clay); }
+  .cell.on strong { color: var(--clay); font-style: italic; }
+
+  @media (max-width: 980px) {
+    .wall { grid-template-columns: minmax(0, 1fr); }
+    .feature { padding: 34px 30px 44px; }
+    .word { font-size: 82px; }
+    .head { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  }
+  @media (max-width: 640px) {
+    body { padding: 20px 12px 50px; }
+    .wrap { padding: 40px 20px 48px; }
+    h2 { font-size: 40px; }
+    .index { grid-template-columns: minmax(0, 1fr); }
+    .cell:nth-child(odd) { border-right: 0; }
+    .cell:nth-last-child(-n+2) { border-bottom: 1px solid var(--line-soft); }
+    .cell:last-child { border-bottom: 0; }
+    .feature { order: -1; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="head">
+    <div>
+      <p class="eyebrow">The language</p>
+      <h2>Twelve words. <em>That's all of it.</em></h2>
+    </div>
+    <p class="lede">The whole language fits on one screen. Pick a word to see it in a line of code.</p>
+  </header>
+
+  <div class="wall">
+    <aside class="feature">
+      <small>03 — 12</small>
+      <p class="word">derive</p>
+      <p class="says">a value worked out from others</p>
+      <pre><code><b>derive</b> double = count * 2</code></pre>
+      <a href="#">See derive working →</a>
+      <span class="timer"></span>
+    </aside>
+    <div class="index">
+      <button class="cell"><small>01</small><strong>state</strong><span>a value that can change</span></button>
+      <button class="cell"><small>02</small><strong>saved</strong><span>a value kept after a reload</span></button>
+      <button class="cell on"><small>03</small><strong>derive</strong><span>a value worked out from others</span></button>
+      <button class="cell"><small>04</small><strong>load</strong><span>data from an API or a database</span></button>
+      <button class="cell"><small>05</small><strong>action</strong><span>something the page can do</span></button>
+      <button class="cell"><small>06</small><strong>when</strong><span>run once a condition becomes true</span></button>
+      <button class="cell"><small>07</small><strong>watch</strong><span>run each time a value changes</span></button>
+      <button class="cell"><small>08</small><strong>on</strong><span>start, ready, update, show, hide, destroy</span></button>
+      <button class="cell"><small>09</small><strong>prop</strong><span>a value from the parent</span></button>
+      <button class="cell"><small>10</small><strong>event</strong><span>a message to the parent</span></button>
+      <button class="cell"><small>11</small><strong>use</strong><span>a shared store or shared logic</span></button>
+      <button class="cell"><small>12</small><strong>shared</strong><span>a value for everything inside</span></button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -91,10 +91,10 @@ test('the design system defines both colour schemes with the same variables', ()
   assert.ok(dark.includes('--background: #17130e;') && dark.includes('--primary: #d99766;'), 'dark: earth and light clay');
   assert.ok(light.includes('--background: #f4efe4;') && light.includes('--primary: #9c4526;'), 'light: paper and clay');
   for (const c of ['--africa-gold: #c28a3e;', '--africa-green: #586b4f;', '--africa-red: #b8372b;', '--africa-ebony: #17130e;']) assert.ok(css.includes(c), c);
-  // headings in Bodoni Moda, which the page loads
-  assert.match(css, /--serif: 'Bodoni Moda'/);
+  // headings in Newsreader, which the page loads
+  assert.match(css, /--serif: 'Newsreader'/);
   assert.match(css, /h1, h2, h3, h4, h5, h6 \{[^}]*font-family: var\(--display\);/);
-  assert.match(read('demo/index.html'), /family=Bodoni\+Moda:/);
+  assert.match(read('demo/index.html'), /family=Newsreader:/);
   // a button that is a card keeps normal letters in what it holds
   assert.match(css, /:where\(button, \.btn\) :where\(p, small, em, ul, ol, li, dl, dt, dd, div\) \{ text-transform: none; letter-spacing: normal; \}/);
   const vars = (block) => [...block.matchAll(/^\s*(--[a-z0-9-]+):/gm)].map((m) => m[1]);
