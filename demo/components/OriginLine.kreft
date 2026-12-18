@@ -1,5 +1,6 @@
-<!-- The line at the very top of every page: "Made in Africa · From Africa to the world" in small clay capitals on
-     paper, still and centred, over a narrow hand-woven rule (the .kente class in ui.css).
+<!-- The line at the very top of every page: "Made in Africa · From Africa to the world" in small gold letters on
+     ebony, in both themes like the start page's hero, still and centred, over a narrow hand-woven rule (the .kente
+     class in ui.css).
      It scrolls away with the page; the bar under it stays. -->
 state lines = [
   'Made in Africa',
@@ -16,6 +17,8 @@ state lines = [
 </view>
 
 <style scoped>
+/* ebony behind the words and behind the gaps of the woven rule under them */
+.origin { background: var(--africa-ebony); }
 .origin-line {
   display: flex;
   align-items: center;
@@ -24,8 +27,8 @@ state lines = [
   height: 34px;
   margin: 0;
   padding: 0 16px;
-  background: var(--background);
-  color: var(--primary);
+  background: var(--africa-ebony);
+  color: var(--africa-gold);
   font-family: var(--font);
   font-size: 12px;
   font-weight: 500;
@@ -42,7 +45,7 @@ state lines = [
   background: var(--africa-gold);
   opacity: .8;
 }
-.origin-sep { color: var(--muted); letter-spacing: 0; }
+.origin-sep { color: #a89b86; letter-spacing: 0; }
 @media (max-width: 420px) {
   .origin-line { gap: 8px; font-size: 10.5px; letter-spacing: 0; }
   .origin-line::before, .origin-line::after { width: 10px; }

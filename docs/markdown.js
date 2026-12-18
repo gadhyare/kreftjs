@@ -40,6 +40,124 @@ function inline(text, imageBase = '') {
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[i])}</code>`);
 }
 
+// ---------- Colours for the code blocks ----------
+// highlight(code, lang) gives the code as escaped HTML, with a <span class="tk-…"> around each part that gets a colour:
+//   tk-tag  an HTML tag            tk-attr  an attribute, a CSS property, a JSON key, a command's flag
+//   tk-str  a text in quotes       tk-expr  the { } around a value in a Kreft view, and {for …} {/for} blocks
+//   tk-key  a keyword, a command   tk-com   a comment            tk-num  a number
+// A language not listed in LANGS comes back escaped, without colours.
+
+const span = (cls, text) => `<span class="tk-${cls}">${esc(text)}</span>`;
+
+// Reads the code from left to right. At each place the rules are tried in order and the first one that matches there
+// takes its text. A rule is { re (sticky, /…/y), cls, inner?, start? }:
+//   cls null   the text stays plain; a rule for whole words keeps a later rule from matching inside a word
+//   inner      builds the HTML of the matched text itself (a tag, whose attributes get their own colours)
+//   start      matches only at the start of a line, after spaces (a command in a shell, `state` in a component)
+function scan(code, rules) {
+  let out = '', plain = '', i = 0;
+  while (i < code.length) {
+    const lineStart = /^[ \t]*$/.test(code.slice(code.lastIndexOf('\n', i - 1) + 1, i));
+    let rule = null, text = '';
+    for (const r of rules) {
+      if (r.start && !lineStart) continue;
+      r.re.lastIndex = i;
+      const m = r.re.exec(code);
+      if (m && m[0]) { rule = r; text = m[0]; break; }
+    }
+    if (!rule) { plain += code[i++]; continue; }
+    out += esc(plain);
+    plain = '';
+    out += !rule.cls ? esc(text) : rule.inner ? rule.inner(text) : span(rule.cls, text);
+    i += text.length;
+  }
+  return out + esc(plain);
+}
+
+const STRING = /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/y;
+const WORD = { re: /[A-Za-z_$][\w$]*/y, cls: null };
+const expr = (text) => span('expr', '{') + esc(text.slice(1, -1)) + span('expr', '}');
+
+// inside a tag: the attributes and their values
+const ATTRS = [
+  { re: /"[^"]*"|'[^']*'/y, cls: 'str' },
+  { re: /\{[^}\n]*\}/y, cls: 'expr', inner: expr },
+  { re: /[^\s"'{}=]+/y, cls: 'attr' },
+];
+function tag(text) {
+  const [, open, name, attrs, close] = /^(<\/?)([^\s/>]*)([\s\S]*?)(\/?>)$/.exec(text);
+  return span('tag', open + name) + scan(attrs, ATTRS) + span('tag', close);
+}
+
+// HTML and .kreft files: tags, comments, { } values, {for} blocks, and the words that start a line of a component's script
+const MARKUP = [
+  { re: /<!--[\s\S]*?-->/y, cls: 'com' },
+  { re: /<\/?[A-Za-z][\w:.-]*(?:\s+[^\s"'{}<>=/][^\s"'{}<>=]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|\{[^}\n]*\}|[^\s>]+))?)*\s*\/?>/y, cls: 'tag', inner: tag },
+  { re: /(?:state|derive|action|watch|load|prop|props|event|use|shared|import|export|const|let|function|on(?= \w))\b/y, cls: 'key', start: true },
+  { re: /\/\/[^\n]*/y, cls: 'com', start: true },
+  { re: /\{\/?(?:for|if|elif|else|empty|match|case)\b[^{}\n]*\}/y, cls: 'expr' },
+  { re: /\{[^{}\n]*\}/y, cls: 'expr', inner: expr },
+  WORD,
+];
+
+const JS = [
+  { re: /\/\/[^\n]*|\/\*[\s\S]*?\*\//y, cls: 'com' },
+  { re: STRING, cls: 'str' },
+  { re: /(?:const|let|var|function|return|if|else|for|while|do|of|in|new|class|extends|import|from|export|default|async|await|try|catch|finally|throw|typeof|instanceof|true|false|null|undefined|this|switch|case|break|continue|static|yield|delete|void)\b/y, cls: 'key' },
+  { re: /\d+(?:\.\d+)?/y, cls: 'num' },
+  WORD,
+];
+
+const JSON_RULES = [
+  { re: /"(?:\\.|[^"\\\n])*"(?=\s*:)/y, cls: 'attr' },
+  { re: /"(?:\\.|[^"\\\n])*"/y, cls: 'str' },
+  { re: /(?:true|false|null)\b/y, cls: 'key' },
+  { re: /-?\d+(?:\.\d+)?/y, cls: 'num' },
+];
+
+// a shell: the command at the start of a line, its flags, texts in quotes, comments
+const SHELL = [
+  { re: /(?<![^\s])#[^\n]*/y, cls: 'com' },
+  { re: /'[^'\n]*'|"(?:\\.|[^"\\\n])*"/y, cls: 'str' },
+  { re: /[\w./@:-]+/y, cls: 'key', start: true },
+  { re: /--?[\w-]+/y, cls: 'attr' },
+  { re: /[^\s'"#]+/y, cls: null },
+];
+
+const ENV = [
+  { re: /#[^\n]*/y, cls: 'com', start: true },
+  { re: /[A-Za-z_][\w.]*(?==)/y, cls: 'attr', start: true },
+  { re: /'[^'\n]*'|"[^"\n]*"/y, cls: 'str' },
+];
+
+const CSS = [
+  { re: /\/\*[\s\S]*?\*\//y, cls: 'com' },
+  { re: /'[^'\n]*'|"[^"\n]*"/y, cls: 'str' },
+  { re: /-{0,2}[a-z][\w-]*(?=\s*:[^;{}\n]*;)/y, cls: 'attr' },
+  { re: /#[0-9a-fA-F]{3,8}\b|\d+(?:\.\d+)?(?:px|em|rem|%|vh|vw|ms|s|fr|deg)?/y, cls: 'num' },
+  { re: /[\w-]+/y, cls: null },
+];
+
+// languages with C-like comments and quotes (Rust, Go, PHP …): comments, texts and numbers only
+const CLIKE = [
+  { re: /\/\/[^\n]*|\/\*[\s\S]*?\*\//y, cls: 'com' },
+  { re: /'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/y, cls: 'str' },
+  { re: /\d+(?:\.\d+)?/y, cls: 'num' },
+  WORD,
+];
+
+const LANGS = {
+  html: MARKUP, kreft: MARKUP, kreftjs: MARKUP, blade: MARKUP, vue: MARKUP, xml: MARKUP,
+  js: JS, javascript: JS, mjs: JS, ts: JS, typescript: JS,
+  json: JSON_RULES, bash: SHELL, sh: SHELL, shell: SHELL, zsh: SHELL, env: ENV, css: CSS,
+  rust: CLIKE, go: CLIKE, php: CLIKE, groovy: CLIKE, java: CLIKE, kotlin: CLIKE, swift: CLIKE,
+};
+
+export function highlight(code, lang) {
+  const rules = LANGS[String(lang || '').toLowerCase()];
+  return rules ? scan(code, rules) : esc(code);
+}
+
 // options.imageBase: see inline()
 export function markdown(source, { imageBase = '' } = {}) {
   const format = (text) => inline(text, imageBase);
@@ -120,8 +238,8 @@ export function markdown(source, { imageBase = '' } = {}) {
       addTextToCurrent(codeStr);
       out.push(
         `<div class="code-box" data-lang="${esc(lang || 'code')}">` +
-        `<div class="code-head"><span class="code-lang">${esc((lang || 'code').toUpperCase())}</span><button type="button" class="copy-btn" data-action="copy" aria-label="Copy code block">Copy</button></div>` +
-        `<pre dir="ltr"${lang ? ` data-lang="${esc(lang)}"` : ''}><code>${esc(codeStr)}</code></pre>` +
+        `<div class="code-head"><span class="code-lang">${esc(lang || 'code')}</span><button type="button" class="copy-btn" data-action="copy" aria-label="Copy code block">Copy</button></div>` +
+        `<pre dir="ltr"${lang ? ` data-lang="${esc(lang)}"` : ''}><code>${highlight(codeStr, lang)}</code></pre>` +
         `</div>`
       );
       continue;

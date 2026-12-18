@@ -1,6 +1,7 @@
-<!-- The start page, in the site's "Afro-Chic" look: a headline with the one command to start and a component that
-     runs here, the twelve words of the language as a word wall you can explore, three links to the pages that say
-     more, and who made it. The colours come from the site's theme (ui.css), so the bar's light and dark switch works. -->
+<!-- The start page. At the top, an ebony panel woven with gold: the headline, the one command to start and a
+     component that runs here in a code window, with a zigzag band under it. Then three reasons to use Kreft, the twelve words of the language as a word wall you can explore, three links
+     to the pages that say more, and who made it. The panel keeps its own colours in both themes; everything under it
+     takes the site's theme (ui.css), so the bar's light and dark switch works. -->
 layout plain
 
 // the hero's component runs right here; the chips beside its source show the values as they change
@@ -88,26 +89,28 @@ state seeAlso = [
 ]
 
 <view>
-  <div class="home">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="pill">JavaScript framework · Laravel-friendly</p>
-        <h1 class="headline">Build full-stack apps in <span class="headline-accent">plain words.</span></h1>
-        <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
-        <div class="command">
-          <code>kreft new my-app --db sqlite</code>
-          <button type="button" class="command-copy" @click={copy} aria-label="Copy the command">{copyLabel}</button>
+  <div class="home k-bold">
+    <!-- Hero: an ebony panel woven with fine gold diamonds, whatever the theme, with a zigzag band under it -->
+    <div class="stage">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="pill">JavaScript framework · Laravel-friendly</p>
+          <h1 class="headline">Build <span class="nowrap">full-stack</span> apps in <span class="headline-accent">plain words.</span></h1>
+          <p class="lede">A zero-dependency JavaScript framework: components, a SQL ORM, auth and queues, with no build step to start. It will feel familiar if you know Laravel.</p>
+          <p class="actions">
+            <kreft-link to="/docs" class="btn btn-primary">Start building</kreft-link>
+            <a href="https://github.com/gadhyare/kreftjs" class="btn" target="_blank" rel="noopener">View on GitHub</a>
+          </p>
+          <div class="command">
+            <code>kreft new my-app --db sqlite</code>
+            <button type="button" class="command-copy" @click={copy} aria-label="Copy the command">{copyLabel}</button>
+          </div>
         </div>
-        <p class="actions">
-          <kreft-link to="/docs" class="btn btn-primary">Read the docs</kreft-link>
-          <kreft-link to="/playground" class="btn">Open the playground</kreft-link>
-        </p>
-      </div>
 
-      <figure class="demo">
-        <div class="demo-bar"><span>hello.kreft</span><b>● Live</b></div>
-        <pre class="demo-code"><code><span class="kw">state</span> name = <span class="str">"Ada"</span><span class="val" aria-hidden="true">"{name}"</span>
+        <div class="hero-art">
+          <figure class="demo">
+            <div class="demo-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="demo-name">Hello.kreft</span><b>Live</b></div>
+            <pre class="demo-code"><code><span class="kw">state</span> name = <span class="str">"Ada"</span><span class="val" aria-hidden="true">"{name}"</span>
 <span class="kw">state</span> count = 0<span class="val" aria-hidden="true" k-bump={count}>{count}</span>
 <span class="kw">derive</span> double = count * 2<span class="val" aria-hidden="true" k-bump={double}>{double}</span>
 
@@ -118,43 +121,88 @@ state seeAlso = [
   <span class="tag">&lt;input</span> k-model="name"<span class="tag">&gt;</span>
   <span class="tag">&lt;button</span> @click=\{add}<span class="tag">&gt;</span>Clicks: \{count}<span class="tag">&lt;/button&gt;</span>
 <span class="tag">&lt;/view&gt;</span></code></pre>
-        <div class="demo-result">
-          <p class="demo-title">Hello {name}</p>
-          <div class="demo-row">
-            <input k-model="name" aria-label="Name">
-            <button type="button" @click={add}>Clicks: {count}</button>
-          </div>
+            <div class="demo-result">
+              <p class="demo-title">Hello {name}</p>
+              <div class="demo-row">
+                <input k-model="name" aria-label="Name">
+                <button type="button" @click={add}>Clicks: {count}</button>
+              </div>
+            </div>
+            <figcaption>This component runs here. Type a name or click: the values beside the code follow.</figcaption>
+          </figure>
         </div>
-        <figcaption>This component runs here. Type a name or click: the values beside the code follow.</figcaption>
-      </figure>
+      </section>
+      <!-- the woven band (.zigzag in ui.css) -->
+      <div class="zigzag" aria-hidden="true"></div>
+    </div>
+
+    <!-- Why Kreft: a heading like the language's below, then three open columns between hairlines, with no boxes.
+         The number is each column's headline; under it a line in the band's colour with the unit and a small icon. -->
+    <section class="why" aria-labelledby="why-title">
+      <header class="k-section" k-reveal>
+        <div>
+          <p class="k-eyebrow">Why Kreft</p>
+          <h2 id="why-title">Small to learn. <span>Whole stack.</span></h2>
+        </div>
+        <p class="k-lede">One small language for the page, with the router, the database, auth and queues behind it.</p>
+      </header>
+      <div class="why-cards">
+        <kreft-link to="/basics" class="why-card gold" k-reveal={0}>
+          <span class="why-num">12</span>
+          <span class="why-unit">Words<svg class="why-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M32 4l5 12 12-5-5 12 12 5-12 5 5 12-12-5-5 12-5-12-12 5 5-12-12-5 12-5-5-12 12 5z"/><circle cx="32" cy="32" r="11"/><path d="M32 25l7 7-7 7-7-7z"/></g></svg></span>
+          <span class="why-name">Plain words</span>
+          <span class="why-text">Twelve words make the whole language. A page is state, actions and a view, with no build step to start.</span>
+          <span class="why-more">See the basics <span aria-hidden="true">→</span></span>
+        </kreft-link>
+        <kreft-link to="/docs" class="why-card green" k-reveal={1}>
+          <span class="why-num">0</span>
+          <span class="why-unit">Dependencies<svg class="why-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M32 4C18 18 14 30 18 42c3 9 10 15 14 18 4-3 11-9 14-18 4-12 0-24-14-38z"/><path d="M32 60V22M32 34l-8-8M32 44l9-9"/></g></svg></span>
+          <span class="why-name">Nothing else to install</span>
+          <span class="why-text">One script. The router, forms, animations and the SQL ORM all come with it.</span>
+          <span class="why-more">Read the docs <span aria-hidden="true">→</span></span>
+        </kreft-link>
+        <kreft-link to="/platforms" class="why-card clay" k-reveal={2}>
+          <span class="why-num">3</span>
+          <span class="why-unit">Platforms<svg class="why-icon" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="32" cy="32" r="6"/><circle cx="12" cy="12" r="5"/><circle cx="52" cy="12" r="5"/><circle cx="12" cy="52" r="5"/><circle cx="52" cy="52" r="5"/><path d="M16 16l12 12M48 16L36 28M16 48l12-12M48 48L36 36"/></g></svg></span>
+          <span class="why-name">Everywhere</span>
+          <span class="why-text">Web, desktop and mobile from the same pages, and a backend in JavaScript, PHP, Go or Rust.</span>
+          <span class="why-more">See the platforms <span aria-hidden="true">→</span></span>
+        </kreft-link>
+      </div>
     </section>
 
-    <!-- The word index: the twelve words with their meanings, and the chosen one's example under them -->
+    <!-- The word index: the chosen word on a wide ebony panel, with its example in a code window, and all twelve
+         words as a grid of tiles under it -->
     <section class="language" aria-labelledby="language-title">
-      <header class="language-head" k-reveal>
-        <div class="language-title-wrap">
-          <p class="eyebrow">The language</p>
-          <h2 id="language-title" class="language-title">Twelve words. <span>That's all of it.</span></h2>
+      <header class="k-section" k-reveal>
+        <div>
+          <p class="k-eyebrow">The language</p>
+          <h2 id="language-title">Twelve words. <span>That's all of it.</span></h2>
         </div>
-        <p class="language-lede">The whole language fits on one screen. Pick a word to see it in a line of code.</p>
+        <p class="k-lede">The whole language fits on one screen. Pick a word to see it in a line of code.</p>
       </header>
 
       <div class="wall {cycling ? 'cycling' : ''}" k-ref="wall" k-reveal={1}>
-        <!-- the chosen word, large on a solid indigo panel: number, meaning, example and link -->
+        <!-- the chosen word on ebony: number, word, meaning and link, and its example in a code window -->
         <div class="wall-card">
           {for w in shown key w.word}
             <div class="wall-detail">
-              <span class="wall-step">{String(active + 1).padStart(2, '0')} — {words.length}</span>
-              <p class="wall-word-big">{w.word}</p>
-              <p class="wall-says-big">{w.says}</p>
-              <pre class="wall-example"><code><b>{w.word}</b>{w.example.slice(w.word.length)}</code></pre>
-              <kreft-link to={w.to} class="wall-link">See {w.word} working →</kreft-link>
+              <div class="wall-copy">
+                <span class="wall-step">{String(active + 1).padStart(2, '0')} — {words.length}</span>
+                <p class="wall-word-big">{w.word}</p>
+                <p class="wall-says-big">{w.says}</p>
+                <kreft-link to={w.to} class="wall-link">See {w.word} working →</kreft-link>
+              </div>
+              <div class="wall-window">
+                <div class="wall-window-bar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>Example.kreft</div>
+                <pre class="wall-example"><code><b>{w.word}</b>{w.example.slice(w.word.length)}</code></pre>
+              </div>
               <span class="wall-timer"></span>
             </div>
           {/for}
         </div>
 
-        <!-- the index: every word with its number and meaning, in two plain columns; the chosen one is marked -->
+        <!-- the index: every word as a tile with its number and meaning; the chosen one is marked -->
         <ol class="wall-words">
           {for (w, i) in words key w.word}
             <li>
@@ -169,7 +217,7 @@ state seeAlso = [
       </div>
     </section>
 
-    <!-- See also -->
+    <!-- See also: three links on an ebony panel -->
     <section class="more" aria-label="Learn more">
       {for (s, i) in seeAlso key s.title}
         <kreft-link to={s.to} class="more-card" k-reveal={i}>
@@ -198,6 +246,7 @@ state seeAlso = [
    light and dark switch works here too. */
 .home {
   --hair: var(--border);
+  /* the palette (--ebony, --gold, --clay, --green, --ivory, the -ink colours) comes from ui.css */
   padding: 0 0 32px;
   color: var(--foreground);
   font-family: var(--font);
@@ -205,102 +254,161 @@ state seeAlso = [
 }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* ---------- Hero ---------- */
+/* ---------- Hero: an ebony panel in both themes ----------
+   Its colours are its own (not the theme's): gold and clay words on ebony and a code window of dark glass. The panel reaches into the page's side padding, so on a dark page it seems
+   to run edge to edge. */
+.stage {
+  position: relative;
+  margin: 0 calc(var(--container-pad) * -1);
+  color: var(--ivory);
+  /* a soft clay and gold light over a fine lattice of gold diamonds */
+  background:
+    radial-gradient(48% 70% at 82% 42%, rgba(226, 98, 43, .20), transparent 70%),
+    radial-gradient(40% 60% at 12% 30%, rgba(232, 169, 58, .10), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(-45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    var(--ebony);
+  /* clip, not hidden: a hidden box can still be scrolled, so a click inside could move the panel sideways */
+  overflow: hidden;
+  overflow: clip;
+}
 .hero {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr);
-  gap: 80px;
+  gap: 64px;
   align-items: center;
-  padding: 92px 0 108px;
+  padding: 88px calc(var(--container-pad) + 36px) 96px;
 }
 .hero-copy > * { animation: home-rise .9s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + var(--d, 0s)); }
 .hero-copy > :nth-child(2) { --d: .08s; }
 .hero-copy > :nth-child(3) { --d: .16s; }
 .hero-copy > :nth-child(4) { --d: .24s; }
 .hero-copy > :nth-child(5) { --d: .32s; }
-.demo { animation: home-rise 1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + .25s); }
+.hero-art { animation: home-rise 1s cubic-bezier(.16, 1, .3, 1) both; animation-delay: calc(var(--ssg-wait, 0s) + .25s); }
 @keyframes home-rise { from { opacity: 0; transform: translateY(16px); } }
 
-.pill { margin: 0 0 24px; color: var(--primary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
+.pill { margin: 0 0 22px; color: var(--gold); font-size: 13px; font-weight: 500; letter-spacing: .12em; text-transform: uppercase; }
 .headline {
   margin: 0;
-  font-family: var(--display);
-  font-size: clamp(52px, 6.4vw, 84px);
-  line-height: 1.0;
-  font-weight: 400;
-  letter-spacing: -.03em;
+  color: var(--gold);
+  font-family: var(--font);
+  font-size: clamp(44px, 4.7vw, 68px);
+  line-height: 1.02;
+  font-weight: 700;
+  letter-spacing: -.035em;
 }
-.headline-accent { color: var(--primary); font-style: italic; font-weight: 400; }
-.lede { margin: 30px 0 0; max-width: 33em; font-size: 17px; line-height: 1.75; color: var(--muted); }
-.command { display: inline-flex; align-items: stretch; max-width: 100%; margin-top: 40px; border: 1px solid var(--hair); background: var(--card); }
-.command code { min-width: 0; padding: 14px 18px; border: 0; background: none; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px; }
-.command code::before { content: '$ '; color: var(--primary); }
-.command-copy { flex: none; min-width: 92px; height: auto; border: 0; border-inline-start: 1px solid var(--hair); color: var(--primary); }
-.command-copy:hover { background: var(--primary); color: var(--primary-foreground); }
-.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; }
-.btn { display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border: 1px solid var(--ink); color: var(--foreground); font-size: 15px; font-weight: 500; letter-spacing: 0; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
-.btn:hover { border-color: var(--primary); color: var(--primary); text-decoration: none; }
-.btn-primary { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
-.btn-primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--primary-foreground); }
+.headline .nowrap { white-space: nowrap; }
+.headline-accent { display: block; color: var(--clay); font-size: 1.18em; line-height: 1; letter-spacing: -.045em; }
+.lede { margin: 28px 0 0; max-width: 31em; color: var(--ivory); font-size: 18px; line-height: 1.6; }
+.actions { display: flex; flex-wrap: wrap; gap: 16px; margin: 36px 0 0; }
+.btn { display: inline-flex; align-items: center; height: 50px; padding: 0 26px; border: 1px solid var(--clay); background: rgba(226, 98, 43, .08); color: var(--ivory); font-size: 15px; font-weight: 600; letter-spacing: 0; text-decoration: none; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.btn:hover { background: rgba(226, 98, 43, .2); color: #fff; text-decoration: none; }
+.btn-primary { border-color: var(--gold); background: var(--gold); color: #2a1a08; }
+.btn-primary:hover { border-color: #f4c063; background: #f4c063; color: #2a1a08; }
+.command { display: inline-flex; align-items: stretch; max-width: 100%; margin-top: 22px; border: 1px solid var(--line); background: rgba(0, 0, 0, .25); }
+.command code { min-width: 0; padding: 12px 16px; border: 0; background: none; color: var(--ivory-muted); overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 13.5px; }
+.command code::before { content: '$ '; color: var(--gold); }
+.command-copy { flex: none; min-width: 86px; height: auto; border: 0; border-inline-start: 1px solid var(--line); background: transparent; color: var(--gold); }
+.command-copy:hover { background: var(--gold); color: #2a1a08; }
 
-/* the live component */
-.demo { margin: 0; border: 1px solid var(--hair); background: var(--card); }
-.demo-bar { display: flex; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--hair); color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0; }
-.demo-bar b { color: var(--primary-2); font-weight: 500; }
-.demo-code { margin: 0; padding: 22px; border: 0; background: var(--terminal-bg); color: var(--terminal-fg); font-family: var(--mono); font-size: 13px; line-height: 1.9; overflow-x: auto; }
-.demo-code .kw { color: #d8a35c; }
-.demo-code .str { color: #9dbb8d; }
-.demo-code .tag { color: #8b7f6c; }
-.val { margin-inline-start: 12px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--africa-gold) 45%, transparent); color: #d8a35c; font-size: 11.5px; }
-.demo-result { display: grid; gap: 14px; padding: 22px; border-top: 1px solid var(--hair); }
-.demo-title { margin: 0; font-family: var(--display); font-size: 32px; line-height: 1.05; font-weight: 400; overflow-wrap: anywhere; }
+.hero-art { position: relative; }
+
+/* the code window: dark glass with a gold hairline, three diamonds for the window buttons */
+.demo { position: relative; margin: 0; border: 1px solid var(--line); background: rgba(20, 13, 7, .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .8); }
+.demo-bar { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); color: var(--ivory); font-family: var(--font); font-size: 14px; font-weight: 600; }
+.dots { display: inline-flex; gap: 9px; }
+.dots i { width: 9px; height: 9px; transform: rotate(45deg); background: #d9503a; }
+.dots i:nth-child(2) { background: var(--gold); }
+.dots i:nth-child(3) { background: var(--green); }
+.demo-bar b { margin-inline-start: auto; color: var(--green); font-family: var(--mono); font-size: 11.5px; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.demo-code { margin: 0; padding: 22px 24px; border: 0; background: transparent; color: var(--ivory); font-family: var(--mono); font-size: 13px; line-height: 1.9; overflow-x: auto; }
+.demo-code .kw { color: #f08a4b; }
+.demo-code .str { color: #7fd1a6; }
+.demo-code .tag { color: var(--gold); }
+.val { margin-inline-start: 12px; padding: 0 8px; border: 1px solid var(--line); color: var(--gold); font-size: 11.5px; }
+.demo-result { display: grid; gap: 14px; padding: 20px 24px; border-top: 1px solid var(--line); }
+.demo-title { margin: 0; color: var(--gold); font-family: var(--font); font-size: 28px; line-height: 1.05; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .demo-row { display: flex; flex-wrap: wrap; gap: 10px; }
-.demo-row input { flex: 1 1 160px; min-width: 0; }
-.demo-row button { border-color: var(--primary); color: var(--primary); }
-.demo-row button:hover { background: var(--primary); color: var(--primary-foreground); }
-.demo figcaption { padding: 14px 22px 18px; border-top: 1px solid var(--hair); font-size: 13px; color: var(--muted); }
+.demo-row input { flex: 1 1 160px; min-width: 0; border-color: var(--line); background: rgba(0, 0, 0, .3); color: var(--ivory); }
+.demo-row button { border-color: var(--clay); background: transparent; color: var(--ivory); }
+.demo-row button:hover { background: var(--clay); color: #fff; }
+.demo figcaption { padding: 12px 24px 16px; border-top: 1px solid var(--line); color: var(--ivory-muted); font-size: 13px; }
 
-/* ---------- The twelve words: a chosen word on indigo, the index beside it ---------- */
-.language { padding: 40px 0 96px; }
-.language-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 30ch); gap: 48px; align-items: end; max-width: 1100px; margin-bottom: 42px; }
-.eyebrow { margin: 0 0 14px; color: var(--primary); font-size: 14px; font-weight: 500; letter-spacing: 0; }
-.language-title { margin: 0; font-family: var(--display); font-size: clamp(38px, 4.6vw, 60px); line-height: 1; font-weight: 400; letter-spacing: -.025em; }
-.language-title span { color: var(--primary); font-style: italic; font-weight: 400; }
-.language-lede { margin: 0; font-size: 16px; line-height: 1.7; color: var(--muted); }
+/* ---------- Why Kreft: three open columns between hairlines, no boxes; the number is the headline ---------- */
+.why { padding: 88px 0 24px; }
+.why-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+.why-card {
+  /* each column's colour, a little darker on paper and a little lighter on a dark page */
+  --tone-ink: color-mix(in srgb, var(--tone) 66%, var(--foreground));
+  display: flex;
+  flex-direction: column;
+  padding: 40px 36px 34px;
+  border-inline-start: 1px solid var(--hair);
+  color: var(--foreground);
+  text-decoration: none;
+  transition: background .2s ease;
+}
+.why-card:first-child { padding-inline-start: 0; border-inline-start: 0; }
+.why-card:hover { background: color-mix(in srgb, var(--tone) 6%, transparent); color: var(--foreground); text-decoration: none; }
+.why-card.gold { --tone: var(--gold); }
+.why-card.green { --tone: var(--green); }
+.why-card.clay { --tone: var(--clay); }
+.why-num { color: var(--tone-ink); font-size: 96px; line-height: .85; font-weight: 800; letter-spacing: -.06em; }
+.why-unit { display: flex; align-items: center; gap: 10px; margin: 20px 0 28px; padding-top: 14px; border-top: 3px solid var(--tone); color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.why-icon { width: 18px; height: 18px; margin-inline-start: auto; color: var(--tone-ink); }
+.why-name { margin-bottom: 10px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.why-text { margin-bottom: 26px; color: var(--muted); font-size: 15.5px; line-height: 1.6; }
+.why-more { margin-top: auto; color: var(--tone-ink); font-size: 14px; font-weight: 600; }
+.why-more span { display: inline-block; transition: transform .2s ease; }
+.why-card:hover .why-more span { transform: translateX(4px); }
 
-.wall { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); border: 1px solid var(--hair); background: var(--background); }
-/* the chosen word: number, meaning, example and link on a block of solid indigo */
-.wall-card { position: relative; display: flex; padding: 42px 44px 58px; background: var(--cloth); color: var(--cloth-fg); overflow: hidden; }
+/* ---------- The twelve words: the chosen word on ebony, the twelve as tiles under it ---------- */
+.language { padding: 72px 0 96px; }
+.wall { border: 1px solid var(--hair); }
+/* the chosen word: its number, the word, its meaning and link, and its example in a code window */
+.wall-card {
+  position: relative;
+  color: var(--ivory);
+  background:
+    radial-gradient(50% 90% at 85% 50%, rgba(226, 98, 43, .16), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(-45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    var(--ebony);
+  overflow: hidden;
+  overflow: clip;
+}
 /* a fade only: a moving card would carry the timer bar below (an animated transform holds its absolute children) */
-.wall-detail { display: flex; flex-direction: column; align-items: flex-start; width: 100%; animation: wall-in .5s ease both; }
+.wall-detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 48px; align-items: center; min-height: 250px; padding: 40px 44px 44px; animation: wall-in .5s ease both; }
 @keyframes wall-in { from { opacity: 0; } }
-.wall-step { color: var(--africa-gold); font-family: var(--mono); font-size: 12px; letter-spacing: .04em; }
-.wall-word-big { margin: 30px 0 10px; color: var(--cloth-fg); font-family: var(--display); font-size: clamp(72px, 7vw, 104px); line-height: .85; font-style: italic; font-weight: 400; letter-spacing: -.035em; }
-.wall-says-big { margin: 0; color: #d8cdb9; font-size: 16px; line-height: 1.6; }
-.wall-example { margin: auto 0 24px; padding: 15px 18px; width: 100%; border: 0; background: var(--card); color: var(--foreground); font-family: var(--mono); font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.wall-example b { color: var(--primary); font-weight: 500; }
-.wall-link { color: var(--africa-gold); font-size: 15px; font-weight: 500; letter-spacing: 0; text-decoration: none; white-space: nowrap; }
-.wall-link:hover { color: #e7bf82; text-decoration: none; }
-/* while the index moves by itself, a short ochre line shows how long until the next word */
-.wall-timer { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--africa-gold); transform-origin: left; transform: scaleX(0); }
+.wall-copy { display: flex; flex-direction: column; align-items: flex-start; }
+.wall-step { color: var(--gold); font-family: var(--mono); font-size: 12px; letter-spacing: .08em; }
+.wall-word-big { margin: 14px 0 10px; color: var(--gold); font-family: var(--font); font-size: clamp(56px, 6vw, 84px); line-height: .95; font-weight: 700; letter-spacing: -.045em; }
+.wall-says-big { margin: 0 0 22px; color: var(--ivory-muted); font-size: 17px; line-height: 1.5; }
+.wall-link { color: var(--clay); font-size: 15px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.wall-link:hover { color: #f08a4b; text-decoration: none; }
+.wall-window { border: 1px solid var(--line); background: rgba(20, 13, 7, .72); box-shadow: 0 24px 48px -28px rgba(0, 0, 0, .8); }
+.wall-window-bar { display: flex; align-items: center; gap: 14px; padding: 11px 16px; border-bottom: 1px solid var(--line); color: var(--ivory-muted); font-size: 13px; font-weight: 600; }
+.wall-example { margin: 0; padding: 22px 20px; border: 0; background: transparent; color: var(--ivory); font-family: var(--mono); font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wall-example b { color: #f08a4b; font-weight: 500; }
+/* while the index moves by itself, a short gold line shows how long until the next word */
+.wall-timer { position: absolute; inset: auto 0 0 0; height: 3px; background: var(--gold); transform-origin: left; transform: scaleX(0); }
 .cycling .wall-timer { animation: wall-timer 2.8s linear both; }
 @keyframes wall-timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-/* the index: two plain columns on paper; the chosen word is marked, never faded */
-.wall-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
-.wall-words li { display: flex; border-bottom: 1px solid var(--border-subtle); }
-.wall-words li:nth-child(odd) { border-inline-end: 1px solid var(--border-subtle); }
-.wall-words li:last-child { border-bottom: 0; }
+/* the index: the twelve words as tiles, four in a row; the chosen one gets a gold line on top */
+.wall-words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.wall-words li { display: flex; border-top: 1px solid var(--hair); border-inline-start: 1px solid var(--hair); }
+.wall-words li:nth-child(4n + 1) { border-inline-start: 0; }
 .wall-word {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr);
-  grid-template-areas: "num name" ". says";
-  gap: 5px 12px;
-  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name num" "says says";
+  gap: 6px 12px;
+  align-content: start;
   width: 100%;
   height: auto;
-  padding: 22px 24px 23px;
+  padding: 20px 20px 22px;
   border: 0;
   background: transparent;
   color: var(--foreground);
@@ -314,33 +422,48 @@ state seeAlso = [
 }
 .wall-word:hover { background: var(--card); color: var(--foreground); }
 .wall-word:active { transform: none; }
-.wall-num { grid-area: num; color: var(--primary); font-family: var(--mono); font-size: 12px; font-weight: 400; letter-spacing: 0; }
-.wall-name { grid-area: name; font-family: var(--display); font-size: 31px; line-height: 1; font-weight: 400; letter-spacing: -.01em; }
+.wall-num { grid-area: num; color: var(--muted); font-family: var(--mono); font-size: 11.5px; font-weight: 400; letter-spacing: .04em; }
+.wall-name { grid-area: name; font-size: 21px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; }
 .wall-says { grid-area: says; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
-.wall-word.on { background: var(--card); box-shadow: inset 3px 0 0 var(--primary); }
-.wall-word.on .wall-name { color: var(--primary); font-style: italic; }
+.wall-word.on { background: color-mix(in srgb, var(--gold) 10%, var(--card)); box-shadow: inset 0 3px 0 var(--gold); }
+.wall-word.on .wall-name, .wall-word.on .wall-num { color: var(--gold-ink); }
 .wall-word.on .wall-says { color: var(--foreground); }
 
-/* ---------- See also: three panels, numbered i. ii. iii. ---------- */
-.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 88px; border: 1px solid var(--hair); counter-reset: more; }
+/* ---------- See also: three links on an ebony panel like the hero's, numbered 01 02 03 ---------- */
+.more {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 88px;
+  border: 1px solid var(--line);
+  color: var(--ivory);
+  background:
+    radial-gradient(45% 120% at 100% 100%, rgba(226, 98, 43, .14), transparent 70%),
+    repeating-linear-gradient(45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    repeating-linear-gradient(-45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+    var(--ebony);
+  counter-reset: more;
+}
 .more-card {
   position: relative;
   display: grid;
   align-content: start;
   gap: 10px;
-  padding: 36px 34px 62px;
-  border-inline-end: 1px solid var(--hair);
-  color: var(--foreground);
+  padding: 34px 34px 64px;
+  border-inline-end: 1px solid var(--line);
+  color: var(--ivory);
   text-decoration: none;
   counter-increment: more;
   transition: background .2s ease;
 }
 .more-card:last-child { border-inline-end: 0; }
-.more-card::before { content: counter(more, lower-roman) '.'; color: var(--primary); font-family: var(--display); font-size: 20px; font-style: italic; }
-.more-card:hover { background: var(--card); text-decoration: none; }
-.more-title { font-family: var(--display); font-size: 30px; line-height: 1.05; font-weight: 400; }
-.more-text { font-size: 15px; line-height: 1.65; color: var(--muted); }
-.more-arrow { position: absolute; inset: auto auto 24px 34px; color: var(--primary); font-size: 18px; transition: transform .2s ease; }
+.more-card::before { content: counter(more, decimal-leading-zero); color: var(--gold); font-family: var(--mono); font-size: 12px; letter-spacing: .08em; }
+/* a gold line along the top of the link under the pointer */
+.more-card::after { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .25s ease; }
+.more-card:hover { background: rgba(232, 169, 58, .06); color: var(--ivory); text-decoration: none; }
+.more-card:hover::after { transform: scaleX(1); }
+.more-title { margin-top: 6px; color: var(--ivory); font-family: var(--font); font-size: 26px; line-height: 1.1; font-weight: 700; letter-spacing: -.025em; }
+.more-text { color: var(--ivory-muted); font-size: 15px; line-height: 1.65; }
+.more-arrow { position: absolute; inset: auto auto 26px 34px; color: var(--clay); font-size: 18px; transition: transform .2s ease; }
 .more-card:hover .more-arrow { transform: translateX(5px); }
 
 /* ---------- Who made it ---------- */
@@ -352,37 +475,44 @@ state seeAlso = [
 .maker .maker-links { font-family: var(--font); font-size: 14px; font-style: normal; font-weight: 400; letter-spacing: 0; }
 .maker-links a { color: var(--primary); }
 
-/* ---------- Wide screens: the headline gets a little more room than the component ---------- */
+/* ---------- Wide screens: the headline and the component share the hero ---------- */
 @media (min-width: 1100px) {
-  .hero { grid-template-columns: minmax(0, 1.18fr) minmax(0, .82fr); }
-}
-@media (min-width: 761px) {
-  .wall-words li:nth-last-child(-n+2) { border-bottom: 0; }
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 
 /* ---------- Narrower screens ---------- */
 @media (max-width: 960px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 64px 0 80px; }
-  .language-head { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .wall { grid-template-columns: minmax(0, 1fr); }
-  .wall-card { padding: 34px 30px 44px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 56px; padding: 64px var(--container-pad) 80px; }
+  .why-cards { grid-template-columns: minmax(0, 1fr); }
+  .why-card, .why-card:first-child { padding: 32px 0 30px; border-inline-start: 0; }
+  .why-card + .why-card { border-top: 1px solid var(--hair); }
+  .wall-detail { grid-template-columns: minmax(0, 1fr); gap: 28px; padding: 34px 30px 40px; }
+  /* three tiles in a row: the first of each row has no line on its left */
+  .wall-words { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wall-words li:nth-child(4n + 1) { border-inline-start: 1px solid var(--hair); }
+  .wall-words li:nth-child(3n + 1) { border-inline-start: 0; }
   .more { grid-template-columns: minmax(0, 1fr); }
-  .more-card { border-inline-end: 0; border-bottom: 1px solid var(--hair); }
+  .more-card { border-inline-end: 0; border-bottom: 1px solid var(--line); }
   .more-card:last-child { border-bottom: 0; }
 }
 @media (max-width: 760px) {
   .home { padding: 0 max(0px, env(safe-area-inset-right)) 24px max(0px, env(safe-area-inset-left)); }
-  .hero { padding: 44px 0 64px; }
+  .hero { padding: 44px var(--container-pad) 56px; }
   .command { display: flex; width: 100%; }
   .lede { font-size: 16px; }
-  .language { padding-bottom: 72px; }
-  .wall-words { grid-template-columns: minmax(0, 1fr); }
-  .wall-words li:nth-child(odd) { border-inline-end: 0; }
-  .wall-word { padding: 20px 18px 22px; }
-  .wall-name { font-size: 30px; }
-  .wall-says { font-size: 13px; }
-  .wall-card { padding: 28px 22px 40px; }
-  .wall-word-big { font-size: 72px; }
+  .why { padding-top: 60px; }
+  .why-num { font-size: 76px; }
+  .language { padding: 56px 0 72px; }
+  .wall-detail { padding: 28px 22px 34px; }
+  .wall-word-big { font-size: 56px; }
+  .wall-example { font-size: 14px; }
+  /* two tiles in a row on a phone */
+  .wall-words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wall-words li:nth-child(3n + 1) { border-inline-start: 1px solid var(--hair); }
+  .wall-words li:nth-child(2n + 1) { border-inline-start: 0; }
+  .wall-word { padding: 16px 14px 18px; }
+  .wall-name { font-size: 19px; }
+  .wall-says { font-size: 12.5px; }
   .more { margin-bottom: 64px; }
   .more-card { padding: 30px 24px 56px; }
   .more-arrow { left: 24px; }
@@ -394,8 +524,8 @@ state seeAlso = [
   .btn { padding: 0 18px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-copy > *, .demo, .wall-detail { animation: none; }
+  .hero-copy > *, .hero-art, .wall-detail { animation: none; }
   .cycling .wall-timer { animation: none; }
-  .wall-word, .btn, .more-card, .more-arrow { transition: none; }
+  .wall-word, .btn, .more-card, .more-card::after, .more-arrow, .why-card, .why-more span { transition: none; }
 }
 </style>

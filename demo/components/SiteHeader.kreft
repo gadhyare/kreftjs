@@ -1,4 +1,4 @@
-<!-- The bar at the top of both layouts: the clay K, the name and version, six links (Examples leaves on small phones), the theme switch and the cart. -->
+<!-- The bar at the top of both layouts: the clay K and the name, six links (Examples leaves on small phones), the theme switch and the cart. -->
 use cart
 prop menu = false
 prop open = false
@@ -10,7 +10,7 @@ event toggle
       <button class="ghost menu-button" @click="send('toggle')" aria-label="Menu" aria-expanded={open ? 'true' : 'false'}>
         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2"/></svg>
       </button>
-      <kreft-link to="/" class="brand"><span class="mark" aria-hidden="true">K</span>Kreft<span class="version">{Kreftjs.version}</span></kreft-link>
+      <kreft-link to="/" class="brand"><span class="mark" aria-hidden="true">K</span>Kreft</kreft-link>
       <nav class="top {menu ? 'hide-small' : ''}" aria-label="Main">
         <kreft-link to="/docs">Docs</kreft-link>
         <kreft-link to="/platforms">Platforms</kreft-link>
@@ -81,7 +81,6 @@ event toggle
   font-weight: 500;
   line-height: 1;
 }
-.version { align-self: center; margin-left: 2px; color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 400; letter-spacing: 0; }
 .top {
   display: flex;
   align-items: center;
@@ -148,7 +147,6 @@ event toggle
 .menu-button:hover { border-color: var(--border); color: var(--primary); }
 @media (max-width: 960px) {
   .brand { margin-right: 18px; }
-  .version { display: none; }
   .top a { padding: 8px 8px; font-size: 13.5px; }
   .top a.kreft-link-active::after { left: 8px; right: 8px; }
   .bar-inner { padding: 0 18px; }

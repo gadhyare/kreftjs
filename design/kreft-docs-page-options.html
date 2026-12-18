@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreft · three directions for a docs page</title>
+<!--
+  Three directions for a docs section page (/docs/web and the others, drawn by docs/Docs.kreft), laid out the way
+  other framework docs are: one top bar, the chapter menu on the left, the text in a column of about 720px, "On this
+  page" on the right, coloured code, and previous / next at the bottom. The page shown is the real chapter
+  "Templates and directives" from docs/README.md. Square corners, Geist, the ebony, gold, green and clay palette.
+    A. Paper        — a light page with an ivory menu; the code sits in ebony windows. Calm, like most docs.
+    B. Ebony frame  — the top bar and the menu are ebony, the text is on paper; the sections are tabs in the bar.
+    C. Night        — the whole page dark but quiet: neutral hairlines, gold only for what is chosen.
+  The page markup is written once (the <template> below) and copied into the three frames; each frame's class
+  gives it its look.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; }
+  body { font-family: 'Geist', system-ui, sans-serif; background: #e4dfd5; color: #1e1913; }
+  :root { --ebony: #1a120b; --gold: #e8a93a; --green: #22a06b; --clay: #e2622b; --ochre: #c28a3e; --ivory: #f3e9d6; --mono: 'Geist Mono', ui-monospace, monospace; }
+  a { color: inherit; text-decoration: none; }
+  svg.i { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .board-head { max-width: 1100px; padding: 48px 56px 8px; }
+  .board-head h1 { margin: 0 0 10px; font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+  .board-head p { margin: 0 0 10px; color: #57534b; line-height: 1.7; }
+  .board-head ul { margin: 6px 0 0; padding-inline-start: 20px; color: #3d372e; line-height: 1.8; }
+  .option-label { display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; padding: 44px 56px 14px; }
+  .option-label b { font-size: 40px; font-weight: 800; letter-spacing: -.04em; color: #9c4526; }
+  .option-label span { font-size: 20px; font-weight: 600; }
+  .option-label em { color: #6b5e4c; font-style: normal; font-size: 15px; }
+  .frame { margin: 0 56px; border: 1px solid #c9bfae; box-shadow: 0 18px 50px -24px rgba(26, 18, 11, .45); overflow: hidden; }
+
+  /* ================= the page, shared by the three ================= */
+  .doc { --w-side: 264px; --w-toc: 220px; background: var(--bg); color: var(--fg); font-size: 15.5px; }
+  .doc .bar { display: flex; align-items: center; gap: 28px; height: 60px; padding: 0 28px; border-bottom: 1px solid var(--hair); background: var(--bar-bg); color: var(--bar-fg); }
+  .doc .logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+  .doc .logo i { display: grid; place-items: center; width: 26px; height: 26px; background: var(--clay); color: #fff; font-style: normal; font-weight: 700; font-size: 15px; }
+  .doc .nav { display: flex; gap: 22px; font-size: 14px; color: var(--bar-muted); }
+  .doc .nav a.on { color: var(--bar-fg); font-weight: 600; }
+  .doc .search { display: flex; align-items: center; gap: 10px; width: 260px; height: 36px; margin-inline-start: auto; padding: 0 10px 0 12px; border: 1px solid var(--search-line); background: var(--search-bg); color: var(--bar-muted); font-size: 13.5px; }
+  .doc .search kbd { margin-inline-start: auto; padding: 1px 6px; border: 1px solid var(--search-line); font-family: var(--mono); font-size: 11px; }
+  .doc .tools { display: flex; gap: 16px; color: var(--bar-muted); }
+  .doc .tools svg.i { width: 18px; height: 18px; }
+
+  .doc .tabs { display: none; }
+  .doc .body { display: grid; grid-template-columns: var(--w-side) minmax(0, 1fr) var(--w-toc); }
+
+  .doc .side { padding: 24px 20px 40px 28px; border-inline-end: 1px solid var(--hair); background: var(--side-bg); color: var(--side-fg); font-size: 14px; }
+  .doc .switch { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; padding: 10px 12px; border: 1px solid var(--side-hair); background: var(--switch-bg); }
+  .doc .switch .mark { display: grid; place-items: center; width: 30px; height: 30px; background: color-mix(in srgb, var(--gold) 18%, transparent); color: var(--gold-ink); }
+  .doc .switch b { display: block; font-size: 14px; font-weight: 600; }
+  .doc .switch small { color: var(--side-muted); font-size: 12px; white-space: nowrap; }
+  .doc .switch .chev { margin-inline-start: auto; color: var(--side-muted); }
+  .doc .group { margin-bottom: 22px; }
+  .doc .group p { margin: 0 0 8px; color: var(--side-head); font-size: 12.5px; font-weight: 600; }
+  .doc .group a { display: block; padding: 6px 12px; margin-inline-start: -12px; border-inline-start: 2px solid transparent; color: var(--side-muted); line-height: 1.35; }
+  .doc .group a:hover { color: var(--side-fg); }
+  .doc .group a.on { border-color: var(--gold); background: var(--on-bg); color: var(--on-fg); font-weight: 600; }
+
+  .doc main { min-width: 0; padding: 36px 56px 56px; }
+  .doc .col { max-width: 720px; margin: 0 auto; }
+  .doc .crumbs { display: flex; gap: 8px; margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+  .doc .crumbs b { color: var(--gold-ink); font-weight: 600; }
+  .doc h1 { margin: 0 0 14px; font-size: 38px; line-height: 1.12; font-weight: 700; letter-spacing: -.03em; color: var(--head); }
+  .doc .lede { margin: 0 0 8px; color: var(--muted); font-size: 17px; line-height: 1.65; }
+  .doc h2 { margin: 44px 0 14px; padding-top: 28px; border-top: 1px solid var(--hair); font-size: 24px; letter-spacing: -.02em; font-weight: 700; color: var(--head); }
+  .doc h2 a { color: inherit; }
+  .doc h2 .hash { margin-inline-start: 8px; color: var(--gold-ink); opacity: .55; font-weight: 500; }
+  .doc main p { margin: 14px 0; line-height: 1.75; }
+  .doc main p code, .doc .callout code { padding: 1px 5px; background: var(--ic-bg); color: var(--ic-fg); font-family: var(--mono); font-size: .86em; }
+
+  .doc .code { margin: 18px 0; background: var(--code-bg); border: 1px solid var(--code-line); }
+  .doc .code-top { display: flex; align-items: center; gap: 0; height: 38px; padding: 0 8px 0 0; border-bottom: 1px solid var(--code-line); font-size: 12.5px; color: #a89b86; }
+  .doc .code-top span { display: flex; align-items: center; height: 100%; padding: 0 16px; font-family: var(--mono); }
+  .doc .code-top span.on { color: var(--ivory); box-shadow: inset 0 -2px var(--gold); }
+  .doc .code-top button { margin-inline-start: auto; display: grid; place-items: center; width: 30px; height: 30px; border: 0; background: none; color: #a89b86; cursor: pointer; }
+  .doc pre { margin: 0; padding: 16px 20px 18px; overflow: auto; color: #e9e0cf; font: 13.5px/1.75 var(--mono); }
+  .doc pre .t { color: #f08a5d; }      /* tags */
+  .doc pre .a { color: #e8c07a; }      /* attributes */
+  .doc pre .s { color: #7fd1a4; }      /* strings */
+  .doc pre .x { color: var(--gold); }  /* { } */
+  .doc pre .c { color: #8a8172; font-style: italic; }
+
+  .doc .callout { display: flex; gap: 12px; margin: 20px 0; padding: 14px 18px; border-inline-start: 3px solid var(--green); background: color-mix(in srgb, var(--green) 9%, transparent); line-height: 1.65; }
+  .doc .callout svg.i { margin-top: 4px; color: var(--green-ink); }
+  .doc .callout b { display: block; margin-bottom: 2px; color: var(--green-ink); font-size: 13px; letter-spacing: .02em; }
+
+  .doc .foot { display: flex; justify-content: space-between; gap: 16px; margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--hair); color: var(--muted); font-size: 13.5px; }
+  .doc .foot a { display: inline-flex; align-items: center; gap: 8px; color: var(--gold-ink); }
+  .doc .pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+  .doc .pager a { display: block; padding: 16px 20px; border: 1px solid var(--hair); background: var(--card); transition: border-color .2s; }
+  .doc .pager a:hover { border-color: var(--gold); }
+  .doc .pager a.next { text-align: end; }
+  .doc .pager small { display: block; color: var(--muted); font-size: 12.5px; }
+  .doc .pager b { display: block; margin-top: 4px; color: var(--gold-ink); font-size: 15.5px; font-weight: 600; }
+
+  .doc .toc { padding: 36px 24px 40px 8px; font-size: 13px; }
+  .doc .toc-in { position: sticky; top: 24px; }
+  .doc .toc p { margin: 0 0 10px; color: var(--head); font-size: 12.5px; font-weight: 600; }
+  .doc .toc a { display: block; padding: 5px 0 5px 14px; border-inline-start: 1px solid var(--hair); color: var(--muted); }
+  .doc .toc a.on { border-color: var(--gold); color: var(--gold-ink); font-weight: 500; }
+  .doc .toc .more { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
+  .doc .toc .more a { border: 0; padding-inline-start: 0; }
+
+  /* ================= A. Paper ================= */
+  .A { --bg: #fbf8f2; --fg: #2a241c; --head: #1a140e; --muted: #6b5e4c; --hair: #e6dccb; --card: #fff;
+       --bar-bg: #fbf8f2; --bar-fg: #1a140e; --bar-muted: #5f5444; --search-bg: #f2ebde; --search-line: #e0d4bf;
+       --side-bg: #f5efe3; --side-fg: #1a140e; --side-muted: #5f5444; --side-head: #1a140e; --side-hair: #e0d4bf; --switch-bg: #fbf8f2;
+       --on-bg: color-mix(in srgb, var(--gold) 14%, transparent); --on-fg: #7a4f0e;
+       --gold-ink: #9a6411; --green-ink: #17784f; --ic-bg: #f0e7d6; --ic-fg: #9c4526; --code-bg: var(--ebony); --code-line: #33281b; }
+
+  /* ================= B. Ebony frame ================= */
+  .B { --bg: #f8f3ea; --fg: #2a241c; --head: #1a140e; --muted: #6b5e4c; --hair: #e3d8c5; --card: #fffdf8;
+       --bar-bg: var(--ebony); --bar-fg: var(--ivory); --bar-muted: #b3a58d; --search-bg: rgba(243, 233, 214, .06); --search-line: rgba(232, 169, 58, .28);
+       --side-bg: var(--ebony); --side-fg: var(--ivory); --side-muted: #b3a58d; --side-head: var(--gold); --side-hair: rgba(232, 169, 58, .25); --switch-bg: transparent;
+       --on-bg: rgba(232, 169, 58, .1); --on-fg: var(--gold);
+       --gold-ink: #9a6411; --green-ink: #17784f; --ic-bg: #efe4d0; --ic-fg: #9c4526; --code-bg: var(--ebony); --code-line: #33281b; }
+  .B .bar { border-bottom-color: rgba(232, 169, 58, .22); }
+  .B .tabs { display: flex; gap: 4px; padding: 0 28px; background: var(--ebony); border-bottom: 3px solid var(--clay); box-shadow: 0 1px 0 var(--gold); }
+  .B .tabs a { display: flex; align-items: center; gap: 8px; padding: 12px 16px; color: #b3a58d; font-size: 13.5px; }
+  .B .tabs a.on { color: var(--gold); box-shadow: inset 0 -2px var(--gold); }
+  .B .tabs em { padding: 1px 6px; border: 1px solid rgba(232, 169, 58, .4); color: var(--gold); font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+  .B .switch { display: none; }
+  .B .group p { font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; }
+  .B .side { border-inline-end: 0; }
+
+  /* ================= C. Night ================= */
+  .C { --bg: #14110d; --fg: #d9d0bf; --head: #f3ece0; --muted: #978b77; --hair: #2a241c; --card: #1a1611;
+       --bar-bg: #14110d; --bar-fg: #f3ece0; --bar-muted: #978b77; --search-bg: #1c1813; --search-line: #2f281f;
+       --side-bg: #14110d; --side-fg: #f3ece0; --side-muted: #978b77; --side-head: #f3ece0; --side-hair: #2f281f; --switch-bg: #1a1611;
+       --on-bg: rgba(232, 169, 58, .09); --on-fg: var(--gold);
+       --gold-ink: var(--gold); --green-ink: #5fc596; --ic-bg: #221d16; --ic-fg: #f0a07c; --code-bg: #0f0c09; --code-line: #2a241c; }
+  .C .switch { display: none; }
+  .C .side-icons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 26px; }
+  .C .side-icons a { display: grid; place-items: center; gap: 4px; padding: 9px 0 7px; border: 1px solid var(--hair); color: var(--muted); font-size: 10.5px; }
+  .C .side-icons a.on { border-color: var(--gold); background: rgba(232, 169, 58, .08); color: var(--gold); }
+  .A .side-icons, .B .side-icons { display: none; }
+
+  .why { margin: 18px 56px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; color: #3d372e; font-size: 14.5px; line-height: 1.6; }
+  .why h3 { margin: 0 0 6px; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: #9c4526; }
+  .why p { margin: 0; }
+  .end { height: 72px; }
+
+  @media (max-width: 1200px) { .doc { --w-toc: 0px; } .doc .toc { display: none; } .doc .nav { display: none; } }
+</style>
+</head>
+<body>
+
+<header class="board-head">
+  <h1>Three directions for a docs page</h1>
+  <p>Each one is the real <i>Templates and directives</i> chapter from the Web docs, laid out the way other framework docs are. All three share these changes from the page today:</p>
+  <ul>
+    <li>No hero above the text: the chapter title is the first thing you read, right under the bar.</li>
+    <li>One bar with search in it, instead of the site bar plus a second bar of section tabs.</li>
+    <li>Coloured code (tags clay, strings green, <code>{ }</code> gold), a file-name tab and a small copy button.</li>
+    <li>The text in a column of about 720px; "On this page" shown on a laptop screen too, not only on wide ones.</li>
+    <li>"Edit this page" and the previous / next chapters at the bottom.</li>
+  </ul>
+</header>
+
+<div class="option-label"><b>A</b><span>Paper</span><em>A light page and an ivory menu; only the code is dark. The most usual docs look.</em></div>
+<div class="frame"><div class="doc A" data-slot></div></div>
+<div class="why">
+  <div><h3>Reads like</h3><p>Most framework docs: a light page you can read for an hour, with the brand in the logo, links and code.</p></div>
+  <div><h3>Sections</h3><p>A switcher at the top of the menu (Web, Desktop, Mobile, Extensions, TV) instead of a row of tabs.</p></div>
+  <div><h3>Dark mode</h3><p>The same layout, with the page and the menu in ebony.</p></div>
+</div>
+
+<div class="option-label"><b>B</b><span>Ebony frame</span><em>The bar and the menu in ebony, the text on paper. The sections are tabs under the bar.</em></div>
+<div class="frame"><div class="doc B" data-slot></div></div>
+<div class="why">
+  <div><h3>Reads like</h3><p>Docs that wear their brand in the frame and keep the reading column light.</p></div>
+  <div><h3>Sections</h3><p>Tabs in the ebony bar, on the clay and gold line used on the Docs home.</p></div>
+  <div><h3>Dark mode</h3><p>The frame stays; the reading column turns dark.</p></div>
+</div>
+
+<div class="option-label"><b>C</b><span>Night</span><em>All dark but quiet: neutral hairlines, gold only for what is chosen.</em></div>
+<div class="frame"><div class="doc C" data-slot></div></div>
+<div class="why">
+  <div><h3>Reads like</h3><p>Dark-first docs: close to the rest of the site, calmer than the page today.</p></div>
+  <div><h3>Sections</h3><p>Five small buttons with their icons at the top of the menu.</p></div>
+  <div><h3>Light mode</h3><p>The same layout on paper, close to A.</p></div>
+</div>
+<div class="end"></div>
+
+<template id="page">
+  <div class="bar">
+    <a class="logo" href="#"><i>K</i>Kreft</a>
+    <nav class="nav"><a class="on" href="#">Docs</a><a href="#">Platforms</a><a href="#">Extensions</a><a href="#">Playground</a><a href="#">Examples</a><a href="#">News</a></nav>
+    <span class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>Search the docs<kbd>⌘K</kbd></span>
+    <span class="tools">
+      <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="i" viewBox="0 0 24 24"><path d="M9 19c-4 1.5-4-2-6-2.5m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.8 2.3 5.8 2.6 5.8 2.6a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.4 9c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2v3.5"/></svg>
+    </span>
+  </div>
+  <nav class="tabs">
+    <a href="#">Overview</a><a class="on" href="#">Web</a><a href="#">Desktop</a><a href="#">Mobile</a><a href="#">Extensions</a><a href="#">TV <em>Soon</em></a>
+  </nav>
+  <div class="body">
+    <aside class="side">
+      <a class="switch" href="#">
+        <span class="mark"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
+        <span><b>Web</b><small>Browsers · Node.js · Bun</small></span>
+        <svg class="i chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg>
+      </a>
+      <div class="side-icons">
+        <a class="on" href="#"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Web</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/></svg>Desktop</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20"/><path d="M11 18h2"/></svg>Mobile</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3V3z"/></svg>Ext.</a>
+        <a href="#"><svg class="i" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13"/><path d="M8 21h8"/></svg>TV</a>
+      </div>
+      <div class="group"><p>Start here</p>
+        <a href="#">Introduction</a><a href="#">Installation</a><a href="#">Using Kreft with Bun</a><a href="#">Your first app</a><a href="#">Project structure</a>
+      </div>
+      <div class="group"><p>The Kreft language</p>
+        <a href="#">Components and the .kreft file</a><a class="on" href="#">Templates and directives</a><a href="#">Props, events and slots</a><a href="#">Sharing state</a><a href="#">Saving data in the browser</a><a href="#">Router and layouts</a><a href="#">Fetching data</a><a href="#">Forms and validation</a><a href="#">Internationalization and RTL</a><a href="#">Using Kreft from JavaScript</a>
+      </div>
+    </aside>
+    <main><div class="col">
+      <p class="crumbs">Web <span>›</span> The Kreft language <span>›</span> <b>Templates and directives</b></p>
+      <h1>Templates and directives</h1>
+      <h2 style="margin-top: 28px;"><a href="#">Showing values<span class="hash">#</span></a></h2>
+      <div class="code">
+        <div class="code-top"><span class="on">html</span><button title="Copy"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12"/><path d="M5 15V3h12"/></svg></button></div>
+<pre><span class="t">&lt;h1&gt;</span>Hello <span class="x">{</span>name<span class="x">}</span><span class="t">&lt;/h1&gt;</span>
+<span class="t">&lt;p&gt;</span><span class="x">{</span>count<span class="x">}</span> items · total <span class="x">{</span>total.toFixed(2)<span class="x">}</span><span class="t">&lt;/p&gt;</span>
+<span class="t">&lt;p&gt;</span><span class="x">{</span>isAdmin ? <span class="s">'Admin'</span> : <span class="s">'User'</span><span class="x">}</span><span class="t">&lt;/p&gt;</span></pre>
+      </div>
+      <p>Values are always escaped, so they are safe to show. To show a literal <code>{</code>, write <code>\{</code> (or <code>{ "{ text }" }</code>). <code>&amp;#123;</code> does not work: the browser turns it back into <code>{</code> before Kreft reads the page.</p>
+      <div class="callout"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V16h8v-1.3A7 7 0 0 0 12 2z"/></svg>
+        <div><b>Tip</b>A <code>{ }</code> that is not a complete expression is shown as it was written, and the console says which one it is. <code>kreft check</code> finds it with its line before you open the page.</div></div>
+      <h2><a href="#">Attributes<span class="hash">#</span></a></h2>
+      <div class="code">
+        <div class="code-top"><span class="on">html</span><button title="Copy"><svg class="i" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12"/><path d="M5 15V3h12"/></svg></button></div>
+<pre><span class="t">&lt;img</span> <span class="a">src</span>=<span class="x">{</span>user.photo<span class="x">}</span> <span class="a">alt</span>=<span class="x">{</span>user.name<span class="x">}</span><span class="t">&gt;</span>         <span class="c">&lt;!-- the value as it is --&gt;</span>
+<span class="t">&lt;button</span> <span class="a">disabled</span>=<span class="x">{</span>count === 0<span class="x">}</span><span class="t">&gt;</span>Reset<span class="t">&lt;/button&gt;</span>   <span class="c">&lt;!-- false removes the attribute --&gt;</span>
+<span class="t">&lt;div</span> <span class="a">class</span>=<span class="s">"card <span class="x">{</span>active ? 'on' : ''<span class="x">}</span>"</span><span class="t">&gt;</span>         <span class="c">&lt;!-- build a text --&gt;</span>
+<span class="t">&lt;a</span> <span class="a">href</span>=<span class="s">"/users/<span class="x">{</span>user.id<span class="x">}</span>"</span><span class="t">&gt;</span>Profile<span class="t">&lt;/a&gt;</span></pre>
+      </div>
+      <p><code>:class</code> and <code>:style</code> also accept objects: <code>:class="{ done: todo.done }"</code>.</p>
+      <div class="foot"><a href="#"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>Edit this page on GitHub</a><span>Kreft 0.1.19</span></div>
+      <nav class="pager">
+        <a href="#"><small>← Previous</small><b>Components and the .kreft file</b></a>
+        <a class="next" href="#"><small>Next →</small><b>Props, events and slots</b></a>
+      </nav>
+    </div></main>
+    <aside class="toc"><div class="toc-in">
+      <p>On this page</p>
+      <a class="on" href="#">Showing values</a><a href="#">Attributes</a><a href="#">Events</a><a href="#">Directives</a><a href="#">Loops</a><a href="#">Conditions: {if}</a><a href="#">Animations</a><a href="#">Faster views</a><a href="#">Your own directives</a><a href="#">Choosing with k-match</a><a href="#">Pipes</a>
+      <div class="more"><a href="#">Download the docs (PDF, Word)</a></div>
+    </div></aside>
+  </div>
+</template>
+
+<script>
+  // copy the one page into each frame; the frame's class (A, B or C) gives it its look
+  const page = document.getElementById('page');
+  for (const slot of document.querySelectorAll('[data-slot]')) slot.append(page.content.cloneNode(true));
+</script>
+</body>
+</html>

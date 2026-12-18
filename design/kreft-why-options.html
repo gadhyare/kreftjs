@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kreft · three directions for "Why Kreft"</title>
+<!--
+  Three directions for the "Why Kreft" section of the start page (demo/pages/Start.kreft), to choose one before it is
+  built. Each shows the same three facts (12 words, 0 dependencies, 3 platforms) on paper and on a dark page, with
+  the site's square corners, Geist type and the hero's gold, green and clay.
+    A. Ledger       — no boxes: three open columns between hairlines, the number is the headline.
+    B. Ebony band   — one ebony panel like the hero, three columns between gold hairlines.
+    C. Woven blocks — three solid blocks of gold, green and clay, the icon large and faint in the corner.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  html, body { margin: 0; }
+  body { font-family: 'Geist', system-ui, sans-serif; background: #e9e6df; color: #1e1913; }
+
+  /* the hero's palette */
+  :root { --ebony: #1a120b; --gold: #e8a93a; --green: #22a06b; --clay: #e2622b; --ivory: #f3e9d6; --ivory-muted: #c9b99d; --line: rgba(232, 169, 58, .28); --mono: 'Geist Mono', ui-monospace, monospace; }
+  /* a page in each theme */
+  .paper { --bg: #f4efe4; --fg: #1e1913; --muted: #6b5e4c; --hair: #ded2bd; --card: #faf5ea; }
+  .dark { --bg: #17130e; --fg: #efe7d7; --muted: #a89b86; --hair: #3a3125; --card: #1f1a13; }
+  .paper, .dark { padding: 56px 56px 64px; background: var(--bg); color: var(--fg); }
+  .ink-gold { --tone: var(--gold); }
+  .ink-green { --tone: var(--green); }
+  .ink-clay { --tone: var(--clay); }
+  [class*="ink-"] { --tone-ink: color-mix(in srgb, var(--tone) 66%, var(--fg)); }
+
+  /* ---------- the board ---------- */
+  .board-head { padding: 48px 56px 32px; }
+  .board-head h1 { margin: 0 0 8px; font-size: 28px; font-weight: 700; letter-spacing: -.02em; }
+  .board-head p { margin: 0; max-width: 72ch; color: #57534b; line-height: 1.7; }
+  .option-label { display: flex; align-items: baseline; gap: 16px; padding: 36px 56px 14px; }
+  .option-label b { font-size: 40px; font-weight: 800; letter-spacing: -.04em; color: #9c4526; }
+  .option-label span { font-size: 20px; font-weight: 600; }
+  .option-label em { color: #6b5e4c; font-style: normal; font-size: 15px; }
+
+  /* the shared section head, as on the start page */
+  .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 32ch); gap: 48px; align-items: end; margin-bottom: 36px; }
+  .eyebrow { margin: 0 0 12px; color: color-mix(in srgb, var(--clay) 72%, var(--fg)); font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+  .title { margin: 0; font-size: 48px; line-height: 1.04; font-weight: 700; letter-spacing: -.035em; }
+  .title span { color: color-mix(in srgb, var(--clay) 72%, var(--fg)); }
+  .lede { margin: 0; color: var(--muted); font-size: 16px; line-height: 1.65; }
+  svg.icon { width: 28px; height: 28px; }
+
+  /* ---------- A. Ledger ---------- */
+  .ledger { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair); }
+  .ledger a { display: flex; flex-direction: column; padding: 36px 36px 32px; border-inline-start: 1px solid var(--hair); color: var(--fg); text-decoration: none; transition: background .2s; }
+  .ledger a:first-child { border-inline-start: 0; padding-inline-start: 0; }
+  .ledger a:hover { background: color-mix(in srgb, var(--tone) 6%, transparent); }
+  .ledger .num { color: var(--tone-ink); font-size: 96px; line-height: .85; font-weight: 800; letter-spacing: -.06em; }
+  .ledger .unit { display: flex; align-items: center; gap: 10px; margin: 18px 0 26px; padding-top: 14px; border-top: 3px solid var(--tone); width: 100%; color: var(--muted); font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .ledger .unit svg { width: 18px; height: 18px; color: var(--tone-ink); margin-inline-start: auto; }
+  .ledger h3 { margin: 0 0 10px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  .ledger p { margin: 0 0 24px; color: var(--muted); font-size: 15.5px; line-height: 1.6; }
+  .ledger .more { margin-top: auto; color: var(--tone-ink); font-size: 14px; font-weight: 600; }
+
+  /* ---------- B. Ebony band ---------- */
+  .band { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); color: var(--ivory);
+    background:
+      radial-gradient(45% 120% at 100% 0%, rgba(226, 98, 43, .14), transparent 70%),
+      repeating-linear-gradient(45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+      repeating-linear-gradient(-45deg, rgba(232, 169, 58, .06) 0 1px, transparent 1px 26px),
+      var(--ebony); }
+  .band a { position: relative; display: flex; flex-direction: column; padding: 38px 36px 34px; border-inline-start: 1px solid var(--line); color: var(--ivory); text-decoration: none; transition: background .2s; }
+  .band a:first-child { border-inline-start: 0; }
+  .band a::before { content: ''; position: absolute; inset: -1px 36px auto 36px; height: 3px; background: var(--tone); }
+  .band a:hover { background: rgba(232, 169, 58, .06); }
+  .band .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px; color: var(--tone); }
+  .band .num { color: var(--tone); font-size: 72px; line-height: .9; font-weight: 800; letter-spacing: -.05em; }
+  .band .unit { margin-top: 6px; color: var(--ivory-muted); font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .band h3 { margin: 22px 0 10px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  .band p { margin: 0 0 24px; color: var(--ivory-muted); font-size: 15.5px; line-height: 1.6; }
+  .band .more { margin-top: auto; color: var(--tone); font-size: 14px; font-weight: 600; }
+
+  /* ---------- C. Woven blocks ---------- */
+  .blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .blocks a { position: relative; display: flex; flex-direction: column; min-height: 330px; padding: 34px 32px 30px; overflow: hidden; color: var(--on); text-decoration: none; transition: transform .2s; }
+  .blocks a:hover { transform: translateY(-3px); }
+  .blocks .b-gold { background: #e3a43a; --on: #23170a; --on-muted: #4a3415; }
+  .blocks .b-green { background: #1c7a52; --on: #f3efe4; --on-muted: #cfe4d8; }
+  .blocks .b-clay { background: #c9521f; --on: #fbf1e6; --on-muted: #f6d2bd; }
+  /* the icon, large and faint in the corner, like a pattern stamped on cloth */
+  .blocks .stamp { position: absolute; right: -36px; bottom: -36px; width: 190px; height: 190px; color: var(--on); opacity: .14; }
+  .blocks .num { font-size: 88px; line-height: .85; font-weight: 800; letter-spacing: -.06em; }
+  .blocks .unit { margin-top: 10px; color: var(--on-muted); font-family: var(--mono); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  .blocks h3 { margin: auto 0 10px; padding-top: 40px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+  .blocks p { position: relative; margin: 0 0 22px; max-width: 30ch; color: var(--on-muted); font-size: 15.5px; line-height: 1.6; }
+  .blocks .more { position: relative; color: var(--on); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+</style>
+</head>
+<body>
+  <header class="board-head">
+    <h1>"Why Kreft": three directions</h1>
+    <p>The same three facts in each: 12 words, 0 dependencies, 3 platforms. Each direction is shown on paper (light) and on a dark page. Pick one, or mix: for example the numbers of A on the panel of B.</p>
+  </header>
+
+  <!-- the three icons, drawn once and used by each direction -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-sun" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M32 4l5 12 12-5-5 12 12 5-12 5 5 12-12-5-5 12-5-12-12 5 5-12-12-5 12-5-5-12 12 5z"/><circle cx="32" cy="32" r="11"/><path d="M32 25l7 7-7 7-7-7z"/></g></symbol>
+    <symbol id="i-leaf" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2"><path d="M32 4C18 18 14 30 18 42c3 9 10 15 14 18 4-3 11-9 14-18 4-12 0-24-14-38z"/><path d="M32 60V22M32 34l-8-8M32 44l9-9"/></g></symbol>
+    <symbol id="i-nodes" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="32" cy="32" r="6"/><circle cx="12" cy="12" r="5"/><circle cx="52" cy="12" r="5"/><circle cx="12" cy="52" r="5"/><circle cx="52" cy="52" r="5"/><path d="M16 16l12 12M48 16L36 28M16 48l12-12M48 48L36 36"/></g></symbol>
+  </svg>
+
+  <template id="head">
+    <div class="head">
+      <div><p class="eyebrow">Why Kreft</p><h2 class="title">Small to learn. <span>Whole stack.</span></h2></div>
+      <p class="lede">One small language for the page, with the router, the database, auth and queues behind it.</p>
+    </div>
+  </template>
+
+  <!-- A -->
+  <div class="option-label"><b>A</b><span>Ledger</span><em>No boxes. Three open columns between hairlines; the number is the headline.</em></div>
+  <section class="paper" data-head></section>
+  <section class="dark" data-head></section>
+  <template id="a">
+    <div class="ledger">
+      <a href="#" class="ink-gold"><span class="num">12</span><span class="unit">Words<svg><use href="#i-sun"/></svg></span><h3>Plain words</h3><p>Twelve words make the whole language. A page is state, actions and a view, with no build step to start.</p><span class="more">See the basics →</span></a>
+      <a href="#" class="ink-green"><span class="num">0</span><span class="unit">Dependencies<svg><use href="#i-leaf"/></svg></span><h3>Nothing else to install</h3><p>One script. The router, forms, animations and the SQL ORM all come with it.</p><span class="more">Read the docs →</span></a>
+      <a href="#" class="ink-clay"><span class="num">3</span><span class="unit">Platforms<svg><use href="#i-nodes"/></svg></span><h3>Everywhere</h3><p>Web, desktop and mobile from the same pages, and a backend in JavaScript, PHP, Go or Rust.</p><span class="more">See the platforms →</span></a>
+    </div>
+  </template>
+
+  <!-- B -->
+  <div class="option-label"><b>B</b><span>Ebony band</span><em>One ebony panel like the hero and the links below it; a short coloured line on each column.</em></div>
+  <section class="paper" data-head></section>
+  <section class="dark" data-head></section>
+  <template id="b">
+    <div class="band">
+      <a href="#" class="ink-gold"><span class="top"><span><span class="num">12</span><div class="unit">Words</div></span><svg class="icon" style="width:44px;height:44px"><use href="#i-sun"/></svg></span><h3>Plain words</h3><p>Twelve words make the whole language. A page is state, actions and a view, with no build step to start.</p><span class="more">See the basics →</span></a>
+      <a href="#" class="ink-green"><span class="top"><span><span class="num">0</span><div class="unit">Dependencies</div></span><svg class="icon" style="width:44px;height:44px"><use href="#i-leaf"/></svg></span><h3>Nothing else to install</h3><p>One script. The router, forms, animations and the SQL ORM all come with it.</p><span class="more">Read the docs →</span></a>
+      <a href="#" class="ink-clay"><span class="top"><span><span class="num">3</span><div class="unit">Platforms</div></span><svg class="icon" style="width:44px;height:44px"><use href="#i-nodes"/></svg></span><h3>Everywhere</h3><p>Web, desktop and mobile from the same pages, and a backend in JavaScript, PHP, Go or Rust.</p><span class="more">See the platforms →</span></a>
+    </div>
+  </template>
+
+  <!-- C -->
+  <div class="option-label"><b>C</b><span>Woven blocks</span><em>Three solid blocks of gold, green and clay; the icon large and faint in the corner, like a print on cloth.</em></div>
+  <section class="paper" data-head></section>
+  <section class="dark" data-head></section>
+  <template id="c">
+    <div class="blocks">
+      <a href="#" class="b-gold"><svg class="stamp"><use href="#i-sun"/></svg><span class="num">12</span><span class="unit">Words</span><h3>Plain words</h3><p>Twelve words make the whole language. A page is state, actions and a view, with no build step to start.</p><span class="more">See the basics →</span></a>
+      <a href="#" class="b-green"><svg class="stamp"><use href="#i-leaf"/></svg><span class="num">0</span><span class="unit">Dependencies</span><h3>Nothing else to install</h3><p>One script. The router, forms, animations and the SQL ORM all come with it.</p><span class="more">Read the docs →</span></a>
+      <a href="#" class="b-clay"><svg class="stamp"><use href="#i-nodes"/></svg><span class="num">3</span><span class="unit">Platforms</span><h3>Everywhere</h3><p>Web, desktop and mobile from the same pages, and a backend in JavaScript, PHP, Go or Rust.</p><span class="more">See the platforms →</span></a>
+    </div>
+  </template>
+
+  <script>
+    // each option's two sections (paper and dark) get the same head and that option's cards
+    const head = document.getElementById('head').content
+    const sections = document.querySelectorAll('[data-head]')
+    ;['a', 'b', 'c'].forEach((id, n) => {
+      const cards = document.getElementById(id).content
+      for (const section of [sections[n * 2], sections[n * 2 + 1]]) {
+        section.append(head.cloneNode(true), cards.cloneNode(true))
+      }
+    })
+  </script>
+</body>
+</html>

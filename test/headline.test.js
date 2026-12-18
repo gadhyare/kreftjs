@@ -38,9 +38,10 @@ test(`${START}: the word index shows all twelve words with their meanings, and t
   assert.match(src, /<span class="wall-num">\{String\(i \+ 1\)\.padStart\(2, '0'\)\}<\/span>\s*<span class="wall-name">\{w\.word\}<\/span>\s*<span class="wall-says">\{w\.says\}<\/span>/);
   assert.match(src, /aria-pressed=\{i === active \? 'true' : 'false'\} @click="pick\(i\)"/);
   assert.doesNotMatch(src, /\.wall-word \{[^}]*opacity/, 'the words not chosen are not faded');
-  assert.match(src, /\.wall-words \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\);/, 'two columns on a wide screen');
-  assert.ok(src.indexOf('<div class="wall-card">') < src.indexOf('<ol class="wall-words">'), 'the chosen word comes first, so it is above the index on a phone');
-  assert.match(src, /\.wall-words \{ grid-template-columns: minmax\(0, 1fr\); \}/, 'one column on a phone');
+  assert.match(src, /\.wall-words \{ display: grid; grid-template-columns: repeat\(4, minmax\(0, 1fr\)\);/, 'four tiles in a row on a wide screen');
+  assert.ok(src.indexOf('<div class="wall-card">') < src.indexOf('<ol class="wall-words">'), 'the chosen word comes first, above the tiles');
+  assert.match(src, /\.wall-words \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/, 'three tiles in a row on a tablet');
+  assert.match(src, /\.wall-words \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, 'two tiles in a row on a phone');
   // the example line is made again for each word (a list of one, keyed by the word), so its entrance replays
   assert.match(src, /derive shown = \[words\[active\]\]/);
   assert.match(src, /\{for w in shown key w\.word\}/);
@@ -73,14 +74,19 @@ test(`${START}: motion that plays once, never hides content from crawlers, and s
   assert.match(css, /#app\[data-kreft-ssg\] \{ --ssg-wait/, 'the entrance waits for the app to draw the page again');
   assert.match(src, /var\(--ssg-wait, 0s\)/);
   const reduced = src.slice(src.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
-  for (const c of ['.hero-copy > *', '.demo', '.wall-detail', '.wall-timer']) assert.ok(reduced.includes(c), `no motion for ${c}`);
+  for (const c of ['.hero-copy > *', '.hero-art', '.wall-detail', '.wall-timer']) assert.ok(reduced.includes(c), `no motion for ${c}`);
 });
 
 test(`${START}: follows the site's theme and square corners, with no fonts of its own`, () => {
   const src = read(START);
   assert.doesNotMatch(src, /border-radius/, 'ui.css makes every corner square; a rule against it would do nothing');
   assert.doesNotMatch(read('demo/index.html'), /Fraunces|Bodoni|Cormorant|Caveat/, 'only the site\'s own families are loaded: Newsreader, Geist and Geist Mono');
-  for (const v of ['var(--foreground)', 'var(--primary)', 'var(--terminal-bg)', 'var(--africa-gold)', 'var(--display)']) assert.ok(src.includes(v), v);
+  for (const v of ['var(--foreground)', 'var(--primary)', 'var(--display)']) assert.ok(src.includes(v), v);
+  // the hero and the chosen word are ebony panels in both themes: their colours are named once, in ui.css, for every
+  // page that uses the start page's look
+  assert.match(read('demo/ui.css'), /:root \{\n  --ebony: #1a120b;/, 'ui.css names the panels\' colours');
+  assert.doesNotMatch(src, /--ebony: #/, 'the start page does not keep its own copy of them');
+  assert.doesNotMatch(src, /var\(--cloth\)/, 'no indigo panel any more');
 });
 
 test(`${START}: says it is a Laravel-friendly JavaScript framework and fits every screen`, () => {

@@ -90,6 +90,8 @@ test('"From Africa to the world" is a still line above the bar of every page, no
   for (const c of ['var(--africa-gold)', 'var(--africa-green)', 'var(--africa-red)', 'var(--africa-ebony)']) assert.ok(kente.includes(c), `the band has ${c}`);
   assert.match(read('demo/layouts/plain.kreft'), /<div class="kente" aria-hidden="true"><\/div>\n\s*<footer>/, 'the band is above the footer too');
   assert.doesNotMatch(line, /@keyframes/, 'it stands still: the site is simple, and nothing moves at the top of every page');
+  assert.match(line, /\.origin-line \{[^}]*background: var\(--africa-ebony\);[^}]*color: var\(--africa-gold\);/, 'gold words on ebony, in both themes');
+  assert.doesNotMatch(read('demo/components/SiteHeader.kreft'), /Kreftjs\.version/, 'the bar shows the name only, without the version');
   assert.match(read('demo/index.html'), /\.component\('OriginLine', 'components\/OriginLine\.kreft'\)/);
   for (const layout of ['demo/layouts/plain.kreft', 'demo/layouts/main.kreft']) {
     assert.match(read(layout), /<origin-line><\/origin-line>\n\s*<site-header/, `${layout} draws the line above the bar`);
@@ -159,4 +161,36 @@ test('the playground shows an address-bar fallback if clipboard access is unavai
       assert.equal(document.querySelector('#playground-share-status').textContent, 'Copy the link from the address bar.');
     });
   }
+});
+
+test('Docs, Platforms, Playground, Basics and News wear the start page look: an ebony hero and bold headings', () => {
+  const css = read('demo/ui.css');
+  for (const c of ['.k-bold h1', '.ebony {', '.page-hero {', '.k-eyebrow {', '.k-section {', '.zigzag {', '.k-btn {']) {
+    assert.ok(css.includes(c), `ui.css has ${c}`);
+  }
+  const pages = {
+    'docs/Docs.kreft': 'Docs and Extensions',
+    'demo/pages/Platforms.kreft': 'Platforms',
+    'demo/pages/Playground.kreft': 'Playground',
+    'demo/pages/Home.kreft': 'Basics',
+    'demo/pages/News.kreft': 'News',
+  };
+  for (const [file, page] of Object.entries(pages)) {
+    const src = read(file);
+    assert.match(src, /class="[^"]*\bk-bold\b/, `${page}: bold Geist headings`);
+    assert.match(src, /class="[^"]*\bebony page-hero\b/, `${page}: an ebony hero`);
+    assert.match(src, /<p class="k-eyebrow">/, `${page}: the small label above the title`);
+  }
+  // each docs section (/docs/web, /docs/desktop …) reads like other framework docs ("Paper"): no hero, the chapter's
+  // title first; the sections in a switcher at the top of the menu instead of a second bar of tabs; the search and
+  // "Edit this page on GitHub"; callouts in the palette, not the old blue and purple
+  const docs = read('docs/Docs.kreft');
+  assert.doesNotMatch(docs, /dv-section-hero/, 'no hero above a section page');
+  assert.match(docs, /<h1 class="dv-sr">\{section\.title\} documentation<\/h1>/, 'the page still has an h1, for screen readers');
+  assert.match(docs, /<nav k-if="!section" class="dv-tabs"/, 'the tabs bar only on the docs start page');
+  assert.match(docs, /class=\{'dv-switch-btn dv-card-' \+ section\.id\}/);
+  assert.match(docs, /class="dv-side-search" @click="openSearch"/);
+  assert.match(docs, /href="https:\/\/github\.com\/gadhyare\/kreftjs\/blob\/main\/docs\/README\.md"/);
+  assert.match(docs, /\.dv-grid::before \{[^}]*background: var\(--dv-side-bg\)/, 'the menu on an ivory column');
+  assert.doesNotMatch(docs, /#6d28d9|#2563eb/, 'no purple or blue callouts');
 });
