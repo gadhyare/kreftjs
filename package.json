@@ -51,6 +51,7 @@
     "book:laravel": "node scripts/build-books.js laravel",
     "book:laravel-guide": "node scripts/build-books.js laravel-guide",
     "book:extension": "node scripts/build-books.js extension",
+    "doc:visuals": "node scripts/doc-visuals.js",
     "tauri": "kreft tauri",
     "tauri:dev": "kreft tauri:dev",
     "tauri:build": "kreft tauri:build"

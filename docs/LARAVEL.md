@@ -29,6 +29,10 @@ You write each page once as a `.kreft` file in `public/kreft/`, and it runs on a
 - **KreftJS runs the browser page:** reactivity, `.kreft` templates, SPA navigation, forms, 422 validation errors, filters, pagination, dialogs, and flash toasts.
 - **The bridge stays identical:** `kreftjs.js` and `kreft-bridge.js` speak the exact same [Kreft Page Protocol](PAGE_PROTOCOL.md) whether the server response comes from PHP, Rust, or Go.
 
+![Kreft for Laravel: your .kreft pages, rendered by Laravel](images/kreft-laravel.png)
+
+![Laravel keeps the server; Kreft takes the browser page with a .kreft file](images/diagrams/laravel-flow.png)
+
 ---
 
 ## 2. Quick Start

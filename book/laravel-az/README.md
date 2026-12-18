@@ -12,6 +12,10 @@ The first way is the main road. The other two are covered too, because real proj
 
 > **The idea in one sentence.** Laravel keeps the server: routes, middleware, policies, Eloquent, validation, sessions, queues, mail and tests. KreftJS takes over the browser page: state, events, forms, lists, dialogs and navigation. The meeting point is a JSON payload and a `.kreft` file.
 
+![Kreft for Laravel: your .kreft pages, rendered by Laravel](../../docs/images/kreft-laravel.png)
+
+![Laravel keeps the server; Kreft takes the browser page with a .kreft file](../../docs/images/diagrams/laravel-flow.png)
+
 ### Table of Contents
 
 - [Part I — Foundations (A–G)](01-foundations.md): Architecture · Bootstrap · Controllers · Database · Endpoints · Forms · Gates

@@ -114,7 +114,9 @@ test('web doc downloads list only the 5 approved English guides, and Arabic/unli
   try {
     const distDocs = path.join(tmp, 'docs');
     fs.mkdirSync(path.join(distDocs, 'code-ar'), { recursive: true });
+    fs.mkdirSync(path.join(distDocs, 'images-ar'), { recursive: true });
     fs.writeFileSync(path.join(distDocs, 'code-ar', 'README.md'), 'ar');
+    fs.writeFileSync(path.join(distDocs, 'images-ar', 'architecture.png'), 'ar');
     fs.writeFileSync(path.join(distDocs, 'ARCHITECTURE_AR.md'), 'ar');
     fs.writeFileSync(path.join(distDocs, 'kreftjs-slides-ar.pdf'), 'ar');
     fs.writeFileSync(path.join(distDocs, 'kreftjs-architecture-en.docx'), 'unlisted');
@@ -125,6 +127,7 @@ test('web doc downloads list only the 5 approved English guides, and Arabic/unli
 
     const remaining = fs.readdirSync(distDocs);
     assert.ok(!remaining.some((name) => isArabicDocEntry(name)), 'no Arabic entries remain in dist/docs');
+    assert.ok(!remaining.includes('images-ar'), 'the Arabic pictures folder is excluded');
     assert.ok(!remaining.includes('kreftjs-architecture-en.docx'), 'unlisted architecture docx is excluded');
     assert.ok(!remaining.includes('kreftjs-slides-en.pdf'), 'unlisted slides pdf is excluded');
     for (const file of allFiles) assert.ok(remaining.includes(file), `${file} stays in dist/docs`);

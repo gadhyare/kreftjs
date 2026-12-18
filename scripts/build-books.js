@@ -38,6 +38,7 @@ const OUT_DIR = process.env.BOOK_OUT || path.join(REPO, 'book')
 const VERSION = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version
 const BODY_FONT = { ascii: 'Arial', hAnsi: 'Arial', cs: 'Arial', eastAsia: 'Arial' }
 const CODE_FONT = { ascii: 'Courier New', hAnsi: 'Courier New', cs: 'Courier New', eastAsia: 'Courier New' }
+const LOGO_FILE = path.join(REPO, 'assets', 'logo.png')
 const CONTENT_W = 9638 // A4 (11906) minus 2 x 1134
 const isAr = (s) => /[\u0600-\u06FF]/.test(s)
 const unescape = (s) => s.replace(/\\([{}|*_#`<>])/g, '$1')
@@ -294,7 +295,9 @@ const coverLine = (text, size, extra = {}) => new Paragraph({ alignment: Alignme
 function book({ rtl, title, subtitle, note, contentsTitle, contents, body, footer, out, base }) {
   RTL = rtl
   const children = [
-    new Paragraph({ spacing: { before: 3600 }, children: [] }),
+    new Paragraph({ spacing: { before: 1400 }, children: [] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 320 },
+      children: [new ImageRun({ type: 'png', data: fs.readFileSync(LOGO_FILE), transformation: { width: 280, height: 186 } })] }),
     coverLine(title, 72, { bold: true }),
     coverLine(subtitle, 36),
     coverLine('kreftjs ' + VERSION, 28, { color: '666666' }),

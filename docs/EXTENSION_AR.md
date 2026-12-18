@@ -31,6 +31,8 @@
 
 ---
 
+![بناء واحد وثلاثة متصفحات: صفحات .kreft ثم أمر البناء ثم مجلدات Manifest V3 لـ Chrome وEdge وFirefox](images-ar/diagrams/extension-flow.png)
+
 ## 1. البداية السريعة
 
 داخل مشروع Kreft:

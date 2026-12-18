@@ -50,6 +50,26 @@ function zipNames(file) {
   return names;
 }
 
+// one entry of a .docx, so a test can compare an embedded picture with its source file
+function zipEntry(file, wanted) {
+  const buf = fs.readFileSync(file);
+  let at = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  let entry = buf.readUInt32LE(at + 16);
+  const count = buf.readUInt16LE(at + 10);
+  for (let n = 0; n < count; n++) {
+    const nameLen = buf.readUInt16LE(entry + 28), extraLen = buf.readUInt16LE(entry + 30), commentLen = buf.readUInt16LE(entry + 32);
+    const name = buf.toString('utf8', entry + 46, entry + 46 + nameLen);
+    if (name === wanted) {
+      const method = buf.readUInt16LE(entry + 10), size = buf.readUInt32LE(entry + 20), local = buf.readUInt32LE(entry + 42);
+      const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
+      const data = buf.subarray(start, start + size);
+      return method === 8 ? zlib.inflateRawSync(data) : data;
+    }
+    entry += 46 + nameLen + extraLen + commentLen;
+  }
+  throw new Error('no ' + wanted + ' in ' + file);
+}
+
 test('npm run book makes both books, with every chapter, the new sections and this version on the cover', needDocx, (t) => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'kreft-books-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
@@ -76,6 +96,15 @@ test('npm run book makes both books, with every chapter, the new sections and th
     else if (!inCode && /^#{1,2} /.test(line)) assert.ok(en.includes(line.replace(/^#+ /, '').replace(/`/g, '')), 'the English book has ' + line);
   }
   assert.match(en, /Note\. /, 'callouts keep their label');
+
+  // every book opens with the Kreft logo, and the charts and diagrams are inside the files they belong to
+  const logo = fs.readFileSync(path.join(ROOT, 'assets', 'logo.png'));
+  const outputs = fs.readdirSync(out).filter((name) => name.endsWith('.docx'));
+  assert.equal(outputs.length, 10, 'npm run book makes all ten books and guides');
+  for (const name of outputs) {
+    assert.deepEqual(zipEntry(path.join(out, name), 'word/media/image1.png'), logo, name + ' opens with the cover logo');
+    assert.ok(zipNames(path.join(out, name)).some((entry) => entry.startsWith('word/media/')), name + ' has pictures');
+  }
 });
 
 test('npm run book -- mobile makes the two phone guides alone, with every section and this version on the cover', needDocx, (t) => {
@@ -123,7 +152,8 @@ test('npm run book -- edge makes both Edge Elements guides, with every element, 
     const text = documentText(path.join(out, file));
     assert.ok(text.includes('kreftjs ' + version), file + ' shows ' + version);
     for (const element of elementsOf(md)) assert.ok(text.includes(element), file + ' has ' + element);
-    assert.equal(zipNames(path.join(out, file)).filter((n) => n.startsWith('word/media/')).length, 8, file + ' carries a picture for each group');
+    assert.equal(zipNames(path.join(out, file)).filter((n) => n.startsWith('word/media/')).length, 10,
+      file + ' carries the cover logo, the category diagram and a picture for each of its 8 groups');
   }
 });
 

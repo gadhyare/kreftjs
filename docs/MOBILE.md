@@ -2,6 +2,8 @@
 
 Build native Android, iOS, Foldable, Apple Duo, and Tablet apps with `.kreft` components, 44 mobile-first **Edge** UI widgets, automatic tablet/foldable navigation rail, safe-area edge-to-edge layout, RTL/LTR support, animated GIF splash screens, maps, in-app browser, HTTP API client, local SQLite migrations, Capacitor native plugins, and **Apple Liquid Glass** surfaces that any element can wear.
 
+![One page from .kreft to the phone: Edge components, the mobile build and the phone's native APIs](images/diagrams/mobile-flow.png)
+
 ### Table of Contents
 
 - [1. Quick Start](#1-quick-start)

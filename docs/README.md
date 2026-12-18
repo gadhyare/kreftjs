@@ -17,6 +17,8 @@ action add() { count++ }
 </view>
 ```
 
+![How Kreft fits together: .kreft pages, the backend, and every target](images/diagrams/architecture.png)
+
 ### What you get
 
 | Part | What it gives you |
@@ -1624,6 +1626,8 @@ Route.namespace('Admin').group(() => {
 
 A controller method gets the request first, then the route's parameters. What it returns is sent as JSON; returning nothing answers `204`.
 
+![A request, end to end: browser, server, router, middleware, controller, model and database](images/diagrams/request-flow.png)
+
 ```js
 const { response, abort } = require('kreftjs/server')
 const Post = require('../../Models/Post')
@@ -2414,6 +2418,8 @@ A page behaves like a single-page app. The first visit gets ordinary HTML. After
 only JSON, and the new page replaces the old one without a reload. You do not build a separate API for your pages, and
 there is no build step for `.kreft` files. If you have used Inertia, it will feel familiar.
 
+![Laravel keeps the server; Kreft takes the browser page with a .kreft file](images/diagrams/laravel-flow.png)
+
 `kreft init laravel` finds your backend by itself:
 
 | Backend | Kreft finds it by | Server helper it installs |
@@ -3137,6 +3143,8 @@ What you get:
 - **A faster first load.** The browser downloads one `app.js` and compiles nothing.
 - **A strict Content-Security-Policy works.** Every expression becomes a real function, so the built app never uses `eval` or `new Function`.
 - **Errors before you deploy.** A mistake in any `.kreft` file stops the build and names the file and line.
+
+![The build pipeline: compile .kreft files, bundle the runtime, write pages and assets into dist/](images/diagrams/build-pipeline.png)
 
 Options: `kreft build ./site --out public` builds another folder, `--base /` changes `<base href>`, and `--url https://example.com` sets the site address for SEO files (default: `APP_URL` from `.env`). `--no-htaccess` skips `.htaccess`, and `--no-seo` skips automatic SEO & AI discovery files. For web builds, `kreft build` automatically generates `sitemap.xml`, `robots.txt`, and `llms.txt` (following `llmstxt.org`, listing only public non-auth/non-dev pages), enriches missing Open Graph, Twitter Card, canonical, and JSON-LD `WebSite` tags in `index.html`, and enables gzip compression (`mod_deflate`) and security headers in `.htaccess` without overwriting any files or tags you already wrote. In production (`kreft serve`), local build URLs (`http://localhost:8000`) in `sitemap.xml`, `robots.txt`, and `llms.txt` are rewritten to your live `APP_URL` automatically. If esbuild is installed (`kreft add -D esbuild`), `kreftjs.js`, `app.js`, `main.js` and the CSS are minified in the output (`kreftjs.js`: about 44 kB gzipped instead of 69 kB); `--no-minify` copies them as they are. esbuild is not installed with `kreftjs`, so a new app builds without minifying until you add it; the build then says so under its summary (`Not minified: esbuild is not installed …`). Pass `--stealth` (or set `"build": { "stealth": true }` in `kreftjs.config.json`, enabled by default in new web, mobile, Electron, and Tauri apps; override with `--no-stealth`) to hide framework fingerprints: `kreftjs.js` is renamed to `vendor.<hash>.js`, `kreftjs-native.js` to `bridge.<hash>.js`, `window.Kreftjs` / `window.Kreft` are removed from the global scope (bound internally to `window.__appRt`), `version` is cleared, `data-kreft-*` DOM attributes become `data-v-*`, and Kreft banner comments are stripped from the runtime, `app.js`, `app.css`, and `.htaccess`. In Electron desktop apps, `Electron/<version>` is also stripped from the default `User-Agent`, DevTools are disabled in production, and Tauri release binaries strip debug symbols (`strip = true`).
 
@@ -4741,6 +4749,8 @@ Kreft apps run on phones in three ways. All start from `.kreft` components.
 **2. A real app with Capacitor.** The built site runs inside a native WebView and goes to the App Store or Google Play.
 
 **3. A 100% Native React Native app with Expo (no WebView).** `kreft new my-app --expo` compiles `.kreft` files directly to native React Native JSX and `StyleSheet` objects (Hermes-compatible, with native `<edge-*>` components and Tailwind classes styled by NativeWind). See [Native mobile apps with Expo](#native-mobile-apps-with-expo-react-native-no-webview) below.
+
+![One page from .kreft to the phone: Edge components, the mobile build and the phone's native APIs](images/diagrams/mobile-flow.png)
 
 ```bash
 kreft new my-app --mobile                  # Ready template + Node/Bun backend
@@ -6401,6 +6411,8 @@ Set these in `.env` (never commit it). Variables that start with `PUBLIC_` are c
 
 Kreft is one framework for the browser and the server. The others below each cover part of that, so the honest comparison is "what do you put next to them". This is a map to help you choose, not a ranking: all of them are good, and most are older, bigger and better known than Kreft.
 
+![Kreft compared with other JavaScript frameworks and stacks](images/kreft-comparison.png)
+
 | | **Kreft** | **Next.js** | **Nuxt** | **SvelteKit** | **Astro** | **AdonisJS** | **NestJS** |
 |---|---|---|---|---|---|---|---|
 | **What it is** | Frontend and backend in one | React framework | Vue framework | Svelte framework | Content sites with islands of interactivity | Backend (MVC, Laravel style) | Backend (modules, dependency injection) |
@@ -6426,6 +6438,10 @@ On its own, in the browser, Kreft sits next to the UI libraries:
 | **Router, stores, forms and validation, i18n with RTL** | all built in | separate libraries | official router and Pinia; forms and i18n separate | with SvelteKit; forms and i18n separate | router, forms and i18n built in |
 | **Build step** | none needed (`kreft build` optional) | needed (JSX) | optional | needed (compiler) | needed |
 | **Ecosystem and hiring** | small, new | the largest | large | medium | very large, mostly companies |
+
+![List-rendering speed: geometric mean compared with vanilla JS, lower is better](images/charts/benchmark-speed.png)
+
+![Memory after creating 1,000 rows, lower is better](images/charts/benchmark-memory.png)
 
 **Choose Kreft when** you want a whole application (screens, database, sign-in, jobs, mail) from one tool with almost no dependencies, in the Laravel style, and your team is small enough to learn one framework.
 

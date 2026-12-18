@@ -81,6 +81,8 @@ npm run preview    # افحص النتيجة: kreft dev dist
 - **سياسة CSP صارمة تعمل:** كل تعبير يصير دالة حقيقية، فلا `eval` ولا `new Function` في التطبيق المبني.
 - **أخطاء قبل النشر:** أي خطأ في أي ملف `.kreft` يوقف البناء ويسمي الملف والسطر.
 
+![من ملفات .kreft إلى بناء جاهز للنشر: التجميع وتعبئة المحرك وكتابة الصفحات والأصول في dist/](../../docs/images-ar/diagrams/build-pipeline.png)
+
 خيارات: `kreft build ./site --out public` يبني مجلدًا آخر، و`--base /` يغيّر `<base href>`. و`--no-htaccess` يتخطى ملف `.htaccess`.
 
 ### القاعدة (base) الصحيحة: خطأ شائع جدًا
