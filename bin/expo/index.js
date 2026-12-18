@@ -15,6 +15,7 @@ const os = require('os');
 const readline = require('readline');
 const { shellPath } = require('../shell-path.js');
 const { start: startCmd } = require('../win-spawn.js');
+const nativewindMod = require('./nativewind.js');
 
 // Cache of loaded bin/expo/* compiler modules, refreshed by loadExpoCompiler() when mtimes change
 // so a long-running `kreft expo:dev` watcher never overwrites dist-expo/ with stale templates.
@@ -131,7 +132,7 @@ function importResolverFor(fromRel, allRels, source, errors) {
 /**
  * Compiles a single `.kreft` file into a React Native JSX module.
  */
-function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImport = './_kreft/runtime.js', edgeImport = './_kreft/edge.js', themeImport = null, themeKeys = [], cssVars = {}, resolveImport = null } = {}) {
+function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImport = './_kreft/runtime.js', edgeImport = './_kreft/edge.js', themeImport = null, themeKeys = [], cssVars = {}, resolveImport = null, nativewind = false } = {}) {
   const { compileScript, compileStyles, compileView, ownedNamesLine } = loadExpoCompiler();
   const script = compileScript(source, fileLabel);
   const styled = compileStyles(script.styles, fileLabel, cssVars);
@@ -142,11 +143,12 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
     styleKeys,
     themeKeys,
     fileLabel,
+    nativewind,
   });
 
   const mergedLocalStyles = Object.assign({}, styled.styles, view.hoistedStyles || {});
   const usesThemeStyles = view.jsx.includes('themeStyles');
-  const usesLocalStyles = Object.keys(mergedLocalStyles).length > 0 || view.jsx.includes('__resolveClass(styles');
+  const usesLocalStyles = Object.keys(mergedLocalStyles).length > 0 || view.jsx.includes('__resolveClass(styles') || view.jsx.includes('__twClasses(styles');
 
   const rnSet = new Set(view.rnImports);
   if (usesLocalStyles) rnSet.add('StyleSheet');
@@ -155,6 +157,7 @@ function compileKreftToExpo(source, fileLabel = 'Component.kreft', { runtimeImpo
   const runtimeNames = ['useKreft'];
   if (view.jsx.includes('__pipes')) runtimeNames.push('__pipes');
   if (view.jsx.includes('__resolveClass')) runtimeNames.push('__resolveClass');
+  if (view.jsx.includes('__twClasses')) runtimeNames.push('__twClasses');
   if (view.jsx.includes('__resolveStyle')) runtimeNames.push('__resolveStyle');
   if (view.jsx.includes('__text(')) runtimeNames.push('__text');
   if (/\bapi\./.test(script.setupBody)) runtimeNames.push('api');
@@ -871,6 +874,8 @@ function buildExpoProject(args = []) {
   const envMod = require('../env.js');
   envMod.loadEnv(lay.project);
   const rtl = appDirection(process.env.APP_DIRECTION);
+  // Tailwind classes styled by NativeWind, unless --no-nativewind or EXPO_NATIVEWIND=false (see nativewind.js)
+  const nativewind = nativewindMod.nativewindEnabled(args);
   const publicEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (k.startsWith('PUBLIC_')) publicEnv[k] = v;
@@ -934,6 +939,7 @@ function buildExpoProject(args = []) {
         themeKeys,
         cssVars: themeCompiled.vars,
         resolveImport: importResolverFor(rel, allRels, source, importErrors),
+        nativewind,
       });
     } catch (err) {
       // A mistake in the file (a bad `secure` key, a broken declaration): name the file, not a stack trace.
@@ -1058,14 +1064,16 @@ function buildExpoProject(args = []) {
     || compiledRels.find((r) => !/^layouts\//i.test(r))
     || compiledRels[0];
 
-  writeIfChanged(path.join(outDir, 'App.js'), multiLayoutRoutes
+  const appSource = multiLayoutRoutes
     ? generatePerRouteLayoutApp(multiLayoutRoutes, themeBg)
-    : generateAppEntry(entryRel, routes, themeBg, customShell));
+    : generateAppEntry(entryRel, routes, themeBg, customShell);
+  writeIfChanged(path.join(outDir, 'App.js'), nativewind ? nativewindMod.importGlobalCss(appSource) : appSource);
+  nativewindMod.syncNativewindFiles(outDir, nativewind, writeIfChanged);
 
   const appName = opts.name || path.basename(lay.project) || 'KreftExpoApp';
   const slug = appName.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'kreft-app';
 
-  fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify({
+  fs.writeFileSync(path.join(outDir, 'package.json'), JSON.stringify(nativewindMod.withNativewindPackages({
     name: slug,
     version: '1.0.0',
     main: 'node_modules/expo/AppEntry.js',
@@ -1098,7 +1106,7 @@ function buildExpoProject(args = []) {
     overrides: {
       minimatch: '>=11.0.8',
     },
-  }, null, 2) + '\n');
+  }, nativewind), null, 2) + '\n');
 
   fs.writeFileSync(path.join(outDir, 'app.json'), JSON.stringify({
     expo: {
@@ -1118,7 +1126,7 @@ function buildExpoProject(args = []) {
     console.log(`  Warnings (${warnings.length}):`);
     for (const w of warnings) console.log(`    - ${w}`);
   }
-  return { outDir, compiledCount: compiledRels.length, warnings };
+  return { outDir, compiledCount: compiledRels.length, warnings, nativewind };
 }
 
 /**
@@ -1384,10 +1392,12 @@ function createExpoApp(targetDir, rawName, opts = {}) {
     },
   }, null, 2) + '\n');
 
-  fs.writeFileSync(path.join(dir, '.env'), `PUBLIC_APP_NAME=${appName}\n`);
+  // --no-nativewind is kept in .env, so every later build (kreft expo:dev) keeps Kreft's built-in Tailwind.
+  const nativewind = opts.nativewind !== false;
+  fs.writeFileSync(path.join(dir, '.env'), `PUBLIC_APP_NAME=${appName}\n${nativewind ? '' : 'EXPO_NATIVEWIND=false\n'}`);
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '@AGENTS.md\n');
 
-  buildExpoProject([dir, '--out', path.join(dir, 'dist-expo'), '--name', appName]);
+  buildExpoProject([dir, '--out', path.join(dir, 'dist-expo'), '--name', appName, nativewind ? '--nativewind' : '--no-nativewind']);
   console.log(`\n  Created Kreft Native (Expo) app in ${path.relative(process.cwd(), dir) || dir}`);
   if (authFiles.length) {
     console.log('  Offline auth: frontend/pages/auth/Login.kreft, Register.kreft (device-local accounts)');

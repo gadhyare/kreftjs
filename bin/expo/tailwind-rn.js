@@ -3,7 +3,10 @@
  *
  * Used both at compile time (for static `class="flex-row p-4 bg-white rounded-2xl"`)
  * and emitted into `_kreft/runtime.js` for dynamic `class={...}` expressions.
- * Avoids NativeWind / Babel / Metro plugin breakage across Expo SDK upgrades.
+ *
+ * Expo apps style plain tags with NativeWind by default (see nativewind.js). This resolver still styles
+ * the classes on Edge components and the app's own components, and every class in an app built with
+ * --no-nativewind or EXPO_NATIVEWIND=false.
  */
 'use strict';
 

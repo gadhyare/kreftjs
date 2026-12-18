@@ -16,6 +16,7 @@ const { edgeProps, unknownPropMessage } = require('./edge-props.js');
 const { rewriteScopeIdentifiers } = require('./compile-script.js');
 const { parseDeclarations } = require('./compile-style.js');
 const { resolveTailwindToken, tailwindOrder } = require('./tailwind-rn.js');
+const { CLASS_NAME_TAGS, classProperties, classWordsInExpression } = require('./nativewind.js');
 const { expandBlocks } = Kreftjs.__internal;
 
 const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'meta', 'link', 'area', 'base', 'col', 'embed', 'source', 'track', 'wbr']);
@@ -407,9 +408,6 @@ function hoistStyleObj(obj, ctx) {
   return `styles.${key}`;
 }
 
-/**
- * Builds the `style={...}` prop expression for an element from `class`, `:class`, `style`, and `k-show`.
- */
 // What a browser shows for these tags with no CSS; a class or a <style> rule for the tag still wins.
 const TAG_DEFAULTS = {
   h1: { fontSize: 32, fontWeight: '700' }, h2: { fontSize: 26, fontWeight: '700' }, h3: { fontSize: 22, fontWeight: '700' },
@@ -418,37 +416,16 @@ const TAG_DEFAULTS = {
   small: { fontSize: 13 },
 };
 
-function buildStyleProp(node, ctx, localNames) {
-  const styleParts = [];
-  const tag = node.tag.toLowerCase();
-  const tagKey = `__tag_${tag}`;
-  if (ctx.styleKeys.has(tagKey)) styleParts.push(`styles.${tagKey}`);
-  else if (TAG_DEFAULTS[tag]) styleParts.push(hoistStyleObj(TAG_DEFAULTS[tag], ctx));
+/**
+ * Builds the `style={...}` prop (and, with NativeWind, the `className` prop) of an element from `class`,
+ * `:class`, `style`, `:style` and `k-show`.
+ */
+function buildStyleProp(node, ctx, localNames, nativeTag) {
+  const classes = ctx.nativewind && CLASS_NAME_TAGS.has(nativeTag)
+    ? nativewindClassParts(node, ctx, localNames)
+    : { styleParts: builtInClassParts(node, ctx, localNames), classNameProp: '', setProperties: null };
 
-  const classAttr = getAttr(node, 'class');
-  if (classAttr && typeof classAttr.value === 'string') {
-    if (classAttr.dynamic) {
-      const expr = rewriteScopeIdentifiers(classAttr.value, ctx.scopeNames, localNames);
-      styleParts.push(`__resolveClass(styles, ${expr}, themeStyles)`);
-    } else {
-      const twMerged = {};
-      for (const cls of tailwindOrder(classAttr.value.trim().split(/\s+/).filter(Boolean))) {
-        if (ctx.styleKeys.has(cls)) styleParts.push(`styles[${JSON.stringify(cls)}]`);
-        else if (ctx.themeKeys.has(cls)) styleParts.push(`themeStyles[${JSON.stringify(cls)}]`);
-        else {
-          const tw = resolveTailwindToken(cls);
-          if (tw) Object.assign(twMerged, tw);
-        }
-      }
-      if (Object.keys(twMerged).length > 0) styleParts.push(hoistStyleObj(twMerged, ctx));
-    }
-  }
-
-  const dynClass = getAttr(node, ':class');
-  if (dynClass && typeof dynClass.value === 'string') {
-    const expr = rewriteScopeIdentifiers(dynClass.value, ctx.scopeNames, localNames);
-    styleParts.push(`__resolveClass(styles, ${expr}, themeStyles)`);
-  }
+  const styleParts = [...tagDefaultParts(node, ctx, classes.setProperties), ...classes.styleParts];
 
   const inlineStyle = getAttr(node, 'style');
   if (inlineStyle && typeof inlineStyle.value === 'string') {
@@ -473,9 +450,99 @@ function buildStyleProp(node, ctx, localNames) {
     styleParts.push(`!(${cond}) && { display: 'none' }`);
   }
 
-  if (styleParts.length === 0) return '';
-  if (styleParts.length === 1) return ` style={${styleParts[0]}}`;
-  return ` style={[${styleParts.join(', ')}]}`;
+  let styleProp = '';
+  if (styleParts.length === 1) styleProp = ` style={${styleParts[0]}}`;
+  else if (styleParts.length > 1) styleProp = ` style={[${styleParts.join(', ')}]}`;
+  return styleProp + classes.classNameProp;
+}
+
+/**
+ * A tag's own look: the app's `<style>` rule for the tag, or else TAG_DEFAULTS. With NativeWind the default is
+ * an inline style, which beats a className, so the properties the classes set (`setProperties`) are left out:
+ * `<h1 class="text-sm">` is small.
+ */
+function tagDefaultParts(node, ctx, setProperties) {
+  const tag = node.tag.toLowerCase();
+  const tagKey = `__tag_${tag}`;
+  if (ctx.styleKeys.has(tagKey)) return [`styles.${tagKey}`];
+  if (!TAG_DEFAULTS[tag]) return [];
+  const defaults = setProperties
+    ? Object.fromEntries(Object.entries(TAG_DEFAULTS[tag]).filter(([prop]) => !setProperties.has(prop)))
+    : TAG_DEFAULTS[tag];
+  return Object.keys(defaults).length ? [hoistStyleObj(defaults, ctx)] : [];
+}
+
+/** `class` and `:class` with Kreft's own Tailwind (tailwind-rn.js): every class becomes a style. */
+function builtInClassParts(node, ctx, localNames) {
+  const styleParts = [];
+  const classAttr = getAttr(node, 'class');
+  if (classAttr && typeof classAttr.value === 'string') {
+    if (classAttr.dynamic) {
+      const expr = rewriteScopeIdentifiers(classAttr.value, ctx.scopeNames, localNames);
+      styleParts.push(`__resolveClass(styles, ${expr}, themeStyles)`);
+    } else {
+      const twMerged = {};
+      for (const cls of tailwindOrder(classAttr.value.trim().split(/\s+/).filter(Boolean))) {
+        if (ctx.styleKeys.has(cls)) styleParts.push(`styles[${JSON.stringify(cls)}]`);
+        else if (ctx.themeKeys.has(cls)) styleParts.push(`themeStyles[${JSON.stringify(cls)}]`);
+        else {
+          const tw = resolveTailwindToken(cls);
+          if (tw) Object.assign(twMerged, tw);
+        }
+      }
+      if (Object.keys(twMerged).length > 0) styleParts.push(hoistStyleObj(twMerged, ctx));
+    }
+  }
+
+  const dynClass = getAttr(node, ':class');
+  if (dynClass && typeof dynClass.value === 'string') {
+    const expr = rewriteScopeIdentifiers(dynClass.value, ctx.scopeNames, localNames);
+    styleParts.push(`__resolveClass(styles, ${expr}, themeStyles)`);
+  }
+  return styleParts;
+}
+
+/**
+ * `class` and `:class` with NativeWind: a class from the file's `<style>` or from theme.css stays a style;
+ * every other class goes to `className`, where NativeWind styles it (dark:, md:, any Tailwind class).
+ * A style beats a className, so a `<style>` class wins over a Tailwind class that sets the same property.
+ */
+function nativewindClassParts(node, ctx, localNames) {
+  const styleParts = [];
+  const tailwindClasses = [];
+  const dynamicExprs = [];
+
+  const classAttr = getAttr(node, 'class');
+  if (classAttr && typeof classAttr.value === 'string') {
+    if (classAttr.dynamic) {
+      dynamicExprs.push(rewriteScopeIdentifiers(classAttr.value, ctx.scopeNames, localNames));
+    } else {
+      for (const cls of classAttr.value.trim().split(/\s+/).filter(Boolean)) {
+        if (ctx.styleKeys.has(cls)) styleParts.push(`styles[${JSON.stringify(cls)}]`);
+        else if (ctx.themeKeys.has(cls)) styleParts.push(`themeStyles[${JSON.stringify(cls)}]`);
+        else tailwindClasses.push(cls);
+      }
+    }
+  }
+  const dynClass = getAttr(node, ':class');
+  if (dynClass && typeof dynClass.value === 'string') {
+    dynamicExprs.push(rewriteScopeIdentifiers(dynClass.value, ctx.scopeNames, localNames));
+  }
+
+  // The `<style>` and theme.css classes of a dynamic class, as styles (false: no built-in Tailwind).
+  for (const expr of dynamicExprs) styleParts.push(`__resolveClass(styles, ${expr}, themeStyles, false)`);
+
+  const staticClasses = tailwindClasses.join(' ');
+  let classNameProp = '';
+  if (dynamicExprs.length) {
+    const inputs = staticClasses ? [JSON.stringify(staticClasses), ...dynamicExprs] : dynamicExprs;
+    classNameProp = ` className={__twClasses(styles, themeStyles, ${inputs.join(', ')})}`;
+  } else if (staticClasses) {
+    classNameProp = ` className=${JSON.stringify(staticClasses)}`;
+  }
+
+  const classWords = [...tailwindClasses, ...dynamicExprs.flatMap(classWordsInExpression)];
+  return { styleParts, classNameProp, setProperties: new Set(classWords.flatMap(classProperties)) };
 }
 
 const MODAL_LIKE_COMPONENTS = new Set([
@@ -910,7 +977,7 @@ function emitElementWithKey(node, keyExpr, ctx, localNames, indent, parentTag = 
   const anim = readNativeAnimate(node);
   // A `k-animate` element is wrapped in <EdgeAnimate>; React needs the key on the wrapper.
   const innerKeyProp = anim ? '' : keyProp;
-  const styleProp = buildStyleProp(node, ctx, localNames);
+  const styleProp = buildStyleProp(node, ctx, localNames, nativeTag);
   const otherProps = compileProps(node, nativeTag, ctx, localNames);
   const { slotProps, defaultChildren } = extractNamedSlots(node.children, ctx, localNames, indent);
   const slotPropStr = slotProps.length ? ' ' + slotProps.join(' ') : '';
@@ -947,9 +1014,10 @@ function emitElementWithKey(node, keyExpr, ctx, localNames, indent, parentTag = 
 /**
  * Compiles a `<view>` template string into React Native JSX and collects required imports.
  */
-function compileView(template, { scopeNames, styleKeys, themeKeys = [], fileLabel = 'Component.kreft' }) {
+function compileView(template, { scopeNames, styleKeys, themeKeys = [], fileLabel = 'Component.kreft', nativewind = false }) {
   const ctx = {
     scopeNames,
+    nativewind,
     styleKeys: new Set(styleKeys || []),
     themeKeys: new Set(themeKeys || []),
     fileLabel,

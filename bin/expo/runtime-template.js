@@ -1091,9 +1091,10 @@ export function useKreft(setupFn, props = {}, name = 'app') {
 
 ${tailwindRuntimeSource()}
 
-export function __resolveClass(styles, input, themeStyles) {
-  if (!input) return null;
+// The class names of a class value: 'a b', ['a', 'b'] or { a: true, b: false }.
+function __classNames(input) {
   const names = [];
+  if (!input) return names;
   if (typeof input === 'string') {
     for (const part of input.trim().split(/\\s+/)) if (part) names.push(part);
   } else if (Array.isArray(input)) {
@@ -1101,6 +1102,13 @@ export function __resolveClass(styles, input, themeStyles) {
   } else if (typeof input === 'object') {
     for (const k of Object.keys(input)) if (input[k]) names.push(k);
   }
+  return names;
+}
+
+// withTailwind false (NativeWind builds): only <style> and theme.css classes become styles; __twClasses gives
+// NativeWind the rest.
+export function __resolveClass(styles, input, themeStyles, withTailwind = true) {
+  const names = __classNames(input);
   if (names.length === 0) return null;
   const ordered = twOrder(names);
 
@@ -1109,7 +1117,7 @@ export function __resolveClass(styles, input, themeStyles) {
     let hit = false;
     if (themeStyles && themeStyles[key]) { out.push(themeStyles[key]); hit = true; }
     if (styles && styles[key]) { out.push(styles[key]); hit = true; }
-    if (!hit) { const tw = __tw(key); if (tw) out.push(tw); }
+    if (!hit && withTailwind) { const tw = __tw(key); if (tw) out.push(tw); }
   };
   for (const name of ordered) lookup(name);
   // Match compound selectors like .cat-pill.active when both classes are present.
@@ -1120,6 +1128,14 @@ export function __resolveClass(styles, input, themeStyles) {
     }
   }
   return out.length ? out : null;
+}
+
+// NativeWind builds: the className of an element, from its static classes and its class expressions, without
+// the classes the file's <style> or theme.css define (those are styles, from __resolveClass).
+export function __twClasses(styles, themeStyles, ...inputs) {
+  const own = (name) => (styles && styles[name]) || (themeStyles && themeStyles[name]);
+  const names = inputs.flatMap(__classNames).filter((name) => !own(name));
+  return names.length ? names.join(' ') : undefined;
 }
 
 export const __pipes = {

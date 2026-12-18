@@ -202,7 +202,7 @@ function unknown() {
 
 /* ------------------------------------------------------------------ kreft new */
 async function createProject(args) {
-  let name = null, dbKind = null, ui = null, ts = false, langChosen = false, bun = false, electron = false, tauri = false, harmony = false, expo = false, mobile = false, mobileEmpty = false, mobileTemplateChosen = false, mobileOffline = false, mobileOfflineChosen = false, vite = false, redis = false, auth = true, authChosen = false, authExplicit = null;
+  let name = null, dbKind = null, ui = null, ts = false, langChosen = false, bun = false, electron = false, tauri = false, harmony = false, expo = false, mobile = false, mobileEmpty = false, mobileTemplateChosen = false, mobileOffline = false, mobileOfflineChosen = false, nativewind = true, vite = false, redis = false, auth = true, authChosen = false, authExplicit = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--ts' || args[i] === '--typescript') { ts = true; langChosen = true; }
     else if (args[i] === '--js' || args[i] === '--javascript') { ts = false; langChosen = true; }
@@ -210,6 +210,7 @@ async function createProject(args) {
     else if (args[i] === '--tauri' || args[i] === '--desktop') tauri = true;
     else if (args[i] === '--harmony') harmony = true;
     else if (args[i] === '--expo') expo = true;
+    else if (args[i] === '--no-nativewind') nativewind = false; // Expo: Kreft's built-in Tailwind instead of NativeWind
     else if (args[i] === '--electron') electron = true;
     else if (args[i] === '--mobile') mobile = true;
     else if (args[i] === '--offline' || args[i] === '--local' || args[i] === '--no-server') { mobileOffline = true; mobileOfflineChosen = true; }
@@ -249,7 +250,7 @@ async function createProject(args) {
     process.exit(1);
   }
   if (expo && !electron && !tauri && !harmony && (!mobile || mobileOffline)) {
-    return require('./expo/index.js').createExpoApp(path.resolve(name), name, { empty: mobileEmpty, offline: mobileOffline, auth: authExplicit === true });
+    return require('./expo/index.js').createExpoApp(path.resolve(name), name, { empty: mobileEmpty, offline: mobileOffline, auth: authExplicit === true, nativewind });
   }
   const target = path.resolve(name);
   if (fs.existsSync(target) && fs.readdirSync(target).length) {

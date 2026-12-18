@@ -21,6 +21,7 @@ function printHelp(version) {
         --electron          …with Electron desktop app support (optional: main.js, preload.js, packaging)
         --mobile            …with iOS / Android support (Capacitor; add --offline for local SQLite only with no server, or --empty for a blank starter)
         --expo              …with 100% Native React Native (Expo) mobile app support (no WebView or Capacitor)
+          --no-nativewind   …Tailwind classes styled by Kreft's built-in resolver instead of NativeWind
         --vite              …with Vite.js bundling & instant HMR (vite.config.js, npm run vite)
     kreft dev [folder]      Start the dev server (default: this folder)
         --port <number>     Port to use (default: 8000, or the next free one)
@@ -90,7 +91,7 @@ function printHelp(version) {
   Native Mobile (Expo / React Native — 100% native, no WebView):
     kreft expo              Live watch + Expo Metro hot reload (alias: kreft expo:dev; --web for browser)
     kreft expo:init         Add Expo native mobile target to an existing project (alias: kreft make:expo)
-    kreft expo:build        Compile .kreft files directly into native React Native JSX & StyleSheet in dist-expo/
+    kreft expo:build        Compile .kreft files directly into native React Native JSX in dist-expo/ (Tailwind classes via NativeWind; --no-nativewind for the built-in resolver)
     kreft expo:check        Check .kreft screens for React Native compatibility (--strict, --json)
 
   HarmonyOS (Huawei, needs DevEco Studio):
