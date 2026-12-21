@@ -1,6 +1,6 @@
 # KreftJS for Laravel (PHP, Rust & Go)
 
-> **Version:** `kreftjs 0.1.19` · Complete integration guide for **Laravel (PHP)**, **Laravel for Rust** (`laravel-rust`), and **Laravel for Go** (`go.laravel.com`).
+> **Version:** `kreftjs 0.1.20` · Complete integration guide for **Laravel (PHP)**, **Laravel for Rust** (`laravel-rust`), and **Laravel for Go** (`go.laravel.com`).
 
 ### Table of Contents
 
@@ -41,7 +41,7 @@ Install the `kreft` CLI globally once (requires Node.js 22.5 or newer during dev
 
 ```bash
 npm install -g kreftjs@latest
-kreft --version     # 0.1.19
+kreft --version     # 0.1.20
 ```
 
 Inside your Laravel (PHP, Rust, or Go) project folder, run:
@@ -201,9 +201,33 @@ class UserController extends Controller
 
 ### Blade & Livewire islands (`<x-kreft>`)
 
+A Kreft component inside an existing Blade or Livewire view:
+
 ```blade
-<x-kreft component="Counter" :props="['start' => 5]" />
+<x-kreft is="Counter" :start="5" />
+<x-kreft is="Posts/Index" :posts="$posts" class="mt-6" />
 ```
+
+`is` names the file in `public/kreft/`: `is="Counter"` loads `public/kreft/Counter.kreft`, and `is="Posts/Index"` loads
+`public/kreft/Posts/Index.kreft`. Every other attribute is a prop of the component (declare it with `prop start = 0`);
+put `:` before it to pass a PHP value. `class`, `id` and `style` go on the island's wrapper instead.
+
+Leave `is` out to write the component inside the tag:
+
+```blade
+<x-kreft :start="5">
+  prop start = 0
+  state count = Number(start) || 0
+
+  <view>
+    <button type="button" @click="count++">Count: {count}</button>
+  </view>
+</x-kreft>
+```
+
+Blade runs first, on the server: its `{{ }}` and `@if` are filled in before the page is sent. Kreft's single `{ }`,
+`{if}` and `k-if` are left for the browser. The island carries `wire:ignore`, so Livewire leaves it alone when it updates
+the view around it.
 
 ### Tailwind CSS v4 scanning
 
@@ -301,7 +325,7 @@ func Index(r *web.Request) *web.Response {
 | **Full redirect** | `Kreft::location($url)` | `kreft::location(&request, url)` | `kreft.Location(r, url)` |
 | **Named routes (`kreft.call`)** | Automatic via `Kreft::routes()` | Listed in `ROUTES` in `src/kreft.rs` | Automatic for `.Name(...)` via `kreft.Register(app)` |
 | **Auth pages (`--auth`)** | Uses Laravel starter kits (Breeze / Jetstream) | Installs `.kreft` pages + `src/kreft_accounts.rs` (+ `kreft_admin.rs`) | Installs `.kreft` pages + `kreft/accounts/` (+ `kreft/admin/`) |
-| **Inline islands** | `<x-kreft component="..." />` | `<div data-kreft="/kreft/...">` | `<div data-kreft="/kreft/...">` |
+| **Inline islands** | `<x-kreft is="..." />` | `<div data-kreft="/kreft/...">` | `<div data-kreft="/kreft/...">` |
 | **Runtime folder (`--vendor` / `--js`)** | `public/vendor/kreft/` or `public/js/` | `public/vendor/kreft/` or `public/js/` | `public/vendor/kreft/` or `public/js/` |
 
 ---

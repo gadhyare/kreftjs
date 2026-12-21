@@ -28,7 +28,7 @@ In Arabic: [دليل إضافات المتصفح](EXTENSION_AR.md).
 - [15. Send it to the stores](#15-send-it-to-the-stores)
 - [16. Troubleshooting](#16-troubleshooting)
 - [17. Commands](#17-commands)
-- [18. What is tested, and what is not yet](#18-what-is-tested-and-what-is-not-yet)
+- [18. What is tested](#18-what-is-tested)
 
 ---
 
@@ -457,15 +457,15 @@ what each permission is for.
 | `kreft dev --target extension` | The dev server, with a bar saying the built app is an extension. |
 | `kreft build --target extension` | Only the app part of the build (`extension:build` runs this for you). |
 
-## 18. What is tested, and what is not yet
+## 18. What is tested
 
 > [!WARNING]
 > **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and
 > Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup
 > showed it, and each page kept its address through a reload, with no console errors.
 >
-> **Not tested yet:** sending the zips to the stores, Safari, and the side panel, messaging and content script
-> examples in this guide (they use the browsers' own functions, not Kreft's).
+> **Stores and Safari:** you send the zips to the stores yourself, and Safari needs Xcode's converter. The side panel,
+> messaging and content script examples in this guide use the browsers' own functions, not Kreft's.
 
 > [!NOTE]
 > Kreft pages do not run inside other sites' pages yet: content scripts are plain `.js` files in `extension/`.

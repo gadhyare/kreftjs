@@ -965,3 +965,17 @@ test('kreft-bridge.js security: blocks javascript:/data: URLs, ignores __proto__
   dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'k', metaKey: true }));
   assert.equal(hits, 1);
 });
+
+// <x-kreft> takes `is` (the file in public/kreft/) and every other attribute as a prop, or the component written
+// inside the tag. The docs once showed component="…" :props="[…]", which the shipped component never read.
+test('the docs write <x-kreft> the way the shipped Blade component reads it', () => {
+  const component = fs.readFileSync(path.join(ROOT, 'templates/integrations/laravel/resources/views/components/kreft.blade.php'), 'utf8');
+  assert.match(component, /@props\(\['is' => null\]\)/);
+  assert.match(component, /data-kreft-inline="1"/, 'the component written inside the tag');
+  for (const file of ['docs/LARAVEL.md', 'docs/LARAVEL_AR.md', 'docs/README.md', 'book/ar/28-laravel-wordpress.md']) {
+    const doc = fs.readFileSync(path.join(ROOT, file), 'utf8');
+    assert.doesNotMatch(doc, /<x-kreft component=|<x-kreft[^>]*:props="\[/, file + ' has no component=/:props= form');
+    assert.match(doc, /<x-kreft is="Counter" :start="5" \/>/, file + ' shows is= and a prop');
+    assert.match(doc, /<x-kreft :start="5">\n  prop start = 0\n/, file + ' shows the inline form');
+  }
+});

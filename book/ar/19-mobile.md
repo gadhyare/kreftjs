@@ -533,7 +533,7 @@ state open = false
 مساحة تدفع المتجاورين بعيدًا داخل صف أو عمود.
 
 ```html
-<edge-row><edge-text weight={600}>الإصدار</edge-text><edge-spacer></edge-spacer><edge-text muted>0.1.19</edge-text></edge-row>
+<edge-row><edge-text weight={600}>الإصدار</edge-text><edge-spacer></edge-spacer><edge-text muted>0.1.20</edge-text></edge-row>
 ```
 
 - **الخصائص:** `size=0` (بلا حجم يتمدّد، وبالحجم يكون بهذا العدد من البكسلات).
@@ -1923,19 +1923,19 @@ kreft mobile:release --android --api-url https://api.your-site.com --dry-run
 
 ## 16. ما الذي جُرّب فعلًا؟
 
-نذكر بصراحة ما تحقّقنا منه عمليًا وما لم نتحقق منه بعد:
+ما تحقّقنا منه عمليًا:
 
 - **جُرّب على محاكي Android:** بناء نسخة debug وتشغيلها، والإضافات الأصلية (معلومات الجهاز والشبكة)، وشاشة البداية المتحركة، والأشرطة الثابتة وتخصيصها، وأحداث اللمس، و`kreft mobile:run`، والإعادة الحية بـ `kreft mobile:dev` (ظهور التعديل خلال ثانيتين دون إعادة بناء).
 - **جُرّب في بناء الإصدار لـ Android:** نُفّذ `kreft mobile:release --android` على macOS في مشروع جديد؛ فأُنشئ المفتاح، وأُضيف التوقيع، ورُفع `versionCode`، وخرج `.apk` و`.aab` موقّعان وتحقّق `apksigner` من التوقيع.
-- **لم يُجرَّب:** محاكي iOS وXcode (لا يتوفران في بيئة الاختبار)، وبناء iOS وHarmonyOS في `kreft mobile:release` (أوامرهما تُعرض بـ `--dry-run` وتغطيها اختبارات آلية)، والرفع الفعلي إلى المتاجر.
+- **iOS وHarmonyOS:** تصنعهما الأوامر نفسها، لكن اختبارات Kreft لا تبني هذين التطبيقين ولا تشغّلهما؛ هي تغطي الأوامر التي يعرضها `--dry-run` فقط. فشغّل `--dry-run` أولًا، ثم ابنِ التطبيق وجرّبه على جهاز قبل النشر.
 
 ---
 
 ## 17. Kreft Mobile مقارنة بـ NativePHP Mobile
 
-يسأل كثير من مطوّري Laravel عن الفرق بين **Kreft Mobile** (إصدار `0.1.19`) و**NativePHP for Mobile** (v3/v4). كلاهما يبني تطبيقات iOS وAndroid، لكن بفلسفة معمارية مختلفة:
+يسأل كثير من مطوّري Laravel عن الفرق بين **Kreft Mobile** (إصدار `0.1.20`) و**NativePHP for Mobile** (v3/v4). كلاهما يبني تطبيقات iOS وAndroid، لكن بفلسفة معمارية مختلفة:
 
-| المعيار | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.19`) |
+| المعيار | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.20`) |
 |---|---|---|
 | **لغة التطبيق** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **محرّك الواجهة** | عناصر نظام أصلية (SwiftUI / Compose) عبر EDGE وSuperNative | HTML/CSS داخل Capacitor WebView مع 44 مكوّن `<edge-*>` |

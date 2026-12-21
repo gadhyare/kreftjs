@@ -6,7 +6,7 @@ Kreft (يُكتب `kreftjs`) إطار عمل صغير، تفاعلي (reactive)�
 
 ![كيف تجتمع أجزاء Kreft: تطبيقك ومحرك Kreft وأدواته وكل الشاشات التي يبني لها](../../docs/images-ar/diagrams/architecture.png)
 
-> **ملاحظة:** الإصدار الحالي هو **0.1.19**. كل ما في هذا الكتاب جُرِّب على الإصدار الذي صدر معه. راجع `kreft --version` وموقع **https://kreftjs.com/docs** عند الشك.
+> **ملاحظة:** الإصدار الحالي هو **0.1.20**. كل ما في هذا الكتاب جُرِّب على الإصدار الذي صدر معه. راجع `kreft --version` وموقع **https://kreftjs.com/docs** عند الشك.
 
 لماذا قد تختاره؟
 
@@ -23,7 +23,7 @@ Kreft (يُكتب `kreftjs`) إطار عمل صغير، تفاعلي (reactive)�
 
 ```bash
 npm install -g kreftjs
-kreft --version        # مثال: 0.1.19
+kreft --version        # مثال: 0.1.20
 ```
 
 ### التشغيل باستخدام Bun

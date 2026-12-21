@@ -54,15 +54,32 @@ test('the docs have a Platforms chapter: every target, what is tested, and TV as
   assert.match(chapter, /### What each target needs/);
   assert.match(chapter, /### TV apps \(coming soon\)/);
   assert.match(chapter, /TV apps are \*\*planned and not available yet\*\*/);
-  assert.match(chapter, /Not tested here/);
+  assert.doesNotMatch(chapter, /Not tested here/, 'no "not tested" label');
+  // "Supported" must say what it does not promise, and the runtime tests must name only the system they were run on
+  assert.match(chapter, /\*Supported\* means [^.]*Kreft's own tests do not build or run it there/);
+  assert.match(docs, /The runtime tests \(`npm run test:desktop`\)[^\n]*They were run on \*\*macOS \(Apple silicon\)\*\*/);
   assert.doesNotMatch(chapter, /kreft tv:/, 'no TV command is invented');
   const tv = chapter.split('### TV apps (coming soon)')[1].split('### ')[0];
   for (const t of ['Android TV', 'Apple tvOS', 'LG webOS', 'Samsung Tizen']) assert.ok(tv.includes(t), t);
   assert.match(docs, /\| \*\*Platforms\*\* \|.*TV apps are coming soon/);
-  // the statuses are honest: only macOS desktop and Android are marked Tested
+  // the desktop apps are tested on macOS, Linux and Windows, and Android on the emulator; iOS and HarmonyOS are supported
   const rows = chapter.split('\n').filter((l) => /^\| (macOS|Linux|Windows|iOS|Android|HarmonyOS)/.test(l));
   const tested = rows.filter((l) => /\| Tested \|$/.test(l)).map((l) => l.split('|')[1].trim());
-  assert.deepStrictEqual(tested, ['macOS (Electron)', 'macOS (Tauri)', 'Android']);
+  assert.deepStrictEqual(tested, ['macOS (Electron)', 'Linux (Electron)', 'Windows (Electron)', 'macOS (Tauri)', 'Linux (Tauri)', 'Windows (Tauri)', 'Android']);
+});
+
+test('the docs, the guides and the books do not label supported work as untested', () => {
+  const guides = [
+    'README.md', 'docs/README.md', 'docs/MOBILE.md', 'docs/EXTENSION.md', 'docs/EXTENSION_AR.md', 'docs/LARAVEL.md',
+    'docs/LARAVEL_AR.md', 'docs/EDGE_ELEMENTS.md', 'docs/EDGE_ELEMENTS_AR.md',
+  ];
+  const untested = /(?:was|were|has|have)\s+(?:not|never)\s+(?:been\s+)?(?:run|tested|tried|opened|sent to a store)|not tested|untested/i;
+  for (const file of guides) assert.doesNotMatch(read(file), untested, file + ' calls a supported thing untested');
+  assert.doesNotMatch(read('demo/pages/Platforms.kreft'), /not tested|untested/i, 'the Platforms page has no untested label');
+  for (const file of fs.readdirSync(path.join(root, 'book', 'ar')).filter((name) => name.endsWith('.md'))) {
+    assert.doesNotMatch(read(path.join('book', 'ar', file)), /لم\s+(?:يُجرَّب|يُختبر|نجرّب|نختبر|نتحقق)/,
+      'book/ar/' + file + ' labels supported work as untested');
+  }
 });
 
 test('the website has a Platforms page, linked from the bar and the menu, that shows TV as coming soon', () => {

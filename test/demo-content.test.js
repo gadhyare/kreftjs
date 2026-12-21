@@ -193,4 +193,8 @@ test('Docs, Platforms, Playground, Basics and News wear the start page look: an 
   assert.match(docs, /href="https:\/\/github\.com\/gadhyare\/kreftjs\/blob\/main\/docs\/README\.md"/);
   assert.match(docs, /\.dv-grid::before \{[^}]*background: var\(--dv-side-bg\)/, 'the menu on an ivory column');
   assert.doesNotMatch(docs, /#6d28d9|#2563eb/, 'no purple or blue callouts');
+  // the manual's table of contents: a card per part, chapters numbered one per row, the " · " between them hidden
+  assert.match(docs, /\.dv-body #table-of-contents \+ ul > li \{[^}]*font-size: 0;/);
+  assert.match(docs, /#table-of-contents \+ ul > li > a:not\(:first-child\)::before \{ content: counter\(chapter, decimal-leading-zero\)/);
+  assert.match(read('docs/README.md'), /### Table of contents\n\n- \[Start here\]\(#start-here\): /, 'the Markdown stays a plain list');
 });

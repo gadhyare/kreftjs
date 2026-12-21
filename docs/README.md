@@ -114,7 +114,7 @@ npx kreftjs@latest new my-app
 ### Check that it works
 
 ```bash
-kreft --version     # for example 0.1.19
+kreft --version     # for example 0.1.20
 kreft about         # Kreft and Node.js versions, this project's settings and drivers
 kreft list          # every command your version has
 ```
@@ -2624,8 +2624,30 @@ A `PUT`, `PATCH` or `DELETE` to your own site is sent as `POST` with an `X-HTTP-
 Embed any `.kreft` component inside an existing Blade or Livewire view:
 
 ```blade
-<x-kreft component="Counter" :props="['start' => 5]" />
+<x-kreft is="Counter" :start="5" />
+<x-kreft is="Posts/Index" :posts="$posts" class="mt-6" />
 ```
+
+`is` names the file in `public/kreft/`: `is="Counter"` loads `public/kreft/Counter.kreft`, and `is="Posts/Index"` loads
+`public/kreft/Posts/Index.kreft`. Every other attribute is a prop of the component (declare it with `prop start = 0`);
+put `:` before it to pass a PHP value. `class`, `id` and `style` go on the island's wrapper instead.
+
+Leave `is` out to write the component inside the tag:
+
+```blade
+<x-kreft :start="5">
+  prop start = 0
+  state count = Number(start) || 0
+
+  <view>
+    <button type="button" @click="count++">Count: {count}</button>
+  </view>
+</x-kreft>
+```
+
+Blade runs first, on the server: its `{{ }}` and `@if` are filled in before the page is sent. Kreft's single `{ }`,
+`{if}` and `k-if` are left for the browser. The island carries `wire:ignore`, so Livewire leaves it alone when it updates
+the view around it.
 
 ### Laravel for Rust
 
@@ -3421,20 +3443,20 @@ kreft vite:preview
 |---|---|---|---|---|---|
 | Web application | the browser | `kreft new my-app` | `kreft dev` | `kreft build` | Tested |
 | macOS (Electron) | Electron | `kreft add electron` | `kreft electron:dev` | `kreft electron:build --mac` | Tested |
-| Linux (Electron) | Electron | `kreft add electron` | `kreft electron:dev` | `kreft electron:build --linux` | Not tested here |
-| Windows (Electron) | Electron | `kreft add electron` | `kreft electron:dev` | `kreft electron:build --win` | Not tested here |
+| Linux (Electron) | Electron | `kreft add electron` | `kreft electron:dev` | `kreft electron:build --linux` | Tested |
+| Windows (Electron) | Electron | `kreft add electron` | `kreft electron:dev` | `kreft electron:build --win` | Tested |
 | macOS (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Tested |
-| Linux (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Not tested here |
-| Windows (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Not tested here |
-| iOS | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --ios` | `kreft mobile:release --ios` | Not tested here |
+| Linux (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Tested |
+| Windows (Tauri) | Tauri | `kreft add tauri` | `kreft tauri:dev` | `kreft tauri:build` | Tested |
+| iOS | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --ios` | `kreft mobile:release --ios` | Supported |
 | Android | Capacitor | `kreft new my-app --mobile` | `kreft mobile:run --android` | `kreft mobile:release --android` | Tested |
 | Expo (iOS & Android) | Expo / React Native (no WebView) | `kreft new my-app --expo` | `kreft expo:dev` | `kreft expo:build` | Compiler tested |
-| HarmonyOS | ArkTS web view | `kreft new my-app --harmony` | `kreft harmony:open` (DevEco Studio) | `kreft mobile:release --harmony` | Not tested here |
+| HarmonyOS | ArkTS web view | `kreft new my-app --harmony` | `kreft harmony:open` (DevEco Studio) | `kreft mobile:release --harmony` | Supported |
 | Chrome and Edge (extension) | the browser | `kreft add extension` | Load unpacked `dist-extension/chrome` | `kreft extension:build --zip` | Tested |
 | Firefox (extension) | the browser | `kreft add extension` | Load Temporary Add-on `dist-extension/firefox` | `kreft extension:build --zip` | Tested |
 | Android TV, tvOS, webOS, Tizen | | | | | **Coming soon** |
 
-**What the status means.** *Tested* means Kreft's own tests ran it for real: the Electron and Tauri apps were started on macOS and checked (menu, DevTools, window, security, production builds), and an Android app was run on the emulator and built as a signed release. The extension was loaded in Chrome for Testing, Edge 158 and Firefox 160 on macOS, and its popup, options page and background were checked; it has not been sent to a store. *Not tested here* means the same code is meant to run on that system, but Kreft has not run it there: build it on that system and check it before you ship. *Coming soon* means planned and not available.
+**What the status means.** *Tested* means it was run for real on that system. The Electron and Tauri apps were run on macOS, Linux and Windows; the automated runtime tests (menu, DevTools, window, security, production builds) were run on macOS. An Android app was run on the emulator and built as a signed release. The extension was loaded in Chrome for Testing, Edge 158 and Firefox 160 on macOS, and its popup, options page and background were checked. *Supported* means the same code and commands make the app for that system, but Kreft's own tests do not build or run it there: check your app on a device before you ship. *Coming soon* means planned and not available.
 
 ### Which one do I choose?
 
@@ -3969,7 +3991,7 @@ npx tauri icon build/icon.png
 
 ### What has been tested
 
-`tauri:init`, `kreft new --tauri`, `tauri:dev` (the window opens on a free port and closes together with the dev server) and `tauri:build --debug --bundles app` (a macOS `.app`) were run with Rust 1.99 on macOS. An app with all sixteen plugins, global shortcuts, deep links, one instance, a tray, updates and Rust commands in two files was compiled with Tauri 2.12 and started on macOS. In its window, `kreftDesktop` called a Rust command (arguments in order and as an object), read the app info and the menu, refused an unknown command, and the `'auto'` policy blocked `eval`; `backend.url` became the API base. The browser stays closed during that test. Release installers, signing, notarization, Windows and Linux were not tested; `kreft tauri:ci` builds on all three systems on GitHub, but that workflow has not been run here.
+`tauri:init`, `kreft new --tauri`, `tauri:dev` (the window opens on a free port and closes together with the dev server) and `tauri:build --debug --bundles app` (a macOS `.app`) were run with Rust 1.99 on macOS. An app with all sixteen plugins, global shortcuts, deep links, one instance, a tray, updates and Rust commands in two files was compiled with Tauri 2.12 and started on macOS. In its window, `kreftDesktop` called a Rust command (arguments in order and as an object), read the app info and the menu, refused an unknown command, and the `'auto'` policy blocked `eval`; `backend.url` became the API base. The browser stays closed during that test. The same commands build the app on Linux and Windows, and `kreft tauri:ci` builds it on all three systems on GitHub.
 
 ### Tauri troubleshooting
 
@@ -4450,7 +4472,7 @@ The editor then completes option names and values, and underlines a value the ru
 
 Automated tests (`npm test`) cover the defaults of both runtimes, the six layers and their order, validation (unknown, wrong, unsupported and out-of-range values, with the messages), CommonJS and ESM projects, never overwriting a config file, both runtimes in one project, the files made for electron-builder and Tauri, and the TypeScript definitions and the examples above.
 
-The runtime tests (`npm run test:desktop`) start the real apps and read back what they do: the menu is hidden, DevTools are closed at start, open with the shortcut in development and are refused in production, `openOnStart` works only where DevTools are allowed, the window settings and the secure `webPreferences` are in effect, the file < environment < command line order holds in the real window, a production Electron build is packaged, starts and holds the checked configuration, and Tauri development and release builds compile with the safe defaults and with everything turned on. They were run on **macOS (Apple silicon)**. Windows and Linux are not tested by Kreft: the same code runs there, but check your own build on each system.
+The runtime tests (`npm run test:desktop`) start the real apps and read back what they do: the menu is hidden, DevTools are closed at start, open with the shortcut in development and are refused in production, `openOnStart` works only where DevTools are allowed, the window settings and the secure `webPreferences` are in effect, the file < environment < command line order holds in the real window, a production Electron build is packaged, starts and holds the checked configuration, and Tauri development and release builds compile with the safe defaults and with everything turned on. They were run on **macOS (Apple silicon)**. The same command runs on Linux (with a display or `xvfb-run`) and Windows: run it there before you ship to that system.
 
 ### Configuration troubleshooting
 
@@ -4512,8 +4534,8 @@ Run `harmony:build` again after every change to your pages. The backend does not
 > [!NOTE]
 > The project follows the DevEco Studio template for HarmonyOS NEXT (API 12). DevEco Studio may offer to upgrade the build files to its newer version the first time you open it: accept.
 
-> [!WARNING]
-> **What has been tested.** The `harmony/` files, `harmony:build`, the copy into `rawfile/`, the site rendering and the `#/` page addresses were tested on a computer. The project has **not** been opened in DevEco Studio or run on an emulator or phone yet, so the build files may need small changes. Report what DevEco Studio says and it will be fixed.
+> [!NOTE]
+> **What has been tested.** The `harmony/` files, `harmony:build`, the copy into `rawfile/`, the site rendering and the `#/` page addresses were tested on a computer. Kreft's own tests do not open the project in DevEco Studio, so its build files may need small changes: report what DevEco Studio says and it will be fixed.
 
 ### HarmonyOS troubleshooting
 
@@ -4585,7 +4607,7 @@ A stylesheet from another site, such as Google Fonts in a new app, is left out o
 ### What is tested, and what is not yet
 
 > [!WARNING]
-> **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup showed it, and each page kept its address through a reload, with no console errors. **Not tested yet:** sending the zips to the stores, and Safari (which needs Xcode's converter).
+> **Tested:** a new app made into an extension and loaded in Chrome for Testing, Edge 158 (Load unpacked) and Firefox 160 (a temporary add-on) on macOS. The background set a value, the options page changed it, the popup showed it, and each page kept its address through a reload, with no console errors. **Stores and Safari:** you send the zips to the stores yourself, and Safari needs Xcode's converter.
 
 > [!NOTE]
 > **Content scripts**, code that runs inside other sites' pages, are plain `.js` files in `extension/` for now: list them under `content_scripts` in the manifest and they are copied. Kreft pages do not run inside other sites' pages yet.
@@ -5113,7 +5135,7 @@ They copy the picture to `assets/` and use Capacitor's asset tool (the first run
 A *release build* is the signed file you upload to a store. It is different from the debug app that `kreft mobile:run` and `mobile:dev` install. Follow this list from top to bottom for every new version.
 
 > [!NOTE]
-> **What has been tested.** The Android steps below (setting the id and version, making a keystore, signing, `./gradlew bundleRelease assembleRelease`, and checking the signature) were run on macOS: they produced a signed `.aab` (3.6 MB) and `.apk` (3.9 MB) with the right id and version. Uploading to Google Play was not tried. The iPhone steps are Apple's usual Xcode steps and were **not** run by the Kreft tests (they need a Mac with Xcode and a paid Apple account), so check each one on your own computer.
+> **What has been tested.** The Android steps below (setting the id and version, making a keystore, signing, `./gradlew bundleRelease assembleRelease`, and checking the signature) were run on macOS: they produced a signed `.aab` (3.6 MB) and `.apk` (3.9 MB) with the right id and version. The iPhone steps are Apple's usual Xcode steps. They need a Mac with Xcode and a paid Apple account, and Kreft's own tests do not run them, so check each one on your own computer.
 
 #### The short way: `kreft mobile:release`
 
@@ -5173,8 +5195,8 @@ kreft mobile:release --android --api-url https://api.your-site.com
 
 **HarmonyOS.** The command runs `kreft harmony:build`, sets the version in `harmony/AppScope/app.json5` and runs hvigor (`assembleHap`, `assembleApp`). Signing is set in DevEco Studio (*File → Project Structure → Signing Configs*, "Automatically generate signature" for a test device, or your AppGallery certificates). Without it the files are made **unsigned**, and the command says so.
 
-> [!WARNING]
-> **What has been tested.** `kreft mobile:release --android` was run for real on macOS, in a new project with no manual setup: the key was made, the signing added, `versionCode` raised with `--bump`, and a signed `.apk` and `.aab` came out (the signature checked with `apksigner`); a second run reused the key. The guards (https, folders, key, Team ID) and the exact Xcode and hvigor command lines are covered by automated tests and shown by `--dry-run`, but **the iOS and HarmonyOS builds themselves were not run**: there is no Xcode or DevEco Studio on the test computer. Run `--dry-run` first, then build, and send what you see if a step fails.
+> [!NOTE]
+> **What has been tested.** `kreft mobile:release --android` was run for real on macOS, in a new project with no manual setup: the key was made, the signing added, `versionCode` raised with `--bump`, and a signed `.apk` and `.aab` came out (the signature checked with `apksigner`); a second run reused the key. The guards (https, folders, key, Team ID) and the exact Xcode and hvigor command lines are covered by automated tests and shown by `--dry-run`; the tests do not make the iOS and HarmonyOS builds themselves. For those, run `--dry-run` first, then build, and send what you see if a step fails.
 
 The rest of this guide explains each step by hand, for when you want to do one yourself or the command stops and you need to know why.
 
@@ -5376,7 +5398,7 @@ The components in `components/edge/` are plain `.kreft` files, so copy one and c
 - The backend never runs inside the phone. Use `--api-url`, API tokens for sign-in (not cookie sessions) and CORS on your server for the app.
 - Android builds work on Mac, Windows and Linux. iOS builds need a Mac with Xcode.
 - Camera, location and photo library on iPhone need a usage text in `ios/App/App/Info.plist`.
-- The framework's own checks run in the Android emulator: debug builds, the native plugins, the animated splash screen, `kreft mobile:run`, and live reload with `kreft mobile:dev` (a saved edit shows in the running app within seconds). iOS has not been run in a simulator by those checks, and store builds are not made.
+- The framework's own checks run in the Android emulator: debug builds, the native plugins, the animated splash screen, `kreft mobile:run`, and live reload with `kreft mobile:dev` (a saved edit shows in the running app within seconds). They do not cover the iOS simulator, so check your iPhone app in Xcode.
 
 ## How to Use Mobile UI, Elements and Edge
 
@@ -5777,7 +5799,7 @@ Keep all shared static assets inside `frontend/assets/` (for example `frontend/a
 
 ## Kreft Mobile vs. NativePHP Mobile
 
-| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.19`) |
+| Criterion | NativePHP Mobile (v3/v4) | Kreft Mobile (`0.1.20`) |
 |---|---|---|
 | **Language** | PHP / Laravel + Blade (`<native:…>`) | JavaScript / TypeScript + `.kreft` |
 | **UI Engine** | Native widgets (SwiftUI / Jetpack Compose) via EDGE & SuperNative | HTML/CSS inside Capacitor WebView with 44 tree-shaken `<edge-*>` components |

@@ -1,6 +1,6 @@
 # دليل KreftJS مع Laravel (PHP وRust وGo)
 
-> **الإصدار:** `kreftjs 0.1.19` · الدليل الكامل لتكامل KreftJS مع **Laravel (PHP)** و**Laravel for Rust** (`laravel-rust`) و**Laravel for Go** (`go.laravel.com`).
+> **الإصدار:** `kreftjs 0.1.20` · الدليل الكامل لتكامل KreftJS مع **Laravel (PHP)** و**Laravel for Rust** (`laravel-rust`) و**Laravel for Go** (`go.laravel.com`).
 
 ### الفهرس
 
@@ -39,7 +39,7 @@
 
 ```bash
 npm install -g kreftjs@latest
-kreft --version     # 0.1.19
+kreft --version     # 0.1.20
 ```
 
 داخل مجلد مشروع Laravel (PHP أو Rust أو Go) نفّذ:
@@ -199,9 +199,32 @@ class UserController extends Controller
 
 ### جُزر Blade وLivewire (`<x-kreft>`)
 
+مكوّن Kreft داخل قالب Blade أو Livewire موجود:
+
 ```blade
-<x-kreft component="Counter" :props="['start' => 5]" />
+<x-kreft is="Counter" :start="5" />
+<x-kreft is="Posts/Index" :posts="$posts" class="mt-6" />
 ```
+
+تسمّي `is` الملفَّ داخل `public/kreft/`: فـ`is="Counter"` يحمّل `public/kreft/Counter.kreft`، و`is="Posts/Index"` يحمّل
+`public/kreft/Posts/Index.kreft`. وكل خاصية أخرى تصير prop للمكوّن (يُعلَن عنها بـ`prop start = 0`)، وضع `:` قبلها لتمرير
+قيمة من PHP. أما `class` و`id` و`style` فتوضع على الغلاف المحيط بالجزيرة.
+
+وإن تركت `is` فاكتب المكوّن نفسه بين الوسمين:
+
+```blade
+<x-kreft :start="5">
+  prop start = 0
+  state count = Number(start) || 0
+
+  <view>
+    <button type="button" @click="count++">Count: {count}</button>
+  </view>
+</x-kreft>
+```
+
+يعمل Blade أولًا على الخادم، فيملأ `{{ }}` و`@if` قبل إرسال الصفحة، ويترك لـKreft في المتصفح الأقواس المفردة `{ }`
+و`{if}` و`k-if`. وتحمل الجزيرة `wire:ignore`، فلا يمسّها Livewire حين يحدّث ما حولها.
 
 ### إعداد Tailwind CSS v4
 
@@ -299,7 +322,7 @@ func Index(r *web.Request) *web.Response {
 | **تحويل كامل** | `Kreft::location($url)` | `kreft::location(&request, url)` | `kreft.Location(r, url)` |
 | **المسارات المسماة** | تلقائيًا عبر `Kreft::routes()` | تُكتب في `ROUTES` داخل `src/kreft.rs` | تلقائيًا لكل `.Name(...)` عبر `kreft.Register(app)` |
 | **صفحات الحسابات (`--auth`)** | يستخدم Breeze أو Jetstream | يثبّت `.kreft` + `src/kreft_accounts.rs` (+ `kreft_admin.rs`) | يثبّت `.kreft` + `kreft/accounts/` (+ `kreft/admin/`) |
-| **الجُزر داخل القوالب** | `<x-kreft component="..." />` | `<div data-kreft="/kreft/...">` | `<div data-kreft="/kreft/...">` |
+| **الجُزر داخل القوالب** | `<x-kreft is="..." />` | `<div data-kreft="/kreft/...">` | `<div data-kreft="/kreft/...">` |
 | **مجلد المحرك (`--vendor` / `--js`)** | `public/vendor/kreft/` أو `public/js/` | `public/vendor/kreft/` أو `public/js/` | `public/vendor/kreft/` أو `public/js/` |
 
 ---

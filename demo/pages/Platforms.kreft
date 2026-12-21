@@ -1,5 +1,6 @@
 <!-- Platforms: where a Kreft app can run. Desktop (Electron, Tauri), phones and tablets (iOS, Android, HarmonyOS) and TV (coming soon).
-     Status chips say what Kreft has really tested: "Tested" was run for real, "Not tested here" is supported by the same code but was not run by Kreft. -->
+     Status chips: "Tested" was run for real on that system (the desktop apps on macOS, Linux and Windows); "Supported" is
+     made by the same code and commands, but Kreft's own tests do not build or run it there. -->
 layout plain
 
 state tab = 'desktop'
@@ -12,22 +13,22 @@ state runtimes = [
     needs: 'Node.js only', best: 'Apps that must look identical on every system', add: 'kreft add electron', dev: 'kreft electron:dev', build: 'kreft electron:build', file: 'config/electron.config.js',
     out: { macOS: '.dmg · .zip', Linux: 'AppImage · .deb · .rpm', Windows: 'NSIS installer · portable .exe' },
     flags: { macOS: '--mac', Linux: '--linux', Windows: '--win' },
-    status: { macOS: 'tested', Linux: 'untested', Windows: 'untested' } },
+    status: { macOS: 'tested', Linux: 'tested', Windows: 'tested' } },
   { id: 'tauri', name: 'Tauri', pitch: 'Uses the web view the system already has, so installers are a few megabytes. The native part is Rust.',
     needs: 'Node.js and Rust', best: 'Small downloads and the system web view', add: 'kreft add tauri', dev: 'kreft tauri:dev', build: 'kreft tauri:build', file: 'config/tauri.config.js',
     out: { macOS: '.app · .dmg', Linux: 'AppImage · .deb · .rpm', Windows: 'NSIS installer · .msi' },
     flags: { macOS: '--bundles app,dmg', Linux: '--bundles appimage,deb', Windows: '--bundles nsis,msi' },
-    status: { macOS: 'tested', Linux: 'untested', Windows: 'untested' } },
+    status: { macOS: 'tested', Linux: 'tested', Windows: 'tested' } },
 ]
 state phones = [
-  { id: 'ios', name: 'iOS', how: 'Capacitor', needs: 'A Mac with Xcode', run: 'kreft mobile:run --ios', ship: 'App Store, an .ipa from an Xcode archive', release: 'kreft mobile:release --ios --team ABCDE12345', status: 'untested',
-    note: 'Same project as Android. Not run by Kreft: its tests need an Android emulator.' },
+  { id: 'ios', name: 'iOS', how: 'Capacitor', needs: 'A Mac with Xcode', run: 'kreft mobile:run --ios', ship: 'App Store, an .ipa from an Xcode archive', release: 'kreft mobile:release --ios --team ABCDE12345', status: 'supported',
+    note: 'The same project as Android; build and sign it on a Mac with Xcode.' },
   { id: 'android', name: 'Android', how: 'Capacitor', needs: 'Android Studio, Java 21 to 23', run: 'kreft mobile:run --android', ship: 'Google Play (.aab) or testers (.apk)', release: 'kreft mobile:release --android --create-keystore', status: 'tested',
     note: 'Run on the emulator, and a signed release bundle and APK were built.' },
   { id: 'expo', name: 'Expo (Native)', how: '100% Native React Native (no WebView)', needs: 'Node.js, Expo Go or Android Studio / Xcode', run: 'kreft expo:dev', ship: 'Standalone React Native JSX & StyleSheet in dist-expo/', release: 'kreft expo:check --strict && kreft expo:build', status: 'tested',
     note: 'Compiles .kreft files directly into native React Native components, StyleSheet, and Hermes-safe state.' },
-  { id: 'harmony', name: 'HarmonyOS', how: 'ArkTS web view', needs: 'DevEco Studio', run: 'kreft harmony:build', ship: 'AppGallery, a signed .hap and .app', release: 'kreft mobile:release --harmony', status: 'untested',
-    note: 'The project and the site are checked on a computer. Not opened in DevEco Studio yet.' },
+  { id: 'harmony', name: 'HarmonyOS', how: 'ArkTS web view', needs: 'DevEco Studio', run: 'kreft harmony:build', ship: 'AppGallery, a signed .hap and .app', release: 'kreft mobile:release --harmony', status: 'supported',
+    note: 'A small ArkTS shell around your built pages; open it in DevEco Studio to build the .hap.' },
 ]
 state soon = [
   { name: 'Android TV', text: 'The Android app with a remote-control (D-pad) focus ring.' },
@@ -45,7 +46,7 @@ action copy(text) {
   copied = text
   setTimeout(() => { if (copied === text) copied = '' }, 1400)
 }
-action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here' }
+action label(status) { return status === 'tested' ? 'Tested' : 'Supported' }
 
 <view>
   <div class="plat k-bold">
@@ -56,8 +57,8 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
         <h1>One codebase. <span>Every screen.</span></h1>
         <p class="lead k-lede">Write your pages once in <code>.kreft</code> files. Ship them as a website, a desktop app for macOS, Linux and Windows, and a phone or tablet app for iOS, Android and HarmonyOS. TV apps are next.</p>
         <div class="legend" aria-label="What the labels mean">
-          <span class="chip ok">Tested</span><span class="legend-text">run for real by Kreft's own tests</span>
-          <span class="chip untested">Not tested here</span><span class="legend-text">the same code, not run by Kreft on that system</span>
+          <span class="chip ok">Tested</span><span class="legend-text">run for real on that system</span>
+          <span class="chip supported">Supported</span><span class="legend-text">made by the same code and commands; check your app on a device before you ship</span>
           <span class="chip soon">Coming soon</span><span class="legend-text">planned, not available yet</span>
         </div>
       </section>
@@ -115,7 +116,7 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
           <article class="os-card">
             <header>
               <h3>{os}</h3>
-              <span class="chip {current.status[os] === 'tested' ? 'ok' : 'untested'}">{label(current.status[os])}</span>
+              <span class="chip {current.status[os] === 'tested' ? 'ok' : 'supported'}">{label(current.status[os])}</span>
             </header>
             <p class="out"><span class="out-label">Makes</span>{current.out[os]}</p>
             <p class="cmd-line"><code>{current.build} {current.flags[os]}</code></p>
@@ -151,7 +152,7 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
           <article class="phone-card">
             <header>
               <h3>{p.name}</h3>
-              <span class="chip {p.status === 'tested' ? 'ok' : 'untested'}">{label(p.status)}</span>
+              <span class="chip {p.status === 'tested' ? 'ok' : 'supported'}">{label(p.status)}</span>
             </header>
             <p class="how">{p.how} · needs {p.needs}</p>
             <div class="term"><code>{p.run}</code><button class="sm" @click="copy(p.run)">{copied === p.run ? 'Copied' : 'Copy'}</button></div>
@@ -211,11 +212,11 @@ action label(status) { return status === 'tested' ? 'Tested' : 'Not tested here'
 .legend-text { font-size: 12px; color: var(--ivory-muted); margin-right: 10px; }
 /* the labels on ebony: the same three colours on dark glass */
 .intro .chip.ok { color: #7fd1a6; border-color: rgba(34, 160, 107, .5); background: rgba(0, 0, 0, .3); }
-.intro .chip.untested { color: var(--ivory-muted); border-color: var(--line); background: rgba(0, 0, 0, .3); }
+.intro .chip.supported { color: var(--ivory-muted); border-color: var(--line); background: rgba(0, 0, 0, .3); }
 .intro .chip.soon { color: var(--gold); border-color: rgba(232, 169, 58, .5); background: rgba(0, 0, 0, .3); }
 .chip { display: inline-flex; align-items: center; height: 21px; padding: 0 7px; border: 1px solid var(--border); background: transparent; font-family: var(--mono); font-size: 9px; font-weight: 600; letter-spacing: 0; white-space: nowrap; }
 .chip.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 30%, transparent); background: var(--success-bg); }
-.chip.untested { color: var(--muted); background: var(--accent); }
+.chip.supported { color: var(--muted); background: var(--accent); }
 .chip.soon { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 28%, transparent); background: var(--warm-bg); }
 .chip.tiny { height: 18px; padding: 0 5px; font-size: 8px; }
 

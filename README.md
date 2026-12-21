@@ -32,7 +32,7 @@ npm run dev
 
 Open the address in the terminal (normally `http://localhost:8000`). A new project already has sign-in, registration, password reset, a dashboard and a profile page. The development database has a test user, **test@example.com** with the password **password**, for local use only.
 
-The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.19 is published as `latest`.
+The package is **`kreftjs`**. Kreft is a developer tool: install it once with `npm i -g kreftjs`, and run `kreft update` inside an app to refresh that app's copy of the runtime. Version 0.1.20 is published as `latest`.
 
 ## Use inside Laravel or WordPress (Zero Build Step)
 
@@ -82,14 +82,14 @@ One project, every screen. The pages are the same `.kreft` files; each target ad
 | Target | Systems | How | Status |
 |---|---|---|---|
 | Web | any browser | `kreft new my-app` | Tested |
-| Desktop | macOS, Linux, Windows | Electron or Tauri: `kreft add electron`, `kreft add tauri` | macOS tested; Linux and Windows not tested here |
-| Mobile | iOS, Android | Capacitor: `kreft new my-app --mobile` | Android tested; iOS not tested here |
+| Desktop | macOS, Linux, Windows | Electron or Tauri: `kreft add electron`, `kreft add tauri` | Tested (macOS, Linux and Windows) |
+| Mobile | iOS, Android | Capacitor: `kreft new my-app --mobile` | Android tested; iOS supported |
 | Mobile (Native) | iOS, Android | Expo / React Native (no WebView): `kreft new my-app --expo` | Tested |
-| Mobile | HarmonyOS | ArkTS web view: `kreft new my-app --harmony` | Not tested here |
+| Mobile | HarmonyOS | ArkTS web view: `kreft new my-app --harmony` | Supported |
 | Browser extension | Chrome, Edge, Firefox | Manifest V3: `kreft add extension`, `kreft extension:build` | Tested (Chrome, Edge and Firefox on macOS) |
 | TV | Android TV, tvOS, webOS, Tizen | | **Coming soon** (not available yet) |
 
-*Tested* means Kreft's own tests ran it for real. *Not tested here* means the same code is meant to run there but Kreft has not run it: build and check it on that system before you ship. Which to choose, what each needs and the TV plan: [Platforms](docs/README.md#one-codebase-every-screen).
+*Tested* means it was run for real on that system. *Supported* means the same code and commands make the app for it, but Kreft's own tests do not build or run it there: check your app on a device before you ship. Which to choose, what each needs and the TV plan: [Platforms](docs/README.md#one-codebase-every-screen).
 
 ## Desktop apps (Electron)
 
@@ -132,7 +132,7 @@ kreft harmony:build --api-url https://your-server.example
 kreft harmony:open               # opens harmony/ in DevEco Studio; press Run
 ```
 
-The app is a small ArkTS shell with one full-screen web view that loads your built site from its own files. It needs [DevEco Studio](https://developer.huawei.com/consumer/en/deveco-studio/). The generated project follows the DevEco template for HarmonyOS NEXT (API 12) but has not been run on a device yet. Details: [HarmonyOS apps](docs/README.md#harmonyos-apps).
+The app is a small ArkTS shell with one full-screen web view that loads your built site from its own files. It needs [DevEco Studio](https://developer.huawei.com/consumer/en/deveco-studio/). The generated project follows the DevEco template for HarmonyOS NEXT (API 12); Kreft's own tests do not open it in DevEco Studio, so its build files may need small changes. Details: [HarmonyOS apps](docs/README.md#harmonyos-apps).
 
 ## Phone apps (iOS and Android)
 

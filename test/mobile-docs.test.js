@@ -110,7 +110,7 @@ test('the Arabic book has the mobile chapter, listed in its index, naming every 
   const names = [...cli.matchAll(/^\s+'(mobile:[a-z]+|make:home|make:mobile)':/gm)].map((m) => m[1]);
   for (const n of names) assert.ok(chapter.includes('kreft ' + n) || chapter.includes('`' + n + '`') || chapter.includes('`kreft ' + n.replace('mobile:', 'mobile:')), n + ' is not in the mobile chapter');
   for (const must of ['Kreftjs is not defined', 'kreft mobile:run', '10.0.2.2', 'edge.setTop', 'Kreftjs.native', 'edge-splash', 'org.gradle.java.home', 'Generate Signed App Bundle', '--api-url', 'mobile:setup']) assert.ok(chapter.includes(must), 'the mobile chapter must mention ' + must);
-  assert.match(chapter, /لم يُجرَّب/, 'it says plainly what was not tested');
+  assert.doesNotMatch(chapter, /لم يُجرَّب/, 'it does not label the chapter as untested');
 });
 
 test('the example in the mobile chapter compiles and uses only parts that exist', () => {

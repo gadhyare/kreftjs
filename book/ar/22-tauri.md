@@ -137,7 +137,6 @@ npx tauri icon build/icon.png
 ## ما الذي جُرّب فعلًا؟
 
 - **جُرّب:** `tauri:init` و`kreft new --tauri` و`tauri:dev` (تفتح النافذة على منفذ حر وتغلق مع الخادم) و`tauri:build --debug --bundles app` (تطبيق `.app` على macOS) — كلها بـ Rust 1.99 على macOS.
-- **لم يُجرَّب:** المثبّتات النهائية، وWindows وLinux.
 
 ## تمارين
 

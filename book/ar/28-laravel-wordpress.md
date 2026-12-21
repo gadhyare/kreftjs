@@ -126,8 +126,26 @@ action deleteUser(id) {
 إذا كان لديك صفحات Blade أو Livewire قائمة وتريد إضافة مكوّن `.kreft` تفاعلي داخلها فقط:
 
 ```blade
-<x-kreft component="Counter" :props="['start' => 5]" />
+<x-kreft is="Counter" :start="5" />
+<x-kreft is="Posts/Index" :posts="$posts" class="mt-6" />
 ```
+
+تسمّي `is` الملفَّ داخل `public/kreft/`: فـ`is="Counter"` يحمّل `public/kreft/Counter.kreft`. وكل خاصية أخرى تصير prop
+للمكوّن (يُعلَن عنها بـ`prop start = 0`)، وضع `:` قبلها لتمرير قيمة من PHP. أما `class` و`id` و`style` فتوضع على الغلاف.
+وإن تركت `is` فاكتب المكوّن نفسه بين الوسمين:
+
+```blade
+<x-kreft :start="5">
+  prop start = 0
+  state count = Number(start) || 0
+
+  <view>
+    <button type="button" @click="count++">Count: {count}</button>
+  </view>
+</x-kreft>
+```
+
+يملأ Blade على الخادم `{{ }}` و`@if` أولًا، ويترك لـKreft في المتصفح الأقواس المفردة `{ }` و`{if}` و`k-if`.
 
 ## Laravel for Rust وLaravel for Go
 

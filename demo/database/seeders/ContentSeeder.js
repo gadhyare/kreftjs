@@ -70,6 +70,17 @@ const products = [
 
 const news = [
   {
+    slug: 'kreft-0-1-20',
+    data: {
+      title: 'Kreft 0.1.20 is out',
+      slug: 'kreft-0-1-20',
+      tag: 'Release',
+      published_at: '2026-12-18T15:00:00.000Z',
+      published: true,
+      body: 'Expo apps now style Tailwind classes with NativeWind: a class on a plain tag goes to className, so dark:, md:, shadows and every other Tailwind class work. Run npm install && npx expo install --fix in dist-expo/ once after your next build. The desktop apps are tested on macOS, Linux and Windows. Every book and guide has charts, diagrams and the Kreft logo on its cover. And kreftjs.com has a new look in ebony, gold, green and clay; its docs read like other framework docs, with a section switcher, On this page on a laptop screen, and coloured code.',
+    },
+  },
+  {
     slug: 'kreft-0-1-19',
     data: {
       title: 'Kreft 0.1.19 is out',

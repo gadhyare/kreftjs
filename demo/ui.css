@@ -604,7 +604,7 @@ tbody tr:hover { background: var(--accent); }
 }
 .chip.ok { color: var(--success); border-color: color-mix(in srgb, var(--success) 45%, transparent); }
 .chip.soon { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 45%, transparent); }
-.chip.untested { color: var(--muted); }
+.chip.supported { color: var(--muted); }
 
 /* A narrow hand-woven rule in clay, ochre, green and earth, with fine paper gaps between the threads.
    <div class="kente" aria-hidden="true"></div> — at the top of every page and above the footer. */
