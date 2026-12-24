@@ -397,6 +397,7 @@ const now = () => new Date();
 // The 6-digit codes of authenticator apps (Google Authenticator, 1Password, Authy…), RFC 6238.
 //   const secret = TOTP.secret()                       // store it encrypted: Crypt.encryptString(secret)
 //   TOTP.url(secret, user.email)                       // otpauth://… for the app (a link or a QR code)
+//   await TOTP.verifyOnce(secret, '123456')            // true within ±30 seconds, and only the first time (for a login)
 //   TOTP.verify(secret, '123456')                      // true within ±30 seconds
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const base32 = {
@@ -437,6 +438,15 @@ const TOTP = {
       }
     }
     return false;
+  },
+  // The same check, but a code that was used is refused in every copy of the server: verify() remembers used codes only
+  // in this process. They are kept in the Cache, so it must be a shared one (CACHE_STORE=database, file or redis).
+  async verifyOnce(secret, code, window = 1) {
+    if (!TOTP.verify(secret, code, window)) return false;
+    const { Cache } = require('./cache.js');
+    const given = String(code).replace(/\s/g, '');
+    const used = crypto.createHash('sha256').update(`${secret}:${given}`).digest('hex');
+    return Cache.add('totp-used:' + used, 1, (window + 2) * 30);
   },
   url: (secret, label, issuer = process.env.APP_NAME || 'App') => `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(label)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
   // ten one-time codes for when the phone is lost: 'a1b2c-d3e4f'

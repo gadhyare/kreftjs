@@ -140,8 +140,40 @@ function open(conn) {
   sockets.set(conn.id, conn);
   if (conn.ip) perIp.set(conn.ip, (perIp.get(conn.ip) || 0) + 1);
   startHeartbeat();
-  send(conn, { event: 'kreft:connected', data: { socket_id: conn.id, activity_timeout: Math.round(limits().heartbeatMs / 1000) } });
+  const greet = () => send(conn, { event: 'kreft:connected', data: { socket_id: conn.id, activity_timeout: Math.round(limits().heartbeatMs / 1000) } });
+  // the browser sends its first message as soon as it knows its id, so the other processes must know the id before it
+  if (conn.transport === 'sse' && driverName() === 'redis') announceEventStream(conn.id).then(greet);
+  else greet();
   return conn;
+}
+
+/* An event stream only goes to the browser. What the browser says comes as separate requests, and with several copies of
+ * the server each one can reach another copy than the one that holds the stream. With Redis such a request is passed on:
+ * the key kreft:event-stream:<id> says that some process holds it, and that process gets the text through pub/sub. */
+const eventStreamKey = (id) => `kreft:event-stream:${id}`;
+const EVENT_STREAM_SECONDS = 86400; // the key of a process that crashed goes away by itself
+
+async function announceEventStream(id) {
+  try { await (await redis()).pub.set(eventStreamKey(id), serverId, 'EX', EVENT_STREAM_SECONDS); } catch (_) { /* no Redis: requests that reach this process still work, and hearOtherProcesses says what is wrong */ }
+}
+function forgetEventStream(id) {
+  if (driverName() !== 'redis') return;
+  redis().then(({ pub }) => pub.del(eventStreamKey(id))).catch(() => { /* the key ends by itself */ });
+}
+const heldEventStream = (id) => { const conn = sockets.get(id); return conn && conn.transport === 'sse' ? conn : null; };
+
+// is there such an event stream, here or in another process?
+async function hasEventStream(id) {
+  if (!SOCKET_RE.test(id)) return false;
+  if (heldEventStream(id)) return true;
+  if (driverName() !== 'redis') return false;
+  try { return Number(await (await redis()).pub.exists(eventStreamKey(id))) > 0; } catch (_) { return false; /* no Redis: only the streams held here are known */ }
+}
+// a message from the browser of an event stream, for the process that holds it
+async function eventStreamMessage(id, text) {
+  const conn = heldEventStream(id);
+  if (conn) return message(conn, text);
+  await (await redis()).pub.publish(REDIS_CHANNEL, JSON.stringify({ o: serverId, eventStream: id, text }));
 }
 function send(conn, msg) { try { conn.sendRaw(JSON.stringify(msg)); } catch (_) { /* gone */ } }
 const fail = (conn, message, code = 4000, channel) => send(conn, { event: 'kreft:error', ...(channel ? { channel } : {}), data: { message, code } });
@@ -149,6 +181,7 @@ const fail = (conn, message, code = 4000, channel) => send(conn, { event: 'kreft
 async function closed(conn) {
   if (!sockets.has(conn.id)) return;
   sockets.delete(conn.id);
+  if (conn.transport === 'sse') forgetEventStream(conn.id);
   if (conn.ip) { const n = (perIp.get(conn.ip) || 1) - 1; if (n <= 0) perIp.delete(conn.ip); else perIp.set(conn.ip, n); }
   for (const name of [...conn.channels.keys()]) await leave(conn, name).catch(() => {});
 }
@@ -188,6 +221,7 @@ async function subscribe(conn, { channel, auth, channel_data: channelData }) {
     }
   }
   if (!sockets.has(conn.id)) return; // it closed while we checked
+  hearOtherProcesses();
   conn.channels.set(channel, member);
   if (!channels.has(channel)) channels.set(channel, new Set());
   channels.get(channel).add(conn);
@@ -252,6 +286,38 @@ let redisClients = null; // { pub, sub }
 const REDIS_CHANNEL = 'kreft:broadcast';
 function driverName() { return (process.env.BROADCAST_CONNECTION || process.env.BROADCAST_DRIVER || 'memory').toLowerCase(); }
 let subscribed = null;
+let receivingFrom = null; // the client whose messages go to the browsers; changed only by receiveFrom
+
+// Once per client: after a failed SUBSCRIBE it is tried again, and a second listener would send every event twice
+function receiveFrom(sub) {
+  if (receivingFrom === sub) return;
+  receivingFrom = sub;
+  sub.on('message', (chan, raw) => {
+    if (chan !== REDIS_CHANNEL) return;
+    let m; try { m = parseJson(raw); } catch (_) { return; }
+    if (m && typeof m.eventStream === 'string') {
+      const conn = heldEventStream(m.eventStream);
+      if (conn) Promise.resolve(message(conn, m.text)).catch(() => { /* the browser already got the error */ });
+      return;
+    }
+    if (m && Array.isArray(m.channels) && m.message && typeof m.message === 'object') deliverLocal(m.channels.filter((c) => typeof c === 'string'), m.message, typeof m.except === 'string' ? m.except : null);
+  });
+  // the built-in client does not subscribe again after reconnecting by itself
+  if (typeof sub.call === 'function' && typeof sub.subscriptions === 'object') sub.on('ready', () => { sub.call('SUBSCRIBE', REDIS_CHANNEL).catch(() => {}); });
+}
+
+// A process with browsers must hear the other processes from the start, not only after it sent something itself.
+// (Called when the server starts, and again for each subscription in case Redis did not answer then.)
+let warnedNotListening = false;
+function hearOtherProcesses() {
+  if (driverName() !== 'redis' || subscribed) return;
+  redis().then(() => { warnedNotListening = false; }, (e) => {
+    if (warnedNotListening) return;
+    warnedNotListening = true;
+    console.error(`  broadcast (redis): ${e.message}. Events from other processes do not reach the browsers here until Redis answers. Check REDIS_URL (or REDIS_HOST) in .env.`);
+  });
+}
+
 async function redis() {
   if (!redisClients) {
     const { Redis } = require('./redis.js');
@@ -259,16 +325,8 @@ async function redis() {
   }
   if (!subscribed) {
     const { sub } = redisClients;
-    subscribed = (async () => {
-      sub.on('message', (chan, raw) => {
-        if (chan !== REDIS_CHANNEL) return;
-        let m; try { m = parseJson(raw); } catch (_) { return; }
-        if (m && Array.isArray(m.channels) && m.message && typeof m.message === 'object') deliverLocal(m.channels.filter((c) => typeof c === 'string'), m.message, typeof m.except === 'string' ? m.except : null);
-      });
-      // the built-in client does not subscribe again after reconnecting by itself
-      if (typeof sub.call === 'function' && typeof sub.subscriptions === 'object') sub.on('ready', () => { sub.call('SUBSCRIBE', REDIS_CHANNEL).catch(() => {}); });
-      await sub.subscribe(REDIS_CHANNEL);
-    })().catch((e) => { subscribed = null; throw e; });
+    receiveFrom(sub);
+    subscribed = Promise.resolve(sub.subscribe(REDIS_CHANNEL)).catch((e) => { subscribed = null; throw e; });
   }
   await subscribed;
   return redisClients;
@@ -436,7 +494,7 @@ const Broadcast = {
   connection: driverName,
   stats: () => ({ connections: sockets.size, channels: channels.size, server: serverId, driver: driverName(), attached }),
   // for the transports (websocket.js)
-  _hub: { open, closed, message, canAccept, sockets, limits, markAttached: () => { attached = true; } },
+  _hub: { open, closed, message, hasEventStream, eventStreamMessage, canAccept, sockets, limits, markAttached: () => { attached = true; hearOtherProcesses(); } },
   _sign: sign, _verify: verify,
   useRedis(clients) { redisClients = clients; subscribed = null; return Broadcast; },
   // tests: Broadcast.fake() records broadcasts instead of sending them

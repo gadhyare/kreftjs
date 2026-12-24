@@ -741,6 +741,8 @@ export declare const TOTP: {
   secret(bytes?: number): string
   code(secret: string, at?: number): string
   verify(secret: string, code: string, window?: number): boolean
+  /** true only the first time a code is used, in every copy of the server (kept in the Cache) */
+  verifyOnce(secret: string, code: string, window?: number): Promise<boolean>
   url(secret: string, label: string, issuer?: string): string
   recoveryCodes(n?: number): string[]
 }

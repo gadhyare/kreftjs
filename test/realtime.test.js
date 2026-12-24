@@ -257,6 +257,48 @@ test('Server-Sent Events: a stream, messages over POST, and a broadcast', async 
   req.destroy();
 });
 
+test('redis driver: what an event-stream browser says is passed on to the process that holds its stream', async () => {
+  const EventEmitter = require('node:events');
+  const keys = new Set(), published = [];
+  const sub = Object.assign(new EventEmitter(), { subscribe: async () => {} });
+  const pub = {
+    set: async (key) => { keys.add(key); }, del: async (key) => { keys.delete(key); }, exists: async (key) => (keys.has(key) ? 1 : 0),
+    publish: async (_, text) => { published.push(JSON.parse(text)); },
+  };
+  const post = (id, body) => fetch(`http://127.0.0.1:${port}/broadcasting/sse/${id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const subscribe = { event: 'kreft:subscribe', data: { channel: 'news' } };
+  process.env.BROADCAST_CONNECTION = 'redis';
+  Broadcast.useRedis({ pub, sub });
+  try {
+    // a stream held by another process: passed on through Redis; an id nobody holds: 404
+    const elsewhere = 'e'.repeat(32);
+    keys.add('kreft:event-stream:' + elsewhere);
+    assert.equal((await post(elsewhere, subscribe)).status, 204);
+    assert.equal(published[0].eventStream, elsewhere);
+    assert.deepEqual(JSON.parse(published[0].text), subscribe);
+    assert.equal((await post('f'.repeat(32), subscribe)).status, 404);
+
+    // a stream held here: its id is known to all before the browser gets it, and a message from another process reaches it
+    const request = http.get({ host: '127.0.0.1', port, path: '/broadcasting/sse' });
+    const stream = await new Promise((resolve) => request.on('response', resolve));
+    let text = '';
+    stream.on('data', (part) => { text += part; });
+    stream.on('error', () => {}); // the test closes it
+    while (!/"socket_id"/.test(text)) await wait(10);
+    const id = text.match(/"socket_id":"(\w+)"/)[1];
+    assert.ok(keys.has('kreft:event-stream:' + id));
+    sub.emit('message', 'kreft:broadcast', JSON.stringify({ eventStream: id, text: JSON.stringify(subscribe) }));
+    await wait(50);
+    assert.match(text, /kreft:subscription_succeeded/);
+    request.destroy();
+    await wait(50);
+    assert.ok(!keys.has('kreft:event-stream:' + id), 'a closed stream is forgotten');
+  } finally {
+    process.env.BROADCAST_CONNECTION = 'memory';
+    Broadcast.useRedis(null);
+  }
+});
+
 test('events with broadcastOn() reach browsers; Broadcast.fake records them; notifications go to the user channel', async () => {
   const a = await client();
   a.subscribe('news');
@@ -353,6 +395,36 @@ test('redis driver: broadcasts go through Redis pub/sub, and presence lives in R
     await wait(50);
     assert.equal(Object.keys(hashes.get('kreft:presence:presence-chat.redis')).length, 0, 'leaving removes the member');
   } finally {
+    process.env.BROADCAST_CONNECTION = 'memory';
+    Broadcast.useRedis(null);
+  }
+});
+
+test('redis driver: a browser gets the events of other processes, though this process never sent one', async () => {
+  const EventEmitter = require('node:events');
+  let tries = 0;
+  const sub = Object.assign(new EventEmitter(), {
+    subscribe: async () => { if (++tries === 1) throw new Error('Redis is starting'); },
+  });
+  const printed = [];
+  const printError = console.error;
+  console.error = (line) => printed.push(line);
+  process.env.BROADCAST_CONNECTION = 'redis';
+  Broadcast.useRedis({ pub: {}, sub });
+  try {
+    const a = await client();
+    for (const channel of ['news', 'sport']) { // Redis fails at the first one, and is tried again at the second
+      a.subscribe(channel);
+      await a.next('kreft:subscription_succeeded', channel);
+    }
+    assert.equal(tries, 2);
+    assert.match(printed.join('\n'), /Redis is starting.*REDIS_URL/);
+    sub.emit('message', 'kreft:broadcast', JSON.stringify({ channels: ['news'], message: { event: 'from-elsewhere', data: 1 } }));
+    await a.next('from-elsewhere', 'news');
+    assert.ok(await a.none('from-elsewhere'), 'the event comes once, not once per try');
+    a.close();
+  } finally {
+    console.error = printError;
     process.env.BROADCAST_CONNECTION = 'memory';
     Broadcast.useRedis(null);
   }

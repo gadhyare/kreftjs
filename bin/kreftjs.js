@@ -715,6 +715,22 @@ function parsePort(raw, fallback) {
   return /^\d+$/.test(s) ? Number(s) : s;
 }
 
+// kreft serve --workers: true when this process now looks after the copies, false when it should be the server itself
+function startWorkers({ workersGiven, args, production }) {
+  if (!production) {
+    console.log('  --workers is an option of kreft serve. kreft dev runs one copy.');
+    return false;
+  }
+  const workers = require('./workers.js');
+  let count;
+  try { count = workers.parseWorkers(workersGiven); } catch (error) { console.error('  ' + error.message); process.exit(1); }
+  if (count === 1) return false;
+  const reason = workers.cannotStartCopies();
+  if (reason) { console.warn('  ' + reason); return false; }
+  workers.runWorkers({ script: __filename, args: ['serve', ...args], count });
+  return true;
+}
+
 async function devServer(args, { production = false } = {}) {
   const startedAt = Date.now();
   const isProd = Boolean(production || process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production');
@@ -723,6 +739,7 @@ async function devServer(args, { production = false } = {}) {
   // kreft serve answers everyone (HOST in the environment can narrow it).
   let host = production ? process.env.HOST || '0.0.0.0' : '127.0.0.1';
   let portGiven = false, hostGiven = false;
+  let workersGiven = null; // --workers 4 or max (kreft serve only, bin/workers.js)
   let share = false; // --share: phones and computers on this network may open it (bin/share.js)
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--port' || args[i] === '-p') { port = Number(args[++i]) || port; portGiven = true; }
@@ -738,6 +755,7 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i] === '--force') force = true;
     else if (args[i] === '--host') { host = args[++i]; hostGiven = true; }
     else if (args[i] === '--share') { host = '0.0.0.0'; hostGiven = true; share = true; }
+    else if (args[i] === '--workers') workersGiven = args[++i];
     // preview an app made for a shell: kreft dev --target electron (electron:dev, tauri:dev and mobile:dev say it themselves)
     else if (args[i] === '--target') process.env.KREFT_TARGET = String(args[++i] || '').toLowerCase();
     else if (/^\d+$/.test(args[i])) { port = Number(args[i]); portGiven = true; }
@@ -745,6 +763,9 @@ async function devServer(args, { production = false } = {}) {
     else if (args[i].startsWith('-')) warnUnknownOption(args[i], production ? 'serve' : 'dev');
     else folder = args[i];
   }
+  const workers = require('./workers.js');
+  const copy = workers.currentCopy(); // 0, 1, 2 … in a copy started by --workers, else null
+  if (workersGiven !== null && copy === null && startWorkers({ workersGiven, args, production })) return;
   // frontend/ and backend/ (new projects): only frontend/ is served, backend/ can't be reached from a browser
   const lay = require('./layout.js').layout(folder === 'dist' || folder === '.' ? '.' : folder);
   const root = !production && folder === '.' ? lay.frontend : path.resolve(folder);
@@ -792,12 +813,16 @@ async function devServer(args, { production = false } = {}) {
     process.exit(1);
   }
   // kreft serve: every missing or wrong setting (APP_KEY, APP_URL, DATABASE_URL and its driver …) in one message, then exit 1
-  if (production) require('./production.js').startupCheck({ project: envDir, backendDir: hasBackend ? backendDir : null, hasBackend, dbUrl, dbRoot: config.dir, envFile: envFile && (path.relative(process.cwd(), envFile) || '.env') });
+  // (with --workers copy 0 checks for all of them, so each problem is printed once)
+  if (production && !copy) require('./production.js').startupCheck({ project: envDir, backendDir: hasBackend ? backendDir : null, hasBackend, dbUrl, dbRoot: config.dir, envFile: envFile && (path.relative(process.cwd(), envFile) || '.env') });
   let dbApi = null, db = null, dbNote = '', dbStage = 'open the database';
   if (dbUrl) {
-    const { connect, migrate } = require('./db.js');
+    const { connect, migrate, parseUrl } = require('./db.js');
     const { createDbApi } = require('./db-api.js');
     try {
+      if (copy !== null && parseUrl(dbUrl).file === ':memory:') {
+        throw new Error('--workers cannot use an in-memory database: each copy would have its own data.\nUse a file, for example DATABASE_URL=sqlite:backend/database/app.db');
+      }
       db = await connect(dbUrl, { root: config.dir });
       if (!production) { // kreft dev runs new migrations by itself; for kreft serve, run `kreft migrate`
         const { migrator, installAlias } = require('./backend/index.js');
@@ -839,7 +864,10 @@ async function devServer(args, { production = false } = {}) {
     if (db || ['redis', 'memory'].includes(String(process.env.QUEUE_CONNECTION || '').toLowerCase())) {
       const queue = require('./backend/queue.js');
       const queues = String(process.env.QUEUE_NAMES || 'high,default,low').split(',').map((x) => x.trim());
-      if (process.env.QUEUE_WORKER !== 'off' && process.env.QUEUE_CONNECTION !== 'sync') {
+      // With --workers one copy does this for all, or a scheduled task would run once in every copy. Only the memory queue
+      // is worked in each copy, because the others cannot see its jobs.
+      const queueInMemory = String(process.env.QUEUE_CONNECTION || '').toLowerCase() === 'memory';
+      if ((!copy || queueInMemory) && process.env.QUEUE_WORKER !== 'off' && process.env.QUEUE_CONNECTION !== 'sync') {
         let busy = false;
         setInterval(async () => {
           if (busy) return;
@@ -849,7 +877,7 @@ async function devServer(args, { production = false } = {}) {
           busy = false;
         }, 1000).unref();
       }
-      if (process.env.SCHEDULER !== 'off' && db) require('./backend/schedule.js').startScheduler(backendDir);
+      if (!copy && process.env.SCHEDULER !== 'off' && db) require('./backend/schedule.js').startScheduler(backendDir);
     }
     backendNote = `\n  Routes:  ${path.relative(process.cwd(), apiRoutesFile) || 'routes/api.js'} → ${n} route${n === 1 ? '' : 's'} at /api  (kreft route:list)`;
   }
@@ -1416,6 +1444,8 @@ async function devServer(args, { production = false } = {}) {
     const addr = server.address();
     const p = addr && typeof addr === 'object' ? addr.port : port; // Passenger (cPanel) listens on its own socket
     const start = isFile(path.join(root, 'index.html')) ? '' : isFile(path.join(root, 'demo/index.html')) ? 'demo/' : '';
+    if (copy !== null) workers.reportReady(server);
+    if (copy) return; // copy 0 prints the address for all of them
     const { renderDevBanner } = require('./terminal.js');
     console.log(renderDevBanner({
       version: pkg.version,
@@ -1433,7 +1463,13 @@ async function devServer(args, { production = false } = {}) {
       readyMs: Date.now() - startedAt,
     }));
     if (share) console.log(lanShare.shareMessage({ port: p, start, production: isProd }));
+    if (copy === 0) {
+      const count = Number(process.env.KREFT_WORKERS);
+      console.log(`  ${count} copies of the server share this address (--workers).`);
+      for (const warning of workers.sharingWarnings(count)) console.warn('    ! ' + warning);
+    }
   };
+  if (copy !== null) workers.stopWhenAsked(server);
   if (isSocketPort) server.listen(port, onListen);
   else server.listen(port, host, onListen);
 }

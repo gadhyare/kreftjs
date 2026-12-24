@@ -2014,7 +2014,7 @@ await Mail.send({ to, subject, text })   // printed in the terminal until MAIL_U
 
 ### Two-factor, devices and API tokens
 
-- **Two-factor**: authenticator-app codes (TOTP) plus recovery codes. Each recovery code works once.
+- **Two-factor**: authenticator-app codes (TOTP) plus recovery codes. Each recovery code works once. In your own login code use `await TOTP.verifyOnce(secret, code)`: it refuses a code that was used already, in every copy of the server.
 - **Devices**: `/profile` lists the signed-in browsers, and any of them can be logged out.
 - **API tokens**: create them in `/profile` with the permissions `read`, `create`, `update`, `delete`. A token can only use the HTTP methods its permissions allow, on **every** route (`GET` needs `read`, `POST` needs `create`, `PUT`/`PATCH` need `update`, `DELETE` needs `delete`). Only browser sessions and `*` tokens can manage tokens, the password and the account.
 
@@ -3386,7 +3386,9 @@ The message names the settings, never their values, and is also written to `back
 
 **Check before you upload.** `kreft deploy:check` (in the project, or `kreft deploy:check deploy`, or `npx kreft deploy:check` in the uploaded folder) prints what the server will need (the settings, the database driver, Node.js 22.5+, write access to `backend/storage`) and the same problems, without starting anything. `--json` gives the result as JSON.
 
-**Migrations at start.** `KREFT_MIGRATE_ON_START=true` runs new migrations every time the server starts, logging each one. Turn it on for one process only (not for every container copy). With pm2's copies (`WEB_INSTANCES`), only copy 0 runs them.
+**Migrations at start.** `KREFT_MIGRATE_ON_START=true` runs new migrations every time the server starts, logging each one. Turn it on for one process only (not for every container copy). With pm2's copies (`WEB_INSTANCES`) or `kreft serve --workers`, only copy 0 runs them.
+
+**More than one CPU core.** One copy of the server uses one core. `kreft serve --workers 4` starts four copies on the same port, and `--workers max` one per core (`npm start -- --workers 4` works too). Copy 0 starts first: it checks the settings, runs the migrations if you asked for that, and is the only one that runs the queue and the schedule. A copy that stops by itself is started again. On Ctrl+C or SIGTERM the running requests get 8 seconds to finish. The copies share the database but no memory, so set `BROADCAST_CONNECTION=redis` (or a broadcast reaches only the browsers of one copy) and `CACHE_STORE=redis` (or each copy counts the `throttle` limits by itself, and a visitor can make that many times more requests). `kreft serve` prints what is not shared yet. It needs Node.js, not Bun, and a database that is not in memory. Under pm2, choose the copies with `WEB_INSTANCES` instead.
 
 **Health check.** `GET /up` answers `{"status":"ok","version":"1.2.3","database":"ok"}` (the version of your app's package.json), or 503 with `"database":"error"` when the database does not answer within 3 seconds. Nothing secret is in it, and it answers over plain HTTP too, so a load balancer or Docker can ask it. `HEALTH_PATH=/healthz` moves it, `HEALTH_PATH=off` turns it off.
 

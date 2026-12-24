@@ -52,13 +52,13 @@ that says what it does; read that first.
 
 | Area             | Files                                                                                     |
 | ---------------- | ----------------------------------------------------------------------------------------- |
-| dev server       | `kreftjs.js` (serving, hot reload), `cli/` (`help.js`, `vscode.js`, `mock-api.js`), `env.js` (`.env`), `layout.js` (where a project's parts are), `project-check.js` (which folders may be served), `share.js` (`--share`) |
+| dev server       | `kreftjs.js` (serving, hot reload), `cli/` (`help.js`, `vscode.js`, `mock-api.js`), `env.js` (`.env`), `layout.js` (where a project's parts are), `project-check.js` (which folders may be served), `share.js` (`--share`), `workers.js` (`kreft serve --workers`: several copies on one port) |
 | new projects     | `kreftjs.js` (`kreft new`), `no-auth.js`, `home-variants.js`, `templates/app/`             |
 | build            | `build.js`, `prerender.js`, `pwa.js`, `deploy.js`, `esm.js`                               |
 | checking         | `check.js` (`kreft check`), `map.js` (`kreft map`), `production.js` (production settings) |
 | pages for bots   | `ssr.js`, `ssr/`                                                                          |
 | backend commands | `artisan.js`, `artisan-more.js` (migrate, make:*, cache:clear …)                           |
-| database         | `db.js` (SQLite, MySQL, PostgreSQL), `db-api.js`, `kreftjs-config.js`                      |
+| database         | `db.js` (SQLite, MySQL, PostgreSQL), `sqlite-statements.js` (keeps SQLite's prepared statements), `db-api.js`, `kreftjs-config.js`                      |
 | npm packages     | `deps.js` (packages in the browser), `add.js`, `update.js`, `security/` (install review)  |
 | other platforms  | `electron.js`, `tauri.js`, `desktop/` (`tauri-env.js`, `tauri-adapter.js`, `config.js`, `validate.js`), `mobile.js`, `mobile-ui.js`, `harmony.js`, `release.js` |
 | integrations     | `integrations.js`, `integrations/` (`laravel.js`, `laravel-rust.js`, `laravel-go.js`, `laravel-ports.js`, `laravel-assets.js` (where the runtime goes in `public/`), `minified.js` (the minified runtime and bridge it copies, written by `scripts/minify-runtime.js` when the package is packed), `laravel-auth.js`, `laravel-go-auth.js` and `laravel-rust-auth.js` (`--auth`: accounts and the admin area), `laravel-go-source.js` and `laravel-rust-source.js` (careful edits to the app's own files), `wordpress.js`, `shared.js`) and `templates/integrations/` |

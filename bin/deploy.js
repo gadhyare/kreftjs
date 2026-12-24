@@ -187,7 +187,7 @@ const samePath = (a, b) => {
   try { return fs.realpathSync(a) === fs.realpathSync(b); } catch (_) { return path.resolve(a) === path.resolve(b); }
 };
 const serveArgs = (raw) => {
-  const withVal = new Set(['--port', '-p', '--db', '--migrations', '--server', '--backend', '--host']);
+  const withVal = new Set(['--port', '-p', '--db', '--migrations', '--server', '--backend', '--host', '--workers']);
   const flags = new Set(['--share', '--force', '--no-hot']);
   const out = [];
   for (let i = 0; i < raw.length; i++) {

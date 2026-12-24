@@ -206,3 +206,45 @@ for example with Playwright: `page.evaluate('(async () => { ' + scenarios + ' })
 
 One difference is allowed: clearing a whole list in a table or list removes the blank text around it. The snapshots ignore the
 white space between tags for that reason.
+
+## 3. The server: requests a second
+
+`server/run.js` starts `kreft serve` in production mode on the small app in `server/app/` (200 routes, a SQLite table of 1,000
+posts), and asks each route for a few seconds over 64 connections. It needs nothing installed and takes about 20 seconds.
+
+```bash
+node bench/server/run.js                                             # 3 seconds per route
+KREFT_CLI=/path/to/other/bin/kreftjs.js node bench/server/run.js     # another version of Kreft
+```
+
+Run on 2026-12-24 (Apple M5, Node.js 24.18, 2 to 3 seconds per route), in requests a second, higher is better. "Rust" is a
+small server written by hand with axum and rusqlite, limited to one thread; it is not in this repository.
+
+| Route | Kreft 0.1.20 | Kreft now | Rust, one thread |
+|---|---|---|---|
+| a plain route | 51,100 | 48,000 to 52,100 | 100,700 |
+| with a middleware | 9,900 | 42,300 to 50,800 | 95,700 |
+| one model by id | 12,200 | 21,200 to 21,700 | 47,200 |
+| 20 rows | 13,800 | 15,700 to 18,600 | 27,100 |
+
+Node's own HTTP server with no framework answers about 69,700 on the same machine. Kreft runs on it, so one Kreft process cannot
+pass that number.
+
+Limits: one machine, and the load generator runs on it too; a run differs from the next by 10% or more. The Rust server does less
+than Kreft (no security headers, no models, no global middleware; its "middleware" route has none) and was asked over 192
+connections instead of 64, so read that column as a rough distance, not as a contest.
+
+### Several copies: `kreft serve --workers`
+
+`WORKERS=4 LOADERS=4 node bench/server/run.js`. Run on 2026-12-24 on the same machine (10 cores), 2 seconds per route over 128
+connections, in requests a second:
+
+| Route | 1 copy | 2 copies | 4 copies |
+|---|---|---|---|
+| a plain route | 55,400 | 67,100 | 117,700 |
+| with a middleware | 53,100 | 71,600 | 123,200 |
+| one model by id | 24,300 | 41,600 | 58,600 |
+| 20 rows | 17,000 | 32,700 | 50,100 |
+
+The load generator takes four cores of the same machine, so more copies than this could not be measured fairly here. These routes
+only read; SQLite lets one copy write at a time, so an app that mostly writes gains less.

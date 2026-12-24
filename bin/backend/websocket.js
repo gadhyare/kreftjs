@@ -204,8 +204,6 @@ function handleHttp(req, res, urlPath, { allowOrigin } = {}) {
   if (method !== 'POST') return answer(405, { message: 'POST only.' });
   if (!/^application\/json\b/i.test(String(req.headers['content-type'] || ''))) return answer(415, { message: 'Send application/json.' });
   const id = urlPath.slice((base + '/sse/').length);
-  const conn = /^[a-f0-9]{32}$/.test(id) ? hub().sockets.get(id) : null;
-  if (!conn || conn.transport !== 'sse') return answer(404, { message: 'Unknown socket.' });
   const max = hub().limits().maxMessage;
   const chunks = [];
   let size = 0, tooBig = false;
@@ -214,7 +212,8 @@ function handleHttp(req, res, urlPath, { allowOrigin } = {}) {
     if (tooBig) return;
     let text;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)); } catch (_) { return answer(400, { message: 'Text must be UTF-8.' }); }
-    await Promise.resolve(hub().message(conn, text)).catch(() => {});
+    if (!(await hub().hasEventStream(id))) return answer(404, { message: 'Unknown socket.' });
+    await Promise.resolve(hub().eventStreamMessage(id, text)).catch(() => {});
     answer(204);
   });
   req.on('error', () => {});

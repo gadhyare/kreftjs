@@ -27,7 +27,7 @@ class TwoFactorChallengeController {
         throw new ValidationError({ recovery_code: ['That recovery code is not right, or was used already.'] })
       }
       await user.replaceRecoveryCode(matched) // each one works once
-    } else if (!TOTP.verify(user.twoFactorSecret() || '', code)) {
+    } else if (!(await TOTP.verifyOnce(user.twoFactorSecret() || '', code))) {
       await Throttle.hit('2fa', user.id, WINDOW_SECONDS)
       recordTwoFactorFailure(pending)
       throw new ValidationError({ code: ['The code is not right. Use the newest code from the app.'] })

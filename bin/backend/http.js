@@ -296,7 +296,7 @@ class Request {
     for (const [field, list] of Object.entries(custom)) {
       if (errors[field] || data[field] == null || data[field] === '') continue;
       for (const rule of list) {
-        if (typeof rule === 'function' && !/^class\s/.test(Function.prototype.toString.call(rule))) {
+        if (typeof rule === 'function' && !isClass(rule)) {
           let failed = null;
           await rule(field, data[field], (msg) => { failed = msg; }, data);
           if (failed) { addError(field, String(failed).replace(':attribute', label(field))); break; }
@@ -331,6 +331,14 @@ class Request {
 }
 const isPlain = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
+// Reading a function's source text is slow and its answer never changes, so it is read once per function
+const knownClasses = new WeakMap(); // function → is it a class? Changed only by isClass
+function isClass(value) {
+  if (typeof value !== 'function') return false;
+  if (!knownClasses.has(value)) knownClasses.set(value, /^class\s/.test(Function.prototype.toString.call(value)));
+  return knownClasses.get(value);
+}
+
 /* ------------------------------------------------------------------ the route list */
 class RouteEntry {
   constructor(methods, uri, action, group) {
@@ -360,6 +368,11 @@ class RouteEntry {
     }).join('/').replace(/\/__OPT__(\([^)]*\))/g, '(?:/$1)?');
     this.regex = new RegExp('^' + (pattern || '') + '/?$', 'i');
   }
+  // 'POSTS' for /posts/{post}; null when any text may stand there (/{page}) or there is none (/)
+  firstSegment() {
+    const first = this.uri.split('/')[1];
+    return !first || /^(?:\{\w+\??\}|:\w+\??)$/.test(first) ? null : first.toUpperCase();
+  }
   match(path) {
     const m = path.match(this.regex);
     if (!m) return null;
@@ -369,13 +382,38 @@ class RouteEntry {
   }
 }
 const join = (prefix, uri) => ('/' + [prefix, uri].map((s) => String(s || '').replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')).replace(/\/+/g, '/');
+
+// Finds routes by the first part of their address, so a request is compared with a few routes, not with all of them.
+// The order of the routes stays: the first one that fits wins, and Route.fallback() comes last.
+function createRouteIndex(routes) {
+  const ordered = [...routes.filter((r) => !r.isFallback), ...routes.filter((r) => r.isFallback)];
+  const segments = new Set(ordered.map((r) => r.firstSegment()));
+  const routesFor = (segment) => ordered.filter((r) => r.firstSegment() === null || r.firstSegment() === segment);
+  const bySegment = new Map([...segments].map((segment) => [segment, routesFor(segment)]));
+  const withAnyStart = routesFor(null);
+
+  // { route, params }; route is null when no address fits, or only with another method (then wrongMethod is true)
+  return function find(method, path) {
+    const segment = (path.split('/', 2)[1] || '').toUpperCase(); // routes match without caring about case
+    let wrongMethod = false;
+    for (const route of bySegment.get(segment) || withAnyStart) {
+      const params = route.match(path);
+      if (!params) continue;
+      if (route.methods.includes(method)) return { route, params, wrongMethod: false };
+      wrongMethod = true;
+    }
+    return { route: null, params: null, wrongMethod };
+  };
+}
+
 const singularize = (w) => w.replace(/ies$/, 'y').replace(/(ss|sh|ch|x|z)es$/, '$1').replace(/([^s])s$/, '$1');
 
 function createRouter() {
   let routes = [];
+  let findInIndex = null; // made at the first request; every change to `routes` sets it back to null
   let stack = [{ prefix: '', middleware: [], name: '', namespace: '' }];
   const current = () => stack[stack.length - 1];
-  const add = (methods, uri, action) => { const r = new RouteEntry(methods, uri, action, current()); routes.push(r); return r; };
+  const add = (methods, uri, action) => { const r = new RouteEntry(methods, uri, action, current()); routes.push(r); findInIndex = null; return r; };
 
   // Route.prefix('admin').middleware('auth').name('admin.').namespace('Admin').group(() => …)
   class Pending {
@@ -467,6 +505,7 @@ function createRouter() {
               const action = r._action || (r.as || '').split('.').pop();
               if (!keep.includes(action)) {
                 routes.splice(i, 1);
+                findInIndex = null;
                 const mIdx = made.indexOf(r);
                 if (mIdx !== -1) made.splice(mIdx, 1);
               }
@@ -482,6 +521,7 @@ function createRouter() {
               const action = r._action || (r.as || '').split('.').pop();
               if (drop.includes(action)) {
                 routes.splice(i, 1);
+                findInIndex = null;
                 const mIdx = made.indexOf(r);
                 if (mIdx !== -1) made.splice(mIdx, 1);
               }
@@ -508,7 +548,7 @@ function createRouter() {
       if (attrs.namespace) p.namespace(attrs.namespace);
       return p.group(fn);
     },
-    fallback: (action) => { const r = add(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], '{any?}', action).where('any', '.*'); r.isFallback = true; return r; },
+    fallback: (action) => { const r = add(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'], '{any?}', action).where('any', '.*'); r.isFallback = true; findInIndex = null; return r; },
     // url for a named route: Route.url('posts.show', { post: 5 })  →  /api/posts/5
     url(name, params = {}) {
       const r = routes.find((x) => x.routeName === name);
@@ -516,7 +556,11 @@ function createRouter() {
       return '/api' + r.uri.replace(/\{(\w+)\??\}/g, (_, k) => encodeURIComponent(params[k] ?? '')).replace(/\/+$/, '');
     },
     list: () => routes,
-    reset() { routes = []; stack = [{ prefix: '', middleware: [], name: '', namespace: '' }]; },
+    find(method, path) {
+      if (!findInIndex) findInIndex = createRouteIndex(routes);
+      return findInIndex(method, path);
+    },
+    reset() { routes = []; findInIndex = null; stack = [{ prefix: '', middleware: [], name: '', namespace: '' }]; },
   };
   return Route;
 }
@@ -649,6 +693,6 @@ const builtIn = {
 
 module.exports = {
   cookieSecure, createRouter, Request, Response, response, noContent, abort, abortIf, abortUnless,
-  HttpError, ValidationError, toResponse, builtIn, singularize,
+  HttpError, ValidationError, toResponse, builtIn, singularize, isClass,
   VerifyCsrfToken, csrf: builtIn.csrf, httpsRedirectTarget, isTrustedProxy, generateCsrfToken, verifyCsrfToken, same,
 };

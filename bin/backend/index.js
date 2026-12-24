@@ -122,6 +122,7 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
   if (process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production') require('./support.js').appKey();
   const watchDirs = ['app', 'routes'].map((d) => path.join(baseDir, d));
   let signature = '', loadError = null, checkedAt = 0, kernel = { middleware: [], aliases: {} };
+  let filesByName = new Map(); // 'middleware auth' or 'controller PostController' → its loaded module; load() starts a new one
 
   const filesIn = (dir, out = []) => {
     if (!fs.existsSync(dir)) return out;
@@ -140,6 +141,7 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
       require('./app.js').boot(baseDir); // listeners, policies, jobs, mails… found by folder
       const kfile = findFile(path.join(baseDir, 'app', 'Http', 'Kernel'));
       kernel = kfile ? { middleware: [], aliases: {}, ...(await loadModuleAsync(kfile)) } : { middleware: [], aliases: {} };
+      filesByName = new Map(); // after the kernel: a request still running would look a name up in the old aliases
       const fn = await loadModuleAsync(routesFile);
       if (typeof fn === 'function') fn(Route); // module.exports = (Route) => { … } works too
       // routes/channels.js: who may listen to private and presence channels (see broadcast.js)
@@ -183,12 +185,23 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
     return t === d || t.startsWith(d + path.sep);
   };
 
+  // Looking for a file on the disk in every request is slow, so what was found is kept until the project's files change.
+  // A file that was not found is looked for again: the error is not kept.
+  async function loadOnce(name, load) {
+    const files = filesByName; // a reload meanwhile must not get a module from before it
+    if (!files.has(name)) files.set(name, await load());
+    return files.get(name);
+  }
+
   // 'auth' → app/Http/Middleware/Authenticate.js or Auth.js; 'role:admin' → handle(req, next, 'admin')
   async function resolveMiddleware(m) {
     if (typeof m !== 'string') return { fn: m, args: [] };
     const cut = m.indexOf(':'); // 'abilities:posts:read,posts:write' → name 'abilities', args ['posts:read', 'posts:write']
     const name = cut < 0 ? m : m.slice(0, cut), argText = cut < 0 ? '' : m.slice(cut + 1);
     const args = argText ? argText.split(',') : [];
+    return { fn: await loadOnce(`middleware ${name}`, () => findMiddleware(name)), args };
+  }
+  async function findMiddleware(name) {
     const alias = kernel.aliases && kernel.aliases[name];
     if (alias) {
       if (typeof alias === 'string') {
@@ -197,11 +210,11 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
         if (!isInsideDir(target, httpDir)) throw new Error(`Forbidden middleware path traversal in alias "${name}".`);
         const resolved = findFile(target) || path.resolve(httpDir, alias);
         if (!isInsideDir(resolved, httpDir)) throw new Error(`Forbidden middleware path traversal in alias "${name}".`);
-        return { fn: await loadModuleAsync(resolved), args };
+        return loadModuleAsync(resolved);
       }
-      return { fn: alias, args };
+      return alias;
     }
-    if (http.builtIn[name]) return { fn: http.builtIn[name], args };
+    if (http.builtIn[name]) return http.builtIn[name];
     const dir = path.join(baseDir, 'app', 'Http', 'Middleware');
     const p = pascal(name);
     // Standard middleware alias names: 'auth', 'guest', 'verified', 'password.confirm'
@@ -210,18 +223,19 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
     const file = names.map((n) => findFile(path.join(dir, n))).find(Boolean);
     if (!file) throw new Error(`No middleware "${name}". Make it with:  kreft make:middleware ${p}`);
     if (!isInsideDir(file, path.resolve(baseDir, 'app'))) throw new Error(`Forbidden middleware path.`);
-    return { fn: await loadModuleAsync(file), args };
+    return loadModuleAsync(file);
   }
   async function callMiddleware(mw, req, next) {
     const { fn, args } = await resolveMiddleware(mw);
     let handler;
-    if (typeof fn === 'function' && /^class\s/.test(Function.prototype.toString.call(fn))) { const o = new fn(); handler = o.handle.bind(o); }
+    if (http.isClass(fn)) { const o = new fn(); handler = o.handle.bind(o); }
     else if (typeof fn === 'function') handler = fn;
     else if (fn && typeof fn.handle === 'function') handler = fn.handle.bind(fn);
     else throw new Error(`Middleware "${mw}" must be a function or have handle(req, next).`);
     return http.toResponse(await handler(req, next, ...args));
   }
-  async function resolveController(cname, ns = '') {
+  const resolveController = (cname, ns = '') => loadOnce(`controller ${ns} ${cname}`, () => findController(cname, ns));
+  async function findController(cname, ns) {
     // Prevent directory traversal attacks like ../../../etc/passwd
     let rel = String(cname || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
     if (rel.includes('..')) throw new Error(`Invalid controller name "${cname}": directory traversal detected.`);
@@ -243,7 +257,7 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
 
   // [PostController, 'show'], ['Admin\\UserController', 'index'], 'Admin\\UserController@index', or a function
   async function resolveAction(action, ns = '') {
-    if (typeof action === 'function' && !/^class\s/.test(Function.prototype.toString.call(action))) return { fn: action, self: null };
+    if (typeof action === 'function' && !http.isClass(action)) return { fn: action, self: null };
     let Controller, method;
     if (Array.isArray(action)) {
       [Controller, method] = action;
@@ -262,9 +276,7 @@ function createBackend(baseDir, { db = null, production = false, log = console, 
     if (method === 'constructor' || Object.prototype.hasOwnProperty.call(Object.prototype, method)) {
       throw new Error(`Invalid controller method "${method}".`);
     }
-    const self = typeof Controller === 'function' && /^class\s/.test(Function.prototype.toString.call(Controller))
-      ? new Controller()
-      : (typeof Controller === 'function' ? Controller : Controller);
+    const self = http.isClass(Controller) ? new Controller() : Controller;
     const fn = typeof self === 'function' && method === '__invoke'
       ? self
       : (self && typeof self[method] === 'function' ? self[method] : null);
@@ -307,6 +319,11 @@ const SECURITY_HEADERS = {
     });
     req.on('error', reject);
   });
+  // The length of an answer, so Node.js sends it in one piece instead of in chunks. A length the app gave itself stays.
+  const lengthHeader = (text, own) => {
+    const hasOwnLength = Object.keys(own || {}).some((name) => /^(?:content-length|transfer-encoding)$/i.test(name));
+    return hasOwnLength ? {} : { 'Content-Length': Buffer.byteLength(text) };
+  };
   const send = (res, r) => {
     if (res.headersSent || res.writableEnded) return;
     if (r.streamFile) { // response.stream(file): byte ranges for video and audio
@@ -317,9 +334,16 @@ const SECURITY_HEADERS = {
     const noBody = status === 204 || status === 304 || r.body === undefined;
     const isHtml = typeof r.body === 'string' && (r.headers && r.headers['Content-Type'] && r.headers['Content-Type'].includes('text/html'));
     const contentType = isHtml ? r.headers['Content-Type'] : (noBody ? undefined : 'application/json; charset=utf-8');
-    const headers = { ...(contentType ? { 'Content-Type': contentType } : {}), 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...r.headers };
+    const text = noBody ? '' : (typeof r.body === 'string' ? r.body : JSON.stringify(r.body) || '');
+    const headers = {
+      ...(contentType ? { 'Content-Type': contentType } : {}),
+      ...(noBody ? {} : lengthHeader(text, r.headers)),
+      'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS,
+      ...r.headers,
+    };
     res.writeHead(status, headers);
-    res.end(noBody ? '' : (typeof r.body === 'string' ? r.body : JSON.stringify(r.body)));
+    res.end(text);
   };
   const errorResponse = (e, req = null) => {
     if (e instanceof http.ValidationError) return http.response({ message: e.message, errors: e.errors }, 422);
@@ -408,25 +432,18 @@ const SECURITY_HEADERS = {
     const sub = urlPath.slice(prefix.length) || '/';
     if (loadError) { send(res, errorResponse(loadError, req)); return true; }
     const method = req.method.toUpperCase();
-    const routes = Route.list();
-    let match = null, params = null;
-    for (const r of [...routes.filter((x) => !x.isFallback), ...routes.filter((x) => x.isFallback)]) {
-      const p = r.match(sub);
-      if (!p) continue;
-      if (r.methods.includes(method)) { match = r; params = p; break; }
-      if (!match) match = false; // the address exists, with another method
-    }
+    const { route: match, params, wrongMethod } = Route.find(method, sub);
     if (!match) {
-      if (match === false) { send(res, http.response({ message: `The ${method} method is not supported for this route.` }, 405)); return true; }
+      if (wrongMethod) { send(res, http.response({ message: `The ${method} method is not supported for this route.` }, 405)); return true; }
       return false;
     }
-    const url = new URL(req.url, 'http://x');
+    const query = req.url.includes('?') ? new URL(req.url, 'http://x').searchParams : [];
     let request;
     try {
       const body = await readBody(req);
       const files = body && typeof body === 'object' ? body[FILES_SYM] : null;
       if (files) delete body[FILES_SYM];
-      request = new http.Request(req, res, { path: urlPath, query: safeObjectFromEntries(url.searchParams), body, params });
+      request = new http.Request(req, res, { path: urlPath, query: safeObjectFromEntries(query), body, params });
       request.files = files || {};
       request.routeEntry = match;
       const middleware = [...(kernel.middleware || []), ...match.middlewares];

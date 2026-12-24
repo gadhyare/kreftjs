@@ -43,6 +43,7 @@ function printHelp(version) {
     kreft serve [folder]    Run a built app for real users (folder: dist). Same --port and --db;
                             only the tables listed in kreftjs.config.json are served
                             --share: for phones and computers on this Wi-Fi too (addresses and a QR code)
+                            --workers <number|max>: several copies share the port, to use more CPU cores
                             Checks .env first (APP_KEY, APP_URL, DATABASE_URL and its driver) and stops
                             with every problem listed; GET /up answers { status, version, database }
     kreft deploy:check [folder]  What the server needs (settings, database driver, Node.js, storage),

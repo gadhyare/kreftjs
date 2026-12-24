@@ -130,8 +130,10 @@ class Builder {
     return s.split('.').map((p) => (p === '*' ? p : this.db.q(p))).join('.');
   }
   clone() {
-    const b = Object.create(Object.getPrototypeOf(this));
-    Object.assign(b, this, {
+    // One object literal: Object.create() and Object.assign() take twice as long, and every find() copies the query
+    return {
+      __proto__: Object.getPrototypeOf(this),
+      ...this,
       _ctes: [...this._ctes],
       _wheres: [...this._wheres],
       _joins: [...this._joins],
@@ -140,8 +142,7 @@ class Builder {
       _havings: [...this._havings],
       _unions: [...this._unions],
       _columns: [...this._columns],
-    });
-    return b;
+    };
   }
   newQuery(table) { return new Builder(table || this._table, this._db || this._connName); }
 
@@ -425,16 +426,19 @@ class Builder {
       return Collection.from(rows);
     }
     const rows = await this.readDb.query(sql, params);
-    const maxWarn = Number(process.env.MAX_QUERY_ROWS) || 10000;
-    const isCliOrMigrate = process.env.KREFT_CLI === '1' || process.argv.some((a) => /artisan|migrate|seed/i.test(a));
-    const hardLimit = this._unlimited || isCliOrMigrate ? 0 : (Number(process.env.HARD_QUERY_LIMIT) || (process.env.NODE_ENV === 'production' ? 50000 : 0));
-    if (rows && rows.length >= maxWarn && this._limit == null && !this._unlimited) {
-      console.warn(`[Kreft Query Warning] Query on "${this._table}" returned ${rows.length} rows without an explicit limit(). Consider using paginate(), chunk(), or limit() to prevent high memory usage.`);
-      if (hardLimit > 0 && rows.length > hardLimit) {
-        throw Object.assign(new Error(`Query on table "${this._table}" exceeded HARD_QUERY_LIMIT (${hardLimit} rows). Use chunk(), explicit pagination, or .withoutLimit().`), { status: 500 });
-      }
-    }
+    if (this._limit == null && !this._unlimited) this._checkRowCount(rows);
     return Collection.from(rows);
+  }
+  // a query without limit() that returned very many rows: a warning, and in production an error above the hard limit
+  _checkRowCount(rows) {
+    const maxWarn = Number(process.env.MAX_QUERY_ROWS) || 10000;
+    if (!rows || rows.length < maxWarn) return;
+    const isCliOrMigrate = process.env.KREFT_CLI === '1' || process.argv.some((a) => /artisan|migrate|seed/i.test(a));
+    const hardLimit = isCliOrMigrate ? 0 : (Number(process.env.HARD_QUERY_LIMIT) || (process.env.NODE_ENV === 'production' ? 50000 : 0));
+    console.warn(`[Kreft Query Warning] Query on "${this._table}" returned ${rows.length} rows without an explicit limit(). Consider using paginate(), chunk(), or limit() to prevent high memory usage.`);
+    if (hardLimit > 0 && rows.length > hardLimit) {
+      throw Object.assign(new Error(`Query on table "${this._table}" exceeded HARD_QUERY_LIMIT (${hardLimit} rows). Use chunk(), explicit pagination, or .withoutLimit().`), { status: 500 });
+    }
   }
   async explain() {
     const { sql, params } = this.toSql();

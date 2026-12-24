@@ -20,6 +20,7 @@
 const path = require('path');
 const fs = require('fs');
 const { cleanValue } = require('./env.js');
+const { keepStatements } = require('./sqlite-statements.js');
 
 function parseUrl(url) {
   const cleaned = cleanValue(url);
@@ -153,16 +154,20 @@ async function sqlite(cfg, root, opts = {}) {
   const conn = new DatabaseCtor(file);
   const busyTimeout = Math.max(0, Number(opts.busyTimeout ?? process.env.DB_BUSY_TIMEOUT ?? 5000) || 5000);
   await applySqliteSettings(conn, file, busyTimeout);
+  const statements = keepStatements(conn);
   const bind = (params = []) => params.map((v) => (typeof v === 'boolean' ? (v ? 1 : 0) : v === undefined ? null : v instanceof Date ? dateOut(v) : v));
   const db = {
     kind: 'sqlite', file,
     q: (n) => '"' + String(n).replace(/\0/g, '').replace(/"/g, '""') + '"',
-    async query(sql, params) { return conn.prepare(sql).all(...bind(params)); },
+    async query(sql, params) { return statements.forRows(sql).all(...bind(params)); },
     async run(sql, params) {
-      const r = conn.prepare(sql).run(...bind(params));
+      const r = statements.forChange(sql).run(...bind(params));
       return { changes: Number(r.changes), insertId: r.lastInsertRowid == null ? null : Number(r.lastInsertRowid) };
     },
-    async exec(sql) { conn.exec(sql); },
+    async exec(sql) {
+      statements.forget();
+      conn.exec(sql);
+    },
     // The engine itself decides what a query may read, however the SQL is written (quoted names, parentheses, aliases):
     // decide(table, column) returns 'deny' (the statement fails), 'null' (that column reads as NULL) or anything else (allowed).
     // Returns a function that removes the guard, or null when this Node.js has no authorizer. The guard is connection-wide,
@@ -171,12 +176,16 @@ async function sqlite(cfg, root, opts = {}) {
       let constants;
       try { ({ constants } = require('node:sqlite')); } catch (_) { return null; }
       if (typeof conn.setAuthorizer !== 'function' || !constants) return null;
+      statements.pause();
       conn.setAuthorizer((code, table, column) => {
         if (code !== constants.SQLITE_READ) return constants.SQLITE_OK;
         const verdict = decide(String(table || ''), String(column || ''));
         return verdict === 'deny' ? constants.SQLITE_DENY : verdict === 'null' ? constants.SQLITE_IGNORE : constants.SQLITE_OK;
       });
-      return () => conn.setAuthorizer(null);
+      return () => {
+        conn.setAuthorizer(null);
+        statements.resume();
+      };
     },
     // one connection: nested transactions become savepoints
     async transaction(fn) {
@@ -188,6 +197,7 @@ async function sqlite(cfg, root, opts = {}) {
         conn.exec(depth === 1 ? 'COMMIT' : `RELEASE ${sp}`);
         return r;
       } catch (e) {
+        statements.forget(); // the undone part may have changed a table, and its schema version is used again
         conn.exec(depth === 1 ? 'ROLLBACK' : `ROLLBACK TO ${sp}`);
         throw e;
       } finally { db.__depth = depth - 1; }
